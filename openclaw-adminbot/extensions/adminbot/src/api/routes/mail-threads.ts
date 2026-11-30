@@ -89,10 +89,10 @@ export const mailThreadRoutes: readonly Route[] = [
         const threads = await memberThreads(ctx, member, url.searchParams.get("fresh") === "1");
         sendJson(res, 200, {
           member_id: member.id,
-          threads: threads.map((thread) => ({
-            ...thread,
-            reply_to: replyCounterparty(thread) ?? null,
-          })),
+          // A copy per thread: `threads` is the cached list, which must not carry reply_to.
+          threads: threads.map((thread) =>
+            Object.assign({}, thread, { reply_to: replyCounterparty(thread) ?? null }),
+          ),
         });
       } catch (error) {
         sendJson(res, error instanceof MailUnavailableError ? 503 : 502, {

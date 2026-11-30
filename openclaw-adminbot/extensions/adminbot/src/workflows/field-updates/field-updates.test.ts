@@ -7,7 +7,9 @@ import { resolveMember, resolvePaper } from "./resolve.js";
 
 const spec = (kind: "member" | "paper", name: string) => {
   const found = findField(kind, name);
-  if (!found) throw new Error(`no field ${name}`);
+  if (!found) {
+    throw new Error(`no field ${name}`);
+  }
   return found;
 };
 

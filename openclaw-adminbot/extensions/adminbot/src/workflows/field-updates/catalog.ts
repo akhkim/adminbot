@@ -263,8 +263,12 @@ export function coerceFieldValue(
     }
     case "boolean": {
       const lower = value.toLowerCase();
-      if (["true", "yes", "on", "1"].includes(lower)) return { ok: true, value: true };
-      if (["false", "no", "off", "0"].includes(lower)) return { ok: true, value: false };
+      if (["true", "yes", "on", "1"].includes(lower)) {
+        return { ok: true, value: true };
+      }
+      if (["false", "no", "off", "0"].includes(lower)) {
+        return { ok: true, value: false };
+      }
       return { ok: false, error: `${spec.label} must be yes or no` };
     }
     case "enum": {

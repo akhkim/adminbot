@@ -40,8 +40,12 @@ function when(value: string): string {
 }
 
 function failure(result: { kind: string; message?: string }, fallback: string): string {
-  if (result.message) return result.message;
-  if (result.kind === "forbidden") return "Your session no longer has admin access.";
+  if (result.message) {
+    return result.message;
+  }
+  if (result.kind === "forbidden") {
+    return "Your session no longer has admin access.";
+  }
   return fallback;
 }
 
@@ -75,21 +79,27 @@ export class EmailReply extends LitElement {
   }
   private async review() {
     const conn = connection();
-    if (!conn || !this.target || !this.text.trim()) return;
+    if (!conn || !this.target || !this.text.trim()) {
+      return;
+    }
     this.busy = true;
     this.notice = null;
     try {
       const result = await previewEmailReply(this.target, conn.token, conn.baseUrl);
-      if (result.ok) this.preview = result.value;
-      else
+      if (result.ok) {
+        this.preview = result.value;
+      } else {
         this.notice = { kind: "error", text: failure(result, "The reply could not be checked.") };
+      }
     } finally {
       this.busy = false;
     }
   }
   private async send() {
     const conn = connection();
-    if (!conn || !this.target || !this.preview) return;
+    if (!conn || !this.target || !this.preview) {
+      return;
+    }
     this.busy = true;
     try {
       const result = await sendEmailReply(this.target, this.text, conn.token, conn.baseUrl);
@@ -198,9 +208,13 @@ export class MemberConversations extends LitElement {
   private async loadMail() {
     const conn = connection();
     const memberId = this.memberId;
-    if (!conn || !memberId) return;
+    if (!conn || !memberId) {
+      return;
+    }
     const result = await fetchMemberMailThreads(memberId, conn.token, conn.baseUrl);
-    if (this.memberId !== memberId) return;
+    if (this.memberId !== memberId) {
+      return;
+    }
     if (result.ok) {
       this.threads = result.value;
       this.mailError = "";
@@ -211,9 +225,13 @@ export class MemberConversations extends LitElement {
   private async loadSlack() {
     const conn = connection();
     const memberId = this.memberId;
-    if (!conn || !memberId) return;
+    if (!conn || !memberId) {
+      return;
+    }
     const result = await fetchMemberSlackConversation(memberId, conn.token, conn.baseUrl);
-    if (this.memberId !== memberId) return;
+    if (this.memberId !== memberId) {
+      return;
+    }
     if (result.ok) {
       this.slack = { linked: Boolean(result.value.slack_user_id), messages: result.value.messages };
       this.slackError = "";
@@ -223,7 +241,9 @@ export class MemberConversations extends LitElement {
   }
   private async sendSlack() {
     const conn = connection();
-    if (!conn || !this.slackText.trim()) return;
+    if (!conn || !this.slackText.trim()) {
+      return;
+    }
     this.slackBusy = true;
     try {
       const result = await sendSlackReply(
@@ -275,17 +295,27 @@ export class MemberConversations extends LitElement {
     </details>`;
   }
   private renderMail() {
-    if (this.mailError) return html`<p class="conversation-empty">${this.mailError}</p>`;
-    if (!this.threads) return html`<p class="conversation-empty">Loading…</p>`;
-    if (this.threads.length === 0)
+    if (this.mailError) {
+      return html`<p class="conversation-empty">${this.mailError}</p>`;
+    }
+    if (!this.threads) {
+      return html`<p class="conversation-empty">Loading…</p>`;
+    }
+    if (this.threads.length === 0) {
       return html`<p class="conversation-empty">No mail with them in the last year.</p>`;
+    }
     return this.threads.map((thread) => this.renderThread(thread));
   }
   private renderSlack() {
-    if (this.slackError) return html`<p class="conversation-empty">${this.slackError}</p>`;
-    if (!this.slack) return html`<p class="conversation-empty">Loading…</p>`;
-    if (!this.slack.linked)
+    if (this.slackError) {
+      return html`<p class="conversation-empty">${this.slackError}</p>`;
+    }
+    if (!this.slack) {
+      return html`<p class="conversation-empty">Loading…</p>`;
+    }
+    if (!this.slack.linked) {
       return html`<p class="conversation-empty">No Slack account on their record.</p>`;
+    }
     return html`${this.slack.messages.map(
         (message) =>
           html`<div class="conversation-message" data-from-us=${String(message.from_us)}>
@@ -373,7 +403,9 @@ export class MemberConversations extends LitElement {
       <details
         class="member-conversations__fold"
         @toggle=${(event: Event) => {
-          if ((event.target as HTMLDetailsElement).open && !this.threads) void this.loadMail();
+          if ((event.target as HTMLDetailsElement).open && !this.threads) {
+            void this.loadMail();
+          }
         }}
       >
         <summary>Mail</summary>
@@ -382,7 +414,9 @@ export class MemberConversations extends LitElement {
       <details
         class="member-conversations__fold"
         @toggle=${(event: Event) => {
-          if ((event.target as HTMLDetailsElement).open && !this.slack) void this.loadSlack();
+          if ((event.target as HTMLDetailsElement).open && !this.slack) {
+            void this.loadSlack();
+          }
         }}
       >
         <summary>Slack</summary>
@@ -392,7 +426,9 @@ export class MemberConversations extends LitElement {
   }
 }
 
-if (!customElements.get("adminbot-email-reply"))
+if (!customElements.get("adminbot-email-reply")) {
   customElements.define("adminbot-email-reply", EmailReply);
-if (!customElements.get("adminbot-member-conversations"))
+}
+if (!customElements.get("adminbot-member-conversations")) {
   customElements.define("adminbot-member-conversations", MemberConversations);
+}

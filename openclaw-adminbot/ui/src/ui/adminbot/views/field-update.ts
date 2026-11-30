@@ -28,8 +28,12 @@ function connection(): { token: string; baseUrl: string } | undefined {
 }
 
 function failure(result: { kind: string; message?: string }, fallback: string): string {
-  if (result.message) return result.message;
-  if (result.kind === "forbidden") return "Your session no longer has admin access.";
+  if (result.message) {
+    return result.message;
+  }
+  if (result.kind === "forbidden") {
+    return "Your session no longer has admin access.";
+  }
   return fallback;
 }
 
@@ -48,7 +52,9 @@ export class FieldUpdate extends LitElement {
   private async review(pick?: { kind: "member" | "paper"; id: string }) {
     const conn = connection();
     const text = this.text.trim();
-    if (!conn || !text) return;
+    if (!conn || !text) {
+      return;
+    }
     await this.dropPlan();
     this.busy = true;
     this.notice = null;
@@ -72,7 +78,9 @@ export class FieldUpdate extends LitElement {
 
   private async apply() {
     const conn = connection();
-    if (!conn || this.plan?.status !== "planned") return;
+    if (!conn || this.plan?.status !== "planned") {
+      return;
+    }
     const plan = this.plan;
     this.busy = true;
     const result = await applyFieldUpdate(plan.plan_id, conn.token, conn.baseUrl);
@@ -222,5 +230,6 @@ export class FieldUpdate extends LitElement {
   }
 }
 
-if (!customElements.get("adminbot-field-update"))
+if (!customElements.get("adminbot-field-update")) {
   customElements.define("adminbot-field-update", FieldUpdate);
+}

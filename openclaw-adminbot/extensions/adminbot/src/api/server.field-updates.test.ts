@@ -297,7 +297,7 @@ describe("plain-language field updates (web)", () => {
       await call("/field-updates/plan", { text: "set Example's hours to 10" })
     ).json()) as Planned;
     expect(first.status).toBe("choose_subject");
-    expect(first.candidates?.map((candidate) => candidate.id).sort()).toEqual([
+    expect(first.candidates?.map((candidate) => candidate.id).toSorted()).toEqual([
       "ada",
       "admin",
       "bob",

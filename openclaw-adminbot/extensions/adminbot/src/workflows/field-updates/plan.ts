@@ -34,9 +34,15 @@ export type FieldUpdateDraft = {
 };
 
 export function displayValue(value: unknown): string {
-  if (value === undefined || value === null || value === "") return "(empty)";
-  if (Array.isArray(value)) return value.length ? value.join(", ") : "(empty)";
-  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (value === undefined || value === null || value === "") {
+    return "(empty)";
+  }
+  if (Array.isArray(value)) {
+    return value.length ? value.join(", ") : "(empty)";
+  }
+  if (typeof value === "boolean") {
+    return value ? "yes" : "no";
+  }
   return String(value);
 }
 
@@ -47,7 +53,9 @@ export function sameValue(a: unknown, b: unknown): boolean {
     value === null ||
     value === "" ||
     (Array.isArray(value) && !value.length);
-  if (empty(a) && empty(b)) return true;
+  if (empty(a) && empty(b)) {
+    return true;
+  }
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
