@@ -42,6 +42,12 @@ const PAGES = [
     "member (edits: admin)",
     /^\/(lab\/members|lab\/scheduled-member-changes|members|member-map|lab_stats|lab\/location|nudges)/u,
   ],
+  [
+    "Member page: email replies and plain-language field updates",
+    "/members",
+    "admin",
+    /^\/(email\/threads|field-updates)/u,
+  ],
   ["Badges", "/badges", "admin", /^\/badges/u],
   ["Reimbursements", "/reimbursements", "anyone", /^\/reimbursements/u],
   [

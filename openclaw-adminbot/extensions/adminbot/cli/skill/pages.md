@@ -173,6 +173,19 @@ Website: `/members` · Who: member (edits: admin)
 | `post-nudges-snooze`                                                 | POST `/nudges/snooze`                                                |
 | `put-lab-members-by-members-id`                                      | PUT `/lab/members/{members_id}`                                      |
 
+## Member page: email replies and plain-language field updates
+
+Website: `/members` · Who: admin
+
+| Operation ID                | Route                        |
+| --------------------------- | ---------------------------- |
+| `get-email-threads`         | GET `/email/threads`         |
+| `post-email-threads-reply`  | POST `/email/threads/reply`  |
+| `post-field-updates-apply`  | POST `/field-updates/apply`  |
+| `post-field-updates-cancel` | POST `/field-updates/cancel` |
+| `post-field-updates-plan`   | POST `/field-updates/plan`   |
+| `post-field-updates-slack`  | POST `/field-updates/slack`  |
+
 ## Badges
 
 Website: `/badges` · Who: admin
@@ -216,6 +229,7 @@ Website: `/settings` · Who: admin
 | `get-ops-llm-load`                          | GET `/ops/llm-load`                         |
 | `get-settings`                              | GET `/settings`                             |
 | `get-slack-channels`                        | GET `/slack/channels`                       |
+| `get-slack-conversations`                   | GET `/slack/conversations`                  |
 | `get-ui-tab-visits-rows`                    | GET `/ui/tab-visits/rows`                   |
 | `get-ui-tab-visits`                         | GET `/ui/tab-visits`                        |
 | `get-usage-adoption`                        | GET `/usage/adoption`                       |
@@ -230,6 +244,7 @@ Website: `/settings` · Who: admin
 | `post-ops-errors-by-errors-id-resolve`      | POST `/ops/errors/{errors_id}/resolve`      |
 | `post-slack-channel-naming-events`          | POST `/slack/channel-naming/events`         |
 | `post-slack-channel-naming-sweep-run`       | POST `/slack/channel-naming/sweep/run`      |
+| `post-slack-conversations-reply`            | POST `/slack/conversations/reply`           |
 | `post-ui-errors`                            | POST `/ui/errors`                           |
 | `post-ui-tab-visits`                        | POST `/ui/tab-visits`                       |
 | `put-settings`                              | PUT `/settings`                             |
