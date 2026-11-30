@@ -25,6 +25,8 @@ import {
 } from "../../../../../extensions/adminbot/src/contracts/member-roles.js";
 import type { MemberRosterFilters } from "../../../../../extensions/adminbot/src/contracts/member-roster.js";
 import "./member-guide-status.ts";
+import "./conversations.ts";
+import "./field-update.ts";
 import "./acquaintance-welcome.ts";
 import { memberRosterFilterKeys } from "../../../../../extensions/adminbot/src/contracts/member-roster.js";
 import {
@@ -1707,6 +1709,20 @@ function renderMemberEditPopover(member: AdminBotLabMember, index: number, props
                   ?.split(",")
                   .some((part) => part.trim() === "acquaintance")}
               ></adminbot-member-guide-status>
+              ${props.mode === "admin"
+                ? html`<adminbot-field-update
+                    style="grid-column: 1 / -1"
+                    subjectKind="member"
+                    .subjectId=${member.id}
+                    @field-update-applied=${() => props.onRefresh()}
+                  ></adminbot-field-update>`
+                : nothing}
+              ${props.mode === "admin"
+                ? html`<adminbot-member-conversations
+                    .memberId=${member.id}
+                    .memberName=${member.name}
+                  ></adminbot-member-conversations>`
+                : nothing}
               ${member.member_type?.split(",").some((part) => part.trim() === "acquaintance")
                 ? html`<adminbot-acquaintance-welcome
                     style="grid-column:1 / -1"

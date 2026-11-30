@@ -87,6 +87,44 @@ describe("createGogAdminBotExecutor", () => {
     ]);
   });
 
+  it("threads an approved reply onto the message it answers, on the gmail.send path", async () => {
+    const run = vi.fn(async () => {});
+    const executor = createGogAdminBotExecutor({ run });
+
+    await expect(
+      executor.execute(
+        proposal("email.reply", {
+          to: ["member@example.com"],
+          subject: "Re: Onboarding",
+          body: "Thanks, that works.",
+          reply_to_message_id: "msg-123",
+          thread_id: "thread-9",
+        }),
+      ),
+    ).resolves.toEqual({ handled: true });
+
+    const args = run.mock.calls[0]?.[0] as string[];
+    expect(args.slice(0, 4)).toEqual([
+      "--json",
+      "--no-input",
+      "--enable-commands-exact",
+      "gmail.send",
+    ]);
+    expect(args).toEqual(expect.arrayContaining(["--to", "member@example.com"]));
+    expect(args.slice(-2)).toEqual(["--reply-to-message-id", "msg-123"]);
+    // Never `gmail reply`: that would follow the sender-controlled Reply-To header.
+    expect(args).not.toContain("reply");
+  });
+
+  it("refuses a reply that names no message to answer", async () => {
+    const executor = createGogAdminBotExecutor({ run: vi.fn(async () => {}) });
+    await expect(
+      executor.execute(
+        proposal("email.reply", { to: ["member@example.com"], subject: "Re: x", body: "Hi" }),
+      ),
+    ).rejects.toThrow(/reply_to_message_id/u);
+  });
+
   it("maps calendar invites and cancellations without emailing anyone", async () => {
     const run = vi.fn(async () => {});
     const executor = createGogAdminBotExecutor({ run });

@@ -6892,6 +6892,254 @@
         }
       }
     },
+    "/email/threads": {
+      "get": {
+        "operationId": "get-email-threads",
+        "summary": "GET /email/threads",
+        "tags": [
+          "email"
+        ],
+        "x-source": "src/api/routes/mail-threads.ts",
+        "parameters": [
+          {
+            "name": "fresh",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "member_id": {
+                      "type": "string"
+                    },
+                    "threads": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "last_at": {
+                            "type": "string"
+                          },
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/MailMessage"
+                            }
+                          },
+                          "reply_to": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "subject",
+                          "last_at",
+                          "messages",
+                          "reply_to"
+                        ],
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "member_id",
+                    "threads"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/email/threads/reply": {
+      "post": {
+        "operationId": "post-email-threads-reply",
+        "summary": "POST /email/threads/reply",
+        "tags": [
+          "email"
+        ],
+        "x-source": "src/api/routes/mail-threads.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "preview": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "preview": {
+                      "$ref": "#/components/schemas/PlannedReply"
+                    }
+                  },
+                  "required": [
+                    "preview"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/events": {
       "get": {
         "operationId": "get-events",
@@ -7254,6 +7502,599 @@
                   },
                   "required": [
                     "entry"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/field-updates/apply": {
+      "post": {
+        "operationId": "post-field-updates-apply",
+        "summary": "POST /field-updates/apply",
+        "tags": [
+          "field-updates"
+        ],
+        "x-source": "src/api/routes/field-updates.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/field-updates/cancel": {
+      "post": {
+        "operationId": "post-field-updates-cancel",
+        "summary": "POST /field-updates/cancel",
+        "tags": [
+          "field-updates"
+        ],
+        "x-source": "src/api/routes/field-updates.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "plan_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cancelled": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "cancelled"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/field-updates/plan": {
+      "post": {
+        "operationId": "post-field-updates-plan",
+        "summary": "POST /field-updates/plan",
+        "tags": [
+          "field-updates"
+        ],
+        "x-source": "src/api/routes/field-updates.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "subject_kind": {
+                    "type": "string",
+                    "enum": [
+                      "paper",
+                      "member"
+                    ]
+                  },
+                  "subject_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "planned"
+                        },
+                        "plan_id": {
+                          "type": "string"
+                        },
+                        "subject": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "paper",
+                                "member"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "label"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "diff": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/FieldDiffRow"
+                          }
+                        },
+                        "consequences": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "unclear": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "plan_id",
+                        "subject",
+                        "diff",
+                        "consequences",
+                        "problems",
+                        "unclear",
+                        "expires_at"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "no_changes"
+                        },
+                        "subject": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "paper",
+                                "member"
+                              ]
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "label"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "unclear": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "problems",
+                        "unclear"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "choose_subject"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "paper",
+                            "member"
+                          ]
+                        },
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/SubjectCandidate"
+                          }
+                        },
+                        "unclear": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "kind",
+                        "candidates",
+                        "unclear"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "no_subject"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "paper",
+                            "member"
+                          ]
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "unclear": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "kind",
+                        "subject",
+                        "unclear"
+                      ],
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/field-updates/slack": {
+      "post": {
+        "operationId": "post-field-updates-slack",
+        "summary": "POST /field-updates/slack",
+        "tags": [
+          "field-updates"
+        ],
+        "x-source": "src/api/routes/field-updates.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "slack_user_id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "matched": {
+                      "type": "boolean"
+                    },
+                    "reply": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "matched"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
                   ],
                   "additionalProperties": true
                 }
@@ -21562,6 +22403,7 @@
                         "calendar.cancel",
                         "email.draft",
                         "email.send",
+                        "email.reply",
                         "onboarding.send_guide",
                         "lab_member.enroll",
                         "dcs_roster.add_row",
@@ -31339,6 +32181,7 @@
                       "calendar.cancel",
                       "email.draft",
                       "email.send",
+                      "email.reply",
                       "onboarding.send_guide",
                       "lab_member.enroll",
                       "dcs_roster.add_row",
@@ -33118,6 +33961,240 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slack/conversations": {
+      "get": {
+        "operationId": "get-slack-conversations",
+        "summary": "GET /slack/conversations",
+        "tags": [
+          "slack"
+        ],
+        "x-source": "src/api/routes/slack-conversations.ts",
+        "parameters": [
+          {
+            "name": "fresh",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "member_id": {
+                      "type": "string"
+                    },
+                    "slack_user_id": {
+                      "type": "string"
+                    },
+                    "messages": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SlackConversationMessage"
+                      }
+                    }
+                  },
+                  "required": [
+                    "member_id",
+                    "slack_user_id",
+                    "messages"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slack/conversations/reply": {
+      "post": {
+        "operationId": "post-slack-conversations-reply",
+        "summary": "POST /slack/conversations/reply",
+        "tags": [
+          "slack"
+        ],
+        "x-source": "src/api/routes/slack-conversations.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "member_id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "thread_ts": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
           },
           "default": {
             "description": "Authentication, authorization, validation, policy, or connector error",
@@ -35747,6 +36824,7 @@
               "calendar.cancel",
               "email.draft",
               "email.send",
+              "email.reply",
               "onboarding.send_guide",
               "lab_member.enroll",
               "dcs_roster.add_row",
@@ -38568,6 +39646,86 @@
         ],
         "additionalProperties": true
       },
+      "MailMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subject": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "from_us": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "thread_id",
+          "from",
+          "to",
+          "cc",
+          "subject",
+          "date",
+          "body",
+          "from_us"
+        ],
+        "additionalProperties": true
+      },
+      "PlannedReply": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "reply_to_message_id": {
+            "type": "string"
+          },
+          "thread_id": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "email_review_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "subject",
+          "reply_to_message_id",
+          "thread_id"
+        ],
+        "additionalProperties": true
+      },
       "AdminBotEventsOverview": {
         "type": "object",
         "properties": {
@@ -38855,6 +40013,50 @@
           "count",
           "average",
           "histogram"
+        ],
+        "additionalProperties": true
+      },
+      "FieldDiffRow": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
+          },
+          "confidential": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "field",
+          "label",
+          "before",
+          "after",
+          "confidential"
+        ],
+        "additionalProperties": true
+      },
+      "SubjectCandidate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
         ],
         "additionalProperties": true
       },
@@ -40601,8 +41803,8 @@
             "type": "string",
             "enum": [
               "device",
-              "picker",
-              "text"
+              "text",
+              "picker"
             ]
           },
           "suspected_vpn": {
@@ -42054,9 +43256,9 @@
           "outcome": {
             "type": "string",
             "enum": [
+              "preview",
               "disabled",
               "nothing_due",
-              "preview",
               "swept"
             ]
           },
@@ -45426,13 +46628,13 @@
               "rec_letter"
             ]
           },
+          "body": {
+            "type": "string"
+          },
           "title": {
             "type": "string"
           },
           "created_at": {
-            "type": "string"
-          },
-          "body": {
             "type": "string"
           },
           "tab": {
@@ -45454,9 +46656,9 @@
         "required": [
           "id",
           "kind",
+          "body",
           "title",
-          "created_at",
-          "body"
+          "created_at"
         ],
         "additionalProperties": true
       },
@@ -45467,9 +46669,9 @@
             "type": "string",
             "enum": [
               "sent",
+              "preview",
               "disabled",
               "nothing_due",
-              "preview",
               "before_send_hour",
               "already_sent_today"
             ]
@@ -49645,6 +50847,7 @@
               "calendar.cancel",
               "email.draft",
               "email.send",
+              "email.reply",
               "onboarding.send_guide",
               "lab_member.enroll",
               "dcs_roster.add_row",
@@ -49785,6 +50988,7 @@
               "calendar.cancel",
               "email.draft",
               "email.send",
+              "email.reply",
               "onboarding.send_guide",
               "lab_member.enroll",
               "dcs_roster.add_row",
@@ -50417,6 +51621,40 @@
             }
           }
         },
+        "additionalProperties": true
+      },
+      "SlackConversationMessage": {
+        "type": "object",
+        "properties": {
+          "ts": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "user": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "from_us": {
+            "type": "boolean"
+          },
+          "thread_ts": {
+            "type": "string"
+          },
+          "reply_count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ts",
+          "at",
+          "user",
+          "text",
+          "from_us"
+        ],
         "additionalProperties": true
       },
       "SlidesWorkingGroupsSyncResult": {

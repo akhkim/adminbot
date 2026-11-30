@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   adminBotApiUsageClient,
   adminBotApiUsageDays,
@@ -406,6 +406,16 @@ describe("run metrics", () => {
 });
 
 describe("api usage across member merge and delete", () => {
+  // Merge, rename and purge flush the buffer with the wall clock, and that flush runs the 90-day
+  // retention prune. Pin the clock to NOW so the 2026-09-01 fixture row stays inside the window.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   function seed(store: AdminBotSqliteStore) {
     const log = store.apiUsageLog();
     // Same day, operation and client for both: the cells collide on merge.

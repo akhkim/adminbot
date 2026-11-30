@@ -99,7 +99,11 @@ import { memberEnrollmentContext } from "./routes/onboarding.js";
 import { DEFAULT_ALLOWED_ORIGINS, applyCors, parseOrigins, remoteIp } from "./routes/origin.js";
 import { createOpenReviewCitationWatch, createIclrIntegrityWatch } from "./routes/reviews.js";
 import { dispatchRoute } from "./routes/router.js";
-import { ApiTokenRateLimitedError, authorizePersonalTokenRequest, resolvePrincipal } from "./routes/session.js";
+import {
+  ApiTokenRateLimitedError,
+  authorizePersonalTokenRequest,
+  resolvePrincipal,
+} from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";
@@ -600,6 +604,11 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       : {}),
     ...(options.readActiveChannels ? { readActiveChannels: options.readActiveChannels } : {}),
     ...(options.readSlackDirectory ? { readSlackDirectory: options.readSlackDirectory } : {}),
+    ...(options.readMailThreads ? { readMailThreads: options.readMailThreads } : {}),
+    ...(options.readSlackConversation
+      ? { readSlackConversation: options.readSlackConversation }
+      : {}),
+    ...(options.parseFieldUpdate ? { parseFieldUpdate: options.parseFieldUpdate } : {}),
     ...(options.slackPlaceholderUserIds
       ? { slackPlaceholderUserIds: options.slackPlaceholderUserIds }
       : {}),

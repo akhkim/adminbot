@@ -11,9 +11,11 @@ import { directoryRoutes } from "./directory.js";
 import { emailReviewRoutes } from "./email-review.js";
 import { errorLogRoutes } from "./error-log.js";
 import { eventsRoutes } from "./events.js";
+import { fieldUpdateRoutes } from "./field-updates.js";
 import { governanceRoutes } from "./governance.js";
 import { labSharingRoutes } from "./lab-sharing.js";
 import { logisticsRoutes } from "./logistics.js";
+import { mailThreadRoutes } from "./mail-threads.js";
 import { meetingsRoutes } from "./meetings.js";
 import { membersRoutes } from "./members.js";
 import { notificationDraftsRoutes } from "./notification-drafts.js";
@@ -29,6 +31,7 @@ import { reimbursementsRoutes } from "./reimbursements.js";
 import { reviewsRoutes } from "./reviews.js";
 import type { Route } from "./router.js";
 import { scheduledMemberChangeRoutes } from "./scheduled-member-changes.js";
+import { slackConversationRoutes } from "./slack-conversations.js";
 import { slidesRoutes } from "./slides.js";
 import { travelRoutes } from "./travel.js";
 import { usageRoutes } from "./usage.js";
@@ -41,6 +44,9 @@ export const AUTHENTICATED_ROUTES: readonly Route[] = [
   ...paperMentorRoutes,
   ...deadlinesRoutes,
   ...emailReviewRoutes,
+  ...mailThreadRoutes,
+  ...slackConversationRoutes,
+  ...fieldUpdateRoutes,
   ...automationHealthRoutes,
   ...usageRoutes,
   ...errorLogRoutes,

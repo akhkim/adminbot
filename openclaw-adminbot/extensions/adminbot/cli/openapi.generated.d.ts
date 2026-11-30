@@ -1284,6 +1284,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/email/threads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /email/threads */
+    get: operations["get-email-threads"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/email/threads/reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /email/threads/reply */
+    post: operations["post-email-threads-reply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/events": {
     parameters: {
       query?: never;
@@ -1347,6 +1381,74 @@ export interface paths {
     put?: never;
     /** POST /feedback */
     post: operations["post-feedback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/apply */
+    post: operations["post-field-updates-apply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/cancel */
+    post: operations["post-field-updates-cancel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/plan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/plan */
+    post: operations["post-field-updates-plan"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/slack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/slack */
+    post: operations["post-field-updates-slack"];
     delete?: never;
     options?: never;
     head?: never;
@@ -5074,6 +5176,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/slack/conversations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /slack/conversations */
+    get: operations["get-slack-conversations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/slack/conversations/reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /slack/conversations/reply */
+    post: operations["post-slack-conversations-reply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/slides/working-groups/apply": {
     parameters: {
       query?: never;
@@ -5580,6 +5716,7 @@ export interface components {
         | "calendar.cancel"
         | "email.draft"
         | "email.send"
+        | "email.reply"
         | "onboarding.send_guide"
         | "lab_member.enroll"
         | "dcs_roster.add_row"
@@ -6639,6 +6776,29 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    MailMessage: {
+      id: string;
+      thread_id: string;
+      from: string;
+      to: string[];
+      cc: string[];
+      subject: string;
+      date: string;
+      body: string;
+      from_us: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    PlannedReply: {
+      to: string;
+      subject: string;
+      reply_to_message_id: string;
+      thread_id: string;
+      member_id?: string;
+      email_review_id?: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotEventsOverview: {
       today: string;
       viewer_location?: {
@@ -6728,6 +6888,21 @@ export interface components {
       average: number;
       histogram: number[];
       latest_comment?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    FieldDiffRow: {
+      field: string;
+      label: string;
+      before: string;
+      after: string;
+      confidential: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    SubjectCandidate: {
+      id: string;
+      label: string;
     } & {
       [key: string]: unknown;
     };
@@ -7258,7 +7433,7 @@ export interface components {
       /** @enum {string} */
       checkin?: "answered" | "snoozed" | "declined";
       /** @enum {string} */
-      checkin_via?: "device" | "picker" | "text";
+      checkin_via?: "device" | "text" | "picker";
       suspected_vpn?: boolean;
     } & {
       [key: string]: unknown;
@@ -7709,7 +7884,7 @@ export interface components {
     };
     RecLetterOverdueSweepResult: {
       /** @enum {string} */
-      outcome: "disabled" | "nothing_due" | "preview" | "swept";
+      outcome: "preview" | "disabled" | "nothing_due" | "swept";
       sent: ({
         member_id: string;
         to: string;
@@ -8791,9 +8966,9 @@ export interface components {
         | "automation"
         | "papermentor"
         | "rec_letter";
+      body: string;
       title: string;
       created_at: string;
-      body: string;
       tab?: string;
       read_at?: string;
       important?: boolean;
@@ -8806,9 +8981,9 @@ export interface components {
       /** @enum {string} */
       outcome:
         | "sent"
+        | "preview"
         | "disabled"
         | "nothing_due"
-        | "preview"
         | "before_send_hour"
         | "already_sent_today";
       local_date: string;
@@ -10180,6 +10355,7 @@ export interface components {
         | "calendar.cancel"
         | "email.draft"
         | "email.send"
+        | "email.reply"
         | "onboarding.send_guide"
         | "lab_member.enroll"
         | "dcs_roster.add_row"
@@ -10264,6 +10440,7 @@ export interface components {
         | "calendar.cancel"
         | "email.draft"
         | "email.send"
+        | "email.reply"
         | "onboarding.send_guide"
         | "lab_member.enroll"
         | "dcs_roster.add_row"
@@ -10483,6 +10660,17 @@ export interface components {
       applicant_last_reviewed_at?: string;
       meeting_minimum_minutes?: number;
       venue_sources?: components["schemas"]["AdminBotVenueSource"][];
+    } & {
+      [key: string]: unknown;
+    };
+    SlackConversationMessage: {
+      ts: string;
+      at: string;
+      user: string;
+      text: string;
+      from_us: boolean;
+      thread_ts?: string;
+      reply_count?: number;
     } & {
       [key: string]: unknown;
     };
@@ -15491,6 +15679,148 @@ export interface operations {
       };
     };
   };
+  "get-email-threads": {
+    parameters: {
+      query?: {
+        fresh?: string;
+        member?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            member_id: string;
+            threads: ({
+              id: string;
+              subject: string;
+              last_at: string;
+              messages: components["schemas"]["MailMessage"][];
+              reply_to: null | string;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-email-threads-reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          body?: string;
+          preview?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            preview: components["schemas"]["PlannedReply"];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-events": {
     parameters: {
       query?: never;
@@ -15720,6 +16050,330 @@ export interface operations {
         content: {
           "application/json": {
             entry: components["schemas"]["AdminBotFeedbackEntry"];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          plan_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          plan_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            cancelled: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-plan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          subject_kind?: "paper" | "member";
+          subject_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | ({
+                /** @constant */
+                status: "planned";
+                plan_id: string;
+                subject: {
+                  /** @enum {string} */
+                  kind: "paper" | "member";
+                  id: string;
+                  label: string;
+                } & {
+                  [key: string]: unknown;
+                };
+                diff: components["schemas"]["FieldDiffRow"][];
+                consequences: string[];
+                problems: string[];
+                unclear: string[];
+                expires_at: string;
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "no_changes";
+                subject?: {
+                  /** @enum {string} */
+                  kind: "paper" | "member";
+                  id: string;
+                  label: string;
+                } & {
+                  [key: string]: unknown;
+                };
+                problems: string[];
+                unclear: string[];
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "choose_subject";
+                /** @enum {string} */
+                kind: "paper" | "member";
+                candidates: components["schemas"]["SubjectCandidate"][];
+                unclear: string[];
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "no_subject";
+                /** @enum {string} */
+                kind: "paper" | "member";
+                subject: string;
+                unclear: string[];
+              } & {
+                [key: string]: unknown;
+              });
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-slack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          slack_user_id?: string;
+          text?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            matched: boolean;
+            reply?: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
           } & {
             [key: string]: unknown;
           };
@@ -23657,6 +24311,7 @@ export interface operations {
               | "calendar.cancel"
               | "email.draft"
               | "email.send"
+              | "email.reply"
               | "onboarding.send_guide"
               | "lab_member.enroll"
               | "dcs_roster.add_row"
@@ -29406,6 +30061,7 @@ export interface operations {
             | "calendar.cancel"
             | "email.draft"
             | "email.send"
+            | "email.reply"
             | "onboarding.send_guide"
             | "lab_member.enroll"
             | "dcs_roster.add_row"
@@ -30495,6 +31151,153 @@ export interface operations {
             [key: string]: unknown;
           };
         };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-slack-conversations": {
+    parameters: {
+      query?: {
+        fresh?: string;
+        member?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            member_id: string;
+            slack_user_id: string;
+            messages: components["schemas"]["SlackConversationMessage"][];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-slack-conversations-reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_id?: string;
+          text?: string;
+          thread_ts?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
       default: {

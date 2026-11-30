@@ -1492,6 +1492,9 @@ const DEFAULT_ACTION_POLICIES = {
   "email.draft": approvalPolicy("T1", ["admin"]),
   "slack.collaborator_chat": approvalPolicy("T3", ["admin"]),
   "email.send": approvalPolicy("T3", ["admin"]),
+  // The same tier as any outward mail. The reply routes approve it on the admin's own confirmed
+  // click; nothing files one unattended.
+  "email.reply": approvalPolicy("T3", ["admin"]),
   // T3 with the other outward mail, and deliberately not auto even though the recipient and the
   // copy are both computed rather than caller-supplied. Approving it is the moment somebody looks
   // at a joiner the spreadsheet produced and agrees they are real -- the sweep that files these
@@ -19627,7 +19630,7 @@ function normalizeNameList(values: readonly string[] | undefined): string[] {
   return (values ?? []).map((value) => value.trim()).filter(Boolean);
 }
 
-function validatePaper(paper: AdminBotPaperRecordInput): string | undefined {
+export function validatePaper(paper: AdminBotPaperRecordInput): string | undefined {
   if (!paper.id.trim()) {
     return "paper id is required";
   }
