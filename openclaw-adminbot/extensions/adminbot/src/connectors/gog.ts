@@ -493,6 +493,8 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
     case "professor.escalation_digest":
     case "logistics.rec_letter_overdue_check":
       return buildEmailArgs(proposal, false);
+    case "email.reply":
+      return buildEmailReplyArgs(proposal);
     case "member_nudge.send": {
       // Shared with message-executor.ts (Slack-channel payloads); only the email-shaped half of
       // this action type belongs to gog.
@@ -670,6 +672,23 @@ function buildEmailArgs(proposal: AdminBotStoredProposal, draft: boolean): strin
   appendOptional(args, "--cc", recipients(payload.cc));
   appendOptional(args, "--bcc", recipients(payload.bcc));
   appendOptional(args, "--reply-to", optionalString(payload, "reply_to"));
+  return args;
+}
+
+/**
+ * An answer inside an existing thread.
+ *
+ * `gmail send --reply-to-message-id` rather than `gmail reply`: the latter addresses whatever the
+ * original's Reply-To says, which the sender controls, and on a message AdminBot itself sent it
+ * would answer AdminBot. Here the recipient is the one the server bound into the payload, and the
+ * flag only threads the mail (In-Reply-To, References, the Gmail thread). It stays on the
+ * `gmail.send` command path, so no new gog capability is enabled.
+ */
+function buildEmailReplyArgs(proposal: AdminBotStoredProposal): string[] {
+  const payload = requirePayload(proposal);
+  const replyTo = requireString(payload, "reply_to_message_id");
+  const args = buildEmailArgs(proposal, false);
+  args.push("--reply-to-message-id", replyTo);
   return args;
 }
 

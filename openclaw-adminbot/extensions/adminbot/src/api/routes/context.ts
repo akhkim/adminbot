@@ -2,6 +2,7 @@ import type {
   CalendarMembershipReader,
   CalendarAccessReader,
 } from "../../connectors/calendar-membership.js";
+import type { MailThreadReader } from "../../connectors/gmail-threads.js";
 import type { PaperMentorReviewRequester } from "../../connectors/papermentor-review.js";
 import type { PaperMentorUploadReviewer } from "../../connectors/papermentor-uploads.js";
 // What every route is handed: the principal the request resolved to, the service and its
@@ -9,6 +10,7 @@ import type { PaperMentorUploadReviewer } from "../../connectors/papermentor-upl
 //
 // Cut from server.ts. Types only, so any route module may import it without a cycle.
 import type { PdfReferenceChecker } from "../../connectors/reference-check.js";
+import type { SlackConversationReader } from "../../connectors/slack-conversations.js";
 import type { AdminBotDriveProbe } from "../../contracts/drive-links.js";
 import type { OpenReviewSubmissionReader } from "../../contracts/openreview-citation-checks.js";
 import type { AdminBotArtifactProbe } from "../../contracts/paper-artifact-links.js";
@@ -28,6 +30,7 @@ import type { MemberDraftStore } from "../../persistence/member-drafts.js";
 import type { AdminBotPrivacyBroker } from "../../privacy/broker.js";
 import { createLocalChat } from "../../privacy/local-chat.js";
 import type { AdminBotSensitiveInfoDocument } from "../../privacy/sensitive-info-doc.js";
+import type { FieldUpdateParser } from "../../workflows/field-updates/parse.js";
 import type { AdminBotApiTokenService } from "../../workflows/identity/api-tokens.js";
 import {
   AdminBotAuthService,
@@ -118,6 +121,9 @@ export type AdminBotRouteContext = {
   readCalendarAccess?: CalendarAccessReader;
   readActiveChannels?: ActiveChannelReader;
   readSlackDirectory?: SlackDirectoryReader;
+  readMailThreads?: MailThreadReader;
+  readSlackConversation?: SlackConversationReader;
+  parseFieldUpdate?: FieldUpdateParser;
   slackPlaceholderUserIds?: ReadonlySet<string>;
   fetchSlackChannelNames?: () => Promise<string[]>;
   readCalendarEvents?: import("../../workflows/calendar/events.js").CalendarEventsReader;
@@ -452,6 +458,12 @@ export type AdminBotMockServiceOptions = {
   readActiveChannels?: ActiveChannelReader;
   // The whole Slack workspace (users.list) for the daily roster sync; unset answers 503.
   readSlackDirectory?: SlackDirectoryReader;
+  // The mail AdminBot exchanged with a member (read-only gog search); unset answers 503.
+  readMailThreads?: MailThreadReader;
+  // AdminBot's DM with one member (read-only Slack Web API); unset answers 503.
+  readSlackConversation?: SlackConversationReader;
+  // Reads a plain-language field update. Unset uses the local model (field-updates/parse.ts).
+  parseFieldUpdate?: FieldUpdateParser;
   // Slack user IDs an admin has marked as placeholder/test accounts (ADMINBOT_SLACK_PLACEHOLDER_USER_IDS).
   slackPlaceholderUserIds?: ReadonlySet<string>;
   // Every open public channel name in the workspace, for the project form's "this channel already

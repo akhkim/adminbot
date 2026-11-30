@@ -39,6 +39,11 @@ export const adminBotActionTypes = [
   "calendar.cancel",
   "email.draft",
   "email.send",
+  // An answer inside an existing Gmail thread, sent from the view that shows the thread (the
+  // member page, an Email Review row). Its own type rather than `email.send` so the audit log says
+  // it was a reply, and so the connector can insist on the message it answers: the payload carries
+  // the Gmail message id and gog threads the mail with In-Reply-To and References.
+  "email.reply",
   // The onboarding guide for one person, sent through the same path the Onboarding tab uses.
   //
   // Its own type rather than `email.send` because sending it is not only sending: the path mints a
