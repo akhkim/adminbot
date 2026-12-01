@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { calendarMembershipReader } from "../connectors/calendar-membership.js";
 import { createGogAdminBotExecutor } from "../connectors/gog.js";
 import { resolveGroupMeetingEventId } from "../contracts/group-meeting.js";
-import { hasLabCalendarAccess, isRestrictedCalendarEvent } from "./service.calendar-membership.js";
+import {
+  hasLabCalendarAccess,
+  ineligibleCalendarEmails,
+  isRestrictedCalendarEvent,
+} from "./service.calendar-membership.js";
 import { AdminBotMemoryStore, AdminBotService } from "./service.js";
 
 const CALENDAR = "lab@example.org";
@@ -607,3 +611,57 @@ it("recognizes Monday occurrences and split series without matching unrelated ev
   expect(isRestrictedCalendarEvent(`${id}_unrelated`)).toBe(false);
   expect(isRestrictedCalendarEvent("social")).toBe(false);
 });
+
+describe("professors on the lab calendar", () => {
+  const member = (id: string, member_type: string, role?: string) => ({
+    id,
+    name: id,
+    member_type,
+    email: `${id}@example.org`,
+    ...(role ? { role } : {}),
+  });
+
+  it("never removes a professor, whatever their Member Type", () => {
+    const ineligible = ineligibleCalendarEmails([
+      member("prof", "coauthor-minor", "Professor"),
+      member("prof-too", "external-prof", "Postdoc, Professor"),
+      member("student", "coauthor-minor", "PhD Student"),
+    ]);
+    expect(ineligible.has("prof@example.org")).toBe(false);
+    expect(ineligible.has("prof-too@example.org")).toBe(false);
+    // Everyone else the type rule leaves out is still removable.
+    expect(ineligible.has("student@example.org")).toBe(true);
+  });
+
+  it("keeps a professor's existing share but never grants one", async () => {
+    vi.stubEnv("ADMINBOT_LAB_CALENDAR_ID", CALENDAR);
+    try {
+      const store = new AdminBotMemoryStore();
+      const execute = vi.fn(async () => ({ handled: true }));
+      const service = new AdminBotService(store, { executor: { execute } });
+      for (const id of ["prof-on", "prof-off"]) {
+        service.upsertLabMember({
+          ...member(id, "coauthor-minor", "Professor"),
+          calendar_email: `${id}@gmail.com`,
+        });
+      }
+      service.upsertLabMember({ ...member("minor", "coauthor-minor", "PhD Student"), calendar_email: "minor@gmail.com" });
+      const result = await service.syncLabCalendarMembership(
+        CALENDAR,
+        async () => [],
+        async () => [
+          { id: "p", role: "reader", scope: { type: "user", value: "prof-on@example.org" } },
+          { id: "m", role: "reader", scope: { type: "user", value: "minor@example.org" } },
+        ],
+      );
+      expect(result.failed).toEqual([]);
+      // The professor who is on the calendar stays; the non-professor coauthor is taken off.
+      expect(result.revoked.map((row) => row.email)).toEqual(["minor@example.org"]);
+      // And the professor who is not on it is not added.
+      expect(result.granted).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
