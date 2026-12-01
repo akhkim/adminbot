@@ -107,6 +107,11 @@ import {
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
+import {
+  createMeetingCheckinLimiter,
+  MEETING_CHECKIN_PREFIX,
+  serveMeetingCheckin,
+} from "./server.meeting-checkin.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";
 import {
   handlePaperMentorAffiliations,
@@ -630,6 +635,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     refusedOrigins: new Set<string>(),
     anonymousRateLimiter: createAnonymousRateLimiter(),
     publicDeadlineLimiter: createPublicDeadlineLimiter(),
+    meetingCheckinLimiter: createMeetingCheckinLimiter(),
     trustProxyHeaders:
       options.trustProxyHeaders ?? trimmedEnv(process.env.ADMINBOT_TRUST_PROXY) === "1",
     memberApproverIds:
@@ -755,6 +761,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
 function serviceOptions(options: AdminBotMockServiceOptions): AdminBotServiceOptions {
   return {
     deadlineDataset: () => readDeadlineDataset(),
+    ...(options.now ? { now: options.now } : {}),
     ...(typeof options.auditRetentionDays === "number"
       ? { auditRetentionDays: options.auditRetentionDays }
       : {}),
@@ -781,6 +788,21 @@ function serviceOptions(options: AdminBotMockServiceOptions): AdminBotServiceOpt
 
 async function routeRequest(req: IncomingMessage, res: ServerResponse, ctx: AdminBotRouteContext) {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  // The public meeting check-in page (./server.meeting-checkin.ts). Ahead of the CORS gate: its
+  // own form posts carry this service's Origin, and it sends no CORS headers for anyone to read.
+  if (
+    url.pathname.startsWith(MEETING_CHECKIN_PREFIX) &&
+    (await serveMeetingCheckin(
+      req,
+      res,
+      url,
+      ctx.service,
+      ctx.meetingCheckinLimiter,
+      remoteIp(req, ctx.trustProxyHeaders),
+    ))
+  ) {
+    return;
+  }
   if (!applyCors(req, res, ctx.allowedOrigins, ctx.refusedOrigins)) {
     sendJson(res, 403, { error: { message: "origin is not allowed" } });
     return;

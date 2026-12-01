@@ -304,6 +304,46 @@ export const meetingsRoutes: readonly Route[] = [
       );
     }),
   ),
+  // The meeting check-in link (kernel/service.meeting-checkins.ts). Admin only: who checked in is
+  // a roster, and the link's Zoom address is what the public page withholds until a check-in.
+  get(
+    "/meeting-checkins",
+    adminSessionOnly(({ res, ctx, url }) => {
+      const date = url.searchParams.get("date") ?? undefined;
+      sendServiceResult(
+        res,
+        ctx.service.meetingCheckins().overview(url.searchParams.get("series") ?? "", date),
+      );
+    }),
+  ),
+  post(
+    "/meeting-checkins/links",
+    adminSessionOnly(async ({ req, res, ctx, principal }) => {
+      const body = readRecord(await readJson(req, 16 * 1024));
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .saveLink(body, principal.kind === "member" ? principal.member.id : "service"),
+      );
+    }),
+  ),
+  put(
+    /^\/meeting-checkins\/([^/]+)\/member$/u,
+    adminSessionOnly(async ({ req, res, ctx, principal, params }) => {
+      const body = readRecord(await readJson(req, 16 * 1024));
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .mapCheckin(
+            decodeURIComponent(params[1]),
+            asString(body.member_id),
+            principal.kind === "member" ? principal.member.id : "service",
+          ),
+      );
+    }),
+  ),
 ];
 
 /**

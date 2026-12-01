@@ -12,6 +12,9 @@
 import {
   createMeeting,
   fetchMeeting,
+  fetchMeetingCheckins,
+  mapMeetingCheckin,
+  saveMeetingCheckinLink,
   fetchMeetingAttendanceNudges,
   fetchMeetings,
   fetchMeetingSeries,
@@ -19,6 +22,8 @@ import {
   saveMeetingAttendance,
   sendMeetingAttendanceNudges,
   type MeetingAttendee,
+  type MeetingCheckinEntries,
+  type MeetingCheckinLinkInput,
   type MeetingRecord,
   type MeetingRosters,
   type MeetingSeriesPages,
@@ -407,4 +412,110 @@ export async function sendAdminBotMeetingNudges(host: AdminBotHost): Promise<voi
     return;
   }
   await loadAdminBotMeetingNudges(host);
+}
+
+// ---------------------------------------------------------------------------
+// Check-in links (admin)
+//
+// One link per series. Read when an admin opens the series, and replaced from each write's reply,
+// so the list of who checked in is never older than the last thing the admin did.
+// ---------------------------------------------------------------------------
+
+function setCheckins(
+  host: AdminBotHost,
+  topic: string,
+  entry: MeetingCheckinEntries[string] | undefined,
+): void {
+  const { [topic]: _previous, ...rest } = host.adminBotMeetingCheckins ?? {};
+  host.adminBotMeetingCheckins = entry ? { ...rest, [topic]: entry } : rest;
+  host.requestUpdate?.();
+}
+
+/** Read a series' check-in link and its latest meeting day's check-ins. */
+export async function loadAdminBotMeetingCheckins(
+  host: AdminBotHost,
+  topic: string,
+): Promise<void> {
+  const stored = loadStoredMemberSession();
+  if (!stored || host.adminBotMeetingCheckins?.[topic]?.loading) {
+    return;
+  }
+  const held = host.adminBotMeetingCheckins?.[topic];
+  const pending = { ...held, loading: true };
+  setCheckins(host, topic, pending);
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await fetchMeetingCheckins(topic, stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken) || host.adminBotMeetingCheckins?.[topic] !== pending) {
+    return;
+  }
+  setCheckins(
+    host,
+    topic,
+    result.ok
+      ? { overview: result.value }
+      : { ...held, error: failureText(result, "Could not load check-ins.", baseUrl) },
+  );
+}
+
+/** Create or change a series' link, then re-read the series so the page shows the saved link. */
+export async function saveAdminBotMeetingCheckinLink(
+  host: AdminBotHost,
+  input: MeetingCheckinLinkInput,
+): Promise<boolean> {
+  const stored = loadStoredMemberSession();
+  if (!stored) {
+    return false;
+  }
+  const held = host.adminBotMeetingCheckins?.[input.topic];
+  setCheckins(host, input.topic, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await saveMeetingCheckinLink(input, stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return false;
+  }
+  if (!result.ok) {
+    setCheckins(host, input.topic, {
+      ...held,
+      error: failureText(result, "Could not save the check-in link.", baseUrl),
+    });
+    return false;
+  }
+  setCheckins(host, input.topic, {
+    overview: {
+      checkins: [],
+      unmatched: [],
+      occurrence_date: null,
+      ...held?.overview,
+      link: result.value,
+    },
+  });
+  await loadAdminBotMeetingCheckins(host, input.topic);
+  return true;
+}
+
+/** Say which member an unmatched name was; the reply is the day's refreshed list. */
+export async function mapAdminBotMeetingCheckin(
+  host: AdminBotHost,
+  topic: string,
+  checkinId: string,
+  memberId: string,
+): Promise<void> {
+  const stored = loadStoredMemberSession();
+  if (!stored || !memberId) {
+    return;
+  }
+  const held = host.adminBotMeetingCheckins?.[topic];
+  setCheckins(host, topic, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await mapMeetingCheckin(checkinId, memberId, stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return;
+  }
+  setCheckins(
+    host,
+    topic,
+    result.ok
+      ? { overview: result.value }
+      : { ...held, error: failureText(result, "Could not map that name.", baseUrl) },
+  );
 }

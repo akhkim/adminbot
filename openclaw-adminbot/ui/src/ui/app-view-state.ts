@@ -535,6 +535,7 @@ export type AppViewState = {
   adminBotMeetingNudgeBusy?: boolean;
   adminBotMeetingNudgeError?: string | null;
   adminBotMeetingRosters?: MeetingRosters;
+  adminBotMeetingCheckins?: import("./adminbot/api/meetings.ts").MeetingCheckinEntries;
   adminBotMemberDetails?: import("./adminbot/controllers/member-detail.ts").AdminBotMemberDetails;
   adminBotDuplicatePairs?: import("./adminbot/controllers/member-detail.ts").AdminBotDuplicatePairs;
   // What the lab has told this member. Undefined is "not read yet"; [] is a real "nothing".

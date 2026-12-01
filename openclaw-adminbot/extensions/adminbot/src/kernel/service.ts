@@ -197,6 +197,10 @@ import type { LabHelpInterest } from "../contracts/lab-sharing-interest.js";
 import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
+import type {
+  AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinLink,
+} from "../contracts/meeting-checkins.js";
 import {
   findDuplicateMembers,
   absorbedIdentity,
@@ -630,6 +634,7 @@ import { LabSharingInvites } from "./service.lab-sharing-invites.js";
 import { LabSharingService } from "./service.lab-sharing.js";
 import { LabTravelService } from "./service.lab-travel.js";
 import { inviteLocalLunches } from "./service.local-lunches.js";
+import { MeetingCheckinService } from "./service.meeting-checkins.js";
 import { type IntroRunResult, MeetupService } from "./service.meetups.js";
 import {
   paperImpactSlotWrite,
@@ -948,6 +953,17 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   deleteMeeting(meetingId: string): boolean;
   /** Changes on every meeting write, like paperVersion. */
   meetingVersion?(): string;
+  /** Meeting check-in links and check-ins. See persistence/meeting-checkins.ts. */
+  saveMeetingCheckinLink(link: AdminBotMeetingCheckinLink): void;
+  getMeetingCheckinLink(id: string): AdminBotMeetingCheckinLink | undefined;
+  getMeetingCheckinLinkBySeries(seriesKey: string): AdminBotMeetingCheckinLink | undefined;
+  /** False when `personKey` already checked in on that link that day. */
+  insertMeetingCheckin(checkin: AdminBotMeetingCheckin, personKey: string): boolean;
+  /** One day's check-ins, earliest first. */
+  listMeetingCheckins(linkId: string, occurrenceDate: string): AdminBotMeetingCheckin[];
+  getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined;
+  /** Attribute a check-in to a member; a duplicate of that member's own row is dropped. */
+  mapMeetingCheckin(id: string, memberId: string): boolean;
   hasAttachedMeetingArtifact(fileId: string): boolean;
   recordMeetingArtifact(record: AdminBotMeetingArtifactRecord): void;
   /**
@@ -7541,6 +7557,15 @@ export class AdminBotService {
     );
   }
 
+  /** The meeting check-in link (kernel/service.meeting-checkins.ts). */
+  meetingCheckins() {
+    return new MeetingCheckinService(
+      this.store,
+      (event) => this.recordAudit(event),
+      this.options.now,
+    );
+  }
+
   /** The member Travel tab: conference RSVPs, trips and the opt-in location sharing. */
   labTravel() {
     return new LabTravelService(
@@ -11951,10 +11976,10 @@ export class AdminBotService {
     const startedAt = unchangedHistoricalDate
       ? input.started_at
       : normalizedMeetingStartedAt(input.started_at)!;
-    const stored = mergeMeeting(
-      existing,
-      { ...input, started_at: startedAt },
-      new Date().toISOString(),
+    // Check-ins made through the series' link while people were joining ride along with every
+    // write, so a record filed after the meeting picks up who checked in before it existed.
+    const stored = this.meetingCheckins().foldIntoRecord(
+      mergeMeeting(existing, { ...input, started_at: startedAt }, new Date().toISOString()),
     );
     this.store.saveMeeting(stored);
     this.recordAudit({

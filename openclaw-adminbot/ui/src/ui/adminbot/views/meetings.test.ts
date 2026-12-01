@@ -635,3 +635,116 @@ describe("the recordings archive panel", () => {
     expect(link?.getAttribute("rel")).toContain("noopener");
   });
 });
+
+describe("meeting check-in link (admin)", () => {
+  const LINK = {
+    id: "k3Xy9Qa",
+    topic: "Weekly Lab Meeting",
+    zoom_join_url: "https://utoronto.zoom.us/j/1234567890?pwd=abc",
+    weekday: 1,
+    time: "09:30",
+    timezone: "America/Toronto",
+    window_before_min: 10,
+    window_after_min: 5,
+  };
+  const checkins = (onMap = vi.fn()) => ({
+    entries: {
+      [WEEKLY.topic]: {
+        overview: {
+          link: LINK,
+          occurrence_date: "2026-11-30",
+          checkins: [
+            {
+              id: "c1",
+              occurrence_date: "2026-11-30",
+              display_name: "Ada Lovelace",
+              member_id: "m-ada",
+              status: "on_time" as const,
+              checked_in_at: "2026-11-30T14:27:00.000Z",
+            },
+            {
+              id: "c2",
+              occurrence_date: "2026-11-30",
+              display_name: "AL (iPad)",
+              status: "late" as const,
+              checked_in_at: "2026-11-30T14:52:00.000Z",
+            },
+          ],
+          unmatched: [],
+        },
+      },
+    },
+    baseUrl: "https://adminbot.example.org/",
+    onLoad: vi.fn(),
+    onSaveLink: vi.fn(),
+    onMap,
+  });
+
+  it("shows the link with a copy button, who checked in, and a match control for strangers", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const onMap = vi.fn();
+    const view = renderView({
+      viewerIsAdmin: true,
+      members: [
+        { id: "m-ada", name: "Ada Lovelace" },
+        { id: "m-grace", name: "Grace Hopper" },
+      ],
+      checkins: checkins(onMap),
+    });
+
+    const url = "https://adminbot.example.org/m/k3Xy9Qa";
+    expect(view.querySelector('[data-testid="meetings-checkin-url"]')?.textContent).toBe(url);
+    // The Zoom address is the admin's to see, but it is only in the edit form, never the link row.
+    expect(view.querySelector(".meetings__checkin-link")?.textContent).not.toContain("zoom.us");
+    view.querySelector<HTMLButtonElement>('[data-testid="meetings-checkin-copy"]')?.click();
+    expect(writeText).toHaveBeenCalledWith(url);
+    expect(view.textContent).toContain("09:20–09:35");
+
+    const rows = [...view.querySelectorAll('[data-testid="meetings-checkin-row"]')];
+    expect(rows.map((row) => row.textContent?.replace(/\s+/gu, " ").trim())).toEqual([
+      expect.stringContaining("Ada Lovelace"),
+      expect.stringContaining("AL (iPad)"),
+    ]);
+    expect(rows[0]?.textContent).toContain("09:27 · on time");
+    expect(rows[1]?.textContent).toContain("09:52 · late");
+    // The checklist: on time, late, and the roster members nobody has seen yet.
+    const text = (id: string) =>
+      view.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/gu, " ").trim();
+    expect(text("meetings-checkin-onTime")).toContain("On time (1)");
+    expect(text("meetings-checkin-onTime")).toContain("Ada Lovelace");
+    expect(text("meetings-checkin-late")).toContain("Late (1)");
+    expect(text("meetings-checkin-late")).toContain("AL (iPad)");
+    expect(text("meetings-checkin-missing")).toBe("Not checked in (1) Grace Hopper");
+    // Only the unmatched name carries a match control.
+    expect(rows[0]?.querySelector("select")).toBeNull();
+    const form = rows[1]?.querySelector<HTMLFormElement>("form");
+    const select = form?.querySelector("select");
+    expect(select).not.toBeNull();
+    select!.value = "m-ada";
+    form!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(onMap).toHaveBeenCalledWith(WEEKLY.topic, "c2", "m-ada");
+  });
+
+  it("offers to create a link when the series has none", () => {
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkins: {
+        ...checkins(),
+        entries: {
+          [WEEKLY.topic]: {
+            overview: { link: null, occurrence_date: null, checkins: [], unmatched: [] },
+          },
+        },
+      },
+    });
+    expect(view.querySelector('[data-testid="meetings-checkin-url"]')).toBeNull();
+    expect(view.querySelector('[data-testid="meetings-checkin-form"]')).not.toBeNull();
+    expect(view.textContent).toContain("Create a check-in link");
+  });
+
+  it("renders nothing of it for a member", () => {
+    const view = renderView();
+    expect(view.querySelector('[data-testid="meetings-checkin"]')).toBeNull();
+  });
+});

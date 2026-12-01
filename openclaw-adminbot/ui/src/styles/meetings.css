@@ -163,3 +163,104 @@
   margin-top: var(--space-3);
   max-width: 32rem;
 }
+
+/* The admin's check-in link at the top of a series: a row for the link, a quiet line for the
+   window, then who checked in as ruled rows. A hairline under it parts it from the recordings. */
+.meetings__checkin {
+  margin-top: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.meetings__checkin-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+}
+
+.meetings__checkin-label {
+  font-weight: 600;
+}
+
+.meetings__checkin-link code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.meetings__checkin-window {
+  margin: var(--space-1) 0 0;
+  font-size: var(--control-ui-text-sm);
+}
+
+.meetings__checkins {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meetings__checkin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.meetings__checkin-group {
+  margin-top: var(--space-3);
+}
+
+.meetings__checkin-grouphead {
+  margin: 0 0 var(--space-1);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 600;
+}
+
+.meetings__checkin-grouphead.onTime {
+  color: var(--ok);
+}
+
+.meetings__checkin-grouphead.late {
+  color: var(--warn);
+}
+
+.meetings__checkin-none,
+.meetings__checkin-missing {
+  margin: 0;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--control-ui-text-sm);
+}
+
+.meetings__checkin-name {
+  font-weight: 500;
+}
+
+.meetings__checkin-map {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-left: auto;
+}
+
+.meetings__checkin-edit {
+  margin-top: var(--space-3);
+}
+
+.meetings__checkin-edit > summary {
+  cursor: pointer;
+  font-size: 0.9em;
+}
+
+.meetings__checkin-edit form {
+  margin-top: var(--space-3);
+  max-width: 32rem;
+}
+
+.meetings__checkin-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-2) var(--space-3);
+}

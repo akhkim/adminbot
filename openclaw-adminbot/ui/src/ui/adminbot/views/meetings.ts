@@ -7,6 +7,9 @@ import type {
   MeetingAttendanceNudgePreview,
   MeetingAttendanceNudgeResult,
   MeetingAttendee,
+  MeetingCheckin,
+  MeetingCheckinEntries,
+  MeetingCheckinLinkInput,
   MeetingRecord,
   MeetingRosters,
   MeetingSeries,
@@ -76,6 +79,18 @@ export type AdminBotMeetingsProps = {
    * who has been missing meetings reads the calendar, so it is not something to do on every load
    * of a tab most people open to watch a recording.
    */
+  /**
+   * Admin only: each series' check-in link (`<baseUrl>/m/<id>`) and who checked in on its latest
+   * meeting day. Read when the series opens; a member's view has no such section.
+   */
+  checkins?: {
+    entries: MeetingCheckinEntries;
+    /** The AdminBot service address the public link lives on. */
+    baseUrl: string;
+    onLoad: (topic: string) => void;
+    onSaveLink: (input: MeetingCheckinLinkInput) => void;
+    onMap: (topic: string, checkinId: string, memberId: string) => void;
+  };
   nudge?: {
     preview: MeetingAttendanceNudgePreview | null;
     result: MeetingAttendanceNudgeResult | null;
@@ -209,6 +224,9 @@ function attendanceSourceLabel(source: MeetingAttendee["source"]): string {
   }
   if (source === "video_snapshot") {
     return t("adminbotMeetings.sourceSnapshot");
+  }
+  if (source === "checkin") {
+    return t("adminbotMeetings.sourceCheckin");
   }
   return source === "transcript"
     ? t("adminbotMeetings.sourceTranscript")
@@ -473,6 +491,9 @@ function renderSeries(props: AdminBotMeetingsProps, series: MeetingSeries, index
       @toggle=${(event: Event) => {
         if ((event.currentTarget as HTMLDetailsElement).open) {
           props.onOpenSeries(series.key);
+          if (props.checkins && !props.checkins.entries[series.topic]) {
+            props.checkins.onLoad(series.topic);
+          }
         }
       }}
     >
@@ -485,6 +506,7 @@ function renderSeries(props: AdminBotMeetingsProps, series: MeetingSeries, index
           · ${t("adminbotMeetings.seriesLatest", { date: formatDay(series.latest_started_at) })}
         </span>
       </summary>
+      ${props.checkins ? renderCheckinSection(props, props.checkins, series.topic) : nothing}
       ${page?.error ? html`<p class="callout danger" role="alert">${page.error}</p>` : nothing}
       ${!page || (page.loading && meetings.length === 0)
         ? renderSkeleton({
@@ -520,6 +542,306 @@ function renderSeries(props: AdminBotMeetingsProps, series: MeetingSeries, index
         : nothing}
     </details>
   `;
+}
+
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+/** "09:30" shifted by `delta` minutes, clamped to the day. */
+function shiftClock(time: string, delta: number): string {
+  const match = /^(\d{1,2}):(\d{2})$/u.exec(time);
+  if (!match) {
+    return time;
+  }
+  const total = Math.min(
+    24 * 60 - 1,
+    Math.max(0, Number(match[1]) * 60 + Number(match[2]) + delta),
+  );
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** The public address an admin pastes into the invite. */
+export function meetingCheckinUrl(baseUrl: string, id: string): string {
+  return `${baseUrl.replace(/\/+$/u, "")}/m/${encodeURIComponent(id)}`;
+}
+
+function copyCheckinUrl(event: Event, url: string) {
+  const button = event.currentTarget as HTMLButtonElement;
+  void navigator.clipboard?.writeText(url).then(() => {
+    button.textContent = t("adminbotMeetings.checkin.copied");
+    setTimeout(() => {
+      button.textContent = t("adminbotMeetings.checkin.copy");
+    }, 1500);
+  });
+}
+
+function meetingClock(iso: string, timezone: string): string {
+  const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+  try {
+    return new Date(iso).toLocaleTimeString([], { ...options, timeZone: timezone });
+  } catch {
+    return new Date(iso).toLocaleTimeString([], options);
+  }
+}
+
+/**
+ * The day's checklist: who came on time, who came late, and which lab members have not checked in.
+ * "Not checked in" is the roster minus the matched check-ins, so an unmatched name stays on it
+ * until an admin matches it.
+ */
+function renderCheckinChecklist(
+  props: AdminBotMeetingsProps,
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+  date: string,
+  list: readonly MeetingCheckin[],
+  busy: boolean,
+  timezone: string,
+) {
+  const onTime = list.filter((checkin) => checkin.status !== "late");
+  const late = list.filter((checkin) => checkin.status === "late");
+  const arrived = new Set(
+    list.flatMap((checkin) => (checkin.member_id ? [checkin.member_id] : [])),
+  );
+  const missing = props.members.filter((member) => !arrived.has(member.id));
+  const group = (key: "onTime" | "late", rows: readonly MeetingCheckin[]) => html`<div
+    class="meetings__checkin-group"
+    data-testid=${`meetings-checkin-${key}`}
+  >
+    <h5 class="meetings__checkin-grouphead ${key}">
+      ${t(`adminbotMeetings.checkin.${key}Group`, { count: String(rows.length) })}
+    </h5>
+    ${rows.length
+      ? html`<ul class="meetings__checkins">
+          ${repeat(
+            rows,
+            (checkin) => checkin.id,
+            (checkin) => renderCheckinRow(props, checkins, topic, checkin, busy, timezone),
+          )}
+        </ul>`
+      : html`<p class="muted meetings__checkin-none">${t("adminbotMeetings.checkin.nobody")}</p>`}
+  </div>`;
+  return html`<h4 class="meetings__subhead">${t("adminbotMeetings.checkin.day", { date })}</h4>
+    ${group("onTime", onTime)} ${group("late", late)}
+    <div class="meetings__checkin-group" data-testid="meetings-checkin-missing">
+      <h5 class="meetings__checkin-grouphead missing">
+        ${t("adminbotMeetings.checkin.missingGroup", { count: String(missing.length) })}
+      </h5>
+      ${missing.length
+        ? html`<p class="meetings__checkin-missing">
+            ${missing.map((member) => member.name).join(", ")}
+          </p>`
+        : html`<p class="muted meetings__checkin-none">
+            ${t("adminbotMeetings.checkin.everyone")}
+          </p>`}
+    </div>`;
+}
+
+function renderCheckinRow(
+  props: AdminBotMeetingsProps,
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+  checkin: MeetingCheckin,
+  busy: boolean,
+  timezone: string,
+) {
+  // The meeting's own clock, as the person checking in saw it on the confirmation.
+  const time = meetingClock(checkin.checked_in_at, timezone);
+  const status =
+    checkin.status === "late"
+      ? t("adminbotMeetings.checkin.late")
+      : t("adminbotMeetings.checkin.onTime");
+  return html`<li class="meetings__checkin-row" data-testid="meetings-checkin-row">
+    <span class="meetings__checkin-name">${checkin.display_name}</span>
+    <span class="muted">${time} · ${status}</span>
+    ${checkin.member_id
+      ? nothing
+      : html`<form
+          class="meetings__checkin-map"
+          data-testid="meetings-checkin-unmatched"
+          @submit=${(event: Event) => {
+            event.preventDefault();
+            const value = new FormData(event.currentTarget as HTMLFormElement).get("member_id");
+            if (typeof value === "string" && value) {
+              checkins.onMap(topic, checkin.id, value);
+            }
+          }}
+        >
+          <select
+            name="member_id"
+            required
+            aria-label=${t("adminbotMeetings.checkin.mapTo", { name: checkin.display_name })}
+          >
+            <option value="">${t("adminbotMeetings.checkin.unmatched")}</option>
+            ${props.members.map(
+              (member) => html`<option value=${member.id}>${member.name}</option>`,
+            )}
+          </select>
+          <button class="btn btn--sm" type="submit" ?disabled=${busy}>
+            ${t("adminbotMeetings.checkin.map")}
+          </button>
+        </form>`}
+  </li>`;
+}
+
+function renderCheckinForm(
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+  link: MeetingCheckinOverviewLink,
+  busy: boolean,
+) {
+  const submit = (event: Event) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget as HTMLFormElement);
+    const field = (name: string): string => {
+      const value = data.get(name);
+      return typeof value === "string" ? value.trim() : "";
+    };
+    const zoom = field("zoom_join_url");
+    if (!zoom) {
+      return;
+    }
+    checkins.onSaveLink({
+      topic,
+      zoom_join_url: zoom,
+      weekday: Number(field("weekday")),
+      time: field("time"),
+      timezone: field("timezone"),
+      window_before_min: Number(field("window_before_min")),
+      window_after_min: Number(field("window_after_min")),
+    });
+  };
+  const timezone = link?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return html`<details class="adminbot-fold meetings__checkin-edit" ?open=${!link}>
+    <summary>
+      ${link ? t("adminbotMeetings.checkin.edit") : t("adminbotMeetings.checkin.create")}
+    </summary>
+    <form class="adminbot-form" data-testid="meetings-checkin-form" @submit=${submit}>
+      <label class="adminbot-form__field">
+        <span>${t("adminbotMeetings.checkin.zoomUrl")}</span>
+        <input
+          name="zoom_join_url"
+          type="url"
+          required
+          placeholder="https://…zoom.us/j/…"
+          .value=${link?.zoom_join_url ?? ""}
+        />
+      </label>
+      <div class="meetings__checkin-fields">
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.weekday")}</span>
+          <select name="weekday">
+            ${WEEKDAY_NAMES.map(
+              (name, day) =>
+                html`<option value=${String(day)} ?selected=${(link?.weekday ?? 1) === day}>
+                  ${name}
+                </option>`,
+            )}
+          </select>
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.time")}</span>
+          <input name="time" type="time" required .value=${link?.time ?? "09:30"} />
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.timezone")}</span>
+          <input name="timezone" required .value=${timezone} />
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.before")}</span>
+          <input
+            name="window_before_min"
+            type="number"
+            min="0"
+            max="180"
+            .value=${String(link?.window_before_min ?? 10)}
+          />
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.after")}</span>
+          <input
+            name="window_after_min"
+            type="number"
+            min="0"
+            max="180"
+            .value=${String(link?.window_after_min ?? 5)}
+          />
+        </label>
+      </div>
+      <div class="adminbot-form__actions">
+        <button class="btn btn--sm primary" type="submit" ?disabled=${busy}>
+          ${busy ? t("adminbotMeetings.checkin.saving") : t("adminbotMeetings.checkin.save")}
+        </button>
+      </div>
+    </form>
+  </details>`;
+}
+
+type MeetingCheckinOverviewLink = NonNullable<MeetingCheckinEntries[string]["overview"]>["link"];
+
+/**
+ * Admin only: the series' check-in link with a copy button, who checked in on its latest meeting
+ * day, and a match control on each name that did not resolve to a member. Rows and a hairline, no
+ * box: it sits at the top of the series as the thing an admin does before the meeting.
+ */
+function renderCheckinSection(
+  props: AdminBotMeetingsProps,
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+) {
+  const entry = checkins.entries[topic];
+  if (!entry || (entry.loading && !entry.overview)) {
+    return nothing;
+  }
+  const overview = entry.overview;
+  const link = overview?.link ?? null;
+  const busy = Boolean(entry.busy || entry.loading);
+  const url = link ? meetingCheckinUrl(checkins.baseUrl, link.id) : "";
+  const list = overview?.checkins ?? [];
+  return html`<section class="meetings__checkin" data-testid="meetings-checkin">
+    ${entry.error ? html`<p class="callout danger" role="alert">${entry.error}</p>` : nothing}
+    ${link
+      ? html`<div class="meetings__checkin-link">
+            <span class="meetings__checkin-label">${t("adminbotMeetings.checkin.title")}</span>
+            <code data-testid="meetings-checkin-url">${url}</code>
+            <button
+              class="btn btn--sm"
+              type="button"
+              data-testid="meetings-checkin-copy"
+              @click=${(event: Event) => copyCheckinUrl(event, url)}
+            >
+              ${t("adminbotMeetings.checkin.copy")}
+            </button>
+          </div>
+          <p class="muted meetings__checkin-window">
+            ${t("adminbotMeetings.checkin.window", {
+              from: shiftClock(link.time, -link.window_before_min),
+              to: shiftClock(link.time, link.window_after_min),
+              weekday: WEEKDAY_NAMES[link.weekday] ?? "",
+              timezone: link.timezone,
+            })}
+          </p>`
+      : nothing}
+    ${link && overview?.occurrence_date
+      ? renderCheckinChecklist(
+          props,
+          checkins,
+          topic,
+          overview.occurrence_date,
+          list,
+          busy,
+          link.timezone,
+        )
+      : nothing}
+    ${renderCheckinForm(checkins, topic, link, busy)}
+  </section>`;
 }
 
 /**

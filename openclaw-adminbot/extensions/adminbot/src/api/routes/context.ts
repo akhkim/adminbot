@@ -51,6 +51,7 @@ import type { AcceptanceSheet } from "../acceptance-sheet.js";
 import type { CallSheetSource } from "../call-sheet-config.js";
 import type { createNotificationDraftHandler } from "../notification-drafts.js";
 import { createPdfReferenceCheckHandler } from "../pdf-reference-check.js";
+import type { MeetingCheckinLimiter } from "../server.meeting-checkin.js";
 import type { MemberSheetSource } from "../server.member-sheet.js";
 import type { DcsRosterSheetSource } from "../server.member-type-change.js";
 import { createPublicDeadlineLimiter } from "../server.public-deadline-proposals.js";
@@ -163,6 +164,7 @@ export type AdminBotRouteContext = {
   refusedOrigins: Set<string>;
   anonymousRateLimiter: AnonymousRateLimiter;
   publicDeadlineLimiter: ReturnType<typeof createPublicDeadlineLimiter>;
+  meetingCheckinLimiter: MeetingCheckinLimiter;
   // Only true when this process is known to sit behind a trusted reverse proxy (Render, Fly,
   // etc.) that sets X-Forwarded-For itself. Otherwise a caller could hand-write that header to
   // spoof the IP rate-limiting and login-location keys off of — see remoteIp().
@@ -240,6 +242,8 @@ export type DevicePairingApprover = (params: {
 export type AnonymousRateLimiter = { check(ip: string | undefined): boolean };
 
 export type AdminBotMockServiceOptions = {
+  /** The service clock (AdminBotServiceOptions.now); tests pin it. */
+  now?: () => Date;
   /** Pause between nudge campaign DMs (AdminBotServiceOptions.nudgeCampaignPaceMs); tests set 0. */
   nudgeCampaignPaceMs?: number;
   databasePath?: string;

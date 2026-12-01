@@ -53,7 +53,7 @@ export type MeetingAttendee = {
   member_id?: string;
   display_name: string;
   minutes?: number;
-  source: "participant_report" | "video_snapshot" | "transcript" | "manual";
+  source: "participant_report" | "video_snapshot" | "transcript" | "checkin" | "manual";
   present: boolean;
 };
 
@@ -268,6 +268,113 @@ export async function createMeeting(
     return { ok: false, ...calendarFailure(result.response, result.body) };
   }
   return { ok: true, value: result.body as MeetingRecord };
+}
+
+// ---------------------------------------------------------------------------
+// Meeting check-in links (`/m/<id>`)
+//
+// Mirrors extensions/adminbot/src/contracts/meeting-checkins.ts. Admin session only; the public
+// page itself is served by the service, not by this UI.
+// ---------------------------------------------------------------------------
+
+export type MeetingCheckinLink = {
+  id: string;
+  topic: string;
+  zoom_join_url: string;
+  /** 0 Sunday .. 6 Saturday. */
+  weekday: number;
+  time: string;
+  timezone: string;
+  window_before_min: number;
+  window_after_min: number;
+};
+
+export type MeetingCheckin = {
+  id: string;
+  occurrence_date: string;
+  display_name: string;
+  member_id?: string;
+  status: "on_time" | "late";
+  checked_in_at: string;
+};
+
+export type MeetingCheckinOverview = {
+  link: MeetingCheckinLink | null;
+  occurrence_date: string | null;
+  checkins: MeetingCheckin[];
+  unmatched: MeetingCheckin[];
+};
+
+export type MeetingCheckinLinkInput = {
+  topic: string;
+  zoom_join_url: string;
+  weekday?: number;
+  time?: string;
+  timezone?: string;
+  window_before_min?: number;
+  window_after_min?: number;
+};
+
+/** Per series topic: the admin's view of its check-in link, read when the series opens. */
+export type MeetingCheckinEntries = Record<
+  string,
+  { loading?: boolean; busy?: boolean; overview?: MeetingCheckinOverview; error?: string }
+>;
+
+async function checkinCall<T>(
+  baseUrl: string,
+  path: string,
+  method: "GET" | "POST" | "PUT",
+  sessionToken: string,
+  body?: unknown,
+): Promise<AuthResult<T>> {
+  const result = await authedJson(baseUrl, path, method, sessionToken, body);
+  if ("unreachable" in result) {
+    return { ok: false, kind: "unreachable" };
+  }
+  if (!result.response.ok) {
+    return { ok: false, ...calendarFailure(result.response, result.body) };
+  }
+  return { ok: true, value: result.body as T };
+}
+
+/** A series' check-in link and its latest meeting day's check-ins. */
+export function fetchMeetingCheckins(
+  seriesTopic: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins?series=${encodeURIComponent(seriesTopic)}`,
+    "GET",
+    sessionToken,
+  );
+}
+
+/** Create a series' link, or change the one it has (the token stays). */
+export function saveMeetingCheckinLink(
+  input: MeetingCheckinLinkInput,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinLink>> {
+  return checkinCall(baseUrl, "/meeting-checkins/links", "POST", sessionToken, input);
+}
+
+/** Say which member an unmatched check-in was; answers the day's refreshed overview. */
+export function mapMeetingCheckin(
+  checkinId: string,
+  memberId: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins/${encodeURIComponent(checkinId)}/member`,
+    "PUT",
+    sessionToken,
+    { member_id: memberId },
+  );
 }
 
 // ---------------------------------------------------------------------------
