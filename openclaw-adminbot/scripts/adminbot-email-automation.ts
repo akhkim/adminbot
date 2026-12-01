@@ -22,6 +22,11 @@ import {
 import { loadConfig } from "../src/config/config.js";
 import type { OpenClawConfig } from "../src/config/types/openclaw.js";
 import { resolveSecretInputString } from "../src/secrets/resolve-secret-input-string.js";
+import {
+  resolveCalendarEvent,
+  validTimeZone,
+  type ResolvedCalendarEvent,
+} from "./adminbot-calendar-timezones.js";
 import { downloadLinkedDriveFiles } from "./adminbot-drive-download.js";
 import { deliveryFailureReason, parseDeliveryFailure } from "./adminbot-email-bounce.js";
 import { adminbotServiceDatabasePath } from "./adminbot-service-database.js";
@@ -195,16 +200,7 @@ export type OnboardingDecision = "trial" | "direct" | "decline";
 
 type Classification = ModelClassification;
 
-type CalendarEvent = {
-  summary: string;
-  start: string;
-  end: string;
-  allDay: boolean;
-  description?: string;
-  location?: string;
-  startTimeZone?: string;
-  endTimeZone?: string;
-};
+type CalendarEvent = ResolvedCalendarEvent;
 
 type TalkEntry = {
   title: string;
@@ -1154,22 +1150,10 @@ function collectAttachmentParts(
   return result;
 }
 
-/**
- * The zone name if the runtime knows it, otherwise undefined.
- *
- * The model names zones from its own knowledge and sometimes invents one -- "Europe/Frankfurt" for
- * a Frankfurt departure. Passed through, that is an event Google rejects or labels wrongly. The
- * RFC3339 offset already fixes the instant, so dropping a bad name costs only the label.
- */
-export function validTimeZone(zone: string | null | undefined): string | undefined {
-  if (!zone) return undefined;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return zone;
-  } catch {
-    return undefined;
-  }
-}
+// The model names zones from its own knowledge and sometimes invents one -- "Europe/Frankfurt" for
+// a Frankfurt departure. validTimeZone drops those; resolveCalendarEvent then falls back to the
+// airport table, a zone the email states, or the calendar's zone, in that order.
+export { validTimeZone };
 
 /**
  * Which calendar a request may write to.
@@ -1200,18 +1184,17 @@ async function extractCalendarRequest(
 ): Promise<{ calendar: "personal" | "lab"; events: CalendarEvent[] }> {
   const images = await google.imageAttachments(message);
   const request = await model.calendar(message, images);
+  // The personal calendar is kept in Toronto time (see the calendar-email skill), and so is the lab
+  // calendar; an event with no zone and no place is read in that zone and says so in its notes.
   const events = request.events
     .filter((event) => event.summary && event.start && event.end)
-    .map((event) => ({
-      summary: event.summary,
-      start: event.start,
-      end: event.end,
-      allDay: event.allDay,
-      description: event.description ?? undefined,
-      location: event.location ?? undefined,
-      startTimeZone: validTimeZone(event.startTimeZone),
-      endTimeZone: validTimeZone(event.endTimeZone),
-    }));
+    .map((event) => {
+      const resolved = resolveCalendarEvent(event, DEFAULT_TIMEZONE);
+      for (const correction of resolved.corrections) {
+        console.warn(`[adminbot-email] calendar zone corrected (${event.summary}): ${correction}`);
+      }
+      return resolved.event;
+    });
   return { calendar: request.calendar, events };
 }
 
