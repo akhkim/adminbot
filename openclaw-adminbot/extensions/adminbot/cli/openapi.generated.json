@@ -12877,6 +12877,153 @@
         }
       }
     },
+    "/lab/members/{members_id}/practice": {
+      "put": {
+        "operationId": "put-lab-members-by-members-id-practice",
+        "summary": "PUT /lab/members/{members_id}/practice",
+        "tags": [
+          "lab"
+        ],
+        "x-source": "src/api/routes/practice.ts",
+        "parameters": [
+          {
+            "name": "members_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "allow_self_toggle": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "allow_self_toggle": {
+                      "type": "boolean"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "updated_by": {
+                      "type": "string"
+                    },
+                    "member_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "allow_self_toggle",
+                    "updated_at",
+                    "updated_by",
+                    "member_id"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lab/members/{members_id}/recent-edits": {
       "get": {
         "operationId": "get-lab-members-by-members-id-recent-edits",
@@ -14657,6 +14804,82 @@
                     "blocked",
                     "removed",
                     "dry_run"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/practice-accounts": {
+      "get": {
+        "operationId": "get-lab-practice-accounts",
+        "summary": "GET /lab/practice-accounts",
+        "tags": [
+          "lab"
+        ],
+        "x-source": "src/api/routes/practice.ts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "allow_self_toggle": {
+                            "type": "boolean"
+                          },
+                          "updated_at": {
+                            "type": "string"
+                          },
+                          "updated_by": {
+                            "type": "string"
+                          },
+                          "member_id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "enabled",
+                          "allow_self_toggle",
+                          "updated_at",
+                          "updated_by",
+                          "member_id",
+                          "name"
+                        ],
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "accounts"
                   ],
                   "additionalProperties": true
                 }
@@ -17231,6 +17454,558 @@
                         }
                       },
                       "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/practice": {
+      "get": {
+        "operationId": "get-me-practice",
+        "summary": "GET /me/practice",
+        "tags": [
+          "me"
+        ],
+        "x-source": "src/api/routes/practice.ts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "checklist": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "done": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string",
+                                "const": "mass_email"
+                              },
+                              "label": {
+                                "type": "string",
+                                "const": "Send a mass email to members"
+                              }
+                            },
+                            "required": [
+                              "done",
+                              "id",
+                              "label"
+                            ],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "done": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string",
+                                "const": "nudge"
+                              },
+                              "label": {
+                                "type": "string",
+                                "const": "Nudge members on Slack"
+                              }
+                            },
+                            "required": [
+                              "done",
+                              "id",
+                              "label"
+                            ],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "done": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string",
+                                "const": "calendar_invite"
+                              },
+                              "label": {
+                                "type": "string",
+                                "const": "Create a calendar event or send an invite"
+                              }
+                            },
+                            "required": [
+                              "done",
+                              "id",
+                              "label"
+                            ],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "done": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string",
+                                "const": "reimbursement"
+                              },
+                              "label": {
+                                "type": "string",
+                                "const": "Go through the reimbursement steps"
+                              }
+                            },
+                            "required": [
+                              "done",
+                              "id",
+                              "label"
+                            ],
+                            "additionalProperties": true
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "done": {
+                                "type": "boolean"
+                              },
+                              "id": {
+                                "type": "string",
+                                "const": "member_edit"
+                              },
+                              "label": {
+                                "type": "string",
+                                "const": "Edit a member's record"
+                              }
+                            },
+                            "required": [
+                              "done",
+                              "id",
+                              "label"
+                            ],
+                            "additionalProperties": true
+                          }
+                        ]
+                      }
+                    },
+                    "log": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "details": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "action_id": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "lab_help.saved",
+                              "lab_help.closed",
+                              "lab_status.saved",
+                              "lab_status.cleared",
+                              "lab_interest.saved",
+                              "lab_interest.withdrawn",
+                              "location_sharing.enabled",
+                              "location_sharing.disabled",
+                              "slides.working_groups_planned",
+                              "slides.working_groups_failed",
+                              "proposal.created",
+                              "proposal.auto_approved",
+                              "proposal.removed",
+                              "approval.recorded",
+                              "execution.simulated",
+                              "execution.practice",
+                              "execution.executed",
+                              "execution.failed",
+                              "execution.idempotent_replay",
+                              "deadline_proposal.submitted",
+                              "deadline_proposal.revised",
+                              "deadline_proposal.published",
+                              "lab_member.upserted",
+                              "lab_member.member_type_applied",
+                              "lab_member.notes_migrated",
+                              "nudge_list.seeded",
+                              "calendar.local_audience_swept",
+                              "paper_author_links.backfilled",
+                              "lab_member.merged",
+                              "lab_member.id_changed",
+                              "lab_member.login_email_changed",
+                              "lab_member.deleted",
+                              "lab_members.purged_without_email",
+                              "lab_member_request.submitted",
+                              "lab_member_request.edited",
+                              "lab_member_request.approved",
+                              "lab_member_request.rejected",
+                              "lab_member_request.withdrawn",
+                              "paper.upserted",
+                              "paper.openreview_synced",
+                              "paper_slot.updated",
+                              "poster_print.request_saved",
+                              "poster_print.batch_saved",
+                              "poster_print.printed",
+                              "paper_slot.waived",
+                              "paper_slots.nudged",
+                              "paperflow_stages.nudged",
+                              "automation_health.heartbeat",
+                              "automation_health.alerted",
+                              "paperflow_stage.evidenced",
+                              "email_review.resolved",
+                              "paper_social_draft.saved",
+                              "paper_social_draft.circulated",
+                              "paper_social_consent.recorded",
+                              "paper_attendee.updated",
+                              "conference_trip.updated",
+                              "conference_trip.withdrawn",
+                              "paper_reimbursement.updated",
+                              "paper_slots.backfilled",
+                              "paper_weekly_update.saved",
+                              "paper_weekly_updates.nudged",
+                              "alumni_slack_invites.swept",
+                              "rec_letter_channel.swept",
+                              "reference_check.pdf_checked",
+                              "rec_letter_reminders.swept",
+                              "professor_digest.swept",
+                              "rec_letter_overdue.swept",
+                              "papermentor.run_recorded",
+                              "papermentor.review_requested",
+                              "papermentor.project_linked",
+                              "papermentor.upload_requested",
+                              "papermentor.upload_finished",
+                              "paper_evidence.verified",
+                              "paper.stage_advanced",
+                              "paper.pi_review_requested",
+                              "roster_sync.member_type_changed",
+                              "roster_sync.access_revocations_proposed",
+                              "roster_sync.completed",
+                              "slack_roster_sync.completed",
+                              "project_channels.swept",
+                              "topic_channels.swept",
+                              "themed_meeting_invites.swept",
+                              "research_theme_invites.swept",
+                              "prereg.nudged",
+                              "paper.deleted",
+                              "onboarding.email_attempted",
+                              "onboarding.guide_sent",
+                              "onboarding_sweep.ran",
+                              "members.disengagement_swept",
+                              "settings.updated",
+                              "feedback.recorded",
+                              "auth.login_succeeded",
+                              "auth.login_failed",
+                              "auth.rate_limited",
+                              "auth.logged_out",
+                              "auth.password_changed",
+                              "auth.password_reset_requested",
+                              "auth.password_reset_completed",
+                              "auth.password_reset_email_sent",
+                              "auth.password_reset_email_failed",
+                              "auth.email_changed",
+                              "auth.registration_submitted",
+                              "auth.registration_approved",
+                              "auth.registration_rejected",
+                              "auth.calendar_invite_sent",
+                              "auth.calendar_invite_failed",
+                              "auth.approval_email_sent",
+                              "auth.approval_email_failed",
+                              "badge.definition_saved",
+                              "badge.assigned",
+                              "badge.removed",
+                              "badge.nomination_submitted",
+                              "badge.nomination_approved",
+                              "badge.nomination_rejected",
+                              "badge.suggestion_submitted",
+                              "badge.suggestion_approved",
+                              "badge.suggestion_rejected",
+                              "opportunity.submitted",
+                              "opportunity.updated",
+                              "opportunity.approved",
+                              "opportunity.discovered",
+                              "opportunity.deadline_proposed",
+                              "opportunity.deadline_accepted",
+                              "opportunity.deadline_dismissed",
+                              "opportunity.rejected",
+                              "opportunity.deleted",
+                              "auth.dcs_roster_row_added",
+                              "auth.dcs_roster_row_failed",
+                              "auth.location_updated",
+                              "auth.location_update_failed",
+                              "member_nudge.sent",
+                              "nudge_campaign.sent",
+                              "member_nudge.escalated",
+                              "mandatory_fields.reminded",
+                              "onboarding.step_updated",
+                              "onboarding.chased",
+                              "city_channels.synced",
+                              "invite_membership.planned",
+                              "thesis_milestones.swept",
+                              "graduation.swept",
+                              "reimbursement.anonymous_use",
+                              "logistics_request.submitted",
+                              "logistics_request.status_changed",
+                              "logistics_request.withdrawn",
+                              "logistics_request.letter_confirmed",
+                              "logistics_request.letter_confirmation_undone",
+                              "logistics_request.deleted",
+                              "logistics_request.signed_document_sent",
+                              "logistics_request.files_cleared",
+                              "rec_letter_freeze.recorded",
+                              "scheduled_member_change.created",
+                              "scheduled_member_change.done",
+                              "scheduled_member_change.cancelled",
+                              "scheduled_member_change.failed",
+                              "rec_letter_freeze.deleted",
+                              "rec_letter_attestation.recorded",
+                              "rec_letter_attestation.deleted",
+                              "openreview.cycle_run",
+                              "openreview.milestone_sent",
+                              "openreview.milestone_blocked",
+                              "openreview.assignment_changed",
+                              "openreview.login_rejected",
+                              "openreview.login_restored",
+                              "member_map.refreshed",
+                              "member_directory.slack_synced",
+                              "profile_photo.reviewed",
+                              "profile_photo.guideline_nudged",
+                              "profile_photo.polished",
+                              "profile_photo.applied",
+                              "auth.login_location_updated",
+                              "auth.login_location_suspected_vpn",
+                              "auth.impersonation_started",
+                              "auth.impersonation_ended",
+                              "auth.api_token.created",
+                              "auth.api_token.revoked",
+                              "auth.api_token.revoked_all",
+                              "auth.api_token.new_ip",
+                              "auth.api_token.cli_login_started",
+                              "auth.api_token.cli_login_approved",
+                              "auth.api_token.cli_login_denied",
+                              "member.slack_stopped",
+                              "member.slack_started",
+                              "member.location_observed",
+                              "member.location_prompt_answered",
+                              "member.location_checkin_answered",
+                              "member.location_checkin_snoozed",
+                              "member.location_checkin_declined",
+                              "meeting.recorded",
+                              "meeting.updated",
+                              "meeting.attendance_updated",
+                              "meeting_attendance.nudged",
+                              "meeting.deleted",
+                              "slack.channel_naming_checked",
+                              "slack.channel_naming_swept",
+                              "cv.digest_published",
+                              "cv.digest_failed",
+                              "cv.sweep_completed",
+                              "cv.sweep_failed",
+                              "venue_index.rebuilt",
+                              "publication_digest.sent",
+                              "publication_digest.failed",
+                              "paper_outreach.sent",
+                              "paper_outreach.failed",
+                              "acceptance_sheet.rows_added",
+                              "acceptance_sheet.failed",
+                              "outreach_ready.notified",
+                              "outreach_ready.skipped",
+                              "practice.blocked",
+                              "practice.changed"
+                            ]
+                          },
+                          "timestamp": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "details",
+                          "id",
+                          "type",
+                          "timestamp"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "updated_by": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "allow_self_toggle": {
+                      "type": "boolean"
+                    },
+                    "can_toggle": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "checklist",
+                    "log",
+                    "enabled",
+                    "allow_self_toggle",
+                    "can_toggle"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put-me-practice",
+        "summary": "PUT /me/practice",
+        "tags": [
+          "me"
+        ],
+        "x-source": "src/api/routes/practice.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "updated_by": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "allow_self_toggle": {
+                      "type": "boolean"
+                    },
+                    "can_toggle": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "allow_self_toggle",
+                    "can_toggle"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
                         "message"
                       ],
                       "additionalProperties": true
@@ -21655,8 +22430,8 @@
                       "profile",
                       "paper_slot",
                       "workshop",
-                      "meeting_attendance",
                       "nudge",
+                      "meeting_attendance",
                       "profile_photo",
                       "automation",
                       "papermentor",
@@ -37041,6 +37816,7 @@
               "proposal.removed",
               "approval.recorded",
               "execution.simulated",
+              "execution.practice",
               "execution.executed",
               "execution.failed",
               "execution.idempotent_replay",
@@ -37231,7 +38007,9 @@
               "acceptance_sheet.rows_added",
               "acceptance_sheet.failed",
               "outreach_ready.notified",
-              "outreach_ready.skipped"
+              "outreach_ready.skipped",
+              "practice.blocked",
+              "practice.changed"
             ]
           },
           "timestamp": {
@@ -46620,8 +47398,8 @@
               "profile",
               "paper_slot",
               "workshop",
-              "meeting_attendance",
               "nudge",
+              "meeting_attendance",
               "profile_photo",
               "automation",
               "papermentor",
@@ -46737,8 +47515,8 @@
               "profile",
               "paper_slot",
               "workshop",
-              "meeting_attendance",
               "nudge",
+              "meeting_attendance",
               "profile_photo",
               "automation",
               "papermentor",
@@ -51455,6 +52233,12 @@
           "reimbursement_mpi_email": {
             "type": "string"
           },
+          "practice_accounts": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AdminBotPracticeAccount"
+            }
+          },
           "dcs_server_access_email": {
             "type": "string"
           },
@@ -51514,6 +52298,30 @@
           "paper_escalation_business_days",
           "cv_recency_window_months",
           "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotPracticeAccount": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "allow_self_toggle": {
+            "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "updated_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "allow_self_toggle",
+          "updated_at",
+          "updated_by"
         ],
         "additionalProperties": true
       },

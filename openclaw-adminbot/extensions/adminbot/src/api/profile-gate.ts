@@ -24,7 +24,29 @@ export function isBlockedByProfile(
   if (method === "POST" && pathname === "/drive/check-edit-access") return false;
   // Somebody stuck on the profile form is exactly who an error report should still reach us from.
   if (method === "POST" && pathname === "/ui/errors") return false;
+  // A new member's first screen is the profile form; they must still see the practice banner and
+  // be able to switch practice off (or on) from there.
+  if ((method === "GET" || method === "PUT") && pathname === "/me/practice") return false;
   if (method === "PUT" && pathname === `/lab/members/${encodeURIComponent(member.id)}`)
     return false;
   return true;
+}
+
+/**
+ * The one write a practising member really makes: completing their own unfinished profile. Without
+ * it a new member in practice mode would be locked on the profile form for good (the profile gate
+ * allows only this write, the practice gate refuses every write). It is the member's own onboarding
+ * data, not a send, so it is applied like any other profile save. Once the profile is complete,
+ * edits to it are practice writes again.
+ */
+export function isOwnProfileCompletion(
+  member: AdminBotLabMember,
+  method: string | undefined,
+  pathname: string,
+): boolean {
+  return (
+    requiresProfileCompletion(member) &&
+    method === "PUT" &&
+    pathname === `/lab/members/${encodeURIComponent(member.id)}`
+  );
 }

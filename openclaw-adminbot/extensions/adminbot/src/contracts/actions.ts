@@ -2153,6 +2153,15 @@ export type AdminBotSettingsInput = {
   venue_sources?: AdminBotVenueSource[];
 };
 
+/** One member's practice-mode switch. */
+export type AdminBotPracticeAccount = {
+  enabled: boolean;
+  /** Whether the member may switch practice off (and on) themselves. Admins can always. */
+  allow_self_toggle: boolean;
+  updated_at: string;
+  updated_by: string;
+};
+
 export type AdminBotSettings = {
   paper_escalation_business_days: number;
   cv_recency_window_months: number;
@@ -2199,6 +2208,11 @@ export type AdminBotSettings = {
    */
   reimbursement_dcs_email?: string;
   reimbursement_mpi_email?: string;
+  /**
+   * Members in practice mode, by member id (kernel/practice-mode.ts). Written only through the
+   * practice routes, never through PUT /settings, which keeps whatever is stored here.
+   */
+  practice_accounts?: Record<string, AdminBotPracticeAccount>;
   /**
    * The partner desks each recurring roster and paper report is mailed to.
    *
@@ -2842,6 +2856,9 @@ export type AdminBotAuditEvent = {
     | "proposal.removed"
     | "approval.recorded"
     | "execution.simulated"
+    // An account in practice mode reached the execute path: what the approved action would have
+    // sent is recorded and nothing is sent. Never followed by execution.executed for the same run.
+    | "execution.practice"
     | "execution.executed"
     | "execution.failed"
     | "execution.idempotent_replay"
@@ -3119,7 +3136,12 @@ export type AdminBotAuditEvent = {
     // reason they could not be (no recipient configured, the Slack send refused). One row per
     // venue: `details` carries the venue, the paper ids and where the note went.
     | "outreach_ready.notified"
-    | "outreach_ready.skipped";
+    | "outreach_ready.skipped"
+    // Practice mode (kernel/practice-mode.ts). `blocked`: a write from an account in practice was
+    // stopped before its handler ran; `details` carries the would-be request, recipients and the
+    // checklist item it counts towards. `changed`: practice or self-toggle switched for a member.
+    | "practice.blocked"
+    | "practice.changed";
   timestamp: string;
   actor?: string;
   details?: Record<string, unknown>;

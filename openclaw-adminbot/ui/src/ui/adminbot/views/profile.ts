@@ -2097,6 +2097,7 @@ export function renderProfile(state: AppViewState, props: ProfileProps) {
       </header>
       ${renderBadgesSection(state, member)} ${renderBasics(state, member, props)}
       ${renderPhotoCompliance(state, member, props)}
+      <adminbot-practice-switch></adminbot-practice-switch>
       ${props.badgesDisabled
         ? nothing
         : html`${renderBadgeSelfNomination(state, member, props)}

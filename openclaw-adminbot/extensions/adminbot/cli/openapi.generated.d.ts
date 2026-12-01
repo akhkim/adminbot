@@ -1953,6 +1953,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/lab/members/{members_id}/practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /lab/members/{members_id}/practice */
+    put: operations["put-lab-members-by-members-id-practice"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/lab/members/{members_id}/recent-edits": {
     parameters: {
       query?: never;
@@ -2203,6 +2220,23 @@ export interface paths {
     put?: never;
     /** POST /lab/members/without-email/purge */
     post: operations["post-lab-members-without-email-purge"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lab/practice-accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lab/practice-accounts */
+    get: operations["get-lab-practice-accounts"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2619,6 +2653,24 @@ export interface paths {
     put?: never;
     /** POST /logistics/signature-form */
     post: operations["post-logistics-signature-form"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /me/practice */
+    get: operations["get-me-practice"];
+    /** PUT /me/practice */
+    put: operations["put-me-practice"];
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -5821,6 +5873,7 @@ export interface components {
         | "proposal.removed"
         | "approval.recorded"
         | "execution.simulated"
+        | "execution.practice"
         | "execution.executed"
         | "execution.failed"
         | "execution.idempotent_replay"
@@ -6011,7 +6064,9 @@ export interface components {
         | "acceptance_sheet.rows_added"
         | "acceptance_sheet.failed"
         | "outreach_ready.notified"
-        | "outreach_ready.skipped";
+        | "outreach_ready.skipped"
+        | "practice.blocked"
+        | "practice.changed";
       timestamp: string;
       actor?: string;
       details?: {
@@ -8960,8 +9015,8 @@ export interface components {
         | "profile"
         | "paper_slot"
         | "workshop"
-        | "meeting_attendance"
         | "nudge"
+        | "meeting_attendance"
         | "profile_photo"
         | "automation"
         | "papermentor"
@@ -9010,8 +9065,8 @@ export interface components {
         | "profile"
         | "paper_slot"
         | "workshop"
-        | "meeting_attendance"
         | "nudge"
+        | "meeting_attendance"
         | "profile_photo"
         | "automation"
         | "papermentor"
@@ -10610,6 +10665,9 @@ export interface components {
       applicant_sheet_id?: string;
       reimbursement_dcs_email?: string;
       reimbursement_mpi_email?: string;
+      practice_accounts?: {
+        [key: string]: components["schemas"]["AdminBotPracticeAccount"];
+      };
       dcs_server_access_email?: string;
       vector_roster_email?: string;
       papers_submission_report_email?: string;
@@ -10625,6 +10683,14 @@ export interface components {
       meeting_minimum_minutes?: number;
       venue_sources?: components["schemas"]["AdminBotVenueSource"][];
       updated_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotPracticeAccount: {
+      enabled: boolean;
+      allow_self_toggle: boolean;
+      updated_at: string;
+      updated_by: string;
     } & {
       [key: string]: unknown;
     };
@@ -18779,6 +18845,90 @@ export interface operations {
       };
     };
   };
+  "put-lab-members-by-members-id-practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        members_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          enabled?: boolean;
+          allow_self_toggle?: boolean;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            enabled: boolean;
+            allow_self_toggle: boolean;
+            updated_at: string;
+            updated_by: string;
+            member_id: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-lab-members-by-members-id-recent-edits": {
     parameters: {
       query?: {
@@ -19705,6 +19855,50 @@ export interface operations {
               [key: string]: number;
             };
             dry_run: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-lab-practice-accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            accounts: ({
+              enabled: boolean;
+              allow_self_toggle: boolean;
+              updated_at: string;
+              updated_by: string;
+              member_id: string;
+              name: string;
+            } & {
+              [key: string]: unknown;
+            })[];
           } & {
             [key: string]: unknown;
           };
@@ -21280,6 +21474,395 @@ export interface operations {
         content: {
           "application/json": {
             error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-me-practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            checklist: (
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "mass_email";
+                  /** @constant */
+                  label: "Send a mass email to members";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "nudge";
+                  /** @constant */
+                  label: "Nudge members on Slack";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "calendar_invite";
+                  /** @constant */
+                  label: "Create a calendar event or send an invite";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "reimbursement";
+                  /** @constant */
+                  label: "Go through the reimbursement steps";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "member_edit";
+                  /** @constant */
+                  label: "Edit a member's record";
+                } & {
+                  [key: string]: unknown;
+                })
+            )[];
+            log: ({
+              details: {
+                [key: string]: unknown;
+              };
+              action_id?: string;
+              id: string;
+              /** @enum {string} */
+              type:
+                | "lab_help.saved"
+                | "lab_help.closed"
+                | "lab_status.saved"
+                | "lab_status.cleared"
+                | "lab_interest.saved"
+                | "lab_interest.withdrawn"
+                | "location_sharing.enabled"
+                | "location_sharing.disabled"
+                | "slides.working_groups_planned"
+                | "slides.working_groups_failed"
+                | "proposal.created"
+                | "proposal.auto_approved"
+                | "proposal.removed"
+                | "approval.recorded"
+                | "execution.simulated"
+                | "execution.practice"
+                | "execution.executed"
+                | "execution.failed"
+                | "execution.idempotent_replay"
+                | "deadline_proposal.submitted"
+                | "deadline_proposal.revised"
+                | "deadline_proposal.published"
+                | "lab_member.upserted"
+                | "lab_member.member_type_applied"
+                | "lab_member.notes_migrated"
+                | "nudge_list.seeded"
+                | "calendar.local_audience_swept"
+                | "paper_author_links.backfilled"
+                | "lab_member.merged"
+                | "lab_member.id_changed"
+                | "lab_member.login_email_changed"
+                | "lab_member.deleted"
+                | "lab_members.purged_without_email"
+                | "lab_member_request.submitted"
+                | "lab_member_request.edited"
+                | "lab_member_request.approved"
+                | "lab_member_request.rejected"
+                | "lab_member_request.withdrawn"
+                | "paper.upserted"
+                | "paper.openreview_synced"
+                | "paper_slot.updated"
+                | "poster_print.request_saved"
+                | "poster_print.batch_saved"
+                | "poster_print.printed"
+                | "paper_slot.waived"
+                | "paper_slots.nudged"
+                | "paperflow_stages.nudged"
+                | "automation_health.heartbeat"
+                | "automation_health.alerted"
+                | "paperflow_stage.evidenced"
+                | "email_review.resolved"
+                | "paper_social_draft.saved"
+                | "paper_social_draft.circulated"
+                | "paper_social_consent.recorded"
+                | "paper_attendee.updated"
+                | "conference_trip.updated"
+                | "conference_trip.withdrawn"
+                | "paper_reimbursement.updated"
+                | "paper_slots.backfilled"
+                | "paper_weekly_update.saved"
+                | "paper_weekly_updates.nudged"
+                | "alumni_slack_invites.swept"
+                | "rec_letter_channel.swept"
+                | "reference_check.pdf_checked"
+                | "rec_letter_reminders.swept"
+                | "professor_digest.swept"
+                | "rec_letter_overdue.swept"
+                | "papermentor.run_recorded"
+                | "papermentor.review_requested"
+                | "papermentor.project_linked"
+                | "papermentor.upload_requested"
+                | "papermentor.upload_finished"
+                | "paper_evidence.verified"
+                | "paper.stage_advanced"
+                | "paper.pi_review_requested"
+                | "roster_sync.member_type_changed"
+                | "roster_sync.access_revocations_proposed"
+                | "roster_sync.completed"
+                | "slack_roster_sync.completed"
+                | "project_channels.swept"
+                | "topic_channels.swept"
+                | "themed_meeting_invites.swept"
+                | "research_theme_invites.swept"
+                | "prereg.nudged"
+                | "paper.deleted"
+                | "onboarding.email_attempted"
+                | "onboarding.guide_sent"
+                | "onboarding_sweep.ran"
+                | "members.disengagement_swept"
+                | "settings.updated"
+                | "feedback.recorded"
+                | "auth.login_succeeded"
+                | "auth.login_failed"
+                | "auth.rate_limited"
+                | "auth.logged_out"
+                | "auth.password_changed"
+                | "auth.password_reset_requested"
+                | "auth.password_reset_completed"
+                | "auth.password_reset_email_sent"
+                | "auth.password_reset_email_failed"
+                | "auth.email_changed"
+                | "auth.registration_submitted"
+                | "auth.registration_approved"
+                | "auth.registration_rejected"
+                | "auth.calendar_invite_sent"
+                | "auth.calendar_invite_failed"
+                | "auth.approval_email_sent"
+                | "auth.approval_email_failed"
+                | "badge.definition_saved"
+                | "badge.assigned"
+                | "badge.removed"
+                | "badge.nomination_submitted"
+                | "badge.nomination_approved"
+                | "badge.nomination_rejected"
+                | "badge.suggestion_submitted"
+                | "badge.suggestion_approved"
+                | "badge.suggestion_rejected"
+                | "opportunity.submitted"
+                | "opportunity.updated"
+                | "opportunity.approved"
+                | "opportunity.discovered"
+                | "opportunity.deadline_proposed"
+                | "opportunity.deadline_accepted"
+                | "opportunity.deadline_dismissed"
+                | "opportunity.rejected"
+                | "opportunity.deleted"
+                | "auth.dcs_roster_row_added"
+                | "auth.dcs_roster_row_failed"
+                | "auth.location_updated"
+                | "auth.location_update_failed"
+                | "member_nudge.sent"
+                | "nudge_campaign.sent"
+                | "member_nudge.escalated"
+                | "mandatory_fields.reminded"
+                | "onboarding.step_updated"
+                | "onboarding.chased"
+                | "city_channels.synced"
+                | "invite_membership.planned"
+                | "thesis_milestones.swept"
+                | "graduation.swept"
+                | "reimbursement.anonymous_use"
+                | "logistics_request.submitted"
+                | "logistics_request.status_changed"
+                | "logistics_request.withdrawn"
+                | "logistics_request.letter_confirmed"
+                | "logistics_request.letter_confirmation_undone"
+                | "logistics_request.deleted"
+                | "logistics_request.signed_document_sent"
+                | "logistics_request.files_cleared"
+                | "rec_letter_freeze.recorded"
+                | "scheduled_member_change.created"
+                | "scheduled_member_change.done"
+                | "scheduled_member_change.cancelled"
+                | "scheduled_member_change.failed"
+                | "rec_letter_freeze.deleted"
+                | "rec_letter_attestation.recorded"
+                | "rec_letter_attestation.deleted"
+                | "openreview.cycle_run"
+                | "openreview.milestone_sent"
+                | "openreview.milestone_blocked"
+                | "openreview.assignment_changed"
+                | "openreview.login_rejected"
+                | "openreview.login_restored"
+                | "member_map.refreshed"
+                | "member_directory.slack_synced"
+                | "profile_photo.reviewed"
+                | "profile_photo.guideline_nudged"
+                | "profile_photo.polished"
+                | "profile_photo.applied"
+                | "auth.login_location_updated"
+                | "auth.login_location_suspected_vpn"
+                | "auth.impersonation_started"
+                | "auth.impersonation_ended"
+                | "auth.api_token.created"
+                | "auth.api_token.revoked"
+                | "auth.api_token.revoked_all"
+                | "auth.api_token.new_ip"
+                | "auth.api_token.cli_login_started"
+                | "auth.api_token.cli_login_approved"
+                | "auth.api_token.cli_login_denied"
+                | "member.slack_stopped"
+                | "member.slack_started"
+                | "member.location_observed"
+                | "member.location_prompt_answered"
+                | "member.location_checkin_answered"
+                | "member.location_checkin_snoozed"
+                | "member.location_checkin_declined"
+                | "meeting.recorded"
+                | "meeting.updated"
+                | "meeting.attendance_updated"
+                | "meeting_attendance.nudged"
+                | "meeting.deleted"
+                | "slack.channel_naming_checked"
+                | "slack.channel_naming_swept"
+                | "cv.digest_published"
+                | "cv.digest_failed"
+                | "cv.sweep_completed"
+                | "cv.sweep_failed"
+                | "venue_index.rebuilt"
+                | "publication_digest.sent"
+                | "publication_digest.failed"
+                | "paper_outreach.sent"
+                | "paper_outreach.failed"
+                | "acceptance_sheet.rows_added"
+                | "acceptance_sheet.failed"
+                | "outreach_ready.notified"
+                | "outreach_ready.skipped"
+                | "practice.blocked"
+                | "practice.changed";
+              timestamp: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            updated_at?: string;
+            updated_by?: string;
+            enabled: boolean;
+            allow_self_toggle: boolean;
+            can_toggle: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-me-practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          enabled?: boolean;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            updated_at?: string;
+            updated_by?: string;
+            enabled: boolean;
+            allow_self_toggle: boolean;
+            can_toggle: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              code: string;
               message: string;
             } & {
               [key: string]: unknown;
@@ -23842,8 +24425,8 @@ export interface operations {
             | "profile"
             | "paper_slot"
             | "workshop"
-            | "meeting_attendance"
             | "nudge"
+            | "meeting_attendance"
             | "profile_photo"
             | "automation"
             | "papermentor"

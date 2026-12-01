@@ -141,6 +141,7 @@ Website: `/members` · Who: member (edits: admin)
 | `get-lab-members-self`                                               | GET `/lab/members/self`                                              |
 | `get-lab-members-without-email`                                      | GET `/lab/members/without-email`                                     |
 | `get-lab-members`                                                    | GET `/lab/members`                                                   |
+| `get-lab-practice-accounts`                                          | GET `/lab/practice-accounts`                                         |
 | `get-lab-scheduled-member-changes`                                   | GET `/lab/scheduled-member-changes`                                  |
 | `get-lab_stats-member_map`                                           | GET `/lab_stats/member_map`                                          |
 | `get-member-map-coverage`                                            | GET `/member-map/coverage`                                           |
@@ -171,6 +172,7 @@ Website: `/members` · Who: member (edits: admin)
 | `post-nudges-send`                                                   | POST `/nudges/send`                                                  |
 | `post-nudges-slack-stop`                                             | POST `/nudges/slack-stop`                                            |
 | `post-nudges-snooze`                                                 | POST `/nudges/snooze`                                                |
+| `put-lab-members-by-members-id-practice`                             | PUT `/lab/members/{members_id}/practice`                             |
 | `put-lab-members-by-members-id`                                      | PUT `/lab/members/{members_id}`                                      |
 
 ## Member page: email replies and plain-language field updates
@@ -589,6 +591,7 @@ Website: `/profile` · Who: you
 | Operation ID                            | Route                                      |
 | --------------------------------------- | ------------------------------------------ |
 | `get-avatars-by-avatars-id`             | GET `/avatars/{avatars_id}`                |
+| `get-me-practice`                       | GET `/me/practice`                         |
 | `get-member-drafts-by-member-drafts-id` | GET `/member-drafts/{member_drafts_id}`    |
 | `get-profile-location-prompt`           | GET `/profile/location-prompt`             |
 | `get-sensitive-info`                    | GET `/sensitive-info`                      |
@@ -600,5 +603,6 @@ Website: `/profile` · Who: you
 | `post-profile-photo-apply`              | POST `/profile-photo/apply`                |
 | `post-profile-photo-polish`             | POST `/profile-photo/polish`               |
 | `post-profile-photo-review-run`         | POST `/profile-photo/review/run` (dry-run) |
+| `put-me-practice`                       | PUT `/me/practice`                         |
 | `put-member-drafts-by-member-drafts-id` | PUT `/member-drafts/{member_drafts_id}`    |
 | `put-sensitive-info`                    | PUT `/sensitive-info`                      |
