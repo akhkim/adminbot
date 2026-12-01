@@ -220,8 +220,10 @@ Website: `/reimbursements` · Who: anyone
 | `get-reimbursement-library-examples-by-examples-id-file`                         | GET `/reimbursement-library/examples/{examples_id}/file`                        |
 | `get-reimbursement-library`                                                      | GET `/reimbursement-library`                                                    |
 | `get-reimbursement-usage`                                                        | GET `/reimbursement-usage`                                                      |
+| `post-reimbursement-claims-by-reimbursement-claims-id-decision`                  | POST `/reimbursement-claims/{reimbursement_claims_id}/decision`                 |
 | `post-reimbursement-claims-by-reimbursement-claims-id-draft-opened`              | POST `/reimbursement-claims/{reimbursement_claims_id}/draft-opened`             |
 | `post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm` | POST `/reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm` |
+| `post-reimbursement-claims-by-reimbursement-claims-id-submit`                    | POST `/reimbursement-claims/{reimbursement_claims_id}/submit`                   |
 | `post-reimbursement-claims`                                                      | POST `/reimbursement-claims`                                                    |
 | `post-reimbursement-library-examples`                                            | POST `/reimbursement-library/examples`                                          |
 | `post-reimbursement-library-return-reasons`                                      | POST `/reimbursement-library/return-reasons`                                    |

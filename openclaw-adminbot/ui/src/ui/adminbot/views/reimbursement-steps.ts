@@ -1,12 +1,14 @@
 // Reimbursement prep, one step at a time.
 //
-// A claim walks funder -> trip -> flights -> hotel -> transport -> meals -> registration ->
-// documents -> review. Each step shows what it needs, the checks that stand against it, and one
-// "Is this correct?" button that the service refuses while any check is unresolved. Every change
-// is saved as it is made, so a member who closes the tab comes back to the same step.
+// A claim walks funder -> trip -> about you -> flights -> hotel -> transport -> meals ->
+// registration -> documents -> review. Each step shows what it needs, the checks that stand against
+// it, and one "Is this correct?" button that the service refuses while any check is unresolved. A
+// checklist beside the step lists every check on the claim and ticks them off as they pass. Every
+// change is saved as it is made, so a member who closes the tab comes back to the same step.
 //
-// Nothing here writes to the finance office. The last step builds an email the member opens in
-// their own Gmail or mail app; AdminBot only notes that the button was pressed.
+// Nothing here writes to the finance office. A finished claim goes to a lab admin, who approves it
+// or sends it back with a reason; once approved, the member opens the email in their own Gmail or
+// mail app. DCS internal claimants file in Concur instead and email the report reference.
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
@@ -18,11 +20,13 @@ import {
 import {
   REIMBURSEMENT_STEP_IDS,
   type ReimbursementAnswerFlag,
+  type ReimbursementClaim,
   type ReimbursementClaimExpense,
   type ReimbursementClaimField,
   type ReimbursementClaimPatch,
   type ReimbursementClaimView,
   type ReimbursementExpenseCategory,
+  type ReimbursementQueueEntry,
   type ReimbursementStepEvaluation,
   type ReimbursementStepId,
   type ReimbursementStepItem,
@@ -74,15 +78,73 @@ function newExpense(
   };
 }
 
-/** Which questions a step asks: a question about hotels is not asked of a claim with no hotel. */
+/**
+ * Which questions a step asks: a question about hotels is not asked of a claim with no hotel, and
+ * a question for one funder (the DCS wire form) is not asked of a claim another funder pays.
+ */
 export function visibleQuestions(
   step: ReimbursementStepId,
   expenses: readonly ReimbursementClaimExpense[],
+  funder?: AdminBotReimbursementFunder,
 ) {
   return reimbursementStep(step).questions.filter(
     (question) =>
-      !question.needs || expenses.some((expense) => expense.category === question.needs),
+      (!question.needs || expenses.some((expense) => expense.category === question.needs)) &&
+      (!question.funder || question.funder === funder),
   );
+}
+
+/** Name and email come from the member's profile; the page shows them but does not edit them. */
+const LOCKED_FIELDS: ReadonlySet<ReimbursementClaimField> = new Set([
+  "claimant_name",
+  "claimant_email",
+]);
+
+/** DCS internal claimants file in Concur; everyone else sends the prepared email. */
+export function filesInConcur(claim: Pick<ReimbursementClaim, "funder" | "claimant_route">) {
+  return claim.funder === "DCS" && claim.claimant_route === "internal";
+}
+
+/** Every check on the claim, step by step, for the checklist beside the step. */
+export function checklist(evaluations: readonly ReimbursementStepEvaluation[]) {
+  const steps = evaluations.filter((entry) => entry.items.length > 0);
+  const items = steps.flatMap((entry) => entry.items);
+  return {
+    steps,
+    done: items.filter((item) => item.resolved).length,
+    total: items.length,
+  };
+}
+
+const SUBMISSION_LABELS = {
+  pending: "Waiting for the lab admin",
+  approved: "Approved: ready to send to finance",
+  returned: "Sent back by the lab admin",
+} as const;
+
+/** What an internal DCS claimant does instead of sending the email package. */
+const CONCUR_STEPS = [
+  "Create an expense report in Concur and attach the forms and every receipt.",
+  "Submit the report in Concur.",
+  "Email the report reference to the DCS finance office (Gizelda) with the email below.",
+] as const;
+
+/** Whether the member may open the email to finance: approved by an admin, or filed in Concur. */
+export function canSendDraft(claim: ReimbursementClaim): boolean {
+  if (!claim.finished_at) {
+    return false;
+  }
+  return filesInConcur(claim) || claim.submission?.status === "approved";
+}
+
+function checkMark(item: ReimbursementStepItem): string {
+  if (item.passes) {
+    return "✓";
+  }
+  if (item.acknowledged) {
+    return "!";
+  }
+  return item.resolved ? "✎" : "✗";
 }
 
 /** Checks the member still has to deal with, then the ones that already pass. */
@@ -108,6 +170,8 @@ export class ReimbursementStepsView extends LitElement {
   @state() private busy = false;
   @state() private error = "";
   @state() private notice = "";
+  /** Admin queue: the reason typed for sending each claim back, by claim id. */
+  @state() private returnNotes: Record<string, string> = {};
   private request = 0;
   // Saves run one after another, so a later edit never lands before an earlier one.
   private saving: Promise<unknown> = Promise.resolve();
@@ -117,7 +181,7 @@ export class ReimbursementStepsView extends LitElement {
     css`
       :host {
         display: block;
-        max-width: 820px;
+        max-width: 1120px;
         color: var(--text);
       }
       h2,
@@ -323,6 +387,100 @@ export class ReimbursementStepsView extends LitElement {
         padding-left: var(--space-3);
         border-left: 2px solid var(--border);
       }
+      /* The step on the left, the claim's checklist on the right, divided by a hairline. */
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 17rem;
+        gap: var(--space-6, 2rem);
+        align-items: start;
+      }
+      .layout > aside {
+        border-left: 1px solid var(--border);
+        padding-left: var(--space-4);
+        position: sticky;
+        top: var(--space-4);
+        display: grid;
+        gap: var(--space-3);
+        font-size: var(--control-ui-text-sm);
+      }
+      .layout > aside ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: var(--space-1);
+      }
+      .layout > aside li.open .mark {
+        color: var(--danger);
+      }
+      .layout > aside li.todo,
+      .layout > aside li.todo .mark {
+        color: var(--muted);
+      }
+      .layout > aside li.ok .mark {
+        color: var(--accent);
+      }
+      .layout > aside li.ok {
+        color: var(--muted);
+      }
+      .layout > aside .mark {
+        display: inline-block;
+        width: 1.1em;
+        font-weight: 600;
+      }
+      .layout > aside button.link {
+        font-weight: 600;
+        text-align: left;
+      }
+      @media (max-width: 900px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .layout > aside {
+          position: static;
+          border-left: 0;
+          padding-left: 0;
+          border-top: 1px solid var(--border);
+          padding-top: var(--space-4);
+        }
+      }
+      /* Progress: a thin rule that fills, not a boxed bar. */
+      .progress {
+        display: grid;
+        gap: var(--space-1);
+      }
+      .progress-track {
+        height: 3px;
+        background: var(--border);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .progress-fill {
+        height: 100%;
+        background: var(--accent);
+        transition: width 0.2s ease;
+      }
+      .status {
+        font-weight: 600;
+      }
+      .status.pending {
+        color: var(--muted);
+      }
+      .status.approved {
+        color: var(--accent);
+      }
+      .status.returned {
+        color: var(--danger);
+      }
+      .locked {
+        color: var(--muted);
+      }
+      ol.plain {
+        margin: 0;
+        padding-left: 1.2rem;
+        display: grid;
+        gap: var(--space-1);
+      }
       :focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 3px;
@@ -517,7 +675,9 @@ export class ReimbursementStepsView extends LitElement {
         this.notice = "";
         this.show(result.body.view, true);
         if (step === "review") {
-          this.notice = "Claim finished. Open the email below if you have not sent it yet.";
+          this.notice = filesInConcur(result.body.view.claim)
+            ? "Claim finished. File it in Concur, then email the report reference."
+            : "Claim finished. Send it to the lab admin below.";
           this.shown = "review";
         }
       } else {
@@ -541,6 +701,55 @@ export class ReimbursementStepsView extends LitElement {
     this.shown = step;
     this.error = "";
     void this.save({ current_step: step });
+  }
+
+  /** Sends a finished claim to the lab admin's queue. Nothing goes to finance from here. */
+  private async submit() {
+    const view = this.view;
+    if (!view) {
+      return;
+    }
+    this.busy = true;
+    try {
+      await this.saving;
+      const result = await api.submit(this.client, view.claim.id);
+      if (!result.ok) {
+        this.error = result.message;
+        return;
+      }
+      this.error = "";
+      this.notice = "Sent to the lab admin. You will see their answer here.";
+      this.show(result.body, false);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Admin only: approve a queued claim, or send it back with the reason. */
+  private async decide(entry: ReimbursementQueueEntry, decision: "approve" | "return") {
+    const note = (this.returnNotes[entry.id] ?? "").trim();
+    if (decision === "return" && !note) {
+      this.error = "Say what the member has to fix before sending the claim back.";
+      return;
+    }
+    this.busy = true;
+    try {
+      const result = await api.decide(this.client, entry.id, decision, note || undefined);
+      if (!result.ok) {
+        this.error = result.message;
+        return;
+      }
+      this.error = "";
+      this.notice =
+        decision === "approve"
+          ? `Approved "${entry.title}". The member can now send it to finance.`
+          : `Sent "${entry.title}" back to ${entry.claimant_name}.`;
+      const { [entry.id]: _dropped, ...rest } = this.returnNotes;
+      this.returnNotes = rest;
+      await this.loadOverview();
+    } finally {
+      this.busy = false;
+    }
   }
 
   private async openDraft(kind: "gmail" | "mailto") {
@@ -607,9 +816,11 @@ export class ReimbursementStepsView extends LitElement {
                       ${claim.title}
                     </button>
                     <span class="muted"
-                      >${claim.finished_at
-                        ? `Finished ${day(claim.finished_at)}`
-                        : `Step ${stepNumber(claim.current_step)} of ${STEP_COUNT}: ${reimbursementStep(claim.current_step).title}`}</span
+                      >${claim.submission
+                        ? SUBMISSION_LABELS[claim.submission]
+                        : claim.finished_at
+                          ? `Finished ${day(claim.finished_at)}`
+                          : `Step ${stepNumber(claim.current_step)} of ${STEP_COUNT}: ${reimbursementStep(claim.current_step).title}`}</span
                     >
                   </div>
                   <span class="muted">Last changed ${day(claim.updated_at)}</span>
@@ -617,6 +828,7 @@ export class ReimbursementStepsView extends LitElement {
               )}
             </ul>`}
       </section>
+      ${overview.admin ? this.renderQueue(overview.queue ?? []) : nothing}
       ${overview.admin
         ? html`<adminbot-reimbursement-library
             .baseUrl=${this.baseUrl}
@@ -625,61 +837,198 @@ export class ReimbursementStepsView extends LitElement {
         : nothing}`;
   }
 
+  private renderQueue(queue: readonly ReimbursementQueueEntry[]) {
+    return html`<section data-testid="reimbursement-queue">
+      <h2>Waiting for you</h2>
+      ${queue.length === 0
+        ? html`<p class="muted">No claims are waiting for an admin.</p>`
+        : html`<ul class="rows">
+            ${queue.map(
+              (entry) => html`<li>
+                <div class="head">
+                  <button type="button" class="link" @click=${() => void this.openClaim(entry.id)}>
+                    ${entry.title}
+                  </button>
+                  <span class="muted"
+                    >${entry.claimant_name}${entry.funder ? ` · ${entry.funder}` : ""} · submitted
+                    ${day(entry.submitted_at)}</span
+                  >
+                </div>
+                <label class="field">
+                  <span class="muted">Reason, if you send it back</span>
+                  <textarea
+                    aria-label="Reason for sending ${entry.title} back"
+                    .value=${live(this.returnNotes[entry.id] ?? "")}
+                    @input=${(event: Event) => {
+                      this.returnNotes = {
+                        ...this.returnNotes,
+                        [entry.id]: (event.target as HTMLTextAreaElement).value,
+                      };
+                    }}
+                  ></textarea>
+                </label>
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="primary"
+                    data-testid="reimbursement-approve"
+                    ?disabled=${this.busy}
+                    @click=${() => void this.decide(entry, "approve")}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="reimbursement-return"
+                    ?disabled=${this.busy}
+                    @click=${() => void this.decide(entry, "return")}
+                  >
+                    Send back
+                  </button>
+                </div>
+              </li>`,
+            )}
+          </ul>`}
+    </section>`;
+  }
+
+  private renderChecklist(view: ReimbursementClaimView) {
+    const list = checklist(view.evaluations);
+    const reachedUpTo = stepNumber(view.claim.current_step);
+    return html`<aside aria-label="Checklist for this claim" data-testid="reimbursement-checklist">
+      <div>
+        <h3>Checklist</h3>
+        <p class="muted">${list.done} of ${list.total} done</p>
+      </div>
+      ${list.steps.map(
+        (entry) => html`<div>
+          <button type="button" class="link" @click=${() => this.goTo(entry.step)}>
+            ${reimbursementStep(entry.step).title}
+          </button>
+          <ol>
+            ${entry.items.map((item) => {
+              // A step the member has not reached yet is still to do, not wrong: no red cross.
+              const ahead =
+                !item.resolved &&
+                !view.claim.confirmed.includes(entry.step) &&
+                stepNumber(entry.step) > reachedUpTo;
+              return html`<li class=${item.resolved ? "ok" : ahead ? "todo" : "open"}>
+                <span class="mark" aria-hidden="true">${ahead ? "○" : checkMark(item)}</span
+                >${item.title}
+              </li>`;
+            })}
+          </ol>
+        </div>`,
+      )}
+    </aside>`;
+  }
+
+  private renderProgress(view: ReimbursementClaimView) {
+    const confirmed = view.claim.confirmed.length;
+    const width = Math.round((confirmed / STEP_COUNT) * 100);
+    return html`<div class="progress" data-testid="reimbursement-progress">
+      <span class="muted"
+        >Step ${stepNumber(this.shown)} of ${STEP_COUNT} · ${confirmed} of ${STEP_COUNT} steps
+        confirmed</span
+      >
+      <div
+        class="progress-track"
+        role="progressbar"
+        aria-label="Steps confirmed"
+        aria-valuemin="0"
+        aria-valuemax=${STEP_COUNT}
+        aria-valuenow=${confirmed}
+      >
+        <div class="progress-fill" style="width: ${width}%"></div>
+      </div>
+    </div>`;
+  }
+
   private renderClaim(view: ReimbursementClaimView) {
     const claim = view.claim;
     const step = reimbursementStep(this.shown);
     const evaluation = view.evaluations.find((entry) => entry.step === this.shown);
-    return html`<section>
-      <div class="head">
-        <button type="button" class="link" @click=${() => this.backToList()}>All claims</button>
-        <button type="button" class="link danger" @click=${() => void this.deleteClaim()}>
-          Delete claim
-        </button>
-      </div>
-      <nav aria-label="Steps">
-        <div class="stepper">
-          ${REIMBURSEMENT_STEPS.map(
-            (entry, index) => html`<button
-              type="button"
-              class=${claim.confirmed.includes(entry.id) ? "done" : ""}
-              aria-current=${entry.id === this.shown ? "step" : "false"}
-              @click=${() => this.goTo(entry.id)}
-            >
-              ${index + 1}. ${entry.title}${claim.confirmed.includes(entry.id) ? " ✓" : ""}
-            </button>`,
-          )}
+    return html`<div class="layout">
+      <section>
+        <div class="head">
+          <button type="button" class="link" @click=${() => this.backToList()}>All claims</button>
+          <button type="button" class="link danger" @click=${() => void this.deleteClaim()}>
+            Delete claim
+          </button>
         </div>
-        <p class="stepper-compact muted">Step ${stepNumber(this.shown)} of ${STEP_COUNT}</p>
-      </nav>
-      <div>
-        <h2 data-testid="reimbursement-step-title">${step.title}</h2>
-        <p class="muted">${step.intro}</p>
-      </div>
-      ${this.shown === "funder" ? this.renderFunder(claim.funder) : nothing}
-      ${step.fields.length ? this.renderFields(view) : nothing} ${this.renderQuestions(view)}
-      ${step.category ? this.renderExpenses(view, step.category) : nothing}
-      ${evaluation ? this.renderChecks(view, evaluation) : nothing}
-      ${this.shown === "review" ? this.renderReview(view) : nothing}
-      <div class="actions">
-        ${this.shown !== "funder"
-          ? html`<button type="button" ?disabled=${this.busy} @click=${() => this.back()}>
-              Back
-            </button>`
-          : nothing}
-        <button
-          type="button"
-          class="primary"
-          data-testid="reimbursement-confirm"
-          ?disabled=${this.busy}
-          @click=${() => void this.confirm()}
-        >
-          ${this.shown === "review" ? "Everything is correct" : "Is this correct? Yes, next"}
-        </button>
-        ${evaluation && !evaluation.can_confirm
-          ? html`<span class="muted">${checksLeft(evaluation)}</span>`
-          : nothing}
-      </div>
-    </section>`;
+        <nav aria-label="Steps">
+          <div class="stepper">
+            ${REIMBURSEMENT_STEPS.map(
+              (entry, index) => html`<button
+                type="button"
+                class=${claim.confirmed.includes(entry.id) ? "done" : ""}
+                aria-current=${entry.id === this.shown ? "step" : "false"}
+                @click=${() => this.goTo(entry.id)}
+              >
+                ${index + 1}. ${entry.title}${claim.confirmed.includes(entry.id) ? " ✓" : ""}
+              </button>`,
+            )}
+          </div>
+          <p class="stepper-compact muted">Step ${stepNumber(this.shown)} of ${STEP_COUNT}</p>
+        </nav>
+        ${this.renderProgress(view)}
+        <div>
+          <h2 data-testid="reimbursement-step-title">${step.title}</h2>
+          <p class="muted">${step.intro}</p>
+        </div>
+        ${this.shown === "funder" ? this.renderFunder(claim.funder) : nothing}
+        ${this.shown === "claimant" && claim.funder === "DCS" ? this.renderRoute(claim) : nothing}
+        ${step.fields.length ? this.renderFields(view) : nothing} ${this.renderQuestions(view)}
+        ${step.category ? this.renderExpenses(view, step.category) : nothing}
+        ${evaluation ? this.renderChecks(view, evaluation) : nothing}
+        ${this.shown === "review" ? this.renderReview(view) : nothing}
+        <div class="actions">
+          ${this.shown !== "funder"
+            ? html`<button type="button" ?disabled=${this.busy} @click=${() => this.back()}>
+                Back
+              </button>`
+            : nothing}
+          ${this.shown === "review" && claim.finished_at
+            ? nothing
+            : html`<button
+                type="button"
+                class="primary"
+                data-testid="reimbursement-confirm"
+                ?disabled=${this.busy}
+                @click=${() => void this.confirm()}
+              >
+                ${this.shown === "review" ? "Everything is correct" : "Is this correct? Yes, next"}
+              </button>`}
+          ${evaluation && !evaluation.can_confirm
+            ? html`<span class="muted">${checksLeft(evaluation)}</span>`
+            : nothing}
+        </div>
+      </section>
+      ${this.renderChecklist(view)}
+    </div>`;
+  }
+
+  private renderRoute(claim: ReimbursementClaim) {
+    return html`<div class="question">
+      <span>Are you paid through UofT payroll (an internal claimant)?</span>
+      <span class="segmented" role="group" aria-label="Internal or external claimant">
+        ${(
+          [
+            ["internal", "Yes, internal"],
+            ["external", "No, external"],
+          ] as const
+        ).map(
+          ([route, label]) => html`<button
+            type="button"
+            data-testid="reimbursement-route-${route}"
+            aria-pressed=${claim.claimant_route === route ? "true" : "false"}
+            @click=${() => void this.save({ claimant_route: route })}
+          >
+            ${label}
+          </button>`,
+        )}
+      </span>
+    </div>`;
   }
 
   private renderFunder(funder: AdminBotReimbursementFunder | undefined) {
@@ -699,25 +1048,32 @@ export class ReimbursementStepsView extends LitElement {
   private renderFields(view: ReimbursementClaimView) {
     const step = reimbursementStep(this.shown);
     return html`<div class="fields">
-      ${step.fields.map(
-        ({ field, label }) => html`<label class="field">
-          ${label}
-          <input
-            .value=${live(view.claim.fields[field] ?? "")}
-            @change=${(event: Event) =>
-              void this.save({
-                fields: { [field]: (event.target as HTMLInputElement).value } as Partial<
-                  Record<ReimbursementClaimField, string>
-                >,
-              })}
-          />
-        </label>`,
+      ${step.fields.map(({ field, label }) =>
+        LOCKED_FIELDS.has(field)
+          ? html`<div class="field">
+              <span>${label}</span>
+              <span class="locked" data-testid="reimbursement-locked-${field}"
+                >${view.claim.fields[field] || "Not on your profile yet"}</span
+              >
+            </div>`
+          : html`<label class="field">
+              ${label}
+              <input
+                .value=${live(view.claim.fields[field] ?? "")}
+                @change=${(event: Event) =>
+                  void this.save({
+                    fields: { [field]: (event.target as HTMLInputElement).value } as Partial<
+                      Record<ReimbursementClaimField, string>
+                    >,
+                  })}
+              />
+            </label>`,
       )}
     </div>`;
   }
 
   private renderQuestions(view: ReimbursementClaimView) {
-    const questions = visibleQuestions(this.shown, view.claim.expenses);
+    const questions = visibleQuestions(this.shown, view.claim.expenses, view.claim.funder);
     if (questions.length === 0) {
       return nothing;
     }
@@ -823,13 +1179,43 @@ export class ReimbursementStepsView extends LitElement {
           @change=${text("currency")}
         />
       </div>
-      <input
-        aria-label="Receipt file name"
-        placeholder="Receipt file name, as you will attach it"
-        .value=${live(expense.receipt_name)}
-        @change=${text("receipt_name")}
-      />
+      ${expense.receipt_missing
+        ? nothing
+        : html`<input
+            aria-label="Receipt file name"
+            placeholder="Receipt file name, as you will attach it"
+            .value=${live(expense.receipt_name)}
+            @change=${text("receipt_name")}
+          />`}
+      ${expense.category === "transport"
+        ? html`<div class="fields">
+            <input
+              aria-label="Pickup location"
+              placeholder="Pickup location"
+              .value=${live(expense.pickup ?? "")}
+              @change=${text("pickup")}
+            />
+            <input
+              aria-label="Drop-off location"
+              placeholder="Drop-off location"
+              .value=${live(expense.dropoff ?? "")}
+              @change=${text("dropoff")}
+            />
+          </div>`
+        : nothing}
       <div class="ticks">
+        <label>
+          <input
+            type="checkbox"
+            data-testid="reimbursement-no-receipt"
+            .checked=${live(expense.receipt_missing === true)}
+            @change=${(event: Event) =>
+              this.updateExpense(expense.id, {
+                receipt_missing: (event.target as HTMLInputElement).checked,
+              })}
+          />
+          I have no receipt for this
+        </label>
         <label>
           <input
             type="checkbox"
@@ -903,11 +1289,11 @@ export class ReimbursementStepsView extends LitElement {
     const answer = item.answer;
     return html`<li class="check ${open ? "open" : "ok"}" data-key=${item.key}>
       <span
-        ><span class="mark">${item.passes ? "✓" : item.resolved ? "✎" : "✗"}</span> ${item.title}
+        ><span class="mark">${checkMark(item)}</span> ${item.title}
         ${item.rule_id ? html`<span class="muted">${item.rule_id}</span>` : nothing}</span
       >
       ${open ? html`<span class="muted">${item.detail}</span><span>${item.remedy}</span>` : nothing}
-      ${answer && item.kind === "rule"
+      ${answer && (item.kind === "rule" || item.kind === "receipt")
         ? html`<label class="ticks"
             ><span
               ><input
@@ -921,6 +1307,22 @@ export class ReimbursementStepsView extends LitElement {
                   })}
               />
               Done</span
+            ></label
+          >`
+        : nothing}
+      ${item.acknowledgeable
+        ? html`<label class="ticks"
+            ><span
+              ><input
+                type="checkbox"
+                data-testid="reimbursement-accept-warning"
+                .checked=${live(view.claim.acknowledged[item.key] === true)}
+                @change=${(event: Event) =>
+                  void this.save({
+                    acknowledged: { [item.key]: (event.target as HTMLInputElement).checked },
+                  })}
+              />
+              I have read this warning and will follow it</span
             ></label
           >`
         : nothing}
@@ -956,7 +1358,8 @@ export class ReimbursementStepsView extends LitElement {
   }
 
   private renderReview(view: ReimbursementClaimView) {
-    const draft = view.draft;
+    const claim = view.claim;
+    const concur = filesInConcur(claim);
     return html`<div>
         <h3>Notes going to finance</h3>
         ${view.justifications.length === 0
@@ -969,49 +1372,144 @@ export class ReimbursementStepsView extends LitElement {
                 </li>`,
               )}
             </ul>`}
-      </div>
-      <div>
-        <h3>Email to finance</h3>
-        ${draft.to
-          ? html`<p class="muted">To ${draft.to} · ${draft.subject}</p>`
-          : html`<p class="error">
-              No finance address is set yet, so the email opens without a recipient. Ask an admin to
-              set it.
-            </p>`}
-        <details>
-          <summary>Preview</summary>
-          <pre data-testid="reimbursement-draft">${draft.body}</pre>
-        </details>
-        ${draft.attachments.length
-          ? html`<p class="muted">Attach: ${draft.attachments.join(", ")}</p>`
-          : nothing}
-        <div class="actions">
-          <button
-            type="button"
-            class="primary"
-            data-testid="reimbursement-open-gmail"
-            @click=${() => void this.openDraft("gmail")}
-          >
-            Open in Gmail
-          </button>
-          <button type="button" @click=${() => void this.openDraft("mailto")}>
-            Open in mail app
-          </button>
-          ${draft.shortened
-            ? html`<button
-                type="button"
-                class="link"
-                @click=${() => downloadText("reimbursement-summary.txt", draft.summary)}
-              >
-                Download full summary to attach
-              </button>`
-            : nothing}
-        </div>
-        <p class="muted">
-          AdminBot does not send anything. Check the email, attach your receipts, then send it
-          yourself.
+        <p class="muted" data-testid="reimbursement-not-approval">
+          Passing AdminBot's checks is not finance approval. Finance decides once they have the
+          claim.
         </p>
-      </div>`;
+      </div>
+      ${claim.finished_at
+        ? concur
+          ? this.renderConcur(view)
+          : this.renderSubmission(view)
+        : html`<p class="muted">
+            When everything above is right, press "Everything is correct".
+            ${concur
+              ? "You then file the claim in Concur."
+              : "You can then send it to the lab admin, who checks it before it goes to finance."}
+          </p>`}
+      ${this.renderEmail(view)}`;
+  }
+
+  private renderSubmission(view: ReimbursementClaimView) {
+    const submission = view.claim.submission;
+    const canSubmit = !submission || submission.status === "returned";
+    return html`<div data-testid="reimbursement-submission">
+      <h3>Lab admin</h3>
+      ${submission
+        ? html`<p>
+              <span class="status ${submission.status}" data-testid="reimbursement-status"
+                >${SUBMISSION_LABELS[submission.status]}</span
+              >
+              <span class="muted">
+                ·
+                ${submission.decided_at
+                  ? `decided ${day(submission.decided_at)}`
+                  : `submitted ${day(submission.submitted_at)}`}</span
+              >
+            </p>
+            ${submission.note
+              ? html`<p>
+                  Their reason:
+                  <span data-testid="reimbursement-return-note">${submission.note}</span>
+                </p>`
+              : nothing}
+            ${submission.status === "returned"
+              ? html`<p class="muted">
+                  Fix what they asked on the step it concerns and confirm it again, then submit
+                  again.
+                </p>`
+              : nothing}`
+        : html`<p class="muted">
+            Send the claim to the lab admin. They check it, then you send it to finance.
+          </p>`}
+      ${canSubmit
+        ? html`<div class="actions">
+            <button
+              type="button"
+              class="primary"
+              data-testid="reimbursement-submit"
+              ?disabled=${this.busy}
+              @click=${() => void this.submit()}
+            >
+              ${submission ? "Submit again" : "Submit to the lab admin"}
+            </button>
+          </div>`
+        : nothing}
+    </div>`;
+  }
+
+  private renderConcur(view: ReimbursementClaimView) {
+    return html`<div data-testid="reimbursement-concur">
+      <h3>File it in Concur</h3>
+      <p class="muted">
+        You are paid through UofT payroll, so this claim goes through Concur, not by email.
+      </p>
+      <ol class="plain">
+        ${CONCUR_STEPS.map((line) => html`<li>${line}</li>`)}
+      </ol>
+      <label class="field">
+        Concur report reference
+        <input
+          data-testid="reimbursement-concur-reference"
+          .value=${live(view.claim.fields.concur_report_reference ?? "")}
+          @change=${(event: Event) =>
+            void this.save({
+              fields: { concur_report_reference: (event.target as HTMLInputElement).value },
+            })}
+        />
+      </label>
+    </div>`;
+  }
+
+  private renderEmail(view: ReimbursementClaimView) {
+    const draft = view.draft;
+    const ready = canSendDraft(view.claim);
+    return html`<div>
+      <h3>Email to finance</h3>
+      ${draft.to
+        ? html`<p class="muted">To ${draft.to} · ${draft.subject}</p>`
+        : html`<p class="error">
+            No finance address is set yet, so the email opens without a recipient. Ask an admin to
+            set it.
+          </p>`}
+      <details>
+        <summary>Preview</summary>
+        <pre data-testid="reimbursement-draft">${draft.body}</pre>
+      </details>
+      ${draft.attachments.length
+        ? html`<p class="muted">Attach: ${draft.attachments.join(", ")}</p>`
+        : nothing}
+      ${ready
+        ? html`<div class="actions">
+              <button
+                type="button"
+                class="primary"
+                data-testid="reimbursement-open-gmail"
+                @click=${() => void this.openDraft("gmail")}
+              >
+                Open in Gmail
+              </button>
+              <button type="button" @click=${() => void this.openDraft("mailto")}>
+                Open in mail app
+              </button>
+              ${draft.shortened
+                ? html`<button
+                    type="button"
+                    class="link"
+                    @click=${() => downloadText("reimbursement-summary.txt", draft.summary)}
+                  >
+                    Download full summary to attach
+                  </button>`
+                : nothing}
+            </div>
+            <p class="muted">
+              AdminBot does not send anything. Check the email, attach your receipts, then send it
+              yourself.
+            </p>`
+        : html`<p class="muted" data-testid="reimbursement-draft-locked">
+            The email opens here once the lab admin approves the claim.
+          </p>`}
+    </div>`;
   }
 }
 

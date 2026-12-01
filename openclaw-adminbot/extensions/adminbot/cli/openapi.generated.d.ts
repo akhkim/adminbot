@@ -5075,6 +5075,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/reimbursement-claims/{reimbursement_claims_id}/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/decision */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-decision"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/reimbursement-claims/{reimbursement_claims_id}/draft-opened": {
     parameters: {
       query?: never;
@@ -5103,6 +5120,23 @@ export interface paths {
     put?: never;
     /** POST /reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm */
     post: operations["post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/submit */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-submit"];
     delete?: never;
     options?: never;
     head?: never;
@@ -10725,6 +10759,7 @@ export interface components {
     };
     ReimbursementStepsOverview: {
       claims: components["schemas"]["ReimbursementClaimSummary"][];
+      queue?: components["schemas"]["ReimbursementQueueEntry"][];
       finance_email_set: boolean;
       admin: boolean;
     } & {
@@ -10740,6 +10775,7 @@ export interface components {
         | "review"
         | "trip"
         | "funder"
+        | "claimant"
         | "flights"
         | "hotel"
         | "transport"
@@ -10747,6 +10783,21 @@ export interface components {
       confirmed_steps: number;
       updated_at: string;
       finished_at?: string;
+      /** @enum {string} */
+      submission?: "pending" | "approved" | "returned";
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementQueueEntry: {
+      id: string;
+      title: string;
+      member_id: string;
+      claimant_name: string;
+      /** @enum {string} */
+      funder?: "DCS" | "MPI-IS";
+      /** @enum {string} */
+      claimant_route?: "external" | "internal";
+      submitted_at: string;
     } & {
       [key: string]: unknown;
     };
@@ -10763,6 +10814,7 @@ export interface components {
           | "review"
           | "trip"
           | "funder"
+          | "claimant"
           | "flights"
           | "hotel"
           | "transport"
@@ -10783,6 +10835,8 @@ export interface components {
       updated_at: string;
       /** @enum {string} */
       funder?: "DCS" | "MPI-IS";
+      /** @enum {string} */
+      claimant_route?: "external" | "internal";
       fields: {
         [key: string]: unknown;
       };
@@ -10802,6 +10856,7 @@ export interface components {
         | "review"
         | "trip"
         | "funder"
+        | "claimant"
         | "flights"
         | "hotel"
         | "transport"
@@ -10814,11 +10869,13 @@ export interface components {
         | "review"
         | "trip"
         | "funder"
+        | "claimant"
         | "flights"
         | "hotel"
         | "transport"
         | "meals";
       finished_at?: string;
+      submission?: components["schemas"]["ReimbursementSubmission"];
     } & {
       [key: string]: unknown;
     };
@@ -10832,6 +10889,9 @@ export interface components {
       currency: string;
       receipt_name: string;
       receipt_shows_amount_and_date?: boolean;
+      receipt_missing?: boolean;
+      pickup?: string;
+      dropoff?: string;
       hotel?: {
         facts: components["schemas"]["HotelReceiptFacts"];
         text?: string;
@@ -10852,6 +10912,16 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    ReimbursementSubmission: {
+      /** @enum {string} */
+      status: "pending" | "approved" | "returned";
+      submitted_at: string;
+      decided_at?: string;
+      decided_by?: string;
+      note?: string;
+    } & {
+      [key: string]: unknown;
+    };
     ReimbursementStepEvaluation: {
       /** @enum {string} */
       step:
@@ -10860,6 +10930,7 @@ export interface components {
         | "review"
         | "trip"
         | "funder"
+        | "claimant"
         | "flights"
         | "hotel"
         | "transport"
@@ -10872,7 +10943,7 @@ export interface components {
     ReimbursementStepItem: {
       key: string;
       /** @enum {string} */
-      kind: "field" | "question" | "rule" | "receipt" | "returned";
+      kind: "returned" | "field" | "question" | "rule" | "receipt";
       rule_id?: string;
       /** @enum {string} */
       severity: "blocker" | "warn";
@@ -10885,6 +10956,7 @@ export interface components {
         | "grant_restricted"
         | "grant_category_open"
         | "form_signed"
+        | "claims_airfare"
         | "travel_occurred_evidence"
         | "business_purpose_per_item"
         | "attendees_per_receipt"
@@ -10909,6 +10981,7 @@ export interface components {
         | "accommodation_booked_for_others"
         | "accommodation_shared"
         | "accommodation_payer_seniority_ok"
+        | "shared_accommodation_on_senior_card"
         | "airfare_self_purchased"
         | "claims_group_meal"
         | "group_meal_paid_by_senior"
@@ -10916,12 +10989,14 @@ export interface components {
         | "old_transaction_justification"
         | "payment_address_confirmed"
         | "registration_confirmation_and_payment"
-        | "uses_missing_receipt_form"
         | "missing_receipt_form_signed"
         | "split_funding"
         | "split_funding_declared"
         | "institutional_email"
         | "finance_contact_available"
+        | "lab_group_lodging_arranged"
+        | "payment_by_wire"
+        | "wire_form_payee_bank_only"
         | "private_address_matches_bank"
         | "reason_for_refund_stated"
         | "all_amounts_in_eur"
@@ -10948,9 +11023,13 @@ export interface components {
         | "currency"
         | "trip_end_date"
         | "non_reimbursable_items"
-        | "director_cap_amount";
+        | "director_cap_amount"
+        | "concur_report_reference"
+        | "claimant_route";
       expense_id?: string;
       justifiable: boolean;
+      acknowledgeable: boolean;
+      acknowledged?: boolean;
       passes: boolean;
       justification?: string;
       resolved: boolean;
@@ -10986,6 +11065,7 @@ export interface components {
     };
     ReimbursementClaimPatch: {
       funder?: null | "DCS" | "MPI-IS";
+      claimant_route?: null | "external" | "internal";
       fields?: {
         [key: string]: unknown;
       };
@@ -11006,6 +11086,7 @@ export interface components {
         | "review"
         | "trip"
         | "funder"
+        | "claimant"
         | "flights"
         | "hotel"
         | "transport"
@@ -11051,6 +11132,7 @@ export interface components {
           | "review"
           | "trip"
           | "funder"
+          | "claimant"
           | "flights"
           | "hotel"
           | "transport"
@@ -11078,23 +11160,12 @@ export interface components {
         | "review"
         | "trip"
         | "funder"
+        | "claimant"
         | "flights"
         | "hotel"
         | "transport"
         | "meals";
       last_seen_at: string;
-    } & {
-      [key: string]: unknown;
-    };
-    AdminBotReimbursementConversationResult: {
-      assistant_message: string;
-      draft: {
-        [key: string]: unknown;
-      };
-      missing_fields: string[];
-      ready: boolean;
-      receipt_names: string[];
-      check: components["schemas"]["AdminBotReimbursementCheck"];
     } & {
       [key: string]: unknown;
     };
@@ -31252,6 +31323,7 @@ export interface operations {
       content: {
         "application/json": {
           funder?: null | "DCS" | "MPI-IS";
+          claimant_route?: null | "external" | "internal";
           fields?: {
             [key: string]: unknown;
           };
@@ -31272,6 +31344,7 @@ export interface operations {
             | "review"
             | "trip"
             | "funder"
+            | "claimant"
             | "flights"
             | "hotel"
             | "transport"
@@ -31327,6 +31400,49 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          decision: "approve" | "return";
+          note?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -31410,6 +31526,45 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReimbursementConfirmResult"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -31749,9 +31904,6 @@ export interface operations {
           funder?: "DCS" | "MPI-IS";
           receipts?: components["schemas"]["AdminBotReimbursementReceipt"][];
           messages?: components["schemas"]["AdminBotReimbursementMessage"][];
-          draft?: {
-            [key: string]: unknown;
-          };
         } & {
           [key: string]: unknown;
         };
@@ -31764,7 +31916,18 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AdminBotReimbursementConversationResult"];
+          "application/json": {
+            draft: {
+              [key: string]: unknown;
+            };
+            assistant_message: string;
+            missing_fields: string[];
+            ready: boolean;
+            receipt_names: string[];
+            check: components["schemas"]["AdminBotReimbursementCheck"];
+          } & {
+            [key: string]: unknown;
+          };
         };
       };
       /** @description Server response */
@@ -31828,6 +31991,8 @@ export interface operations {
         };
         content: {
           "application/json": {
+            claimant_name?: string;
+            claimant_email?: string;
             submission_proof?: string;
             artifacts: components["schemas"]["AdminBotReimbursementArtifact"][];
           } & {
@@ -31895,7 +32060,11 @@ export interface operations {
         "application/json": {
           funder?: unknown;
           artifacts?: unknown[];
+          claimant_name?: string;
+          claimant_email?: string;
           submission_proof?: string;
+          /** @enum {string} */
+          claimant_route?: "external" | "internal";
           trip_title?: string;
         } & {
           [key: string]: unknown;
@@ -31943,13 +32112,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            proposal_id: string;
-            to: string;
-            reply_to: string;
-          } & {
-            [key: string]: unknown;
-          };
+          "application/json":
+            | ({
+                /** @constant */
+                status: "pending_approval";
+                proposal_id: string;
+                to: string;
+                reply_to: string;
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "use_concur";
+                instructions: string;
+              } & {
+                [key: string]: unknown;
+              });
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */

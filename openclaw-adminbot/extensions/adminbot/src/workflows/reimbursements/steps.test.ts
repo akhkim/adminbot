@@ -60,6 +60,7 @@ function readyDcsClaim(): ReimbursementClaim {
     claim,
     {
       funder: "DCS",
+      claimant_route: "external",
       fields: {
         claimant_name: "Priya Raman",
         claimant_email: "priya.raman@utoronto.ca",
@@ -81,6 +82,10 @@ function readyDcsClaim(): ReimbursementClaim {
         business_purpose_per_item: true,
         payment_address_confirmed: true,
         institutional_email: true,
+        payment_by_wire: false,
+        claims_airfare: true,
+        lab_group_lodging_arranged: false,
+        card_statement_attached: false,
         premium_cabin: false,
         travel_occurred_evidence: true,
         airfare_self_purchased: true,
@@ -89,7 +94,6 @@ function readyDcsClaim(): ReimbursementClaim {
         accommodation_shared: false,
         claims_per_diem: false,
         evidence_by_link: false,
-        uses_missing_receipt_form: false,
         form_signed: true,
         unclaimed_sections_cleared: true,
         personally_incurred: true,
@@ -186,17 +190,66 @@ describe("evaluateClaim", () => {
     );
   });
 
-  it("checks the trip fields", () => {
-    const claim = applyClaimPatch(
-      readyDcsClaim(),
-      { fields: { claimant_email: "priya at uoft", trip_end_date: "6 Nov" } },
-      CONTEXT,
-    );
+  it("checks the trip fields, and blocks on a missing end date (3-working-week deadline)", () => {
+    const claim = applyClaimPatch(readyDcsClaim(), { fields: { trip_end_date: "6 Nov" } }, CONTEXT);
     const trip = evaluateClaimStep(claim, "trip", CONTEXT);
     const failing = trip.items.filter((item) => !item.passes).map((item) => item.key);
-    expect(failing).toEqual(
-      expect.arrayContaining(["field:claimant_email", "field:trip_end_date", "rule:R-DCS.2"]),
+    expect(failing).toEqual(expect.arrayContaining(["field:trip_end_date", "rule:R-DCS.2"]));
+    // Due within 15 working days of the trip ending: 2026-10-01 is well past it.
+    const late = applyClaimPatch(
+      readyDcsClaim(),
+      { fields: { trip_end_date: "2026-10-01" } },
+      CONTEXT,
     );
+    const deadline = evaluateClaimStep(late, "trip", CONTEXT).items.find(
+      (item) => item.key === "rule:R-DCS.2",
+    )!;
+    expect(deadline.passes).toBe(false);
+    expect(deadline.detail).toMatch(/working days/u);
+  });
+
+  it("asks DCS claimants internal or external on the claimant step, and MPI claimants not", () => {
+    const unanswered = applyClaimPatch(readyDcsClaim(), { claimant_route: null }, CONTEXT);
+    const claimant = evaluateClaimStep(unanswered, "claimant", CONTEXT);
+    expect(claimant.items[0]!.key).toBe("field:claimant_route");
+    expect(claimant.can_confirm).toBe(false);
+    const mpi = applyClaimPatch(unanswered, { funder: "MPI-IS" }, CONTEXT);
+    expect(evaluateClaimStep(mpi, "claimant", CONTEXT).items.map((item) => item.key)).not.toContain(
+      "field:claimant_route",
+    );
+  });
+
+  it("checks the wire form only when the member wants a wire (R-DCS.14, a warning)", () => {
+    const claim = readyDcsClaim();
+    expect(
+      evaluateClaimStep(claim, "claimant", CONTEXT).items.map((item) => item.key),
+    ).not.toContain("rule:R-DCS.14");
+    const wire = applyClaimPatch(claim, { answers: { payment_by_wire: true } }, CONTEXT);
+    const item = evaluateClaimStep(wire, "claimant", CONTEXT).items.find(
+      (entry) => entry.key === "rule:R-DCS.14",
+    )!;
+    expect(item.severity).toBe("warn");
+    expect(item.acknowledgeable).toBe(true);
+  });
+
+  it("never asks about group meals: R3.5 is an open lab decision", () => {
+    const claim = applyClaimPatch(
+      readyDcsClaim(),
+      {
+        answers: { claims_group_meal: true } as never,
+        expenses: [
+          FLIGHT,
+          HOTEL,
+          { ...FLIGHT, id: "m1", category: "meals", description: "Dinner" },
+        ],
+      },
+      CONTEXT,
+    );
+    const keys = evaluateClaim(claim, CONTEXT).flatMap((step) =>
+      step.items.map((item) => item.key),
+    );
+    expect(keys).not.toContain("rule:R3.5");
+    expect(keys).not.toContain("question:claims_group_meal");
   });
 });
 
@@ -227,7 +280,7 @@ describe("hotel receipts on the hotel step", () => {
     expect(claimEvidence(claim).accommodation_folio_attached).toBe(false);
   });
 
-  it("lets a written justification resolve a folio the member cannot get", () => {
+  it("does not let a note stand in for proof of stay", () => {
     const missing = applyClaimPatch(
       readyDcsClaim(),
       {
@@ -251,21 +304,128 @@ describe("hotel receipts on the hotel step", () => {
     const hotel = evaluateClaimStep(explained, "hotel", CONTEXT);
     const folio = hotel.items.find((item) => item.key === "receipt:h1:folio")!;
     expect(folio.passes).toBe(false);
-    expect(folio.resolved).toBe(true);
-    expect(folio.justification).toBe("The hotel is tax-exempt for university guests.");
-    expect(hotel.can_confirm).toBe(true);
+    expect(folio.justifiable).toBe(false);
+    expect(folio.resolved).toBe(false);
+    expect(hotel.can_confirm).toBe(false);
   });
 
   it("does not let a justification stand in for a missing field", () => {
     const claim = applyClaimPatch(
       readyDcsClaim(),
-      { fields: { claimant_name: "" }, justifications: { "field:claimant_name": "Forgot" } },
+      { fields: { claimant_address: "" }, justifications: { "field:claimant_address": "Forgot" } },
       CONTEXT,
     );
-    const name = evaluateClaimStep(claim, "trip", CONTEXT).items.find(
-      (item) => item.key === "field:claimant_name",
+    const address = evaluateClaimStep(claim, "claimant", CONTEXT).items.find(
+      (item) => item.key === "field:claimant_address",
     )!;
-    expect(name.resolved).toBe(false);
+    expect(address.resolved).toBe(false);
+  });
+
+  it("warns when a hotel is claimed although the lab arranged group lodging (R-DCS.12)", () => {
+    const claim = applyClaimPatch(
+      readyDcsClaim(),
+      { answers: { lab_group_lodging_arranged: true } },
+      CONTEXT,
+    );
+    const hotel = evaluateClaimStep(claim, "hotel", CONTEXT);
+    const warning = hotel.items.find((item) => item.key === "rule:R-DCS.12")!;
+    expect(warning.severity).toBe("warn");
+    expect(hotel.can_confirm).toBe(false);
+    const accepted = applyClaimPatch(claim, { acknowledged: { "rule:R-DCS.12": true } }, CONTEXT);
+    expect(evaluateClaimStep(accepted, "hotel", CONTEXT).can_confirm).toBe(true);
+  });
+});
+
+describe("amounts that cannot be traced", () => {
+  it("blocks an undated amount, and a note does not clear it", () => {
+    const claim = applyClaimPatch(
+      readyDcsClaim(),
+      {
+        expenses: [{ ...FLIGHT, date: "" }, HOTEL],
+        justifications: { "receipt:f1:amount": "Lost the date", "rule:R-DCS.3": "Lost" },
+      },
+      CONTEXT,
+    );
+    const flights = evaluateClaimStep(claim, "flights", CONTEXT);
+    const amount = flights.items.find((item) => item.key === "receipt:f1:amount")!;
+    expect(amount.detail).toMatch(/the date/u);
+    expect(amount.resolved).toBe(false);
+    const documents = evaluateClaimStep(claim, "documents", CONTEXT);
+    const r3 = documents.items.find((item) => item.key === "rule:R-DCS.3")!;
+    expect(r3.passes).toBe(false);
+    expect(r3.resolved).toBe(false);
+  });
+
+  it("accepts a missing receipt for DCS only with the signed missing-receipt form", () => {
+    const claim = applyClaimPatch(
+      readyDcsClaim(),
+      {
+        expenses: [
+          FLIGHT,
+          HOTEL,
+          {
+            id: "t1",
+            category: "transport",
+            date: "2026-11-03",
+            description: "Taxi",
+            amount: 32,
+            currency: "CHF",
+            receipt_name: "",
+            receipt_missing: true,
+            pickup: "Hotel Alma",
+            dropoff: "ETH Zurich",
+          },
+        ],
+      },
+      CONTEXT,
+    );
+    const line = () =>
+      evaluateClaimStep(current, "transport", CONTEXT).items.find(
+        (item) => item.key === "receipt:t1:amount",
+      )!;
+    let current = claim;
+    expect(line().passes).toBe(false);
+    expect(line().detail).toMatch(/Missing\/Difficult to Receipt form/u);
+    // The line itself asks for the form, so the transport step is not stuck until Documents.
+    expect(line().answer).toBe("missing_receipt_form_signed");
+    expect(claimEvidence(current).uses_missing_receipt_form).toBe(true);
+    // The form question appears on the documents step once a line has no receipt.
+    expect(
+      evaluateClaimStep(current, "documents", CONTEXT).items.map((item) => item.key),
+    ).toContain("rule:R-DCS.7");
+    current = applyClaimPatch(current, { answers: { missing_receipt_form_signed: true } }, CONTEXT);
+    expect(line().passes).toBe(true);
+    // MPI IS has no such form.
+    current = applyClaimPatch(current, { funder: "MPI-IS" }, CONTEXT);
+    expect(line().passes).toBe(false);
+    expect(line().answer).toBeUndefined();
+  });
+
+  it("needs a pickup and drop-off for every DCS local transport line (R-DCS.13)", () => {
+    const taxi: ReimbursementClaimExpense = {
+      id: "t1",
+      category: "transport",
+      date: "2026-11-03",
+      description: "Taxi",
+      amount: 32,
+      currency: "CHF",
+      receipt_name: "03-taxi.pdf",
+      receipt_shows_amount_and_date: true,
+      pickup: "Hotel Alma",
+    };
+    const claim = applyClaimPatch(readyDcsClaim(), { expenses: [FLIGHT, HOTEL, taxi] }, CONTEXT);
+    const route = evaluateClaimStep(claim, "transport", CONTEXT).items.find(
+      (item) => item.key === "receipt:t1:route",
+    )!;
+    expect(route.passes).toBe(false);
+    expect(route.justifiable).toBe(false);
+    expect(claimEvidence(claim).transport_locations_given).toBe(false);
+    const fixed = applyClaimPatch(
+      claim,
+      { expenses: [FLIGHT, HOTEL, { ...taxi, dropoff: "ETH Zurich" }] },
+      CONTEXT,
+    );
+    expect(evaluateClaimStep(fixed, "transport", CONTEXT).can_confirm).toBe(true);
   });
 });
 
@@ -310,6 +470,19 @@ describe("confirming and editing", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("never lets a warning be accepted on a blocker", () => {
+    const claim = applyClaimPatch(
+      readyDcsClaim(),
+      { answers: { form_signed: false }, acknowledged: { "rule:R1.1": true } },
+      CONTEXT,
+    );
+    const r11 = evaluateClaimStep(claim, "documents", CONTEXT).items.find(
+      (item) => item.key === "rule:R1.1",
+    )!;
+    expect(r11.acknowledgeable).toBe(false);
+    expect(r11.resolved).toBe(false);
+  });
+
   it("moves to the next step on confirm", () => {
     const result = confirmClaimStep(readyDcsClaim(), "funder", CONTEXT);
     expect(result.ok && result.claim.current_step).toBe("trip");
@@ -327,6 +500,19 @@ describe("confirming and editing", () => {
     expect(edited.confirmed).toContain("trip");
     expect(edited.confirmed).toContain("flights");
     expect(edited.finished_at).toBeUndefined();
+  });
+
+  it("withdraws a submission when an edit reopens a step", () => {
+    const finished = {
+      ...confirmAll(readyDcsClaim()),
+      submission: { status: "pending" as const, submitted_at: NOW.toISOString() },
+    };
+    const edited = applyClaimPatch(
+      finished,
+      { expenses: [FLIGHT, { ...HOTEL, amount: 600 }] },
+      CONTEXT,
+    );
+    expect(edited.submission).toBeUndefined();
   });
 
   it("keeps everything confirmed when only the current step moves", () => {
@@ -372,5 +558,15 @@ describe("applyClaimPatch input handling", () => {
     );
     expect(cleared.answers).not.toHaveProperty("form_signed");
     expect(cleared.justifications).toEqual({});
+  });
+
+  it("keeps the claimant's name and email from their profile", () => {
+    const claim = applyClaimPatch(
+      readyDcsClaim(),
+      { fields: { claimant_name: "Someone Else", claimant_email: "else@example.invalid" } },
+      CONTEXT,
+    );
+    expect(claim.fields.claimant_name).toBe("Priya Raman");
+    expect(claim.fields.claimant_email).toBe("priya.raman@utoronto.ca");
   });
 });

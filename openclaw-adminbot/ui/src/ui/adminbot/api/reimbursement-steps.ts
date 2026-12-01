@@ -16,6 +16,7 @@ import type {
   ReimbursementUsageReport,
 } from "../../../../../extensions/adminbot/src/contracts/reimbursement-steps.js";
 import { authedJson } from "../auth/session.ts";
+import { memberAuthHeaders } from "./device-clock.ts";
 
 export type StepsCall<T> = { ok: true; status: number; body: T } | { ok: false; message: string };
 
@@ -62,6 +63,13 @@ export const reimbursementStepsApi = {
     call<ReimbursementConfirmResult>(client, "POST", `${claimPath(id)}/steps/${step}/confirm`, {}),
   draftOpened: (client: StepsClient, id: string) =>
     call<{ recorded: boolean }>(client, "POST", `${claimPath(id)}/draft-opened`, {}),
+  submit: (client: StepsClient, id: string) =>
+    call<ReimbursementClaimView>(client, "POST", `${claimPath(id)}/submit`, {}),
+  decide: (client: StepsClient, id: string, decision: "approve" | "return", note?: string) =>
+    call<ReimbursementClaimView>(client, "POST", `${claimPath(id)}/decision`, {
+      decision,
+      ...(note ? { note } : {}),
+    }),
 
   library: (client: StepsClient) =>
     call<ReimbursementLibrary>(client, "GET", "/reimbursement-library"),
@@ -112,7 +120,7 @@ export async function openApprovedExample(client: StepsClient, id: string): Prom
   try {
     const response = await fetch(
       `${client.baseUrl.replace(/\/+$/u, "")}/reimbursement-library/examples/${encodeURIComponent(id)}/file`,
-      { headers: { Authorization: `Bearer ${client.token}` }, credentials: "omit" },
+      { headers: memberAuthHeaders(client.token), credentials: "omit" },
     );
     if (!response.ok) {
       tab?.close();

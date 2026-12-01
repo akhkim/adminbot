@@ -31,6 +31,26 @@ describe.each([
     expect(store.getClaim("rc_1")).toBeUndefined();
   });
 
+  it("lists every member's pending submissions, oldest first", () => {
+    const store = make();
+    const base = (id: string, memberId: string) =>
+      newReimbursementClaim({ id, memberId, now: new Date("2026-11-01T00:00:00Z") });
+    store.saveClaim({
+      ...base("rc_late", "m1"),
+      submission: { status: "pending", submitted_at: "2026-11-05T00:00:00.000Z" },
+    });
+    store.saveClaim({
+      ...base("rc_early", "m2"),
+      submission: { status: "pending", submitted_at: "2026-11-04T00:00:00.000Z" },
+    });
+    store.saveClaim({
+      ...base("rc_done", "m2"),
+      submission: { status: "approved", submitted_at: "2026-11-03T00:00:00.000Z" },
+    });
+    store.saveClaim(base("rc_draft", "m1"));
+    expect(store.listPendingClaims().map((claim) => claim.id)).toEqual(["rc_early", "rc_late"]);
+  });
+
   it("keeps example files apart from their metadata", () => {
     const store = make();
     const bytes = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 1, 2, 3]);

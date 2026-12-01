@@ -11,6 +11,7 @@
 // re-evaluates a step on every keystroke without a round trip.
 import {
   rulesForFunder,
+  type AdminBotReimbursementFunder,
   type AdminBotReimbursementEvidence,
   type AdminBotReimbursementFinding,
   type AdminBotReimbursementRule,
@@ -23,6 +24,7 @@ import {
   type HotelReceiptFacts,
   type ReimbursementAnswerFlag,
   type ReimbursementClaim,
+  type ReimbursementClaimantRoute,
   type ReimbursementClaimExpense,
   type ReimbursementClaimField,
   type ReimbursementClaimPatch,
@@ -35,13 +37,21 @@ import {
 import { checkReimbursementPackage } from "./check.js";
 import { HOTEL_RECEIPT_ELEMENTS, assessHotelReceipt } from "./hotel-receipt.js";
 
+type EvidenceFlag = {
+  [K in keyof AdminBotReimbursementEvidence]-?: NonNullable<
+    AdminBotReimbursementEvidence[K]
+  > extends boolean
+    ? K
+    : never;
+}[keyof AdminBotReimbursementEvidence];
+
 /** A rule shown on a step, and how the member clears it. */
 type StepRule = {
   rule: string;
   /** The statement the member ticks to say the rule is met. Absent when the claim derives it. */
   answer?: ReimbursementAnswerFlag;
-  /** Shown only once the member has answered this question yes. */
-  gate?: ReimbursementAnswerFlag;
+  /** Shown only while this evidence flag is true: a yes answer, or a fact read off the claim. */
+  gate?: EvidenceFlag;
   /** Shown only when the claim has an expense in this category. */
   needs?: ReimbursementExpenseCategory;
   /** Shown only while failing: its trigger is something the step cannot see (a date window). */
@@ -53,6 +63,8 @@ type StepQuestion = {
   flag: ReimbursementAnswerFlag;
   question: string;
   needs?: ReimbursementExpenseCategory;
+  /** Asked only of claims this funder pays. */
+  funder?: AdminBotReimbursementFunder;
 };
 
 export type ReimbursementStepDefinition = {
@@ -83,17 +95,9 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
   },
   {
     id: "trip",
-    title: "Trip basics",
-    intro: "Who travelled, where, when and why. These go on the claim form exactly as written.",
+    title: "Trip details",
+    intro: "Where, when and why. These go on the claim form exactly as written.",
     fields: [
-      { field: "claimant_name", label: "Your full name", required: true },
-      { field: "claimant_email", label: "Your email", required: true },
-      { field: "claimant_address", label: "Your mailing address", required: true },
-      {
-        field: "claimant_title",
-        label: "Your role (e.g. PhD student, visiting researcher)",
-        required: true,
-      },
       { field: "trip_title", label: "Trip or event name", required: true },
       { field: "trip_location", label: "City and country", required: true },
       { field: "trip_dates", label: "Travel dates", required: true },
@@ -125,12 +129,38 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
       { rule: "R2.3", answer: "purpose_per_leg", gate: "has_legs_away_from_home" },
       { rule: "R2.4", answer: "no_personal_day_claims", gate: "trip_extends_beyond_event" },
       { rule: "R-DCS.2" },
-      { rule: "R-DCS.5", answer: "payment_address_confirmed" },
       { rule: "R-DCS.8", answer: "split_funding_declared", gate: "split_funding" },
-      { rule: "R-DCS.10", answer: "institutional_email" },
-      { rule: "R-MPI.1", answer: "private_address_matches_bank" },
       { rule: "R-MPI.2", answer: "reason_for_refund_stated" },
       { rule: "R-MPI.11", answer: "director_approved_before_trip" },
+    ],
+  },
+  {
+    id: "claimant",
+    title: "About you",
+    intro:
+      "A claim is always for yourself: your name and email come from your AdminBot profile. Payment goes to the address below.",
+    fields: [
+      { field: "claimant_name", label: "Your full name", required: true },
+      { field: "claimant_email", label: "Your email", required: true },
+      { field: "claimant_address", label: "Your mailing address", required: true },
+      {
+        field: "claimant_title",
+        label: "Your role (e.g. PhD student, visiting researcher)",
+        required: true,
+      },
+    ],
+    questions: [
+      {
+        flag: "payment_by_wire",
+        question: "Do you want the payment by international wire?",
+        funder: "DCS",
+      },
+    ],
+    rules: [
+      { rule: "R-DCS.5", answer: "payment_address_confirmed" },
+      { rule: "R-DCS.10", answer: "institutional_email" },
+      { rule: "R-DCS.14", answer: "wire_form_payee_bank_only", gate: "payment_by_wire" },
+      { rule: "R-MPI.1", answer: "private_address_matches_bank" },
     ],
   },
   {
@@ -140,11 +170,21 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
     category: "flights",
     fields: [],
     questions: [
+      {
+        flag: "claims_airfare",
+        question: "Is any of it airfare (not only rail)?",
+        needs: "flights",
+      },
       { flag: "premium_cabin", question: "Did you fly business or first class?", needs: "flights" },
     ],
     rules: [
       { rule: "R1.3", answer: "travel_occurred_evidence", needs: "flights" },
-      { rule: "R3.4", answer: "airfare_self_purchased", needs: "flights" },
+      {
+        rule: "R3.4",
+        answer: "airfare_self_purchased",
+        gate: "claims_airfare",
+        needs: "flights",
+      },
       { rule: "R2.7", answer: "booked_14_days_ahead", needs: "flights" },
       { rule: "R2.6", answer: "premium_pre_authorised", gate: "premium_cabin", needs: "flights" },
     ],
@@ -162,6 +202,12 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
         needs: "hotel",
       },
       { flag: "accommodation_shared", question: "Did you share the room?", needs: "hotel" },
+      {
+        flag: "lab_group_lodging_arranged",
+        question: "Did the lab arrange group accommodation (e.g. an Airbnb) for this trip?",
+        needs: "hotel",
+        funder: "DCS",
+      },
     ],
     rules: [
       {
@@ -172,19 +218,22 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
       },
       {
         rule: "R3.3",
-        answer: "accommodation_payer_seniority_ok",
+        answer: "shared_accommodation_on_senior_card",
         gate: "accommodation_shared",
         needs: "hotel",
       },
+      { rule: "R-DCS.12", needs: "hotel", onlyWhenFailing: true },
     ],
   },
   {
     id: "transport",
     title: "Local transport",
-    intro: "Taxis, transit, parking and mileage. Each one needs its own receipt.",
+    intro:
+      "Taxis, transit, parking and mileage. Each one needs its own receipt, and DCS needs where each ride started and ended.",
     category: "transport",
     fields: [],
     questions: [],
+    // R-DCS.13 shows once per ride (expenseItems), not as one rule item.
     rules: [],
   },
   {
@@ -195,17 +244,11 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
     fields: [],
     questions: [
       { flag: "claims_per_diem", question: "Are you claiming a per diem instead of receipts?" },
-      { flag: "claims_group_meal", question: "Did you pay for a group meal?", needs: "meals" },
     ],
+    // R3.5 (who pays for group meals) is an open lab decision, so no step asks about it.
     rules: [
       { rule: "R1.6", answer: "attendees_per_receipt", needs: "meals" },
       { rule: "R1.7", answer: "per_diem_not_covered_elsewhere", gate: "claims_per_diem" },
-      {
-        rule: "R3.5",
-        answer: "group_meal_paid_by_senior",
-        gate: "claims_group_meal",
-        needs: "meals",
-      },
     ],
   },
   {
@@ -234,7 +277,11 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
     ],
     questions: [
       { flag: "evidence_by_link", question: "Is any receipt a link rather than a file?" },
-      { flag: "uses_missing_receipt_form", question: "Is any receipt missing?" },
+      {
+        flag: "card_statement_attached",
+        question: "Are you attaching a personal card or bank statement?",
+        funder: "DCS",
+      },
     ],
     rules: [
       { rule: "R1.1", answer: "form_signed" },
@@ -247,6 +294,7 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
       { rule: "R-DCS.3", onlyWhenFailing: true },
       { rule: "R-DCS.4", answer: "old_transaction_justification", onlyWhenFailing: true },
       { rule: "R-DCS.7", answer: "missing_receipt_form_signed", gate: "uses_missing_receipt_form" },
+      { rule: "R-DCS.9", onlyWhenFailing: true },
       { rule: "R-DCS.11", answer: "finance_contact_available" },
       { rule: "R-MPI.3", answer: "all_amounts_in_eur" },
       { rule: "R-MPI.4", answer: "oanda_conversions_attached", onlyWhenFailing: true },
@@ -260,8 +308,9 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
   },
   {
     id: "review",
-    title: "Review and send",
-    intro: "Everything you confirmed, the notes you wrote, and the email to finance.",
+    title: "Review and submit",
+    intro:
+      "Everything you confirmed and the notes you wrote. Submit it for the lab admin to approve before anything goes to finance.",
     fields: [],
     questions: [],
     rules: [],
@@ -279,6 +328,7 @@ const PLACED_RULES = new Set([
   "R0.1",
   "R1.2",
   "R1.4",
+  "R-DCS.13",
   ...REIMBURSEMENT_STEPS.flatMap((step) => step.rules.map((entry) => entry.rule)),
 ]);
 
@@ -302,8 +352,19 @@ export function hotelReceiptPasses(expense: ReimbursementClaimExpense): boolean 
   return assessHotelReceipt({ facts: expense.hotel?.facts, text: expense.hotel?.text }).passes;
 }
 
-function receiptReconciles(expense: ReimbursementClaimExpense): boolean {
+/**
+ * Whether a line is backed by a document. A line with no receipt is backed only by a signed DCS
+ * Missing/Difficult to Receipt form; MPI IS has no such form, so there it never is.
+ */
+function receiptReconciles(claim: ReimbursementClaim, expense: ReimbursementClaimExpense): boolean {
+  if (expense.receipt_missing) {
+    return claim.funder === "DCS" && claim.answers.missing_receipt_form_signed === true;
+  }
   return expense.receipt_shows_amount_and_date === true && expense.receipt_name.trim().length > 0;
+}
+
+function transportRouteGiven(expense: ReimbursementClaimExpense): boolean {
+  return Boolean(expense.pickup?.trim() && expense.dropoff?.trim());
 }
 
 export function expenseLabel(expense: ReimbursementClaimExpense): string {
@@ -326,6 +387,7 @@ export function claimEvidence(claim: ReimbursementClaim): AdminBotReimbursementE
     .map((part) => part.trim())
     .filter(Boolean);
   const nonEur = claim.expenses.some((expense) => expense.currency.toUpperCase() !== "EUR");
+  const transport = claim.expenses.filter((expense) => expense.category === "transport");
   return {
     ...claim.answers,
     funder: claim.funder,
@@ -334,6 +396,10 @@ export function claimEvidence(claim: ReimbursementClaim): AdminBotReimbursementE
     claims_air_or_rail: hasCategory(claim, "flights"),
     claims_meals_or_hospitality: hasCategory(claim, "meals"),
     claims_registration: hasCategory(claim, "registration"),
+    claims_local_transport: transport.length > 0,
+    transport_locations_given: transport.length > 0 && transport.every(transportRouteGiven),
+    separate_lodging_claimed: hotels.length > 0,
+    uses_missing_receipt_form: claim.expenses.some((expense) => expense.receipt_missing === true),
     has_non_eur_amounts: claim.expenses.length > 0 ? nonEur : claim.answers.has_non_eur_amounts,
     trip_end_date: claim.fields.trip_end_date?.trim() || undefined,
     non_reimbursable_items: nonReimbursable,
@@ -341,8 +407,8 @@ export function claimEvidence(claim: ReimbursementClaim): AdminBotReimbursementE
     amounts: claim.expenses.map((expense) => ({
       label: expenseLabel(expense),
       date: expense.date || undefined,
-      reconciled: receiptReconciles(expense),
-      ...(receiptReconciles(expense)
+      reconciled: receiptReconciles(claim, expense),
+      ...(receiptReconciles(claim, expense)
         ? {}
         : { note: "The receipt has not been checked for this amount and date." }),
     })),
@@ -359,15 +425,28 @@ export type ReimbursementEvaluationContext = {
 
 function item(
   claim: ReimbursementClaim,
-  base: Omit<ReimbursementStepItem, "resolved" | "justification">,
+  base: Omit<ReimbursementStepItem, "resolved" | "justification" | "acknowledgeable"> & {
+    acknowledgeable?: boolean;
+  },
 ): ReimbursementStepItem {
   const justification = base.justifiable ? claim.justifications[base.key]?.trim() : undefined;
+  const acknowledgeable = base.acknowledgeable === true && !base.passes;
+  const acknowledged = acknowledgeable && claim.acknowledged[base.key] === true;
   return {
     ...base,
+    acknowledgeable,
+    ...(acknowledged ? { acknowledged: true } : {}),
     ...(justification ? { justification } : {}),
-    resolved: base.passes || Boolean(justification),
+    resolved: base.passes || Boolean(justification) || acknowledged,
   };
 }
+
+/**
+ * Blockers a note cannot stand in for: an amount with no document or date behind it, a hotel with
+ * no proof of stay, a ride with no pickup and drop-off. Finance sends these back whatever the note
+ * says, so the member has to fix them.
+ */
+const FIX_ONLY_RULES = new Set(["R1.2", "R1.4", "R-DCS.3", "R-DCS.13"]);
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
@@ -401,7 +480,9 @@ function ruleItem(
     remedy: rule.remedy,
     ...(rule.unrecoverable ? { unrecoverable: true } : {}),
     ...(answer ? { answer } : {}),
-    justifiable: true,
+    // A warning is read and accepted; a blocker is met, or explained where a note can explain it.
+    justifiable: rule.severity === "blocker" && !FIX_ONLY_RULES.has(rule.id),
+    acknowledgeable: rule.severity === "warn",
     passes: !finding,
   });
 }
@@ -413,10 +494,17 @@ function expenseItems(
   const label = expenseLabel(expense);
   const items: ReimbursementStepItem[] = [];
   const missing = [
-    expense.receipt_name.trim() ? undefined : "the receipt's file name",
+    expense.receipt_missing || expense.receipt_name.trim() ? undefined : "the receipt's file name",
     expense.date ? undefined : "the date",
     expense.amount > 0 ? undefined : "the amount",
   ].filter(Boolean);
+  const reconciles = receiptReconciles(claim, expense);
+  const noReceiptDetail =
+    claim.funder === "DCS"
+      ? reconciles
+        ? "No receipt: covered by the signed Missing/Difficult to Receipt form."
+        : "No receipt. DCS accepts this only with the Missing/Difficult to Receipt form signed by your approver. Tick once it is signed."
+      : "No receipt. MPI IS needs every receipt as a file, so this line cannot be claimed without one.";
   items.push(
     item(claim, {
       key: `receipt:${expense.id}:amount`,
@@ -426,15 +514,40 @@ function expenseItems(
       title: `Receipt matches: ${label}`,
       detail: missing.length
         ? `Add ${missing.join(", ")}.`
-        : receiptReconciles(expense)
-          ? "The receipt shows this amount and date."
-          : "Tick once you have checked the receipt shows this exact amount and date.",
+        : expense.receipt_missing
+          ? noReceiptDetail
+          : reconciles
+            ? "The receipt shows this amount and date."
+            : "Tick once you have checked the receipt shows this exact amount and date.",
       remedy: "Every amount must match a receipt line, including any currency conversion.",
       expense_id: expense.id,
-      justifiable: missing.length === 0,
-      passes: missing.length === 0 && receiptReconciles(expense),
+      // The form is asked for here as well as on the Documents step: without it the line would
+      // block this step on a question the member only reaches four steps later.
+      ...(expense.receipt_missing && claim.funder === "DCS"
+        ? { answer: "missing_receipt_form_signed" as const }
+        : {}),
+      justifiable: false,
+      passes: missing.length === 0 && reconciles,
     }),
   );
+  if (expense.category === "transport" && claim.funder === "DCS") {
+    items.push(
+      item(claim, {
+        key: `receipt:${expense.id}:route`,
+        kind: "receipt",
+        rule_id: "R-DCS.13",
+        severity: "blocker",
+        title: `Pickup and drop-off: ${label}`,
+        detail: transportRouteGiven(expense)
+          ? `${expense.pickup!.trim()} to ${expense.dropoff!.trim()}.`
+          : "Add where this ride started and where it ended.",
+        remedy: "DCS needs the pickup and drop-off location for every local transport line.",
+        expense_id: expense.id,
+        justifiable: false,
+        passes: transportRouteGiven(expense),
+      }),
+    );
+  }
   if (expense.category === "hotel") {
     const assessment = assessHotelReceipt({
       facts: expense.hotel?.facts,
@@ -455,7 +568,7 @@ function expenseItems(
           : "The folio shows everything finance checks for.",
         remedy: gaps[0]?.remedy ?? "",
         expense_id: expense.id,
-        justifiable: true,
+        justifiable: false,
         passes: assessment.passes,
       }),
     );
@@ -494,9 +607,10 @@ export function evaluateClaim(
   claim: ReimbursementClaim,
   context: ReimbursementEvaluationContext = {},
 ): ReimbursementStepEvaluation[] {
+  const evidence = claimEvidence(claim);
   const check = checkReimbursementPackage({
     funder: claim.funder,
-    evidence: claimEvidence(claim),
+    evidence,
     now: context.now,
   });
   const findings = new Map<string, AdminBotReimbursementFinding>();
@@ -526,6 +640,27 @@ export function evaluateClaim(
         }),
       );
     }
+    if (step.id === "claimant" && claim.funder === "DCS") {
+      items.push(
+        item(claim, {
+          key: "field:claimant_route",
+          kind: "field",
+          severity: "blocker",
+          title: "Internal or external claimant",
+          detail:
+            claim.claimant_route === "internal"
+              ? "Internal (UofT payroll): you file this claim in Concur yourself."
+              : claim.claimant_route === "external"
+                ? "External: AdminBot prepares the email to the finance office."
+                : "Not answered yet.",
+          remedy:
+            "Internal means you are paid through UofT payroll; everyone else is external. Ask the lab admin if unsure.",
+          field: "claimant_route",
+          justifiable: false,
+          passes: claim.claimant_route !== undefined,
+        }),
+      );
+    }
     for (const entry of step.fields) {
       const value = claim.fields[entry.field]?.trim() ?? "";
       const problem = entry.required ? fieldProblem(entry.field, value) : undefined;
@@ -545,6 +680,9 @@ export function evaluateClaim(
     }
     for (const question of step.questions) {
       if (question.needs && !hasCategory(claim, question.needs)) {
+        continue;
+      }
+      if (question.funder && question.funder !== claim.funder) {
         continue;
       }
       const answer = claim.answers[question.flag];
@@ -575,7 +713,7 @@ export function evaluateClaim(
       if (entry.needs && !hasCategory(claim, entry.needs)) {
         continue;
       }
-      if (entry.gate && claim.answers[entry.gate] !== true) {
+      if (entry.gate && evidence[entry.gate] !== true) {
         continue;
       }
       const finding = findings.get(entry.rule);
@@ -641,6 +779,12 @@ function text(value: unknown, max = MAX_TEXT): string {
   return typeof value === "string" ? value.slice(0, max) : "";
 }
 
+const LOCKED_FIELDS = new Set<string>(["claimant_name", "claimant_email"]);
+
+function isClaimantRoute(value: unknown): value is ReimbursementClaimantRoute {
+  return value === "internal" || value === "external";
+}
+
 const HOTEL_KEYS = new Set<string>(HOTEL_RECEIPT_ELEMENTS.map((element) => element.key));
 
 function sanitizeExpense(raw: unknown, index: number): ReimbursementClaimExpense | undefined {
@@ -667,7 +811,18 @@ function sanitizeExpense(raw: unknown, index: number): ReimbursementClaimExpense
     ...(input.receipt_shows_amount_and_date === true
       ? { receipt_shows_amount_and_date: true }
       : {}),
+    ...(input.receipt_missing === true ? { receipt_missing: true } : {}),
   };
+  if (input.category === "transport") {
+    const pickup = text(input.pickup, 200).trim();
+    const dropoff = text(input.dropoff, 200).trim();
+    if (pickup) {
+      expense.pickup = pickup;
+    }
+    if (dropoff) {
+      expense.dropoff = dropoff;
+    }
+  }
   if (input.category === "hotel") {
     const rawHotel = (input.hotel ?? {}) as { facts?: Record<string, unknown>; text?: unknown };
     const facts: HotelReceiptFacts = {};
@@ -724,7 +879,16 @@ export function applyClaimPatch(
   } else if (patch.funder === "DCS" || patch.funder === "MPI-IS") {
     next.funder = patch.funder;
   }
+  if (patch.claimant_route === null) {
+    delete next.claimant_route;
+  } else if (isClaimantRoute(patch.claimant_route)) {
+    next.claimant_route = patch.claimant_route;
+  }
   for (const [key, value] of Object.entries(patch.fields ?? {})) {
+    if (LOCKED_FIELDS.has(key) && claim.fields[key as ReimbursementClaimField]) {
+      // A claim is for its member only: the name and email come from their profile.
+      continue;
+    }
     if ((REIMBURSEMENT_CLAIM_FIELDS as readonly string[]).includes(key)) {
       const cleaned = text(value).trim();
       if (cleaned) {
@@ -758,7 +922,8 @@ export function applyClaimPatch(
       });
   }
   for (const [key, value] of Object.entries(patch.acknowledged ?? {})) {
-    if (/^returned:[\w-]{1,64}$/u.test(key) && typeof value === "boolean") {
+    // Past return reasons, and warnings (rule items) the member read and accepted.
+    if (/^(?:returned|rule):[\w.-]{1,64}$/u.test(key) && typeof value === "boolean") {
       if (value) {
         next.acknowledged[key] = true;
       } else {
@@ -796,6 +961,8 @@ export function applyClaimPatch(
     // Any step reopened reopens the review too: it vouched for every step as it stood.
     next.confirmed = next.confirmed.filter((step) => step !== "review");
     delete next.finished_at;
+    // What the admin approved is no longer what the claim says.
+    delete next.submission;
   }
   next.updated_at = context.now.toISOString();
   return next;

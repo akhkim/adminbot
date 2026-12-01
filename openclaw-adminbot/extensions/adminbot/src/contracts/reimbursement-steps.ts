@@ -14,6 +14,7 @@ import type {
 export const REIMBURSEMENT_STEP_IDS = [
   "funder",
   "trip",
+  "claimant",
   "flights",
   "hotel",
   "transport",
@@ -57,16 +58,20 @@ export const REIMBURSEMENT_CLAIM_FIELDS = [
   "trip_end_date",
   "non_reimbursable_items",
   "director_cap_amount",
+  /** DCS internal claimants only: the Concur report reference they email to the finance office. */
+  "concur_report_reference",
 ] as const;
 export type ReimbursementClaimField = (typeof REIMBURSEMENT_CLAIM_FIELDS)[number];
 
 type BooleanKeys<T> = { [K in keyof T]-?: NonNullable<T[K]> extends boolean ? K : never }[keyof T];
 
 /**
- * The evidence flags a member answers yes or no to. The five `claims_*` flags are not here: they
- * follow from which expenses are on the claim, so a member cannot say "no hotel" and list one.
+ * The evidence flags a member answers yes or no to. The `claims_*` flags that follow from which
+ * expenses are on the claim are not here, so a member cannot say "no hotel" and list one.
  * `accommodation_folio_attached` is not here either -- it is set only when every hotel receipt
- * shows everything a folio must (see hotel-receipt.ts), never by a single tick.
+ * shows everything a folio must (see hotel-receipt.ts), never by a single tick. Nor are the flags
+ * read off the expense lines themselves: local transport and its pickup/drop-off, separately
+ * claimed lodging, and whether a missing-receipt form is in use.
  */
 export type ReimbursementAnswerFlag = Exclude<
   BooleanKeys<AdminBotReimbursementEvidence>,
@@ -75,7 +80,27 @@ export type ReimbursementAnswerFlag = Exclude<
   | "claims_meals_or_hospitality"
   | "claims_registration"
   | "accommodation_folio_attached"
+  | "claims_local_transport"
+  | "transport_locations_given"
+  | "separate_lodging_claimed"
+  | "uses_missing_receipt_form"
 >;
+
+/** DCS only: internal claimants (UofT payroll) file in Concur; external claimants use the forms. */
+export type ReimbursementClaimantRoute = "internal" | "external";
+
+/**
+ * Where a finished claim stands with the lab admin. Submitting asks an admin to look; nothing goes
+ * to finance until an admin approves, and the member then sends the email themselves.
+ */
+export type ReimbursementSubmission = {
+  status: "pending" | "approved" | "returned";
+  submitted_at: string;
+  decided_at?: string;
+  decided_by?: string;
+  /** The admin's reason when they send a claim back. */
+  note?: string;
+};
 
 /** What a hotel receipt shows, element by element. Absent means not shown. */
 export type HotelReceiptFacts = {
@@ -105,6 +130,11 @@ export type ReimbursementClaimExpense = {
   receipt_name: string;
   /** The receipt shows this amount and this date (R1.4). */
   receipt_shows_amount_and_date?: boolean;
+  /** The member has no receipt for this line (DCS: covered only by a signed missing-receipt form). */
+  receipt_missing?: boolean;
+  /** Local transport lines (DCS R-DCS.13): where the ride started and ended. */
+  pickup?: string;
+  dropoff?: string;
   /** Hotel lines only: what the folio shows, and optionally its pasted text for the scanner. */
   hotel?: { facts: HotelReceiptFacts; text?: string };
 };
@@ -115,10 +145,12 @@ export type ReimbursementClaim = {
   created_at: string;
   updated_at: string;
   funder?: AdminBotReimbursementFunder;
+  /** DCS only. Unset until the member answers; the claim cannot move on without it. */
+  claimant_route?: ReimbursementClaimantRoute;
   fields: Partial<Record<ReimbursementClaimField, string>>;
   answers: Partial<Record<ReimbursementAnswerFlag, boolean>>;
   expenses: ReimbursementClaimExpense[];
-  /** "This past problem is not on my receipt", by item key (`returned:<reason id>`). */
+  /** Warnings the member has read and accepted, and past return reasons they checked, by item key. */
   acknowledged: Record<string, boolean>;
   /** The member's note for a check they cannot meet, by item key. Goes to the finance office. */
   justifications: Record<string, string>;
@@ -126,6 +158,7 @@ export type ReimbursementClaim = {
   confirmed: ReimbursementStepId[];
   current_step: ReimbursementStepId;
   finished_at?: string;
+  submission?: ReimbursementSubmission;
 };
 
 export type ReimbursementStepItemKind = "field" | "question" | "rule" | "receipt" | "returned";
@@ -144,7 +177,7 @@ export type ReimbursementStepItem = {
   /** The yes/no answer that clears this item, when one does. */
   answer?: ReimbursementAnswerFlag;
   /** The claim field that clears this item ("funder" for the funder choice). */
-  field?: ReimbursementClaimField | "funder";
+  field?: ReimbursementClaimField | "funder" | "claimant_route";
   /** The expense line this item is about. */
   expense_id?: string;
   /**
@@ -152,9 +185,12 @@ export type ReimbursementStepItem = {
    * unanswered question has to be fixed; a rule the member cannot meet can be explained.
    */
   justifiable: boolean;
+  /** A warning the member may accept and move on from. Blockers never are. */
+  acknowledgeable: boolean;
+  acknowledged?: boolean;
   passes: boolean;
   justification?: string;
-  /** Passes, or carries a justification. A step confirms only when every item is resolved. */
+  /** Passes, is explained, or is an accepted warning. A step confirms only when all are resolved. */
   resolved: boolean;
 };
 
@@ -164,6 +200,7 @@ export type ReimbursementStepItem = {
  */
 export type ReimbursementClaimPatch = {
   funder?: AdminBotReimbursementFunder | null;
+  claimant_route?: ReimbursementClaimantRoute | null;
   fields?: Partial<Record<ReimbursementClaimField, string>>;
   answers?: Partial<Record<ReimbursementAnswerFlag, boolean | null>>;
   expenses?: ReimbursementClaimExpense[];
@@ -250,10 +287,24 @@ export type ReimbursementClaimSummary = {
   confirmed_steps: number;
   updated_at: string;
   finished_at?: string;
+  submission?: ReimbursementSubmission["status"];
+};
+
+/** One finished claim waiting for an admin, as the admin queue lists it. */
+export type ReimbursementQueueEntry = {
+  id: string;
+  title: string;
+  member_id: string;
+  claimant_name: string;
+  funder?: AdminBotReimbursementFunder;
+  claimant_route?: ReimbursementClaimantRoute;
+  submitted_at: string;
 };
 
 export type ReimbursementStepsOverview = {
   claims: ReimbursementClaimSummary[];
+  /** Admins only: submitted claims waiting for a decision. */
+  queue?: ReimbursementQueueEntry[];
   /** Whether an admin has set the finance address the draft goes to. */
   finance_email_set: boolean;
   admin: boolean;

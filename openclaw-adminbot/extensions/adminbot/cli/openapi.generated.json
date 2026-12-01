@@ -33218,6 +33218,21 @@
                       }
                     ]
                   },
+                  "claimant_route": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "string",
+                        "const": "external"
+                      },
+                      {
+                        "type": "string",
+                        "const": "internal"
+                      }
+                    ]
+                  },
                   "fields": {
                     "type": "object",
                     "additionalProperties": true
@@ -33252,6 +33267,7 @@
                       "review",
                       "trip",
                       "funder",
+                      "claimant",
                       "flights",
                       "hotel",
                       "transport",
@@ -33259,6 +33275,78 @@
                     ]
                   }
                 },
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReimbursementClaimView"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reimbursement-claims/{reimbursement_claims_id}/decision": {
+      "post": {
+        "operationId": "post-reimbursement-claims-by-reimbursement-claims-id-decision",
+        "summary": "POST /reimbursement-claims/{reimbursement_claims_id}/decision",
+        "tags": [
+          "reimbursement-claims"
+        ],
+        "x-source": "src/api/routes/reimbursement-steps.ts",
+        "parameters": [
+          {
+            "name": "reimbursement_claims_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approve",
+                      "return"
+                    ]
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decision"
+                ],
                 "additionalProperties": true
               }
             }
@@ -33407,6 +33495,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReimbursementConfirmResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reimbursement-claims/{reimbursement_claims_id}/submit": {
+      "post": {
+        "operationId": "post-reimbursement-claims-by-reimbursement-claims-id-submit",
+        "summary": "POST /reimbursement-claims/{reimbursement_claims_id}/submit",
+        "tags": [
+          "reimbursement-claims"
+        ],
+        "x-source": "src/api/routes/reimbursement-steps.ts",
+        "parameters": [
+          {
+            "name": "reimbursement_claims_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReimbursementClaimView"
                 }
               }
             }
@@ -33897,10 +34044,6 @@
                     "items": {
                       "$ref": "#/components/schemas/AdminBotReimbursementMessage"
                     }
-                  },
-                  "draft": {
-                    "type": "object",
-                    "additionalProperties": {}
                   }
                 },
                 "required": [
@@ -33923,7 +34066,43 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminBotReimbursementConversationResult"
+                  "type": "object",
+                  "properties": {
+                    "draft": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "assistant_message": {
+                      "type": "string"
+                    },
+                    "missing_fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "ready": {
+                      "type": "boolean"
+                    },
+                    "receipt_names": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "check": {
+                      "$ref": "#/components/schemas/AdminBotReimbursementCheck"
+                    }
+                  },
+                  "required": [
+                    "draft",
+                    "assistant_message",
+                    "missing_fields",
+                    "ready",
+                    "receipt_names",
+                    "check"
+                  ],
+                  "additionalProperties": true
                 }
               }
             }
@@ -34036,6 +34215,12 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "claimant_name": {
+                      "type": "string"
+                    },
+                    "claimant_email": {
+                      "type": "string"
+                    },
                     "submission_proof": {
                       "type": "string"
                     },
@@ -34150,8 +34335,21 @@
                     "type": "array",
                     "items": {}
                   },
+                  "claimant_name": {
+                    "type": "string"
+                  },
+                  "claimant_email": {
+                    "type": "string"
+                  },
                   "submission_proof": {
                     "type": "string"
+                  },
+                  "claimant_route": {
+                    "type": "string",
+                    "enum": [
+                      "external",
+                      "internal"
+                    ]
                   },
                   "trip_title": {
                     "type": "string"
@@ -34225,24 +34423,50 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "proposal_id": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "pending_approval"
+                        },
+                        "proposal_id": {
+                          "type": "string"
+                        },
+                        "to": {
+                          "type": "string"
+                        },
+                        "reply_to": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "proposal_id",
+                        "to",
+                        "reply_to"
+                      ],
+                      "additionalProperties": true
                     },
-                    "to": {
-                      "type": "string"
-                    },
-                    "reply_to": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "const": "use_concur"
+                        },
+                        "instructions": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status",
+                        "instructions"
+                      ],
+                      "additionalProperties": true
                     }
-                  },
-                  "required": [
-                    "proposal_id",
-                    "to",
-                    "reply_to"
-                  ],
-                  "additionalProperties": true
+                  ]
                 }
               }
             }
@@ -52029,6 +52253,12 @@
               "$ref": "#/components/schemas/ReimbursementClaimSummary"
             }
           },
+          "queue": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReimbursementQueueEntry"
+            }
+          },
           "finance_email_set": {
             "type": "boolean"
           },
@@ -52060,6 +52290,7 @@
               "review",
               "trip",
               "funder",
+              "claimant",
               "flights",
               "hotel",
               "transport",
@@ -52074,6 +52305,14 @@
           },
           "finished_at": {
             "type": "string"
+          },
+          "submission": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "returned"
+            ]
           }
         },
         "required": [
@@ -52082,6 +52321,48 @@
           "current_step",
           "confirmed_steps",
           "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "ReimbursementQueueEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "claimant_name": {
+            "type": "string"
+          },
+          "funder": {
+            "type": "string",
+            "enum": [
+              "DCS",
+              "MPI-IS"
+            ]
+          },
+          "claimant_route": {
+            "type": "string",
+            "enum": [
+              "external",
+              "internal"
+            ]
+          },
+          "submitted_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "member_id",
+          "claimant_name",
+          "submitted_at"
         ],
         "additionalProperties": true
       },
@@ -52119,6 +52400,7 @@
                     "review",
                     "trip",
                     "funder",
+                    "claimant",
                     "flights",
                     "hotel",
                     "transport",
@@ -52175,6 +52457,13 @@
               "MPI-IS"
             ]
           },
+          "claimant_route": {
+            "type": "string",
+            "enum": [
+              "external",
+              "internal"
+            ]
+          },
           "fields": {
             "type": "object",
             "additionalProperties": true
@@ -52211,6 +52500,7 @@
                 "review",
                 "trip",
                 "funder",
+                "claimant",
                 "flights",
                 "hotel",
                 "transport",
@@ -52226,6 +52516,7 @@
               "review",
               "trip",
               "funder",
+              "claimant",
               "flights",
               "hotel",
               "transport",
@@ -52234,6 +52525,9 @@
           },
           "finished_at": {
             "type": "string"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/ReimbursementSubmission"
           }
         },
         "required": [
@@ -52284,6 +52578,15 @@
           },
           "receipt_shows_amount_and_date": {
             "type": "boolean"
+          },
+          "receipt_missing": {
+            "type": "boolean"
+          },
+          "pickup": {
+            "type": "string"
+          },
+          "dropoff": {
+            "type": "string"
           },
           "hotel": {
             "type": "object",
@@ -52339,6 +52642,36 @@
         },
         "additionalProperties": true
       },
+      "ReimbursementSubmission": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "returned"
+            ]
+          },
+          "submitted_at": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "submitted_at"
+        ],
+        "additionalProperties": true
+      },
       "ReimbursementStepEvaluation": {
         "type": "object",
         "properties": {
@@ -52350,6 +52683,7 @@
               "review",
               "trip",
               "funder",
+              "claimant",
               "flights",
               "hotel",
               "transport",
@@ -52382,11 +52716,11 @@
           "kind": {
             "type": "string",
             "enum": [
+              "returned",
               "field",
               "question",
               "rule",
-              "receipt",
-              "returned"
+              "receipt"
             ]
           },
           "rule_id": {
@@ -52417,6 +52751,7 @@
               "grant_restricted",
               "grant_category_open",
               "form_signed",
+              "claims_airfare",
               "travel_occurred_evidence",
               "business_purpose_per_item",
               "attendees_per_receipt",
@@ -52441,6 +52776,7 @@
               "accommodation_booked_for_others",
               "accommodation_shared",
               "accommodation_payer_seniority_ok",
+              "shared_accommodation_on_senior_card",
               "airfare_self_purchased",
               "claims_group_meal",
               "group_meal_paid_by_senior",
@@ -52448,12 +52784,14 @@
               "old_transaction_justification",
               "payment_address_confirmed",
               "registration_confirmation_and_payment",
-              "uses_missing_receipt_form",
               "missing_receipt_form_signed",
               "split_funding",
               "split_funding_declared",
               "institutional_email",
               "finance_contact_available",
+              "lab_group_lodging_arranged",
+              "payment_by_wire",
+              "wire_form_payee_bank_only",
               "private_address_matches_bank",
               "reason_for_refund_stated",
               "all_amounts_in_eur",
@@ -52483,13 +52821,21 @@
               "currency",
               "trip_end_date",
               "non_reimbursable_items",
-              "director_cap_amount"
+              "director_cap_amount",
+              "concur_report_reference",
+              "claimant_route"
             ]
           },
           "expense_id": {
             "type": "string"
           },
           "justifiable": {
+            "type": "boolean"
+          },
+          "acknowledgeable": {
+            "type": "boolean"
+          },
+          "acknowledged": {
             "type": "boolean"
           },
           "passes": {
@@ -52510,6 +52856,7 @@
           "detail",
           "remedy",
           "justifiable",
+          "acknowledgeable",
           "passes",
           "resolved"
         ],
@@ -52631,6 +52978,21 @@
               }
             ]
           },
+          "claimant_route": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "const": "external"
+              },
+              {
+                "type": "string",
+                "const": "internal"
+              }
+            ]
+          },
           "fields": {
             "type": "object",
             "additionalProperties": true
@@ -52665,6 +53027,7 @@
               "review",
               "trip",
               "funder",
+              "claimant",
               "flights",
               "hotel",
               "transport",
@@ -52785,6 +53148,7 @@
                     "review",
                     "trip",
                     "funder",
+                    "claimant",
                     "flights",
                     "hotel",
                     "transport",
@@ -52847,6 +53211,7 @@
               "review",
               "trip",
               "funder",
+              "claimant",
               "flights",
               "hotel",
               "transport",
@@ -52864,45 +53229,6 @@
           "claims_finished",
           "drafts_opened",
           "last_seen_at"
-        ],
-        "additionalProperties": true
-      },
-      "AdminBotReimbursementConversationResult": {
-        "type": "object",
-        "properties": {
-          "assistant_message": {
-            "type": "string"
-          },
-          "draft": {
-            "type": "object",
-            "additionalProperties": {}
-          },
-          "missing_fields": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "ready": {
-            "type": "boolean"
-          },
-          "receipt_names": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "check": {
-            "$ref": "#/components/schemas/AdminBotReimbursementCheck"
-          }
-        },
-        "required": [
-          "assistant_message",
-          "draft",
-          "missing_fields",
-          "ready",
-          "receipt_names",
-          "check"
         ],
         "additionalProperties": true
       },

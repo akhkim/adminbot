@@ -54,7 +54,9 @@ function claimWithHotelNote(): ReimbursementClaim {
         },
       ],
       justifications: {
-        "receipt:h1:folio": "The hotel only issues a combined invoice; I asked twice.",
+        "rule:R1.1": "Signing in person on Monday; please mail any cheque to the lab.",
+        // A folio has to be fixed, not explained: the hotel can always issue one.
+        "receipt:h1:folio": "The hotel only issues a combined invoice.",
         // A note on a passing check is not collected.
         "receipt:f1:amount": "stale note",
       },
@@ -67,8 +69,9 @@ describe("justifications", () => {
   it("collects only notes on checks that still fail", () => {
     const entries = collectJustifications(evaluateClaim(claimWithHotelNote(), CONTEXT));
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ step: "hotel", key: "receipt:h1:folio", rule_id: "R1.2" });
-    expect(formatJustifications(entries)).toMatch(/combined invoice/u);
+    expect(entries[0]).toMatchObject({ key: "rule:R1.1", rule_id: "R1.1" });
+    expect(formatJustifications(entries)).toMatch(/mail any cheque to the lab/u);
+    expect(formatJustifications(entries)).not.toMatch(/combined invoice/u);
     expect(formatJustifications([])).toBe("");
   });
 });
@@ -89,7 +92,7 @@ describe("email draft", () => {
     expect(gmail.searchParams.get("su")).toMatch(/Priya Raman - Causal NLP workshop/u);
     const body = gmail.searchParams.get("body")!;
     expect(body).toMatch(/1\. 02-hotel-folio\.pdf\n2\. 01-flight\.pdf/u);
-    expect(body).toMatch(/combined invoice/u);
+    expect(body).toMatch(/mail any cheque to the lab/u);
     expect(body).toMatch(/577\.50 CHF \+ 1180\.40 CAD/u);
     expect(draft.mailto_url.startsWith("mailto:finance%40example.edu?subject=")).toBe(true);
     expect(draft.shortened).toBe(false);
@@ -242,7 +245,7 @@ describe("usage report", () => {
     expect(report.claims_started).toBe(3);
     expect(report.claims_finished).toBe(1);
     expect(report.drafts_opened).toBe(1);
-    expect(report.funnel.map((row) => row.claims)).toEqual([3, 2, 2, 2, 1, 1, 1, 1, 1]);
+    expect(report.funnel.map((row) => row.claims)).toEqual([3, 2, 2, 2, 2, 1, 1, 1, 1, 1]);
     expect(report.members.map((row) => row.member_id)).toEqual(["c", "b", "a"]);
     const a = report.members.find((row) => row.member_id === "a")!;
     expect(a).toMatchObject({ claims_started: 1, claims_finished: 0, furthest_step: "hotel" });

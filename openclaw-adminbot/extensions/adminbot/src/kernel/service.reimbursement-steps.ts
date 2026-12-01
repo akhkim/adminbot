@@ -2,7 +2,9 @@
 //
 // Nothing here leaves AdminBot. The email to finance is a link the member opens in their own Gmail;
 // AdminBot never sends it and never writes to the finance office, so no action goes through the
-// propose -> approve -> execute path. What it writes is the member's own draft claim, and (admins
+// propose -> approve -> execute path. A finished claim is submitted to the lab admins first; only
+// once an admin approves it does the page offer the draft to finance. DCS internal claimants file in
+// Concur instead and are never queued here. What it writes is the member's own draft claim, and (admins
 // only) the example library, the returned reasons and the finance address the link is addressed to.
 //
 // Claims belong to the member who started them. Another member asking for one gets 404, not 403:
@@ -16,6 +18,7 @@ import {
   type ReimbursementClaimSummary,
   type ReimbursementClaimView,
   type ReimbursementConfirmResult,
+  type ReimbursementQueueEntry,
   type ReimbursementLibrary,
   type ReimbursementReturnReason,
   type ReimbursementStepId,
@@ -92,8 +95,28 @@ function summary(claim: ReimbursementClaim): ReimbursementClaimSummary {
     confirmed_steps: claim.confirmed.length,
     updated_at: claim.updated_at,
     ...(claim.finished_at ? { finished_at: claim.finished_at } : {}),
+    ...(claim.submission ? { submission: claim.submission.status } : {}),
   };
 }
+
+function queueEntry(claim: ReimbursementClaim): ReimbursementQueueEntry {
+  return {
+    id: claim.id,
+    title: claimTitle(claim),
+    member_id: claim.member_id,
+    claimant_name: claim.fields.claimant_name ?? "",
+    ...(claim.funder ? { funder: claim.funder } : {}),
+    ...(claim.claimant_route ? { claimant_route: claim.claimant_route } : {}),
+    submitted_at: claim.submission?.submitted_at ?? claim.updated_at,
+  };
+}
+
+/** DCS internal claimants file in Concur and email the report reference; they skip the queue. */
+export function filesInConcur(claim: ReimbursementClaim): boolean {
+  return claim.funder === "DCS" && claim.claimant_route === "internal";
+}
+
+const NOTE_LIMIT = 1_000;
 
 export class ReimbursementStepsService {
   constructor(private readonly host: ReimbursementStepsHost) {}
@@ -135,6 +158,21 @@ export class ReimbursementStepsService {
     return claim && claim.member_id === viewer.memberId ? claim : undefined;
   }
 
+  /** The member's own claim, or, for an admin, any claim waiting in the queue. */
+  private readableClaim(
+    id: string,
+    viewer: ReimbursementStepsViewer,
+  ): ReimbursementClaim | undefined {
+    const claim = this.records.getClaim(id);
+    if (!claim) {
+      return undefined;
+    }
+    if (claim.member_id === viewer.memberId) {
+      return claim;
+    }
+    return viewer.admin && claim.submission?.status === "pending" ? claim : undefined;
+  }
+
   private view(claim: ReimbursementClaim): ReimbursementClaimView {
     const records = this.records;
     const evaluations = evaluateClaim(claim, {
@@ -159,6 +197,7 @@ export class ReimbursementStepsService {
   overview(viewer: ReimbursementStepsViewer): Result<ReimbursementStepsOverview> {
     return ok({
       claims: this.records.listClaims(viewer.memberId).map(summary),
+      ...(viewer.admin ? { queue: this.records.listPendingClaims().map(queueEntry) } : {}),
       finance_email_set: this.records.config().finance_email !== "",
       admin: viewer.admin,
     });
@@ -185,7 +224,7 @@ export class ReimbursementStepsService {
   }
 
   claim(id: string, viewer: ReimbursementStepsViewer): Result<ReimbursementClaimView> {
-    const claim = this.ownClaim(id, viewer);
+    const claim = this.readableClaim(id, viewer);
     return claim ? ok(this.view(claim)) : fail(404, NOT_FOUND);
   }
 
@@ -246,6 +285,74 @@ export class ReimbursementStepsService {
     }
     this.record(viewer, claim.id, "draft_opened", claim.current_step);
     return ok({ recorded: !viewer.impersonated });
+  }
+
+  /**
+   * Ask a lab admin to look at a finished claim. Records the request in AdminBot and nothing else:
+   * no email, no message to finance. An edit after this takes the claim back out of the queue.
+   */
+  submitClaim(id: string, viewer: ReimbursementStepsViewer): Result<ReimbursementClaimView> {
+    const claim = this.ownClaim(id, viewer);
+    if (!claim) {
+      return fail(404, NOT_FOUND);
+    }
+    if (!claim.finished_at) {
+      return fail(409, "Finish every step before you submit the claim.");
+    }
+    if (filesInConcur(claim)) {
+      return fail(
+        409,
+        "Internal DCS claims are filed in Concur, then you email the report reference to the finance office.",
+      );
+    }
+    if (claim.submission?.status === "pending" || claim.submission?.status === "approved") {
+      return ok(this.view(claim));
+    }
+    const next: ReimbursementClaim = {
+      ...claim,
+      submission: { status: "pending", submitted_at: this.host.now().toISOString() },
+      updated_at: this.host.now().toISOString(),
+    };
+    this.records.saveClaim(next);
+    return ok(this.view(next));
+  }
+
+  /** An admin approves a queued claim, or sends it back with a reason the member will see. */
+  decideClaim(
+    id: string,
+    raw: unknown,
+    viewer: ReimbursementStepsViewer,
+  ): Result<ReimbursementClaimView> {
+    if (!viewer.admin) {
+      return fail(403, "Only an admin can approve or return a claim.");
+    }
+    const claim = this.records.getClaim(id);
+    if (!claim || claim.submission?.status !== "pending") {
+      return fail(404, "No such claim waiting for approval.");
+    }
+    const input = (raw ?? {}) as Record<string, unknown>;
+    const decision = input.decision;
+    if (decision !== "approve" && decision !== "return") {
+      return fail(400, 'decision must be "approve" or "return".');
+    }
+    const note = typeof input.note === "string" ? input.note.trim().slice(0, NOTE_LIMIT) : "";
+    if (decision === "return" && !note) {
+      return fail(400, "Say why the claim is going back, so the member knows what to fix.");
+    }
+    const now = this.host.now().toISOString();
+    const next: ReimbursementClaim = {
+      ...claim,
+      submission: {
+        ...claim.submission,
+        status: decision === "approve" ? "approved" : "returned",
+        decided_at: now,
+        decided_by: viewer.memberName,
+        ...(note ? { note } : {}),
+      },
+      updated_at: now,
+    };
+    this.records.saveClaim(next);
+    return ok(this.view(next));
   }
 
   deleteClaim(id: string, viewer: ReimbursementStepsViewer): Result<{ deleted: true }> {

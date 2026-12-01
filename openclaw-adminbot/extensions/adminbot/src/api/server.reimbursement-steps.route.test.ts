@@ -159,6 +159,28 @@ describe("reimbursement prep over HTTP", () => {
     });
     expect(opened.body).toEqual({ recorded: true });
 
+    // An unfinished claim cannot go to the admin queue, and only an admin decides on one.
+    expect(
+      (await call(baseUrl, "POST", `/reimbursement-claims/${id}/submit`, { bearer: member }))
+        .status,
+    ).toBe(409);
+    expect(
+      (
+        await call(baseUrl, "POST", `/reimbursement-claims/${id}/decision`, {
+          bearer: member,
+          body: { decision: "approve" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(baseUrl, "POST", `/reimbursement-claims/${id}/decision`, {
+          bearer: sessions["admin-a"],
+          body: { decision: "approve" },
+        })
+      ).status,
+    ).toBe(404);
+
     const list = await call(baseUrl, "GET", "/reimbursement-claims", { bearer: member });
     expect(list.body.claims).toHaveLength(1);
     expect(list.body.finance_email_set).toBe(false);

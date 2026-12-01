@@ -98,6 +98,31 @@ export const reimbursementStepsRoutes: readonly Route[] = [
       );
     }),
   ),
+  post(
+    /^\/reimbursement-claims\/([^/]+)\/submit$/u,
+    memberOnly(async ({ req, res, principal, ctx, params }) => {
+      await readJsonOrEmpty(req);
+      sendServiceResult(
+        res,
+        ctx.service.reimbursementSteps().submitClaim(params[1]!, viewer(principal)),
+      );
+    }),
+  ),
+  post(
+    /^\/reimbursement-claims\/([^/]+)\/decision$/u,
+    adminSessionOnly(async ({ req, res, principal, ctx, params }) => {
+      const body = readRecord(await readJson(req, 8 * 1024)) as {
+        decision: "approve" | "return";
+        note?: string;
+      };
+      sendServiceResult(
+        res,
+        ctx.service
+          .reimbursementSteps()
+          .decideClaim(params[1]!, body, viewer(principal as AdminBotMemberPrincipal)),
+      );
+    }),
+  ),
 
   get(
     "/reimbursement-library",

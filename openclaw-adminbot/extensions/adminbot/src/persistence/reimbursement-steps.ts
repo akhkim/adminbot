@@ -89,6 +89,22 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
           .all(memberId),
       );
     },
+    /** Every member's claims waiting for an admin, oldest submission first. For the admin queue. */
+    listPendingClaims(): ReimbursementClaim[] {
+      const all = db
+        ? parse<ReimbursementClaim>(
+            db
+              .prepare(
+                `SELECT payload_json FROM adminbot_reimbursement_claims
+                 WHERE json_extract(payload_json, '$.submission.status') = 'pending'`,
+              )
+              .all(),
+          )
+        : [...memory.claims.values()].filter((claim) => claim.submission?.status === "pending");
+      return all.toSorted(
+        byTime<ReimbursementClaim>((claim) => claim.submission?.submitted_at ?? ""),
+      );
+    },
     saveClaim(claim: ReimbursementClaim): void {
       if (!db) {
         memory.claims.set(claim.id, claim);

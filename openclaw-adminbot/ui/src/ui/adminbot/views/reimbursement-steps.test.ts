@@ -10,7 +10,13 @@ import {
   newReimbursementClaim,
 } from "../../../../../extensions/adminbot/src/workflows/reimbursements/steps.js";
 import { funnelDrops } from "./reimbursement-library.ts";
-import { orderedItems, ReimbursementStepsView, visibleQuestions } from "./reimbursement-steps.ts";
+import {
+  canSendDraft,
+  checklist,
+  orderedItems,
+  ReimbursementStepsView,
+  visibleQuestions,
+} from "./reimbursement-steps.ts";
 
 const NOW = new Date("2026-12-01T12:00:00Z");
 
@@ -180,8 +186,17 @@ it("saves a funder choice as a partial PUT and redraws from the answer", async (
   await el.updateComplete;
 });
 
-it("opens the Gmail draft, records it, and warns when no finance address is set", async () => {
-  const view = claimView({ current_step: "review" });
+it("opens the Gmail draft once approved, records it, and warns when no finance address is set", async () => {
+  const view = claimView({
+    current_step: "review",
+    finished_at: NOW.toISOString(),
+    submission: {
+      status: "approved",
+      submitted_at: NOW.toISOString(),
+      decided_at: NOW.toISOString(),
+      decided_by: "admin",
+    },
+  });
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   const { calls, root } = await mount((method, path) => {
     if (method === "GET" && path === "/reimbursement-claims") {
@@ -291,4 +306,231 @@ it("counts where claims stop between steps", () => {
     { step: "trip", reached: 3, lost: 0 },
     { step: "flights", reached: 3, lost: 0 },
   ]);
+});
+
+function listWith(view: ReimbursementClaimView, step = "review") {
+  return {
+    ...EMPTY,
+    claims: [
+      {
+        id: view.claim.id,
+        title: "Trip",
+        current_step: step,
+        confirmed_steps: 9,
+        updated_at: NOW.toISOString(),
+      },
+    ],
+  };
+}
+
+it("asks a finished claim to go to the lab admin first, with no email until approved", async () => {
+  const finished = claimView({ current_step: "review", finished_at: NOW.toISOString() });
+  const pending = claimView({
+    current_step: "review",
+    finished_at: NOW.toISOString(),
+    submission: { status: "pending", submitted_at: NOW.toISOString() },
+  });
+  const { calls, root } = await mount((method, path) => {
+    if (method === "GET" && path === "/reimbursement-claims") {
+      return json(listWith(finished));
+    }
+    if (method === "GET") {
+      return json(finished);
+    }
+    if (method === "POST" && path.endsWith("/submit")) {
+      return json(pending);
+    }
+    return json({ error: { message: "unexpected" } }, 500);
+  });
+  (root.querySelector("[data-testid=reimbursement-claims] button") as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-submit]")).not.toBeNull(),
+  );
+  // One main action: the finished review hides "Everything is correct" and the Gmail button.
+  expect(root.querySelector("[data-testid=reimbursement-confirm]")).toBeNull();
+  expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).toBeNull();
+  expect(root.querySelector("[data-testid=reimbursement-draft-locked]")).not.toBeNull();
+  expect(root.querySelector("[data-testid=reimbursement-not-approval]")?.textContent).toContain(
+    "not finance approval",
+  );
+  (root.querySelector("[data-testid=reimbursement-submit]") as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-status]")?.textContent).toBe(
+      "Waiting for the lab admin",
+    ),
+  );
+  expect(calls.some((call) => call.method === "POST" && call.path.endsWith("/submit"))).toBe(true);
+  expect(root.querySelector("[data-testid=reimbursement-submit]")).toBeNull();
+});
+
+it("shows the admin's reason on a returned claim and offers to submit again", async () => {
+  const returned = claimView({
+    current_step: "review",
+    finished_at: NOW.toISOString(),
+    submission: {
+      status: "returned",
+      submitted_at: NOW.toISOString(),
+      decided_at: NOW.toISOString(),
+      decided_by: "admin",
+      note: "Attach the hotel folio, not the booking.",
+    },
+  });
+  const { root } = await mount((method, path) =>
+    method === "GET" && path === "/reimbursement-claims"
+      ? json(listWith(returned))
+      : json(returned),
+  );
+  (root.querySelector("[data-testid=reimbursement-claims] button") as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-return-note]")?.textContent).toBe(
+      "Attach the hotel folio, not the booking.",
+    ),
+  );
+  expect(root.querySelector("[data-testid=reimbursement-submit]")?.textContent).toContain(
+    "Submit again",
+  );
+});
+
+it("sends DCS internal claimants to Concur and lets them email the reference", async () => {
+  const internal = claimView({
+    funder: "DCS",
+    claimant_route: "internal",
+    current_step: "review",
+    finished_at: NOW.toISOString(),
+  });
+  const { calls, root } = await mount((method, path, body) => {
+    if (method === "GET" && path === "/reimbursement-claims") {
+      return json(listWith(internal));
+    }
+    if (method === "PUT") {
+      return json(
+        claimView({
+          ...internal.claim,
+          fields: {
+            ...internal.claim.fields,
+            ...(body as { fields: Record<string, string> }).fields,
+          },
+        }),
+      );
+    }
+    return json(internal);
+  });
+  (root.querySelector("[data-testid=reimbursement-claims] button") as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-concur]")).not.toBeNull(),
+  );
+  expect(root.querySelector("[data-testid=reimbursement-submit]")).toBeNull();
+  expect(root.querySelector("[data-testid=reimbursement-concur]")?.textContent).toContain(
+    "Gizelda",
+  );
+  expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).not.toBeNull();
+  const reference = root.querySelector(
+    "[data-testid=reimbursement-concur-reference]",
+  ) as HTMLInputElement;
+  reference.value = "ABC123";
+  reference.dispatchEvent(new Event("change"));
+  await vi.waitFor(() => expect(calls.some((call) => call.method === "PUT")).toBe(true));
+  expect(calls.find((call) => call.method === "PUT")?.body).toEqual({
+    fields: { concur_report_reference: "ABC123" },
+  });
+});
+
+it("lets an admin approve a queued claim and requires a reason to send one back", async () => {
+  const queue = [
+    {
+      id: "rc_queued",
+      title: "NeurIPS trip",
+      member_id: "m-ada",
+      claimant_name: "Ada Synthetic",
+      funder: "DCS" as const,
+      submitted_at: NOW.toISOString(),
+    },
+  ];
+  let decided = false;
+  const { calls, root } = await mount((method, path) => {
+    if (method === "GET" && path === "/reimbursement-claims") {
+      return json({ ...EMPTY, admin: true, queue: decided ? [] : queue });
+    }
+    if (method === "POST" && path.endsWith("/decision")) {
+      decided = true;
+      return json(claimView());
+    }
+    if (path === "/reimbursement-usage") {
+      return json({
+        members: [],
+        funnel: [],
+        claims_started: 0,
+        claims_finished: 0,
+        drafts_opened: 0,
+      });
+    }
+    return json({ examples: [], return_reasons: [], config: { finance_email: "" } });
+  });
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-queue] li")).not.toBeNull(),
+  );
+  (root.querySelector("[data-testid=reimbursement-return]") as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(root.querySelector(".error")?.textContent).toContain("fix"));
+  expect(calls.some((call) => call.path.endsWith("/decision"))).toBe(false);
+
+  (root.querySelector("[data-testid=reimbursement-approve]") as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-queue]")?.textContent).toContain(
+      "No claims are waiting",
+    ),
+  );
+  expect(calls.find((call) => call.path.endsWith("/decision"))).toMatchObject({
+    method: "POST",
+    path: "/reimbursement-claims/rc_queued/decision",
+    body: { decision: "approve" },
+  });
+});
+
+it("shows a checklist of every check on the claim and the step progress", async () => {
+  const view = claimView({ funder: "DCS", current_step: "claimant" });
+  const { root } = await mount((method, path) =>
+    method === "GET" && path === "/reimbursement-claims"
+      ? json(listWith(view, "claimant"))
+      : json(view),
+  );
+  (root.querySelector("[data-testid=reimbursement-claims] button") as HTMLButtonElement).click();
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-checklist]")).not.toBeNull(),
+  );
+  const list = checklist(view.evaluations);
+  expect(root.querySelector("[data-testid=reimbursement-checklist]")?.textContent).toContain(
+    `${list.done} of ${list.total} done`,
+  );
+  expect(root.querySelectorAll("[data-testid=reimbursement-checklist] li").length).toBe(list.total);
+  // Steps after the one the member is on are still to do: a muted circle, never a red cross.
+  const todo = [...root.querySelectorAll("[data-testid=reimbursement-checklist] li.todo")];
+  expect(todo.length).toBeGreaterThan(0);
+  expect(todo.every((li) => li.querySelector(".mark")?.textContent === "○")).toBe(true);
+  expect(root.querySelector("[data-testid=reimbursement-progress]")?.textContent).toContain(
+    "Step 3 of 10",
+  );
+  // About you: the name is shown, not editable, and DCS asks internal or external.
+  expect(root.querySelector("[data-testid=reimbursement-locked-claimant_name]")?.textContent).toBe(
+    "Ada Synthetic",
+  );
+  expect(root.querySelector("[data-testid=reimbursement-route-internal]")).not.toBeNull();
+});
+
+it("asks the wire question of DCS claims only, and gates the email on approval", () => {
+  const flags = (funder?: "DCS" | "MPI-IS") =>
+    visibleQuestions("claimant", [], funder).map((question) => question.flag);
+  expect(flags("DCS")).toContain("payment_by_wire");
+  expect(flags("MPI-IS")).not.toContain("payment_by_wire");
+
+  const base = claimView().claim;
+  const finished = { ...base, finished_at: NOW.toISOString() };
+  expect(canSendDraft(base)).toBe(false);
+  expect(canSendDraft(finished)).toBe(false);
+  expect(
+    canSendDraft({
+      ...finished,
+      submission: { status: "approved", submitted_at: NOW.toISOString() },
+    }),
+  ).toBe(true);
+  expect(canSendDraft({ ...finished, funder: "DCS", claimant_route: "internal" })).toBe(true);
 });

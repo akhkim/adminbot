@@ -62,6 +62,10 @@ export function buildClaimSummary(
     `Email: ${field("claimant_email")}`,
     `Mailing address: ${field("claimant_address")}`,
     `Funder: ${claim.funder ?? "-"}`,
+    ...(claim.claimant_route ? [`Claimant: ${claim.claimant_route} to UofT`] : []),
+    ...(claim.fields.concur_report_reference
+      ? [`Concur report: ${claim.fields.concur_report_reference}`]
+      : []),
     `Trip: ${field("trip_title")}, ${field("trip_location")}, ${field("trip_dates")}`,
     `Business purpose: ${field("purpose")}`,
     "",
@@ -107,8 +111,11 @@ export function buildReimbursementEmailDraft(params: {
   const subjectLine = subject(claim);
   const summary = buildClaimSummary(claim, evaluations);
   const attachments = claim.expenses.map((expense) => expense.receipt_name).filter(Boolean);
+  // DCS internal claimants have already filed in Concur; the email only tells finance where to look.
   const greeting =
-    "Hello,\n\nPlease find my reimbursement claim below. The signed form and receipts are attached.";
+    claim.funder === "DCS" && claim.claimant_route === "internal"
+      ? "Hello,\n\nI have filed my reimbursement in Concur. The report reference and a summary are below."
+      : "Hello,\n\nPlease find my reimbursement claim below. The signed form and receipts are attached.";
   const signoff = `Thank you,\n${claim.fields.claimant_name ?? ""}`.trim();
   const fullBody = composeBody([greeting, summary, attachmentBlock(attachments), signoff]);
 
