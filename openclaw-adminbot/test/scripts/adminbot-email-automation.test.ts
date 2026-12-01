@@ -10,6 +10,7 @@ import {
   validTimeZone,
   formatTalkLatex,
   outcomeLabelChange,
+  calendarEditorAddresses,
   resolveEmailAutomationSlackAccount,
   StateStore,
   type EmailMessage,
@@ -27,9 +28,7 @@ const message = (overrides: Partial<EmailMessage> = {}): EmailMessage => ({
   ...overrides,
 });
 
-const classification = (
-  overrides: Partial<ModelClassification> = {},
-): ModelClassification => ({
+const classification = (overrides: Partial<ModelClassification> = {}): ModelClassification => ({
   category: "student_reachout",
   confidence: 0.98,
   reason: "student asks to join the lab",
@@ -47,10 +46,7 @@ const classification = (
 // long-standing onboarding failure in this file actually was -- an unconfigured deployment, where
 // `pi@example.edu` is nobody in particular.
 beforeEach(() => {
-  vi.stubEnv(
-    "ADMINBOT_ONBOARDING_SENDERS",
-    "pi@example.edu,pi.admin@example.edu",
-  );
+  vi.stubEnv("ADMINBOT_ONBOARDING_SENDERS", "pi@example.edu,pi.admin@example.edu");
   vi.stubEnv("ADMINBOT_CONTACT_EMAILS", "ops@example.com");
 });
 afterAll(() => {
@@ -58,6 +54,90 @@ afterAll(() => {
 });
 
 describe("adminbot email automation", () => {
+  describe("personal-calendar editors", () => {
+    const acl = {
+      rules: [
+        { role: "owner", scope: { type: "user", value: "abc123@group.calendar.google.com" } },
+        { role: "owner", scope: { type: "user", value: "PI@example.edu" } },
+        { role: "writer", scope: { type: "user", value: "secretary@example.com" } },
+        { role: "writer", scope: { type: "user", value: "bot@example.com" } },
+        { role: "reader", scope: { type: "user", value: "reader@example.com" } },
+        { role: "writer", scope: { type: "domain", value: "example.org" } },
+      ],
+    };
+
+    it("are the owners and writers, minus the bot and the calendar's own id", () => {
+      expect([...calendarEditorAddresses(acl, "bot@example.com")].sort()).toEqual([
+        "pi@example.edu",
+        "secretary@example.com",
+      ]);
+      expect(calendarEditorAddresses(undefined).size).toBe(0);
+    });
+
+    it("may ask for a calendar event, handled without review even at low confidence", () => {
+      const editors = calendarEditorAddresses(acl, "bot@example.com");
+      const request = classification({ category: "calendar_event", confidence: 0.4 });
+      expect(
+        authorizeClassification(
+          message({ from: "secretary@example.com" }),
+          request,
+          undefined,
+          editors,
+        ).category,
+      ).toBe("calendar_event");
+      expect(resolveCalendarTarget("secretary@example.com", "personal", editors)).toBe("personal");
+    });
+
+    it("get nothing beyond calendar events", () => {
+      const editors = calendarEditorAddresses(acl, "bot@example.com");
+      for (const category of ["reimbursement", "talk_entry", "onboarding_instruction"] as const) {
+        expect(
+          authorizeClassification(
+            message({ from: "secretary@example.com" }),
+            classification({ category, confidence: 0.99 }),
+            undefined,
+            editors,
+          ).category,
+          category,
+        ).toBe("unknown");
+      }
+      // And somebody who is not an editor is still held, as before.
+      expect(
+        authorizeClassification(
+          message({ from: "reader@example.com" }),
+          classification({ category: "calendar_event", confidence: 0.99 }),
+          undefined,
+          editors,
+        ).category,
+      ).toBe("unknown");
+    });
+
+    it("are read with a calendar ACL listing, which the no-delete guard allows", () => {
+      expect(
+        calendarCommandRefusal(["calendar", "acl", "abc@group.calendar.google.com", "--json"]),
+      ).toBeUndefined();
+      expect(calendarCommandRefusal(["calendar", "acl", "delete", "abc"])).toBeDefined();
+      expect(
+        calendarCommandRefusal(["calendar", "delete", "abc@group.calendar.google.com"]),
+      ).toBeDefined();
+    });
+  });
+
+  it("files a handled calendar request under its own label, out of the inbox", () => {
+    const change = outcomeLabelChange("calendar_completed");
+    expect(change.add).toEqual(["AdminBot/Calendar Handled"]);
+    expect(change.remove).toEqual(
+      expect.arrayContaining([
+        "AdminBot/Handled",
+        "AdminBot/Needs Review",
+        "AdminBot/Error",
+        "INBOX",
+      ]),
+    );
+    // And the ordinary handled label clears the calendar one, so a message never carries both.
+    expect(outcomeLabelChange("completed").remove).toContain("AdminBot/Calendar Handled");
+  });
+
   // The thread is the identifier, not the address. These threads are ones AdminBot opened with one
   // candidate, so a reply on one is that candidate's -- and holding it for review because they
   // replied from Gmail, or from the new university account the thread is about, was most of what
@@ -89,13 +169,13 @@ describe("adminbot email automation", () => {
   // somebody deletes, so the people who configured the deployment stop reviewing their own notes.
   it("takes a shaky talk entry from a lab address at its word", () => {
     const shaky = classification({ category: "talk_entry", confidence: 0.4 });
-    expect(
-      authorizeClassification(message({ from: "pi@example.edu" }), shaky).category,
-    ).toBe("talk_entry");
+    expect(authorizeClassification(message({ from: "pi@example.edu" }), shaky).category).toBe(
+      "talk_entry",
+    );
     // Same read from a stranger still waits for a human.
-    expect(
-      authorizeClassification(message({ from: "stranger@example.com" }), shaky).category,
-    ).toBe("unknown");
+    expect(authorizeClassification(message({ from: "stranger@example.com" }), shaky).category).toBe(
+      "unknown",
+    );
   });
 
   // Forwarding is how these tasks arrive -- a seminar announcement, a receipt -- so a forward from
@@ -137,9 +217,7 @@ describe("adminbot email automation", () => {
   });
 
   it("accepts high-confidence student outreach for LLM-guided handling", () => {
-    expect(authorizeClassification(message(), classification()).category).toBe(
-      "student_reachout",
-    );
+    expect(authorizeClassification(message(), classification()).category).toBe("student_reachout");
   });
 
   it("requires the real sender and complete model extraction for onboarding", () => {
@@ -151,17 +229,14 @@ describe("adminbot email automation", () => {
       candidateName: "Candidate",
     });
     expect(authorizeClassification(message(), direct).category).toBe("unknown");
-    expect(
-      authorizeClassification(message({ from: "pi@example.edu" }), direct),
-    ).toMatchObject({
+    expect(authorizeClassification(message({ from: "pi@example.edu" }), direct)).toMatchObject({
       category: "onboarding_instruction",
       decision: "direct",
       candidateEmail: "candidate@example.com",
     });
-    expect(
-      authorizeClassification(message({ from: "ops@example.com" }), direct)
-        .category,
-    ).toBe("unknown");
+    expect(authorizeClassification(message({ from: "ops@example.com" }), direct).category).toBe(
+      "unknown",
+    );
   });
 
   it("recognizes only tracked candidate followups", () => {
@@ -172,29 +247,22 @@ describe("adminbot email automation", () => {
       candidateEmail: "candidate@cs.toronto.edu",
     });
     expect(
-      authorizeClassification(
-        message({ from: "candidate@example.com" }),
-        followup,
-        {
-          candidate_email: "candidate@example.com",
-          decision: "direct",
-        },
-      ),
+      authorizeClassification(message({ from: "candidate@example.com" }), followup, {
+        candidate_email: "candidate@example.com",
+        decision: "direct",
+      }),
     ).toMatchObject({
       category: "onboarding_followup",
       decision: "direct",
       candidateEmail: "candidate@example.com",
     });
-    expect(authorizeClassification(message(), followup).category).toBe(
-      "unknown",
-    );
+    expect(authorizeClassification(message(), followup).category).toBe("unknown");
   });
 
   it("rejects low-confidence and unauthorized privileged classifications", () => {
-    expect(
-      authorizeClassification(message(), classification({ confidence: 0.79 }))
-        .category,
-    ).toBe("unknown");
+    expect(authorizeClassification(message(), classification({ confidence: 0.79 })).category).toBe(
+      "unknown",
+    );
     expect(
       authorizeClassification(
         message(),
@@ -212,15 +280,11 @@ describe("adminbot email automation", () => {
       confidence: 0.42,
       reason: "reads like a request to put a talk on the calendar",
     });
+    expect(authorizeClassification(message({ from: "pi@example.edu" }), hedged).category).toBe(
+      "calendar_event",
+    );
     expect(
-      authorizeClassification(message({ from: "pi@example.edu" }), hedged)
-        .category,
-    ).toBe("calendar_event");
-    expect(
-      authorizeClassification(
-        message({ from: "Ops <ops@example.com>" }),
-        hedged,
-      ).category,
+      authorizeClassification(message({ from: "Ops <ops@example.com>" }), hedged).category,
     ).toBe("calendar_event");
     // The bypass is the sender's, not the category's: the same hedged read from outside is still
     // held for a person.
@@ -247,19 +311,13 @@ describe("adminbot email automation", () => {
   // held for a person, never quietly moved onto the lab calendar every member can read.
   it("lets only a configured sender write to the personal calendar", () => {
     const trusted = new Set(["pi@example.edu"]);
-    expect(resolveCalendarTarget("pi@example.edu", "personal", trusted)).toBe(
-      "personal",
+    expect(resolveCalendarTarget("pi@example.edu", "personal", trusted)).toBe("personal");
+    expect(resolveCalendarTarget("Pi <PI@example.edu>", "personal", trusted)).toBe("personal");
+    expect(() => resolveCalendarTarget("stranger@example.com", "personal", trusted)).toThrow(
+      /queued for review/u,
     );
-    expect(
-      resolveCalendarTarget("Pi <PI@example.edu>", "personal", trusted),
-    ).toBe("personal");
-    expect(() =>
-      resolveCalendarTarget("stranger@example.com", "personal", trusted),
-    ).toThrow(/queued for review/u);
     // The lab calendar keeps its old rule: the sender gate for it lives in the classifier.
-    expect(resolveCalendarTarget("stranger@example.com", "lab", trusted)).toBe(
-      "lab",
-    );
+    expect(resolveCalendarTarget("stranger@example.com", "lab", trusted)).toBe("lab");
   });
 
   // The real model named "Europe/Frankfurt" for a Frankfurt departure. Not a zone: dropped, so the
@@ -272,28 +330,16 @@ describe("adminbot email automation", () => {
   });
 
   it("names the personal calendar even when the environment does not", () => {
-    expect(PERSONAL_CALENDAR_DEFAULT).toMatch(
-      /^a716d322[0-9a-f]+@group\.calendar\.google\.com$/u,
-    );
+    expect(PERSONAL_CALENDAR_DEFAULT).toMatch(/^a716d322[0-9a-f]+@group\.calendar\.google\.com$/u);
   });
 
   it("refuses any calendar command that is not a create or a read", () => {
-    expect(
-      calendarCommandRefusal(["calendar", "create", "lab@example.com"]),
-    ).toBeUndefined();
+    expect(calendarCommandRefusal(["calendar", "create", "lab@example.com"])).toBeUndefined();
     expect(calendarCommandRefusal(["calendar", "list"])).toBeUndefined();
-    expect(
-      calendarCommandRefusal(["calendar", "acl", "insert"]),
-    ).toBeUndefined();
-    expect(
-      calendarCommandRefusal([
-        "gmail",
-        "messages",
-        "modify",
-        "--remove",
-        "INBOX",
-      ]),
-    ).toBe(undefined);
+    expect(calendarCommandRefusal(["calendar", "acl", "insert"])).toBeUndefined();
+    expect(calendarCommandRefusal(["gmail", "messages", "modify", "--remove", "INBOX"])).toBe(
+      undefined,
+    );
     for (const args of [
       ["calendar", "delete", "lab@example.com", "evt1"],
       ["calendar", "remove", "evt1"],
@@ -345,8 +391,7 @@ describe("adminbot email automation", () => {
     expect(
       formatTalkLatex({
         title: "Emergent AI Safety Risks in Multi-Agent LLMs",
-        venue:
-          "Invited Keynote at the Cooperative AI Foundation Summer School 2026",
+        venue: "Invited Keynote at the Cooperative AI Foundation Summer School 2026",
         location: "Toronto, Canada",
         date: "2026/8/3-4",
         upcoming: true,
@@ -372,9 +417,7 @@ describe("adminbot email automation", () => {
         // looks exactly like mail that has not been processed yet.
         expect(change.remove).not.toContain("INBOX");
       }
-      expect(outcomeLabelChange("needs_review").add).toEqual([
-        "AdminBot/Needs Review",
-      ]);
+      expect(outcomeLabelChange("needs_review").add).toEqual(["AdminBot/Needs Review"]);
       expect(outcomeLabelChange("failed").add).toEqual(["AdminBot/Error"]);
     });
 
@@ -414,9 +457,7 @@ describe("mailbox scan watermark", () => {
     const { state, cleanup } = store();
     state.markScannedThrough(new Date("2026-07-18T12:00:00Z"));
     state.markScannedThrough(new Date("2026-07-18T09:00:00Z"));
-    expect(state.scannedThrough()?.toISOString()).toBe(
-      "2026-07-18T12:00:00.000Z",
-    );
+    expect(state.scannedThrough()?.toISOString()).toBe("2026-07-18T12:00:00.000Z");
     cleanup();
   });
 
@@ -466,9 +507,9 @@ describe("mailbox scan watermark", () => {
     });
     state.finish("broke", "failed", "boom");
     expect(state.isSettled("broke")).toBe(false);
-    expect(
-      state.begin(message({ id: "broke" }), { category: "unknown", reason: "retry" }),
-    ).toBe(true);
+    expect(state.begin(message({ id: "broke" }), { category: "unknown", reason: "retry" })).toBe(
+      true,
+    );
     expect(state.isSettled("never-seen")).toBe(false);
     cleanup();
   });

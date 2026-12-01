@@ -15,16 +15,12 @@ import {
   noticeToMeeting,
   renderEmailBodyHtml,
 } from "../extensions/adminbot/api.js";
-import {
-  getSlackWriteClient,
-  resolveSlackAccount,
-} from "../extensions/slack/api.js";
+import { getSlackWriteClient, resolveSlackAccount } from "../extensions/slack/api.js";
 import { loadConfig } from "../src/config/config.js";
 import type { OpenClawConfig } from "../src/config/types/openclaw.js";
 import { resolveSecretInputString } from "../src/secrets/resolve-secret-input-string.js";
 import { downloadLinkedDriveFiles } from "./adminbot-drive-download.js";
 import { deliveryFailureReason, parseDeliveryFailure } from "./adminbot-email-bounce.js";
-import { adminbotServiceDatabasePath } from "./adminbot-service-database.js";
 import {
   AdminBotEmailModel,
   GMAIL_SCAN_DEFAULT_LOOKBACK_MS,
@@ -35,8 +31,9 @@ import {
   type ModelImage,
   type PaperflowCandidate,
 } from "./adminbot-email-model.js";
-import { isMainModule } from "./lib/is-main-module.mjs";
+import { adminbotServiceDatabasePath } from "./adminbot-service-database.js";
 import { writeRunMetrics } from "./lib/adminbot-run-metrics.js";
+import { isMainModule } from "./lib/is-main-module.mjs";
 
 const execFileAsync = promisify(execFile);
 // Every address, calendar and channel below identifies a specific workspace, so it is deployment
@@ -46,9 +43,7 @@ const execFileAsync = promisify(execFile);
 function requireEnv(name: string): string {
   const value = process.env[name]?.trim();
   if (!value) {
-    throw new Error(
-      `${name} is not set — the email automation cannot run without it`,
-    );
+    throw new Error(`${name} is not set — the email automation cannot run without it`);
   }
   return value;
 }
@@ -68,12 +63,10 @@ const jinesisCalendar = () => requireEnv("ADMINBOT_LAB_EMAIL");
 export const PERSONAL_CALENDAR_DEFAULT =
   "a716d3228cbb947fbf5716598420b8a2ee5e05df9d2505cadcc6455881a985f9@group.calendar.google.com";
 const personalCalendar = () =>
-  process.env.ADMINBOT_PERSONAL_CALENDAR_ID?.trim() ||
-  PERSONAL_CALENDAR_DEFAULT;
+  process.env.ADMINBOT_PERSONAL_CALENDAR_ID?.trim() || PERSONAL_CALENDAR_DEFAULT;
 /** Where reimbursement and error reports go; the first configured contact address. */
 const adminRecipient = () =>
-  addressList("ADMINBOT_CONTACT_EMAILS")[0] ??
-  requireEnv("ADMINBOT_CONTACT_EMAILS");
+  addressList("ADMINBOT_CONTACT_EMAILS")[0] ?? requireEnv("ADMINBOT_CONTACT_EMAILS");
 /** The Slack Connect channel onboarding invites land in. */
 const slackChannel = () => requireEnv("ADMINBOT_ONBOARDING_CHANNEL_ID");
 
@@ -86,10 +79,46 @@ function addressList(name: string): string[] {
 
 // Unset means nobody is privileged, not everybody: an unconfigured deployment must classify every
 // sender as untrusted rather than hand a stranger the onboarding path.
-const onboardingSenders = () =>
-  new Set(addressList("ADMINBOT_ONBOARDING_SENDERS"));
+const onboardingSenders = () => new Set(addressList("ADMINBOT_ONBOARDING_SENDERS"));
 const privilegedSenders = () =>
   new Set([...onboardingSenders(), ...addressList("ADMINBOT_CONTACT_EMAILS")]);
+
+/**
+ * Who may email a calendar request: the configured senders, plus everyone who can already edit
+ * the personal calendar.
+ *
+ * Zhijing asked that the two lists stay aligned -- whoever she shares the calendar with (her
+ * secretary, the lab account) can also forward an itinerary to the bot and have it land, without
+ * anybody maintaining a second list of addresses. Read from the calendar's own ACL each pass, so
+ * removing someone from the calendar removes their email access too. Owners and writers only;
+ * readers cannot add events in the calendar UI either. The bot's own account and group calendar
+ * ids are not people and never count.
+ *
+ * Calendar events only. Editing a calendar says nothing about reimbursements, CV talk entries or
+ * onboarding, which stay with privilegedSenders().
+ */
+export function calendarEditorAddresses(acl: unknown, botAccount?: string): Set<string> {
+  const rules = Array.isArray(acl)
+    ? acl
+    : acl && typeof acl === "object"
+      ? ((((acl as Record<string, unknown>).rules ??
+          (acl as Record<string, unknown>).items) as unknown[]) ?? [])
+      : [];
+  const bot = botAccount?.trim().toLowerCase();
+  const editors = new Set<string>();
+  for (const rule of Array.isArray(rules) ? rules : []) {
+    if (!rule || typeof rule !== "object") continue;
+    const { role, scope } = rule as { role?: unknown; scope?: { type?: unknown; value?: unknown } };
+    if (role !== "owner" && role !== "writer") continue;
+    if (scope?.type !== "user" || typeof scope.value !== "string") continue;
+    const address = scope.value.trim().toLowerCase();
+    if (!address.includes("@") || address.endsWith("calendar.google.com") || address === bot) {
+      continue;
+    }
+    editors.add(address);
+  }
+  return editors;
+}
 const APPLICATION_FORM =
   "https://docs.google.com/forms/d/e/1FAIpQLSdyRYBiLPFUaaUC5v4ATIUwQpYPgmjRja33qwZFvH6BoIRCAA/viewform";
 // Onboarding emails cite the launch URL, but `requiredVerbatim` matches the origin: the model writes
@@ -112,6 +141,10 @@ const DEFAULT_TIMEZONE = "America/Toronto";
  */
 const OUTCOME_LABELS = {
   completed: "AdminBot/Handled",
+  // Calendar requests get their own handled label. Their threads carry flight itineraries,
+  // advising slots and other private detail, so they are kept apart from routine handled mail and
+  // easy to find (or clear out) as a set.
+  calendar_completed: "AdminBot/Calendar Handled",
   needs_review: "AdminBot/Needs Review",
   failed: "AdminBot/Error",
 } as const;
@@ -135,7 +168,7 @@ export function outcomeLabelChange(outcome: EmailOutcome): {
   const remove = ALL_OUTCOME_LABELS.filter((label) => label !== add);
   // Only a completed message leaves the inbox. What is left in the inbox is then exactly the work
   // still outstanding, which is the entire point of labelling rather than trashing.
-  if (outcome === "completed") {
+  if (outcome === "completed" || outcome === "calendar_completed") {
     remove.push("INBOX");
   }
   return { add: [add], remove };
@@ -242,21 +275,9 @@ const GWS = findExecutable([
  * and so does an `update` that empties an event out. Everything the automation actually does is
  * `calendar create` and `calendar acl insert`, so nothing legitimate is on the far side of this.
  */
-const ALLOWED_CALENDAR_VERBS = new Set([
-  "create",
-  "list",
-  "get",
-  "show",
-  "events",
-  "acl",
-]);
+const ALLOWED_CALENDAR_VERBS = new Set(["create", "list", "get", "show", "events", "acl"]);
 const ALLOWED_CALENDAR_ACL_VERBS = new Set(["insert", "list", "get"]);
-const ALLOWED_CALENDAR_EVENTS_VERBS = new Set([
-  "list",
-  "get",
-  "insert",
-  "create",
-]);
+const ALLOWED_CALENDAR_EVENTS_VERBS = new Set(["list", "get", "insert", "create"]);
 
 /**
  * Why a calendar command is refused, or undefined when it is allowed.
@@ -274,7 +295,9 @@ export function calendarCommandRefusal(args: string[]): string | undefined {
   if (!verb || !ALLOWED_CALENDAR_VERBS.has(verb)) {
     return describe();
   }
-  if (verb === "acl" && !(next && ALLOWED_CALENDAR_ACL_VERBS.has(next))) {
+  // `calendar acl <calendarId>` is how gog lists a calendar's sharing, which is a read.
+  const aclListsCalendar = Boolean(next && (next.includes("@") || next === "primary"));
+  if (verb === "acl" && !(next && (ALLOWED_CALENDAR_ACL_VERBS.has(next) || aclListsCalendar))) {
     return describe();
   }
   if (verb === "events" && !(next && ALLOWED_CALENDAR_EVENTS_VERBS.has(next))) {
@@ -311,8 +334,7 @@ function parseJson<T>(text: string): T {
   } catch {
     const first = trimmed.indexOf("{");
     const last = trimmed.lastIndexOf("}");
-    if (first >= 0 && last > first)
-      return JSON.parse(trimmed.slice(first, last + 1)) as T;
+    if (first >= 0 && last > first) return JSON.parse(trimmed.slice(first, last + 1)) as T;
     throw new Error("Command did not return valid JSON");
   }
 }
@@ -331,17 +353,14 @@ function displayName(value: string): string | undefined {
 }
 
 function firstName(message: EmailMessage): string {
-  const candidate =
-    message.fromName?.split(/\s+/u)[0] ?? message.from.split("@", 1)[0];
+  const candidate = message.fromName?.split(/\s+/u)[0] ?? message.from.split("@", 1)[0];
   return candidate.replace(/[^\p{L}\p{N}'-]/gu, "") || "there";
 }
 
 function allEmailAddresses(text: string): string[] {
   return [
     ...new Set(
-      (text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu) ?? []).map((x) =>
-        x.toLowerCase(),
-      ),
+      (text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu) ?? []).map((x) => x.toLowerCase()),
     ),
   ];
 }
@@ -350,9 +369,14 @@ export function authorizeClassification(
   message: EmailMessage,
   classification: ModelClassification,
   onboardingThread?: { candidate_email: string; decision: OnboardingDecision },
+  calendarEditors: ReadonlySet<string> = new Set(),
 ): Classification {
   const sender = normalizeAddress(message.from);
-  const privileged = privilegedSenders().has(sender);
+  // A personal-calendar editor is as trusted as a configured sender, but only for a calendar
+  // request: it is processed automatically, with no review, exactly like Zhijing's own.
+  const privileged =
+    privilegedSenders().has(sender) ||
+    (classification.category === "calendar_event" && calendarEditors.has(sender));
   // A task from one of the handful of configured lab addresses is taken at its word. The confidence
   // gate exists for mail from strangers, where a misread costs an unwanted action; here the sender
   // is already trusted for exactly this, and holding their requests meant every "put this in the
@@ -439,8 +463,7 @@ export function authorizeClassification(
       return {
         ...classification,
         category: "unknown",
-        reason:
-          "onboarding instruction is missing a decision or candidate email",
+        reason: "onboarding instruction is missing a decision or candidate email",
       };
     }
     return classification;
@@ -477,29 +500,21 @@ async function draftGuidedEmail(
   const allowedText = request.requiredFacts.join("\n");
   for (const value of request.requiredVerbatim ?? []) {
     if (!draft.body.includes(value)) {
-      throw new Error(
-        `generated ${request.purpose} email omitted required text: ${value}`,
-      );
+      throw new Error(`generated ${request.purpose} email omitted required text: ${value}`);
     }
   }
   for (const url of draft.body.match(/https?:\/\/[^\s)>]+/gu) ?? []) {
     if (!allowedText.includes(url)) {
-      throw new Error(
-        `generated ${request.purpose} email introduced an unapproved link`,
-      );
+      throw new Error(`generated ${request.purpose} email introduced an unapproved link`);
     }
   }
   for (const email of allEmailAddresses(draft.body)) {
     if (!allowedText.toLowerCase().includes(email)) {
-      throw new Error(
-        `generated ${request.purpose} email introduced an unapproved address`,
-      );
+      throw new Error(`generated ${request.purpose} email introduced an unapproved address`);
     }
   }
   if (!draft.body.trimEnd().endsWith("Zhijing")) {
-    throw new Error(
-      `generated ${request.purpose} email omitted the required sender signature`,
-    );
+    throw new Error(`generated ${request.purpose} email omitted the required sender signature`);
   }
   return draft;
 }
@@ -570,9 +585,7 @@ export class StateStore {
     const row = this.db
       .prepare("SELECT scanned_through FROM adminbot_email_scan WHERE id = 1")
       .get() as { scanned_through?: string } | undefined;
-    const at = row?.scanned_through
-      ? Date.parse(row.scanned_through)
-      : Number.NaN;
+    const at = row?.scanned_through ? Date.parse(row.scanned_through) : Number.NaN;
     return Number.isNaN(at) ? undefined : new Date(at);
   }
 
@@ -604,21 +617,22 @@ export class StateStore {
    */
   isSettled(messageId: string): boolean {
     const status = this.status(messageId);
-    return (
-      status === "completed" ||
-      status === "needs_review" ||
-      status === "reviewed"
-    );
+    return status === "completed" || status === "needs_review" || status === "reviewed";
   }
 
   status(messageId: string): string | undefined {
-    return (this.db.prepare("SELECT status FROM adminbot_email_messages WHERE message_id = ?")
-      .get(messageId) as { status?: string } | undefined)?.status;
+    return (
+      this.db
+        .prepare("SELECT status FROM adminbot_email_messages WHERE message_id = ?")
+        .get(messageId) as { status?: string } | undefined
+    )?.status;
   }
 
   hasInProgressMessages(): boolean {
     return Boolean(
-      this.db.prepare("SELECT 1 FROM adminbot_email_messages WHERE status = 'processing' LIMIT 1").get(),
+      this.db
+        .prepare("SELECT 1 FROM adminbot_email_messages WHERE status = 'processing' LIMIT 1")
+        .get(),
     );
   }
 
@@ -630,7 +644,8 @@ export class StateStore {
         "SELECT candidate_email, decision FROM adminbot_onboarding_threads WHERE thread_id = ? OR candidate_email = ?",
       )
       .get(threadId, threadId) as
-      { candidate_email: string; decision: OnboardingDecision } | undefined;
+      | { candidate_email: string; decision: OnboardingDecision }
+      | undefined;
   }
 
   saveOnboarding(
@@ -648,21 +663,12 @@ export class StateStore {
         decision=excluded.decision, source_message_id=excluded.source_message_id,
         status='waiting', updated_at=excluded.updated_at`,
       )
-      .run(
-        threadId,
-        candidateEmail,
-        decision,
-        sourceId,
-        new Date().toISOString(),
-      );
+      .run(threadId, candidateEmail, decision, sourceId, new Date().toISOString());
   }
 
   // Takes a bare {category, reason} rather than a Classification: the recording-notice branch below
   // never consults the model, so it has no model classification to hand over.
-  begin(
-    message: EmailMessage,
-    classification: { category: string; reason: string },
-  ): boolean {
+  begin(message: EmailMessage, classification: { category: string; reason: string }): boolean {
     const claimed = this.db
       .prepare(
         `INSERT INTO adminbot_email_messages
@@ -692,11 +698,7 @@ export class StateStore {
     return claimed === 1;
   }
 
-  finish(
-    messageId: string,
-    status: "completed" | "failed" | "needs_review",
-    error?: string,
-  ): void {
+  finish(messageId: string, status: "completed" | "failed" | "needs_review", error?: string): void {
     this.db
       .prepare(
         "UPDATE adminbot_email_messages SET status=?, last_error=?, updated_at=? WHERE message_id=?",
@@ -720,29 +722,18 @@ export class StateStore {
         .prepare(
           "SELECT status, result_json FROM adminbot_email_effects WHERE message_id=? AND effect_key=?",
         )
-        .get(messageId, key) as
-        | { status: string; result_json?: string }
-        | undefined;
+        .get(messageId, key) as { status: string; result_json?: string } | undefined;
       if (existing?.status === "completed") {
-        return existing.result_json
-          ? (JSON.parse(existing.result_json) as T)
-          : undefined;
+        return existing.result_json ? (JSON.parse(existing.result_json) as T) : undefined;
       }
-      throw new Error(
-        `effect ${key} was started previously; manual review prevents a duplicate`,
-      );
+      throw new Error(`effect ${key} was started previously; manual review prevents a duplicate`);
     }
     const result = await operation();
     this.db
       .prepare(
         "UPDATE adminbot_email_effects SET status='completed',result_json=?,updated_at=? WHERE message_id=? AND effect_key=?",
       )
-      .run(
-        JSON.stringify(result ?? null),
-        new Date().toISOString(),
-        messageId,
-        key,
-      );
+      .run(JSON.stringify(result ?? null), new Date().toISOString(), messageId, key);
     return result;
   }
 }
@@ -781,14 +772,7 @@ export class GoogleClient {
   async raw(messageId: string): Promise<Record<string, unknown>> {
     const result = await command(
       GOG,
-      this.args([
-        "gmail",
-        "raw",
-        messageId,
-        "--format",
-        "full",
-        "--results-only",
-      ]),
+      this.args(["gmail", "raw", messageId, "--format", "full", "--results-only"]),
     );
     return parseJson<Record<string, unknown>>(result.stdout);
   }
@@ -807,16 +791,7 @@ export class GoogleClient {
     body: string,
     attachments: string[] = [],
   ): Promise<unknown> {
-    const args = [
-      "gmail",
-      "send",
-      "--to",
-      to,
-      "--subject",
-      subject,
-      "--body",
-      body,
-    ];
+    const args = ["gmail", "send", "--to", to, "--subject", subject, "--body", body];
     // These bodies are model-drafted prose rather than template copy, so they carry no bullet
     // syntax -- but they hit the same delivery wrap, which turns a drafted paragraph into ragged
     // ~70-character lines. The renderer handles a paragraphs-only body fine.
@@ -844,20 +819,14 @@ export class GoogleClient {
    * with a confusing message.
    */
   async ensureOutcomeLabels(): Promise<void> {
-    const result = await command(
-      GOG,
-      this.args(["gmail", "labels", "list", "--results-only"]),
-    );
+    const result = await command(GOG, this.args(["gmail", "labels", "list", "--results-only"]));
     const payload = parseJson<unknown>(result.stdout);
     const rows = Array.isArray(payload)
       ? payload
       : ((payload as { labels?: unknown[] })?.labels ?? []);
     const existing = new Set(
       rows.flatMap((row) => {
-        const name =
-          row && typeof row === "object"
-            ? (row as { name?: unknown }).name
-            : undefined;
+        const name = row && typeof row === "object" ? (row as { name?: unknown }).name : undefined;
         return typeof name === "string" && name ? [name] : [];
       }),
     );
@@ -876,6 +845,15 @@ export class GoogleClient {
    * handled this hour does not carry both. Only a completed message leaves the inbox: the whole
    * point is that what remains in the inbox is what still needs a person.
    */
+  /** Owners and writers of a calendar, from its ACL (a read; see calendarEditorAddresses). */
+  async calendarEditors(calendarId: string): Promise<Set<string>> {
+    const result = await command(GOG, this.args(["calendar", "acl", calendarId, "--json"]));
+    return calendarEditorAddresses(
+      JSON.parse(result.stdout || "{}"),
+      process.env.GOG_ACCOUNT ?? process.env.ADMINBOT_BOT_EMAIL,
+    );
+  }
+
   async file(messageId: string, outcome: EmailOutcome): Promise<void> {
     const { add, remove } = outcomeLabelChange(outcome);
     await command(
@@ -893,10 +871,7 @@ export class GoogleClient {
     );
   }
 
-  async createEvent(
-    event: CalendarEvent,
-    calendarId: string,
-  ): Promise<unknown> {
+  async createEvent(event: CalendarEvent, calendarId: string): Promise<unknown> {
     const args = [
       "calendar",
       "create",
@@ -965,23 +940,14 @@ export class GoogleClient {
       .filter((part) => part.size <= MAX_IMAGE_BYTES)
       .slice(0, MAX_IMAGES);
     if (parts.length === 0) return [];
-    const directory = fs.mkdtempSync(
-      path.join(os.tmpdir(), "adminbot-images-"),
-    );
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "adminbot-images-"));
     try {
       const images: ModelImage[] = [];
       for (const [index, part] of parts.entries()) {
         const destination = path.join(directory, `image-${index + 1}`);
         await command(
           GOG,
-          this.args([
-            "gmail",
-            "attachment",
-            message.id,
-            part.attachmentId,
-            "--out",
-            destination,
-          ]),
+          this.args(["gmail", "attachment", message.id, part.attachmentId, "--out", destination]),
           { timeout: 60_000 },
         );
         images.push({
@@ -995,28 +961,16 @@ export class GoogleClient {
     }
   }
 
-  async downloadAttachments(
-    message: EmailMessage,
-    directory: string,
-  ): Promise<string[]> {
+  async downloadAttachments(message: EmailMessage, directory: string): Promise<string[]> {
     const raw = await this.raw(message.id);
     const parts = collectAttachmentParts(raw);
     const files: string[] = [];
     for (const [index, part] of parts.entries()) {
-      const safeName = path.basename(
-        part.filename || `attachment-${index + 1}`,
-      );
+      const safeName = path.basename(part.filename || `attachment-${index + 1}`);
       const destination = path.join(directory, safeName);
       await command(
         GOG,
-        this.args([
-          "gmail",
-          "attachment",
-          message.id,
-          part.attachmentId,
-          "--out",
-          destination,
-        ]),
+        this.args(["gmail", "attachment", message.id, part.attachmentId, "--out", destination]),
         {
           timeout: 60_000,
         },
@@ -1032,9 +986,7 @@ function normalizeMessage(value: unknown): EmailMessage | undefined {
   const row = value as Record<string, unknown>;
   const id = String(row.id ?? row.messageId ?? "");
   if (!id) return undefined;
-  const rawFrom = String(
-    row.from ?? row.sender ?? headerValue(row, "From") ?? "",
-  );
+  const rawFrom = String(row.from ?? row.sender ?? headerValue(row, "From") ?? "");
   return {
     id,
     threadId: String(row.threadId ?? row.thread_id ?? id),
@@ -1048,20 +1000,12 @@ function normalizeMessage(value: unknown): EmailMessage | undefined {
 
 function headerValue(row: Record<string, unknown>, name: string): unknown {
   const headers = (
-    row.payload as
-      { headers?: Array<{ name?: string; value?: string }> } | undefined
+    row.payload as { headers?: Array<{ name?: string; value?: string }> } | undefined
   )?.headers;
-  return headers?.find(
-    (header) => header.name?.toLowerCase() === name.toLowerCase(),
-  )?.value;
+  return headers?.find((header) => header.name?.toLowerCase() === name.toLowerCase())?.value;
 }
 
-const IMAGE_MIME_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-]);
+const IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGES = 4;
 
@@ -1072,16 +1016,12 @@ type AttachmentPart = {
   size: number;
 };
 
-function collectAttachmentParts(
-  raw: Record<string, unknown>,
-): AttachmentPart[] {
+function collectAttachmentParts(raw: Record<string, unknown>): AttachmentPart[] {
   const result: AttachmentPart[] = [];
   const visit = (part: unknown): void => {
     if (!part || typeof part !== "object") return;
     const item = part as Record<string, unknown>;
-    const body = item.body as
-      | { attachmentId?: string; size?: number }
-      | undefined;
+    const body = item.body as { attachmentId?: string; size?: number } | undefined;
     const attachmentId = body?.attachmentId;
     const filename = String(item.filename ?? "");
     if (attachmentId)
@@ -1091,8 +1031,7 @@ function collectAttachmentParts(
         mimeType: String(item.mimeType ?? "").toLowerCase(),
         size: Number(body?.size ?? 0),
       });
-    for (const child of (item.parts as unknown[] | undefined) ?? [])
-      visit(child);
+    for (const child of (item.parts as unknown[] | undefined) ?? []) visit(child);
   };
   visit(raw.payload ?? raw);
   return result;
@@ -1164,10 +1103,7 @@ async function extractTalk(
   model: AdminBotEmailModel,
 ): Promise<TalkEntry | undefined> {
   try {
-    const talk = await model.talk(
-      message,
-      new Date().toISOString().slice(0, 10),
-    );
+    const talk = await model.talk(message, new Date().toISOString().slice(0, 10));
     return talk.title && talk.venue && talk.date ? talk : undefined;
   } catch {
     return undefined;
@@ -1222,23 +1158,16 @@ async function prepareReimbursement(
   ]
     .filter(([, value]) => !String(value ?? "").trim())
     .map(([label]) => label);
-  if (
-    !data.expenses.length ||
-    data.expenses.every((expense) => expense.amount === 0)
-  ) {
+  if (!data.expenses.length || data.expenses.every((expense) => expense.amount === 0)) {
     missing.push("at least one non-zero expense");
   }
   const requestedCurrency =
-    data.currency === "OTHER"
-      ? data.other_currency?.trim().toUpperCase()
-      : data.currency;
+    data.currency === "OTHER" ? data.other_currency?.trim().toUpperCase() : data.currency;
   if (!requestedCurrency) {
     missing.push("requested reimbursement currency");
   }
   if (missing.length) {
-    throw new Error(
-      `reimbursement requires manual review; missing ${missing.join(", ")}`,
-    );
+    throw new Error(`reimbursement requires manual review; missing ${missing.join(", ")}`);
   }
   if (data.expenses.length > 30) {
     throw new Error(
@@ -1247,9 +1176,7 @@ async function prepareReimbursement(
   }
   const mismatchedCurrencies = data.expenses
     .map((expense) => expense.currency?.trim().toUpperCase())
-    .filter((currency): currency is string =>
-      Boolean(currency && currency !== requestedCurrency),
-    );
+    .filter((currency): currency is string => Boolean(currency && currency !== requestedCurrency));
   if (mismatchedCurrencies.length) {
     throw new Error(
       `reimbursement requires manual review; expense amounts must be converted to ${requestedCurrency} before the forms are filled`,
@@ -1275,12 +1202,7 @@ async function prepareReimbursement(
   return [...output.files, ...supportingFiles];
 }
 
-const SLACK_SECRET_FIELDS = [
-  "botToken",
-  "appToken",
-  "userToken",
-  "signingSecret",
-] as const;
+const SLACK_SECRET_FIELDS = ["botToken", "appToken", "userToken", "signingSecret"] as const;
 
 async function resolveSlackSecretRefs(
   sourceConfig: OpenClawConfig,
@@ -1292,9 +1214,7 @@ async function resolveSlackSecretRefs(
 
   const entries: Array<Record<string, unknown>> = [
     slack as Record<string, unknown>,
-    ...Object.values(slack.accounts ?? {}).map(
-      (account) => account as Record<string, unknown>,
-    ),
+    ...Object.values(slack.accounts ?? {}).map((account) => account as Record<string, unknown>),
   ];
   for (const entry of entries) {
     for (const field of SLACK_SECRET_FIELDS) {
@@ -1318,30 +1238,23 @@ export async function resolveEmailAutomationSlackAccount(
   } = {},
 ) {
   const sourceConfig = params.cfg ?? loadConfig({ skipPluginValidation: true });
-  const resolvedConfig = await resolveSlackSecretRefs(
-    sourceConfig,
-    params.env ?? process.env,
-  );
+  const resolvedConfig = await resolveSlackSecretRefs(sourceConfig, params.env ?? process.env);
   return resolveSlackAccount({ cfg: resolvedConfig });
 }
 
 async function inviteTrial(email: string): Promise<unknown> {
   const account = await resolveEmailAutomationSlackAccount();
   if (!account.botToken) throw new Error("Slack bot token is not configured");
-  return getSlackWriteClient(account.botToken).apiCall(
-    "conversations.inviteShared",
-    {
-      channel: slackChannel(),
-      emails: [email],
-      external_limited: true,
-    },
-  );
+  return getSlackWriteClient(account.botToken).apiCall("conversations.inviteShared", {
+    channel: slackChannel(),
+    emails: [email],
+    external_limited: true,
+  });
 }
 
 async function inviteFullMember(email: string): Promise<unknown> {
   const account = await resolveEmailAutomationSlackAccount();
-  if (!account.userToken)
-    throw new Error("Slack user token is required for admin.users.invite");
+  if (!account.userToken) throw new Error("Slack user token is required for admin.users.invite");
   const client = getSlackWriteClient(account.userToken);
   const auth = await client.auth.test();
   const teamId = auth.team_id;
@@ -1406,9 +1319,7 @@ async function recordPaperflowBcc(
       const paper = store.getPaper(item.paper_id);
       const submissionId = store
         .listPaperSlots(item.paper_id)
-        .find(
-          (row) => row.slot === "submission_id" && row.status === "provided",
-        )?.value_text;
+        .find((row) => row.slot === "submission_id" && row.status === "provided")?.value_text;
       const candidate: PaperflowCandidate = {
         paperId: item.paper_id,
         title: item.title,
@@ -1429,15 +1340,11 @@ async function recordPaperflowBcc(
 
     const match = await model.paperflowEvidence(message, candidates);
     if (!match.paperId || !match.stage) {
-      throw new Error(
-        `paperflow bcc matched no open paper (${match.reason}); queued for review`,
-      );
+      throw new Error(`paperflow bcc matched no open paper (${match.reason}); queued for review`);
     }
     // The model was constrained to this set, but a constrained decode is a strong hint rather than
     // a guarantee, and the cost of trusting it wrongly is a paper nobody chases again.
-    const candidate = candidates.find(
-      (entry) => entry.paperId === match.paperId,
-    );
+    const candidate = candidates.find((entry) => entry.paperId === match.paperId);
     if (!candidate) {
       throw new Error(
         `paperflow bcc named a paper that has no open stage (${match.paperId}); queued for review`,
@@ -1447,9 +1354,7 @@ async function recordPaperflowBcc(
     // and "that is not a stage" is only useful if it says which one was meant.
     const namedStage: string = match.stage;
     if (!isAdminBotPaperflowStage(match.stage)) {
-      throw new Error(
-        `${namedStage} is not a PaperFlow stage; queued for review`,
-      );
+      throw new Error(`${namedStage} is not a PaperFlow stage; queued for review`);
     }
     if (match.stage !== candidate.openStage) {
       throw new Error(
@@ -1492,6 +1397,7 @@ async function processMessage(
   google: GoogleClient,
   model: AdminBotEmailModel,
   databasePath: string,
+  calendarEditors: ReadonlySet<string> = new Set(),
 ): Promise<boolean> {
   if (!(await state.begin(message, classification))) return false;
   try {
@@ -1511,23 +1417,15 @@ async function processMessage(
         ],
         requiredVerbatim: [APPLICATION_FORM],
       });
-      await state.effect(message.id, "student_reply", () =>
-        google.reply(message.id, draft.body),
-      );
+      await state.effect(message.id, "student_reply", () => google.reply(message.id, draft.body));
     } else if (classification.category === "onboarding_instruction") {
       const email = classification.candidateEmail;
       if (!email || !classification.decision) {
-        throw new Error(
-          "trusted onboarding email is missing a candidate email or decision",
-        );
+        throw new Error("trusted onboarding email is missing a candidate email or decision");
       }
       if (classification.decision === "trial") {
-        await state.effect(message.id, "slack_connect", () =>
-          inviteTrial(email),
-        );
-        await state.effect(message.id, "calendar_reader", () =>
-          google.addCalendarReader(email),
-        );
+        await state.effect(message.id, "slack_connect", () => inviteTrial(email));
+        await state.effect(message.id, "calendar_reader", () => google.addCalendarReader(email));
       } else if (classification.decision === "direct") {
         const draft = await draftGuidedEmail(message, model, {
           purpose: "direct_onboarding",
@@ -1555,9 +1453,7 @@ async function processMessage(
         );
         const threadId = extractResultThreadId(sent) ?? message.threadId;
         await state.saveOnboarding(threadId, email, "direct", message.id);
-        await state.effect(message.id, "calendar_reader", () =>
-          google.addCalendarReader(email),
-        );
+        await state.effect(message.id, "calendar_reader", () => google.addCalendarReader(email));
       } else {
         const draft = await draftGuidedEmail(message, model, {
           purpose: "decline_candidate",
@@ -1574,10 +1470,7 @@ async function processMessage(
         );
       }
     } else if (classification.category === "onboarding_followup") {
-      const addresses = [
-        normalizeAddress(message.from),
-        ...allEmailAddresses(message.body),
-      ];
+      const addresses = [normalizeAddress(message.from), ...allEmailAddresses(message.body)];
       const dcs = addresses.find((email) => email.endsWith("@cs.toronto.edu"));
       if (!dcs) {
         const draft = await draftGuidedEmail(message, model, {
@@ -1596,12 +1489,8 @@ async function processMessage(
           google.reply(message.id, draft.body),
         );
       } else {
-        await state.effect(message.id, "full_slack_invite", () =>
-          inviteFullMember(dcs),
-        );
-        await state.effect(message.id, "calendar_reader_dcs", () =>
-          google.addCalendarReader(dcs),
-        );
+        await state.effect(message.id, "full_slack_invite", () => inviteFullMember(dcs));
+        await state.effect(message.id, "calendar_reader_dcs", () => google.addCalendarReader(dcs));
         const draft = await draftGuidedEmail(message, model, {
           purpose: "confirm_onboarding",
           recipientName: firstName(message),
@@ -1621,12 +1510,13 @@ async function processMessage(
     } else if (classification.category === "calendar_event") {
       const request = await extractCalendarRequest(message, model, google);
       if (request.events.length === 0)
-        throw new Error(
-          "calendar request is missing a parseable event title or date",
-        );
-      const target = resolveCalendarTarget(message.from, request.calendar);
-      const calendarId =
-        target === "personal" ? personalCalendar() : jinesisCalendar();
+        throw new Error("calendar request is missing a parseable event title or date");
+      const target = resolveCalendarTarget(
+        message.from,
+        request.calendar,
+        new Set([...privilegedSenders(), ...calendarEditors]),
+      );
+      const calendarId = target === "personal" ? personalCalendar() : jinesisCalendar();
       // One effect per event. The first keeps the old key, so a message that was mid-retry across
       // this change is not created twice; the rest are numbered after it.
       for (const [index, event] of request.events.entries()) {
@@ -1638,9 +1528,7 @@ async function processMessage(
       }
     } else if (classification.category === "talk_entry") {
       if (!privilegedSenders().has(normalizeAddress(message.from))) {
-        throw new Error(
-          "talk-entry automation requires a trusted sender; queued for review",
-        );
+        throw new Error("talk-entry automation requires a trusted sender; queued for review");
       }
       const talk = await extractTalk(message, model);
       if (!talk) throw new Error("talk email is missing title, venue, or date");
@@ -1661,19 +1549,10 @@ async function processMessage(
       );
     } else if (classification.category === "reimbursement") {
       if (!privilegedSenders().has(normalizeAddress(message.from))) {
-        throw new Error(
-          "reimbursement automation requires a trusted sender; queued for review",
-        );
+        throw new Error("reimbursement automation requires a trusted sender; queued for review");
       }
-      const directory = fs.mkdtempSync(
-        path.join(os.tmpdir(), "adminbot-reimbursement-"),
-      );
-      const files = await prepareReimbursement(
-        message,
-        google,
-        directory,
-        model,
-      );
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), "adminbot-reimbursement-"));
+      const files = await prepareReimbursement(message, google, directory, model);
       const draft = await draftGuidedEmail(message, model, {
         purpose: "deliver_reimbursement",
         guidance:
@@ -1696,9 +1575,7 @@ async function processMessage(
         recordPaperflowBcc(message, model, databasePath),
       );
     }
-    await state.effect(message.id, "mark_read", () =>
-      google.markRead(message.id),
-    );
+    await state.effect(message.id, "mark_read", () => google.markRead(message.id));
     await state.finish(message.id, "completed");
     return true;
   } catch (error) {
@@ -1801,18 +1678,26 @@ export async function runEmailAutomation(): Promise<EmailAutomationSummary> {
     if (messages.length > 0) {
       await google.ensureOutcomeLabels();
     }
+    // Read once per pass, and only when there is mail to judge. If the ACL cannot be read the pass
+    // falls back to the configured senders alone: an editor's request then waits for review, which
+    // is the safe direction, and the pass itself carries on.
+    let calendarEditors: ReadonlySet<string> = new Set();
+    if (messages.length > 0) {
+      try {
+        calendarEditors = await google.calendarEditors(personalCalendar());
+      } catch (error) {
+        console.warn(
+          `email automation: could not read the personal calendar's editors; using the configured senders only: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
     // Filing is the last thing that happens to a message, whatever path it took, so it lives here
     // rather than in each branch. Its own failure is recorded and swallowed: a message that was
     // genuinely handled must not be reported as failed because a label could not be written, and
     // the label is a filing aid rather than part of the work.
-    const file = async (
-      messageId: string,
-      outcome: EmailOutcome,
-    ): Promise<void> => {
+    const file = async (messageId: string, outcome: EmailOutcome): Promise<void> => {
       try {
-        await state.effect(messageId, `file_${outcome}`, () =>
-          google.file(messageId, outcome),
-        );
+        await state.effect(messageId, `file_${outcome}`, () => google.file(messageId, outcome));
       } catch (error) {
         summary.errors.push(
           `${messageId}: could not file as ${outcome}: ${error instanceof Error ? error.message : String(error)}`,
@@ -1882,15 +1767,19 @@ export async function runEmailAutomation(): Promise<EmailAutomationSummary> {
         (await state.getOnboarding(message.threadId)) ??
         (await state.getOnboarding(normalizeAddress(message.from)));
       try {
+        const fromAddress = normalizeAddress(message.from);
         const modelClassification = await model.classify(
           message,
           onboarding,
-          privilegedSenders().has(normalizeAddress(message.from)),
+          // An editor counts as authorized here so the model can name a calendar request at all;
+          // authorizeClassification still refuses them anything but calendar_event.
+          privilegedSenders().has(fromAddress) || calendarEditors.has(fromAddress),
         );
         const classification = authorizeClassification(
           message,
           modelClassification,
           onboarding,
+          calendarEditors,
         );
         const processed = await processMessage(
           message,
@@ -1899,6 +1788,7 @@ export async function runEmailAutomation(): Promise<EmailAutomationSummary> {
           google,
           model,
           databasePath,
+          calendarEditors,
         );
         if (!processed) {
           // Already handled on an earlier pass, so it already carries its label. Re-filing it
@@ -1909,7 +1799,10 @@ export async function runEmailAutomation(): Promise<EmailAutomationSummary> {
         const status = await state.status(message.id);
         if (status === "completed") {
           summary.completed += 1;
-          await file(message.id, "completed");
+          await file(
+            message.id,
+            classification.category === "calendar_event" ? "calendar_completed" : "completed",
+          );
         }
         if (status === "needs_review") {
           summary.needs_review += 1;
@@ -1959,10 +1852,7 @@ if (isMainModule(import.meta.url)) {
         "emails_status.skipped": summary.skipped,
         errors: summary.errors.length,
       });
-      if (
-        summary.failed > 0 &&
-        process.env.ADMINBOT_EMAIL_ALLOW_PARTIAL !== "1"
-      ) {
+      if (summary.failed > 0 && process.env.ADMINBOT_EMAIL_ALLOW_PARTIAL !== "1") {
         // The summary goes to stdout, but the cron heartbeat reports the last stderr line, so a
         // failed pass without this line reads "Last error: none recorded" on the health check.
         console.error(
@@ -1972,9 +1862,7 @@ if (isMainModule(import.meta.url)) {
       }
     })
     .catch((error) => {
-      console.error(
-        error instanceof Error ? (error.stack ?? error.message) : String(error),
-      );
+      console.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
       // Last, so the cron heartbeat reports the message rather than the stack's bottom frame.
       if (error instanceof Error && error.stack) {
         console.error(`email automation: ${error.message}`);
