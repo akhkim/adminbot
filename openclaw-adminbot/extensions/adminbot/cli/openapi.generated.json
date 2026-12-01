@@ -17522,44 +17522,6 @@
           }
         }
       },
-      "head": {
-        "operationId": "head-m-by-m-id",
-        "summary": "HEAD /m/{m_id}",
-        "tags": [
-          "m"
-        ],
-        "x-source": "src/api/server.meeting-checkin.ts",
-        "parameters": [
-          {
-            "name": "m_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "minLength": 1
-            }
-          }
-        ],
-        "security": [],
-        "responses": {
-          "2XX": {
-            "description": "Success; response shape is validated by the server"
-          },
-          "default": {
-            "description": "Authentication, authorization, validation, policy, or connector error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {}
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
       "post": {
         "operationId": "post-m-by-m-id",
         "summary": "POST /m/{m_id}",

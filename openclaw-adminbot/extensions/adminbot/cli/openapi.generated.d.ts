@@ -2673,8 +2673,7 @@ export interface paths {
     post: operations["post-m-by-m-id"];
     delete?: never;
     options?: never;
-    /** HEAD /m/{m_id} */
-    head: operations["head-m-by-m-id"];
+    head?: never;
     patch?: never;
     trace?: never;
   };
@@ -22230,37 +22229,6 @@ export interface operations {
     };
   };
   "post-m-by-m-id": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        m_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Success; response shape is validated by the server */
-      "2XX": {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Authentication, authorization, validation, policy, or connector error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            error?: unknown;
-          };
-        };
-      };
-    };
-  };
-  "head-m-by-m-id": {
     parameters: {
       query?: never;
       header?: never;

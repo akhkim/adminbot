@@ -337,7 +337,10 @@ export async function serveMeetingCheckin(
     return true;
   }
 
-  if (!match[2] && (req.method === "GET" || req.method === "HEAD")) {
+  // HEAD (link unfurlers) answers like GET but is not an API operation: tested outside the `if`
+  // so tooling/openapi-routes.ts lists only GET /m/{m_id} in the contract.
+  const head = req.method === "HEAD";
+  if (!match[2] && (req.method === "GET" || head)) {
     // Outside the meeting day there is nothing to record, so the link is just the Zoom link.
     if (!checkins.momentNow(link)) {
       sendRedirect(res, link.zoom_join_url);
