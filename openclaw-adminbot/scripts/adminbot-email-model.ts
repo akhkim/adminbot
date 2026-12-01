@@ -8,6 +8,7 @@ const categorySchema = z.enum([
   "reimbursement",
   "talk_entry",
   "paperflow_bcc",
+  "error_report",
   "unknown",
 ]);
 
@@ -381,6 +382,10 @@ and candidateName. Use exactly one category:
   registration confirmation -- that has been forwarded or bcc'd to this mailbox. Choose this
   whenever the email is venue correspondence about a paper, even when it is addressed to somebody
   else; the caller decides separately which paper it belongs to.
+- error_report: somebody reports that AdminBot or the lab portal is broken or misbehaving --
+  "this didn't work", an error message, a wrong calendar event, a page that will not load, a
+  reimbursement the bot got wrong. Choose this for a problem report about AdminBot itself, not
+  for a new request.
 - unknown: unrelated, ambiguous, incomplete, or merely informational email.
 
 senderIsAuthorized is supplied with the input: it says whether the actual Gmail From header is one

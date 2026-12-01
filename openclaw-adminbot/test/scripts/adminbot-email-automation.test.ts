@@ -11,6 +11,8 @@ import {
   formatTalkLatex,
   outcomeLabelChange,
   calendarEditorAddresses,
+  ERROR_REPORT_ACK,
+  errorReportAlert,
   resolveEmailAutomationSlackAccount,
   StateStore,
   type EmailMessage,
@@ -428,6 +430,85 @@ describe("adminbot email automation", () => {
     ).toBe(
       "\\item \\cvtalk{Emergent AI Safety Risks in Multi-Agent LLMs}{(Upcoming) Invited Keynote at the Cooperative AI Foundation Summer School 2026, Toronto, Canada}{2026/8/3-4}",
     );
+  });
+
+  // A "something broke" email used to land in the review queue with no alert, so a problem
+  // report from Zhijing's assistant reached nobody. Now it reaches the maintainer at once.
+  describe("problem reports", () => {
+    const editors = new Set(["assistant@example.com"]);
+    const report = classification({
+      category: "error_report",
+      confidence: 0.55,
+      reason: "says the flight was added at the wrong time",
+    });
+
+    it("are taken from lab addresses and calendar editors, however sure the model was", () => {
+      for (const from of ["pi@example.edu", "ops@example.com", "assistant@example.com"]) {
+        expect(
+          authorizeClassification(message({ from }), report, undefined, editors).category,
+          from,
+        ).toBe("error_report");
+      }
+    });
+
+    it("stay in the review queue when a stranger sends them", () => {
+      expect(
+        authorizeClassification(
+          message({ from: "stranger@example.com" }),
+          classification({ category: "error_report", confidence: 0.99 }),
+          undefined,
+          editors,
+        ).category,
+      ).toBe("unknown");
+    });
+
+    it("give a calendar editor nothing beyond the report itself", () => {
+      expect(
+        authorizeClassification(
+          message({ from: "assistant@example.com" }),
+          classification({ category: "talk_entry", confidence: 0.99 }),
+          undefined,
+          editors,
+        ).category,
+      ).toBe("unknown");
+    });
+
+    it("carry the reporter's own words, the thread link and when it arrived", () => {
+      const alert = errorReportAlert(
+        message({
+          from: "assistant@example.com",
+          fromName: "Jazmin Diaz",
+          subject: "Flight shows the wrong time",
+          body: "The Zurich flight is on the calendar at 3am.",
+          threadId: "thread-42",
+          internalDate: String(Date.UTC(2026, 11, 2, 15, 0)),
+        }),
+        "wrong calendar time",
+      );
+      expect(alert.subject).toBe("[AdminBot problem report] Flight shows the wrong time");
+      expect(alert.body).toContain("Jazmin Diaz <assistant@example.com> reported a problem");
+      expect(alert.body).toContain("The Zurich flight is on the calendar at 3am.");
+      expect(alert.body).toContain("https://mail.google.com/mail/u/0/#all/thread-42");
+      expect(alert.body).toContain("2026-12-02T15:00:00.000Z");
+      expect(alert.body).toContain("wrong calendar time");
+    });
+
+    it("cut a very long report and survive an empty one or a bad date", () => {
+      const long = errorReportAlert(message({ body: "x".repeat(10_000) }), "r");
+      expect(long.body).toContain("[... cut; the rest is in the thread]");
+      expect(long.body.length).toBeLessThan(5_000);
+      const empty = errorReportAlert(
+        message({ body: "  ", subject: "", internalDate: "not-a-date" }),
+        "r",
+      );
+      expect(empty.subject).toBe("[AdminBot problem report] (no subject)");
+      expect(empty.body).toContain("(empty body)");
+      expect(empty.body).toContain("Received: unknown");
+    });
+
+    it("tell the reporter it reached a person", () => {
+      expect(ERROR_REPORT_ACK).toMatch(/maintainer/);
+    });
   });
 
   describe("outcomeLabelChange", () => {
