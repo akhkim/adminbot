@@ -120,7 +120,9 @@ export function parseMessages(stdout: string, own: ReadonlySet<string>): MailMes
       from,
       to: addressList(text(row.to ?? header(row, "To"))),
       cc: addressList(text(row.cc ?? header(row, "Cc"))),
-      subject: text(row.subject ?? header(row, "Subject")),
+      // Fenced like the body: the subject is quoted back as "Re: ..." on a reply, so a fence left on
+      // it reaches the member's inbox.
+      subject: unwrap(text(row.subject ?? header(row, "Subject"))),
       date: isoDate(row),
       body: unwrap(text(row.body ?? row.text ?? row.snippet)).slice(0, BODY_LIMIT),
       from_us: own.has(from),
@@ -196,12 +198,37 @@ function isoDate(row: Record<string, unknown>): string {
   return Number.isFinite(parsed) ? new Date(parsed).toISOString() : "";
 }
 
-// `--wrap-untrusted` fences external text in markers for agents. The UI shows the text itself, so
-// the fence lines go; anything inside stays as it was written.
-function unwrap(body: string): string {
-  return body
-    .split("\n")
-    .filter((line) => !/^\s*<{2,}\s*\/?\s*(?:untrusted|external)[^>]*>{2,}\s*$/iu.test(line))
-    .join("\n")
-    .trim();
+// `--wrap-untrusted` fences external text for agents (security/external-content.ts):
+//
+//   <<<EXTERNAL_UNTRUSTED_CONTENT id="X">>>
+//   Source: google_api          <- metadata lines, then a "---" line
+//   ---
+//   the text itself
+//   <<<END_EXTERNAL_UNTRUSTED_CONTENT id="X">>>
+//
+// The UI and a reply's "Re:" subject want the text itself. The cut is at the end marker carrying
+// the same id, so a fake end marker written inside an email cannot shorten it; anything inside
+// stays as it was written.
+const FENCE_START = /<<<EXTERNAL_UNTRUSTED_CONTENT id="([^"]+)">>>/u;
+const METADATA_LINE = /^[A-Z][A-Za-z ]*: /u;
+
+export function unwrap(value: string): string {
+  const start = FENCE_START.exec(value);
+  if (!start) {
+    // Older and hand-written fences: drop whole marker lines.
+    return value
+      .split("\n")
+      .filter((line) => !/^\s*<{2,}\s*\/?\s*(?:untrusted|external)[^>]*>{2,}\s*$/iu.test(line))
+      .join("\n")
+      .trim();
+  }
+  const from = start.index + start[0].length;
+  const stop = value.lastIndexOf(`<<<END_EXTERNAL_UNTRUSTED_CONTENT id="${start[1]}">>>`);
+  let inner = value.slice(from, stop > from ? stop : undefined).replace(/^\r?\n/u, "");
+  const lines = inner.split("\n");
+  const separator = lines.findIndex((line) => line.trim() === "---");
+  if (separator > 0 && lines.slice(0, separator).every((line) => METADATA_LINE.test(line))) {
+    inner = lines.slice(separator + 1).join("\n");
+  }
+  return inner.trim();
 }

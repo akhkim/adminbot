@@ -124,19 +124,35 @@ async function draftPlan(
   text: string,
   chosen?: { kind: FieldUpdateSubjectKind; id: string },
 ): Promise<PlanOutcome> {
+  // A record picked on its page is looked up first, so the parser is told it need not be named.
+  const picked = chosen
+    ? chosen.kind === "member"
+      ? ctx.store.getLabMember(chosen.id)
+      : ctx.store.getPaper(chosen.id)
+    : undefined;
+  if (chosen && !picked) {
+    return { status: "no_subject", kind: chosen.kind, subject: chosen.id, unclear: [] };
+  }
+  const known =
+    chosen && picked
+      ? {
+          kind: chosen.kind,
+          label:
+            chosen.kind === "member"
+              ? (picked as AdminBotLabMember).name
+              : paperLabel(picked as AdminBotPaperRecord),
+        }
+      : undefined;
   let parsed;
   try {
-    parsed = await parserFor(ctx)(text);
+    parsed = await parserFor(ctx)(text, undefined, known);
   } catch (error) {
     throw new ParserUnavailableError(error instanceof Error ? error.message : String(error));
   }
   const kind = chosen?.kind ?? parsed.subject_kind;
   let record: AdminBotLabMember | AdminBotPaperRecord | undefined;
-  if (chosen) {
-    record = kind === "member" ? ctx.store.getLabMember(chosen.id) : ctx.store.getPaper(chosen.id);
-    if (!record) {
-      return { status: "no_subject", kind, subject: chosen.id, unclear: parsed.unclear };
-    }
+  if (picked) {
+    record = picked;
   } else {
     const resolution =
       kind === "member"

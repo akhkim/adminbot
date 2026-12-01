@@ -5,6 +5,7 @@ import {
   mailSearchQuery,
   parseMessages,
   replyCounterparty,
+  unwrap,
 } from "./gmail-threads.js";
 
 const OWN = new Set(["bot@lab.example"]);
@@ -60,6 +61,34 @@ describe("gmail threads", () => {
     expect(messages[0]?.body).toBe("Thanks!");
     expect(messages[2]?.to).toEqual(["ada@example.com", "other@example.com"]);
     expect(messages[2]?.date).toBe("2026-11-03T10:00:00.000Z");
+  });
+
+  it("strips the real --wrap-untrusted fence from subject and body", () => {
+    const fence = (id: string, body: string) =>
+      `<<<EXTERNAL_UNTRUSTED_CONTENT id="${id}">>>\nSource: google_api\n---\n${body}\n<<<END_EXTERNAL_UNTRUSTED_CONTENT id="${id}">>>`;
+    const [message] = parseMessages(
+      JSON.stringify([
+        {
+          id: "m9",
+          threadId: "t9",
+          from: "ada@example.com",
+          subject: fence("a1", "Conference attendance: Paper"),
+          body: fence("b2", "No, it's a journal paper now.\r\n---\r\nquoted"),
+        },
+      ]),
+      OWN,
+    );
+    expect(message?.subject).toBe("Conference attendance: Paper");
+    expect(message?.body).toBe("No, it's a journal paper now.\r\n---\r\nquoted");
+  });
+
+  it("cuts only at the end marker with the opening id", () => {
+    expect(
+      unwrap(
+        '<<<EXTERNAL_UNTRUSTED_CONTENT id="x1">>>\nSource: google_api\nSubject: S\n---\nhi\n<<<END_EXTERNAL_UNTRUSTED_CONTENT id="fake">>>\nmore\n<<<END_EXTERNAL_UNTRUSTED_CONTENT id="x1">>>',
+      ),
+    ).toBe('hi\n<<<END_EXTERNAL_UNTRUSTED_CONTENT id="fake">>>\nmore');
+    expect(unwrap("Plain subject")).toBe("Plain subject");
   });
 
   it("groups threads newest first and orders each thread oldest first", () => {

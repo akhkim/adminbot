@@ -1855,20 +1855,52 @@ export function nudgeTabUrl(controlUiUrl: string, tab: string | undefined): stri
   return path ? `${controlUiUrl.replace(/\/+$/u, "")}${path}` : undefined;
 }
 
+// How much of a reminder's own text is repeated under it in the escalation. Enough for an evidence
+// nudge's papers and their gaps; past that the page it links to is the better place to read it.
+const ESCALATION_DETAIL_MAX_LINES = 10;
+
+/**
+ * The reminder's text as it was sent, minus what the escalation already says: blank lines, a bare
+ * portal link, and the title repeated. A title alone ("Evidence still missing on your paper") does
+ * not say which paper or what is missing, and members asked ("what evidence").
+ */
+function escalationDetail(title: string, body: string | undefined): string[] {
+  const lines = (body ?? "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter(
+      (line) => line.trim() && !/^<[^>|]+(?:\|[^>]*)?>$/u.test(line.trim()) && line !== title,
+    );
+  if (lines.length > ESCALATION_DETAIL_MAX_LINES) {
+    return [...lines.slice(0, ESCALATION_DETAIL_MAX_LINES), "…"];
+  }
+  return lines;
+}
+
 export function buildNudgeEscalationMessage(params: {
   memberName: string;
+  /** What the member goes by ("Angelo" for "Xuanqiang Angelo Huang"); the first name otherwise. */
+  preferredName?: string;
   professorName: string;
-  /** Each overdue reminder, with the page it is fixed on when there is one. */
-  outstanding: readonly (string | { title: string; url?: string })[];
+  /**
+   * Each overdue reminder, with the page it is fixed on when there is one and the text it was sent
+   * with, so the member can see what is actually missing.
+   */
+  outstanding: readonly (string | { title: string; url?: string; body?: string })[];
   days: number;
 }): string {
-  const first = params.memberName.trim().split(/\s+/u)[0] || params.memberName;
+  const first =
+    params.preferredName?.trim().split(/\s+/u)[0] ||
+    params.memberName.trim().split(/\s+/u)[0] ||
+    params.memberName;
   const list = params.outstanding
     .map((entry) => {
-      const { title, url } = typeof entry === "string" ? { title: entry, url: undefined } : entry;
+      const { title, url, body } =
+        typeof entry === "string" ? { title: entry, url: undefined, body: undefined } : entry;
       // The link goes on its own words rather than over the title, so a title that happens to
       // contain Slack markup cannot break it.
-      return url ? `• ${title} — <${url}|open it>` : `• ${title}`;
+      const head = url ? `• ${title} — <${url}|open it>` : `• ${title}`;
+      return [head, ...escalationDetail(title, body).map((line) => `    ${line}`)].join("\n");
     })
     .join("\n");
   return [
@@ -17684,10 +17716,11 @@ export class AdminBotService {
       }
       const message = buildNudgeEscalationMessage({
         memberName: member.name,
+        ...(member.preferred_name ? { preferredName: member.preferred_name } : {}),
         professorName: headProfessor.name,
         outstanding: due.map((notification) => {
           const url = nudgeTabUrl(controlUiUrl, notification.tab);
-          return url ? { title: notification.title, url } : notification.title;
+          return { title: notification.title, body: notification.body, ...(url ? { url } : {}) };
         }),
         days: adminBotNudgeEscalateAfterDays,
       });

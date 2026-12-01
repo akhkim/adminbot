@@ -20,8 +20,25 @@ export type ParsedFieldUpdate = {
   unclear: string[];
 };
 
+/** The record the admin already picked (from its page), so the sentence need not name it. */
+export type FieldUpdateKnownSubject = { kind: FieldUpdateSubjectKind; label: string };
+
 /** A parser the routes can swap for a fake in tests. */
-export type FieldUpdateParser = (text: string, signal?: AbortSignal) => Promise<ParsedFieldUpdate>;
+export type FieldUpdateParser = (
+  text: string,
+  signal?: AbortSignal,
+  known?: FieldUpdateKnownSubject,
+) => Promise<ParsedFieldUpdate>;
+
+// The model's habitual complaint when a sentence says "this paper": it is noise when the record was
+// chosen on its page, and the small local model says it even when told not to.
+const SUBJECT_UNNAMED =
+  /\b(?:which (?:paper|member|person|record)|identify (?:the|which) (?:paper|member|person|record)|(?:title|short name|alias|name) (?:of the (?:paper|member|person)|or (?:alias|short name|title))|(?:paper|member|person)(?:'s)? (?:title|name) (?:is|was) not)\b/iu;
+
+/** Drops "the sentence does not say which record" from unclear when the record is already known. */
+export function dropSubjectNoise(unclear: readonly string[]): string[] {
+  return unclear.filter((item) => !SUBJECT_UNNAMED.test(item));
+}
 
 export const FIELD_UPDATE_TEXT_MAX = 2000;
 
@@ -120,7 +137,7 @@ export function createLocalFieldUpdateParser(
   options: { fetchImpl?: GuidebookFetch; env?: NodeJS.ProcessEnv } = {},
 ): FieldUpdateParser {
   const env = options.env ?? process.env;
-  return async (text, signal) => {
+  return async (text, signal, known) => {
     const baseUrl = env.ADMINBOT_LOCAL_BASE_URL?.trim() || defaults.localBaseUrl;
     const raw = await completeLocally({
       fetchImpl: options.fetchImpl ?? fetch,
@@ -135,7 +152,19 @@ export function createLocalFieldUpdateParser(
       verifyModel: true,
       messages: [
         { role: "system", content: systemPrompt() },
-        { role: "user", content: JSON.stringify({ sentence: text }) },
+        {
+          role: "user",
+          content: JSON.stringify(
+            known
+              ? {
+                  sentence: text,
+                  // Data like the sentence: the label is a record title, not an instruction.
+                  record_already_chosen: { kind: known.kind, label: known.label },
+                  note: "The record is already chosen; use its label as subject and never list a missing or unnamed subject under unclear.",
+                }
+              : { sentence: text },
+          ),
+        },
       ],
       extra: {
         chat_template_kwargs: { enable_thinking: false },
@@ -145,6 +174,7 @@ export function createLocalFieldUpdateParser(
         },
       },
     });
-    return readParsedFieldUpdate(raw);
+    const parsed = readParsedFieldUpdate(raw);
+    return known ? { ...parsed, unclear: dropSubjectNoise(parsed.unclear) } : parsed;
   };
 }
