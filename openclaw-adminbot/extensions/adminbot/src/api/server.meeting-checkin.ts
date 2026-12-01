@@ -299,17 +299,22 @@ export async function serveMeetingCheckin(
   if (!url.pathname.startsWith(MEETING_CHECKIN_PREFIX)) {
     return false;
   }
-  const rest = url.pathname.slice(MEETING_CHECKIN_PREFIX.length).split("/");
+  // One regex for both paths, so the OpenAPI route discovery (tooling/openapi-routes.ts) can read
+  // each branch's path from it.
+  const match = /^\/m\/([^/]+)(\/names)?$/u.exec(url.pathname);
+  if (!match) {
+    sendNotFound(res);
+    return true;
+  }
   let token: string;
   try {
-    token = decodeURIComponent(rest[0] ?? "");
+    token = decodeURIComponent(match[1]);
   } catch {
     token = "";
   }
-  const sub = rest.slice(1).join("/");
   const checkins = service.meetingCheckins();
 
-  if (sub === "names" && req.method === "GET") {
+  if (match[2] && req.method === "GET") {
     const retryAfter = limiter.check(ip, "lookup");
     if (retryAfter) {
       res.setHeader("Retry-After", String(retryAfter));
@@ -321,7 +326,7 @@ export async function serveMeetingCheckin(
     sendJson(res, result.ok ? 200 : result.status, result.ok ? result.payload : { names: [] });
     return true;
   }
-  if (sub !== "") {
+  if (match[2]) {
     sendNotFound(res);
     return true;
   }
@@ -332,7 +337,7 @@ export async function serveMeetingCheckin(
     return true;
   }
 
-  if (req.method === "GET" || req.method === "HEAD") {
+  if (!match[2] && (req.method === "GET" || req.method === "HEAD")) {
     // Outside the meeting day there is nothing to record, so the link is just the Zoom link.
     if (!checkins.momentNow(link)) {
       sendRedirect(res, link.zoom_join_url);
@@ -343,7 +348,7 @@ export async function serveMeetingCheckin(
     return true;
   }
 
-  if (req.method === "POST") {
+  if (!match[2] && req.method === "POST") {
     const retryAfter = limiter.check(ip, "post");
     if (retryAfter) {
       sendLimited(res, retryAfter);

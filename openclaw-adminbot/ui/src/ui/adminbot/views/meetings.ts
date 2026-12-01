@@ -1,4 +1,5 @@
 import { html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
 import { t } from "../../../i18n/index.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../external-link.ts";
@@ -748,7 +749,7 @@ function renderCheckinForm(
         </label>
         <label class="adminbot-form__field">
           <span>${t("adminbotMeetings.checkin.time")}</span>
-          <input name="time" type="time" required .value=${link?.time ?? "09:30"} />
+          <input name="time" type="time" required .value=${live(link?.time ?? "09:30")} />
         </label>
         <label class="adminbot-form__field">
           <span>${t("adminbotMeetings.checkin.timezone")}</span>

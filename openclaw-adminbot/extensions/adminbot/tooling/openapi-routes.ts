@@ -37,7 +37,7 @@ const ROUTER_HELPERS = new Map<string, readonly string[]>([
   ["del", ["DELETE"]],
 ]);
 /** Dispatchers that run before authentication; their routes need no bearer token. */
-const PUBLIC_DISPATCHERS = new Set(["routeRequest", "servePublicRoute"]);
+const PUBLIC_DISPATCHERS = new Set(["routeRequest", "servePublicRoute", "serveMeetingCheckin"]);
 /**
  * Route modules outside the table that the auth dispatcher hands requests to, walked like auth.ts.
  * In api-tokens.ts only `handleApiTokenRoute`'s own branches (the two `adminbot login` steps a CLI
@@ -602,10 +602,7 @@ export function discoverRoutes(
   // 2. The dispatchers outside the table: public pages, the auth endpoints, and the sub-router
   // modules (walked on their own too, which finds the same routes the seeded walk did).
   for (const source of sources) {
-    if (
-      /[/\\]routes[/\\]/u.test(source.fileName) &&
-      !AUTH_ROUTE_MODULES.test(source.fileName)
-    ) {
+    if (/[/\\]routes[/\\]/u.test(source.fileName) && !AUTH_ROUTE_MODULES.test(source.fileName)) {
       continue;
     }
     walkIfChain(checker, source, [[]], routes, (node) => {

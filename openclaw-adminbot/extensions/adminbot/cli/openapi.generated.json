@@ -17483,6 +17483,197 @@
         }
       }
     },
+    "/m/{m_id}": {
+      "get": {
+        "operationId": "get-m-by-m-id",
+        "summary": "GET /m/{m_id}",
+        "tags": [
+          "m"
+        ],
+        "x-source": "src/api/server.meeting-checkin.ts",
+        "parameters": [
+          {
+            "name": "m_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "head-m-by-m-id",
+        "summary": "HEAD /m/{m_id}",
+        "tags": [
+          "m"
+        ],
+        "x-source": "src/api/server.meeting-checkin.ts",
+        "parameters": [
+          {
+            "name": "m_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-m-by-m-id",
+        "summary": "POST /m/{m_id}",
+        "tags": [
+          "m"
+        ],
+        "x-source": "src/api/server.meeting-checkin.ts",
+        "parameters": [
+          {
+            "name": "m_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/m/{m_id}/names": {
+      "get": {
+        "operationId": "get-m-by-m-id-names",
+        "summary": "GET /m/{m_id}/names",
+        "tags": [
+          "m"
+        ],
+        "x-source": "src/api/server.meeting-checkin.ts",
+        "parameters": [
+          {
+            "name": "m_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "429": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/practice": {
       "get": {
         "operationId": "get-me-practice",
@@ -17821,6 +18012,8 @@
                               "meeting.recorded",
                               "meeting.updated",
                               "meeting.attendance_updated",
+                              "meeting_checkin.link_saved",
+                              "meeting_checkin.mapped",
                               "meeting_attendance.nudged",
                               "meeting.deleted",
                               "slack.channel_naming_checked",
@@ -18012,6 +18205,168 @@
                     "error"
                   ],
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins": {
+      "get": {
+        "operationId": "get-meeting-checkins",
+        "summary": "GET /meeting-checkins",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/{meeting_checkins_id}/member": {
+      "put": {
+        "operationId": "put-meeting-checkins-by-meeting-checkins-id-member",
+        "summary": "PUT /meeting-checkins/{meeting_checkins_id}/member",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "meeting_checkins_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/links": {
+      "post": {
+        "operationId": "post-meeting-checkins-links",
+        "summary": "POST /meeting-checkins/links",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinLink"
                 }
               }
             }
@@ -19068,9 +19423,9 @@
                                 "enum": [
                                   "device",
                                   "slack",
+                                  "checkin",
                                   "login",
-                                  "roster",
-                                  "checkin"
+                                  "roster"
                                 ]
                               }
                             },
@@ -38801,6 +39156,8 @@
               "meeting.recorded",
               "meeting.updated",
               "meeting.attendance_updated",
+              "meeting_checkin.link_saved",
+              "meeting_checkin.mapped",
               "meeting_attendance.nudged",
               "meeting.deleted",
               "slack.channel_naming_checked",
@@ -45477,6 +45834,145 @@
         ],
         "additionalProperties": true
       },
+      "AdminBotMeetingCheckinOverview": {
+        "type": "object",
+        "properties": {
+          "link": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminBotMeetingCheckinLink"
+              }
+            ]
+          },
+          "occurrence_date": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "checkins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckin"
+            }
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckin"
+            }
+          }
+        },
+        "required": [
+          "link",
+          "occurrence_date",
+          "checkins",
+          "unmatched"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "series_key": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "zoom_join_url": {
+            "type": "string"
+          },
+          "weekday": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "window_before_min": {
+            "type": "number"
+          },
+          "window_after_min": {
+            "type": "number"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "series_key",
+          "topic",
+          "zoom_join_url",
+          "weekday",
+          "time",
+          "timezone",
+          "window_before_min",
+          "window_after_min",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "link_id": {
+            "type": "string"
+          },
+          "occurrence_date": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_time",
+              "late"
+            ]
+          },
+          "checked_in_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "link_id",
+          "occurrence_date",
+          "display_name",
+          "status",
+          "checked_in_at"
+        ],
+        "additionalProperties": true
+      },
       "AdminBotMeetingListRow": {
         "type": "object",
         "properties": {
@@ -45646,6 +46142,7 @@
               "manual",
               "transcript",
               "participant_report",
+              "checkin",
               "video_snapshot"
             ]
           },
@@ -45851,6 +46348,7 @@
               "manual",
               "transcript",
               "participant_report",
+              "checkin",
               "video_snapshot"
             ]
           },
@@ -46080,9 +46578,9 @@
             "enum": [
               "device",
               "slack",
+              "checkin",
               "login",
-              "roster",
-              "checkin"
+              "roster"
             ]
           },
           "precision": {

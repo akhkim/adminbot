@@ -2659,6 +2659,42 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/m/{m_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /m/{m_id} */
+    get: operations["get-m-by-m-id"];
+    put?: never;
+    /** POST /m/{m_id} */
+    post: operations["post-m-by-m-id"];
+    delete?: never;
+    options?: never;
+    /** HEAD /m/{m_id} */
+    head: operations["head-m-by-m-id"];
+    patch?: never;
+    trace?: never;
+  };
+  "/m/{m_id}/names": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /m/{m_id}/names */
+    get: operations["get-m-by-m-id-names"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me/practice": {
     parameters: {
       query?: never;
@@ -2671,6 +2707,57 @@ export interface paths {
     /** PUT /me/practice */
     put: operations["put-me-practice"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /meeting-checkins */
+    get: operations["get-meeting-checkins"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/{meeting_checkins_id}/member": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /meeting-checkins/{meeting_checkins_id}/member */
+    put: operations["put-meeting-checkins-by-meeting-checkins-id-member"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /meeting-checkins/links */
+    post: operations["post-meeting-checkins-links"];
     delete?: never;
     options?: never;
     head?: never;
@@ -6251,6 +6338,8 @@ export interface components {
         | "meeting.recorded"
         | "meeting.updated"
         | "meeting.attendance_updated"
+        | "meeting_checkin.link_saved"
+        | "meeting_checkin.mapped"
         | "meeting_attendance.nudged"
         | "meeting.deleted"
         | "slack.channel_naming_checked"
@@ -8330,6 +8419,42 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AdminBotMeetingCheckinOverview: {
+      link: null | components["schemas"]["AdminBotMeetingCheckinLink"];
+      occurrence_date: null | string;
+      checkins: components["schemas"]["AdminBotMeetingCheckin"][];
+      unmatched: components["schemas"]["AdminBotMeetingCheckin"][];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinLink: {
+      id: string;
+      series_key: string;
+      topic: string;
+      zoom_join_url: string;
+      weekday: number;
+      time: string;
+      timezone: string;
+      window_before_min: number;
+      window_after_min: number;
+      created_by: string;
+      created_at: string;
+      updated_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckin: {
+      id: string;
+      link_id: string;
+      occurrence_date: string;
+      display_name: string;
+      member_id?: string;
+      /** @enum {string} */
+      status: "on_time" | "late";
+      checked_in_at: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotMeetingListRow: {
       id: string;
       notes?: string;
@@ -8384,7 +8509,7 @@ export interface components {
     AdminBotMeetingListAttendee: {
       member_id?: string;
       /** @enum {string} */
-      source: "manual" | "transcript" | "participant_report" | "video_snapshot";
+      source: "manual" | "transcript" | "participant_report" | "checkin" | "video_snapshot";
       display_name: string;
       minutes?: number;
       present: boolean;
@@ -8448,7 +8573,7 @@ export interface components {
       joined_at?: string;
       minutes?: number;
       /** @enum {string} */
-      source: "manual" | "transcript" | "participant_report" | "video_snapshot";
+      source: "manual" | "transcript" | "participant_report" | "checkin" | "video_snapshot";
       present: boolean;
     } & {
       [key: string]: unknown;
@@ -8522,7 +8647,7 @@ export interface components {
       member_id: string;
       name: string;
       /** @enum {string} */
-      source: "device" | "slack" | "login" | "roster" | "checkin";
+      source: "device" | "slack" | "checkin" | "login" | "roster";
       /** @enum {string} */
       precision: "timezone" | "city" | "country";
       avatar_url?: string;
@@ -22073,6 +22198,149 @@ export interface operations {
       };
     };
   };
+  "get-m-by-m-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        m_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-m-by-m-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        m_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "head-m-by-m-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        m_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-m-by-m-id-names": {
+    parameters: {
+      query?: {
+        q?: string;
+      };
+      header?: never;
+      path: {
+        m_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Server response */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-me-practice": {
     parameters: {
       query?: never;
@@ -22331,6 +22599,8 @@ export interface operations {
                 | "meeting.recorded"
                 | "meeting.updated"
                 | "meeting.attendance_updated"
+                | "meeting_checkin.link_saved"
+                | "meeting_checkin.mapped"
                 | "meeting_attendance.nudged"
                 | "meeting.deleted"
                 | "slack.channel_naming_checked"
@@ -22444,6 +22714,118 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-meeting-checkins": {
+    parameters: {
+      query?: {
+        date?: string;
+        series?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-meeting-checkins-by-meeting-checkins-id-member": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meeting_checkins_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-meeting-checkins-links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinLink"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -23053,7 +23435,7 @@ export interface operations {
                   name: string;
                   raw?: string;
                   /** @enum {string} */
-                  source?: "device" | "slack" | "login" | "roster" | "checkin";
+                  source?: "device" | "slack" | "checkin" | "login" | "roster";
                 } & {
                   [key: string]: unknown;
                 })[];
