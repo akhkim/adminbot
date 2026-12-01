@@ -962,6 +962,9 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   /** One day's check-ins, earliest first. */
   listMeetingCheckins(linkId: string, occurrenceDate: string): AdminBotMeetingCheckin[];
   getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined;
+  listMeetingCheckinLinks(): AdminBotMeetingCheckinLink[];
+  /** Every check-in on a link from `fromDate` (YYYY-MM-DD) on, oldest first. */
+  listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[];
   /** Attribute a check-in to a member; a duplicate of that member's own row is dropped. */
   mapMeetingCheckin(id: string, memberId: string): boolean;
   hasAttachedMeetingArtifact(fileId: string): boolean;
@@ -7563,6 +7566,7 @@ export class AdminBotService {
       this.store,
       (event) => this.recordAudit(event),
       this.options.now,
+      () => this.resolveSettings().meeting_minimum_minutes ?? 0,
     );
   }
 

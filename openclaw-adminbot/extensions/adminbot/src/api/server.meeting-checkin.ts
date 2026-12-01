@@ -6,16 +6,22 @@
 // answers with a confirmation page (no CORS headers), and the name lookup answers only lab
 // members' names for a known token, which the page itself shows anyone who types.
 //
-// The Zoom address is never in the form page. It appears only on the confirmation a check-in
-// answers with (which then forwards there), so the link cannot be skimmed for it without going
-// through the form.
+// While check-in is open the Zoom address is not in the form page: it appears on the confirmation
+// a check-in answers with (which then forwards there), so joining goes through the form. Before
+// the window opens, or on a day with no meeting, the page says so and offers the Zoom button
+// plainly -- nothing can be recorded then, so there is nothing to skip.
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AdminBotMeetingCheckinLink } from "../contracts/meeting-checkins.js";
+import type { AdminBotLabMember } from "../contracts/actions.js";
+import type {
+  AdminBotMeetingCheckinLink,
+  AdminBotMeetingCheckinWindow,
+} from "../contracts/meeting-checkins.js";
 import { ADMINBOT_CHECKIN_NAME_MAX } from "../contracts/meeting-checkins.js";
 import type { AdminBotService } from "../kernel/service.js";
 import type { MeetingCheckinResult } from "../kernel/service.meeting-checkins.js";
-import { sendJson, sendRedirect } from "./server.http.js";
+import { zonedClock } from "../workflows/meetings/checkin-window.js";
+import { sendJson } from "./server.http.js";
 
 export const MEETING_CHECKIN_PREFIX = "/m/";
 
@@ -78,41 +84,127 @@ function escapeHtml(value: string): string {
 }
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** The check-in form. Dynamic (the error, the typed name), so it is not cached. */
-export function renderMeetingCheckinPage(
-  link: Pick<AdminBotMeetingCheckinLink, "id" | "topic" | "weekday" | "time" | "timezone">,
-  options: { nonce: string; error?: string; name?: string },
+/** Remembers what somebody typed, on this device, for one-tap check-in next time. */
+export const CHECKIN_REMEMBER_COOKIE = "adminbot_checkin";
+const REMEMBER_MAX_AGE_SECONDS = 180 * 24 * 60 * 60;
+
+type PageLink = Pick<
+  AdminBotMeetingCheckinLink,
+  "id" | "topic" | "weekday" | "weekdays" | "every_weeks" | "time" | "timezone" | "zoom_join_url"
+>;
+
+/** "Mondays and Thursdays", "Every other Monday". */
+export function scheduleLabel(
+  link: Pick<PageLink, "weekday" | "weekdays" | "every_weeks">,
 ): string {
-  const action = `${MEETING_CHECKIN_PREFIX}${encodeURIComponent(link.id)}`;
-  const when = `${WEEKDAYS[link.weekday] ?? ""} ${link.time} (${link.timezone})`;
-  const error = options.error
-    ? `<p class="error" role="alert">${escapeHtml(options.error)}</p>`
-    : "";
+  const days = (link.weekdays?.length ? link.weekdays : [link.weekday]).map(
+    (day) => WEEKDAYS[day] ?? "",
+  );
+  if ((link.every_weeks ?? 1) === 2) {
+    return `Every other ${days.join(" and ")}`;
+  }
+  const plural = days.map((day) => `${day}s`);
+  return plural.length > 1
+    ? `${plural.slice(0, -1).join(", ")} and ${plural.at(-1)}`
+    : (plural[0] ?? "");
+}
+
+/** "Monday 7 Dec". */
+function dayLabel(date: string, weekday: number): string {
+  const [, month = 1, day = 1] = date.split("-").map(Number);
+  return `${WEEKDAYS[weekday] ?? ""} ${day} ${MONTHS[month - 1] ?? ""}`;
+}
+
+/** Who the page already knows, so checking in is one tap. */
+export type CheckinViewer =
+  | { kind: "account"; name: string }
+  | { kind: "remembered"; name: string; typed: string }
+  | { kind: "none" };
+
+function documentShell(title: string, nonce: string, body: string, head = ""): string {
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Check in: ${escapeHtml(link.topic)}</title>
-<style nonce="${options.nonce}">${PAGE_STYLE}</style>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)">
+${head}<title>${escapeHtml(title)}</title>
+<style nonce="${nonce}">${PAGE_STYLE}</style>
 </head>
 <body>
 <main>
+${body}
+</main>
+</body>
+</html>`;
+}
+
+function header(link: PageLink): string {
+  return `  <p class="eyebrow">Meeting check-in</p>
   <h1>${escapeHtml(link.topic)}</h1>
-  <p class="when">${escapeHtml(when)}</p>
-  ${error}
-  <form method="post" action="${escapeHtml(action)}" autocomplete="off">
-    <label for="name">Your name</label>
-    <input id="name" name="name" list="names" required maxlength="${ADMINBOT_CHECKIN_NAME_MAX}"
-      value="${escapeHtml(options.name ?? "")}" autofocus>
-    <datalist id="names"></datalist>
+  <p class="when">${escapeHtml(`${scheduleLabel(link)} · ${link.time} ${zoneLabel(link.timezone)}`)}</p>`;
+}
+
+/** "Toronto" from "America/Toronto": what people call the clock they are on. */
+function zoneLabel(timezone: string): string {
+  return (timezone.split("/").at(-1) ?? timezone).replace(/_/gu, " ");
+}
+
+/**
+ * The check-in form, while the window is open. Signed in to AdminBot (or remembered on this
+ * device), it is one button; otherwise one field that takes a name or an email.
+ */
+export function renderMeetingCheckinPage(
+  link: PageLink,
+  window: Extract<AdminBotMeetingCheckinWindow, { state: "open" }>,
+  options: { nonce: string; viewer?: CheckinViewer; error?: string; name?: string },
+): string {
+  const action = `${MEETING_CHECKIN_PREFIX}${encodeURIComponent(link.id)}`;
+  const viewer = options.error ? { kind: "none" as const } : (options.viewer ?? { kind: "none" });
+  const error = options.error
+    ? `<p class="error" role="alert">${escapeHtml(options.error)}</p>`
+    : "";
+  const live =
+    window.status === "on_time"
+      ? `<p class="pill open"><span class="dot"></span>Check-in open · on time until ${window.on_time_until}</p>`
+      : `<p class="pill late"><span class="dot"></span>Started at ${escapeHtml(link.time)} · you'll be marked late</p>`;
+  const windowLine = `<p class="window">Check-in opens ${window.opens_at} · on time until ${window.on_time_until}</p>`;
+  let form: string;
+  if (viewer.kind === "account" || viewer.kind === "remembered") {
+    const hidden =
+      viewer.kind === "account"
+        ? `<input type="hidden" name="as" value="account">`
+        : `<input type="hidden" name="name" value="${escapeHtml(viewer.typed)}">`;
+    const who =
+      viewer.kind === "account"
+        ? `Signed in to AdminBot as <strong>${escapeHtml(viewer.name)}</strong>`
+        : `Welcome back, <strong>${escapeHtml(viewer.name)}</strong>`;
+    form = `<p class="who">${who}</p>
+  <form method="post" action="${escapeHtml(action)}">
+    ${hidden}
     <button type="submit">Check in and join</button>
   </form>
-  <p class="note">This records that you joined, then opens the Zoom meeting.</p>
-</main>
-<script nonce="${options.nonce}">
+  <p class="switch"><a href="${escapeHtml(action)}?as=other">Not you? Check in with another name</a></p>`;
+  } else {
+    form = `<form method="post" action="${escapeHtml(action)}" autocomplete="on">
+    <label for="name">Name or email</label>
+    <input id="name" name="name" list="names" required maxlength="${ADMINBOT_CHECKIN_NAME_MAX}"
+      autocomplete="email" autocapitalize="words" spellcheck="false"
+      placeholder="Ada Lovelace or ada@example.org"
+      value="${escapeHtml(options.name ?? "")}" autofocus>
+    <datalist id="names"></datalist>
+    <label class="remember"><input type="checkbox" name="remember" value="1" checked> Remember me on this device</label>
+    <button type="submit">Check in and join</button>
+  </form>
+  <p class="switch"><a href="/?next=${encodeURIComponent(action)}">Sign in to AdminBot</a> for one-tap check-in.</p>`;
+  }
+  const script =
+    viewer.kind === "none"
+      ? `<script nonce="${options.nonce}">
   (() => {
     const input = document.getElementById("name");
     const list = document.getElementById("names");
@@ -122,7 +214,7 @@ export function renderMeetingCheckinPage(
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const q = input.value.trim();
-        if (q.length < 2 || q === last) return;
+        if (q.length < 2 || q.includes("@") || q === last) return;
         last = q;
         try {
           const res = await fetch(${JSON.stringify(action)} + "/names?q=" + encodeURIComponent(q));
@@ -137,31 +229,114 @@ export function renderMeetingCheckinPage(
       }, 150);
     });
   })();
-</script>
-</body>
-</html>`;
+</script>`
+      : "";
+  return documentShell(
+    `Check in: ${link.topic}`,
+    options.nonce,
+    `${header(link)}
+  ${live}
+  ${error}
+  ${form}
+  ${windowLine}
+  <p class="note">Checking in records that you came, then opens the Zoom meeting.</p>
+${script}`,
+  );
+}
+
+/**
+ * Before the window opens, or on a day the series does not meet. Nothing is recorded; the Zoom
+ * button is there for anyone who wants to wait in the room. Early on a meeting day, the page
+ * reloads itself when the window opens (if that is within the hour), so leaving it open works.
+ */
+export function renderMeetingCheckinClosed(
+  link: PageLink,
+  window: Exclude<AdminBotMeetingCheckinWindow, { state: "open" }>,
+  options: { nonce: string; secondsToOpen?: number; notice?: string },
+): string {
+  const zoom = escapeHtml(link.zoom_join_url);
+  let status: string;
+  let detail: string;
+  if (window.state === "early") {
+    status = `<p class="pill wait"><span class="dot"></span>Check-in opens at ${window.opens_at}</p>`;
+    detail = `<p class="detail">The meeting starts at ${escapeHtml(link.time)}. Check-in opens at ${window.opens_at} and you're on time until ${window.on_time_until}.</p>`;
+  } else {
+    status = `<p class="pill off"><span class="dot"></span>No meeting today</p>`;
+    detail = window.next
+      ? `<p class="detail">Next: <strong>${escapeHtml(dayLabel(window.next.date, window.next.weekday))}, ${escapeHtml(link.time)}</strong> · check-in opens ${window.next.opens_at}</p>`
+      : "";
+  }
+  const refresh =
+    window.state === "early" && options.secondsToOpen !== undefined && options.secondsToOpen <= 3600
+      ? `<meta http-equiv="refresh" content="${Math.max(5, Math.ceil(options.secondsToOpen))}">\n`
+      : "";
+  const notice = options.notice
+    ? `<p class="error" role="alert">${escapeHtml(options.notice)}</p>`
+    : "";
+  return documentShell(
+    `Check in: ${link.topic}`,
+    options.nonce,
+    `${header(link)}
+  ${status}
+  ${notice}
+  ${detail}
+  <a class="join ghost" href="${zoom}" rel="noreferrer">Join Zoom</a>
+  <p class="note">${window.state === "early" ? "Keep this page open; it refreshes when check-in opens." : "Nothing is recorded outside a meeting."}</p>`,
+    refresh,
+  );
 }
 
 const PAGE_STYLE = `
-  :root { color-scheme: light dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  :root { color-scheme: light dark; --fg: #0b0d12; --muted: #5b6270; --line: #e3e6ec;
+    --blue: #2563eb; --blue-soft: rgba(37, 99, 235, .1); --green: #16a34a; --amber: #d97706;
+    --red: #dc2626; --bg: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg);
+    background: var(--bg); }
+  @media (prefers-color-scheme: dark) { :root { --fg: #eef0f4; --muted: #9aa1ad; --line: #262a33;
+    --bg: #0b0d12; --blue: #3b82f6; --blue-soft: rgba(59, 130, 246, .16); } }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
-  main { width: min(26rem, calc(100% - 3rem)); padding: 2rem 0; }
-  h1 { font-size: 1.35rem; font-weight: 600; margin: 0 0 .25rem; }
-  .when { margin: 0 0 1.75rem; opacity: .7; font-size: .9rem; }
-  label { display: block; font-size: .85rem; margin-bottom: .4rem; }
-  input { width: 100%; box-sizing: border-box; font: inherit; font-size: max(1rem, 16px);
-    padding: .6rem 0; border: 0; border-bottom: 1px solid currentColor; background: transparent;
-    color: inherit; outline: none; border-radius: 0; }
-  input:focus { border-bottom-width: 2px; }
-  button, .join { display: inline-block; margin-top: 1.5rem; font: inherit; font-weight: 600;
-    padding: .7rem 1.5rem; border: 0; border-radius: 999px; background: #2563eb; color: #fff;
-    cursor: pointer; text-decoration: none; }
-  .error { color: #dc2626; font-size: .9rem; margin: 0 0 1rem; }
-  .note { margin-top: 2rem; font-size: .8rem; opacity: .6; }
-  .status { font-size: 1.15rem; font-weight: 600; margin: 0 0 .5rem; }
-  .status.on_time { color: #16a34a; }
-  .status.late { color: #d97706; }
-  .detail { margin: 0 0 .5rem; line-height: 1.45; }
+  main { width: min(26rem, calc(100% - 3rem)); padding: 2.5rem 0; }
+  .eyebrow { margin: 0 0 .5rem; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--blue); font-weight: 600; }
+  h1 { font-size: 1.6rem; line-height: 1.2; font-weight: 650; margin: 0 0 .35rem; }
+  .when { margin: 0 0 1.5rem; color: var(--muted); font-size: .95rem; }
+  .pill { display: inline-flex; align-items: center; gap: .55rem; margin: 0 0 1.5rem;
+    font-size: .9rem; font-weight: 600; }
+  .dot { width: .6rem; height: .6rem; border-radius: 50%; background: currentColor; flex: none; }
+  .pill.open { color: var(--blue); }
+  .pill.open .dot { box-shadow: 0 0 0 0 var(--blue-soft); animation: pulse 1.8s ease-out infinite; }
+  .pill.late { color: var(--amber); }
+  .pill.wait { color: var(--muted); }
+  .pill.off { color: var(--muted); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .45); }
+    100% { box-shadow: 0 0 0 .7rem rgba(37, 99, 235, 0); } }
+  @media (prefers-reduced-motion: reduce) { .pill.open .dot { animation: none; } }
+  .who { margin: 0 0 .25rem; font-size: 1.05rem; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin-bottom: .35rem; }
+  input[type="text"], input:not([type]) { width: 100%; box-sizing: border-box; font: inherit;
+    font-size: max(1.05rem, 16px); padding: .6rem 0; border: 0; border-bottom: 1px solid var(--line);
+    background: transparent; color: inherit; outline: none; border-radius: 0; }
+  input:not([type]):focus { border-bottom: 2px solid var(--blue); padding-bottom: calc(.6rem - 1px); }
+  .remember { display: flex; align-items: center; gap: .5rem; margin: 1rem 0 0; font-size: .85rem; }
+  .remember input { accent-color: var(--blue); width: 1rem; height: 1rem; margin: 0; }
+  button, .join { display: block; width: 100%; box-sizing: border-box; text-align: center;
+    margin-top: 1.5rem; font: inherit; font-size: 1rem; font-weight: 600; padding: .85rem 1.5rem;
+    border: 0; border-radius: 999px; background: var(--blue); color: #fff; cursor: pointer;
+    text-decoration: none; }
+  button:active, .join:active { transform: scale(.99); }
+  .join.ghost { background: var(--blue-soft); color: var(--blue); }
+  .switch { margin: 1rem 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
+  .switch a { color: var(--blue); text-decoration: none; }
+  .window { margin: 2rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line);
+    font-size: .85rem; color: var(--muted); }
+  .error { color: var(--red); font-size: .9rem; margin: 0 0 1rem; }
+  .note { margin-top: 1rem; font-size: .8rem; color: var(--muted); }
+  .status { font-size: 1.25rem; font-weight: 650; margin: 0 0 .5rem; display: flex;
+    align-items: center; gap: .55rem; }
+  .status.on_time { color: var(--green); }
+  .status.late { color: var(--amber); }
+  .detail { margin: 0 0 .5rem; line-height: 1.5; }
+  .via { color: var(--muted); font-size: .85rem; margin: 0 0 1rem; }
 `;
 
 /** "10:02", the meeting's own clock. */
@@ -179,6 +354,12 @@ function meetingClock(iso: string, timezone: string): string {
 
 /** Seconds the confirmation stays up before forwarding: longer when there is more to read. */
 export const CHECKIN_FORWARD_SECONDS = { plain: 2, note: 6 } as const;
+
+const VIA_LABEL = {
+  account: "Checked in with your AdminBot account",
+  email: "Checked in by email",
+  name: "Checked in by name",
+} as const;
 
 /**
  * What a recorded check-in answers: how it counted, then on to Zoom by itself (a refresh, so it
@@ -202,33 +383,25 @@ export function renderMeetingCheckinConfirmation(
   }
   if (!result.matched) {
     details.push(
-      `We recorded you as “${result.display_name}” but couldn't match that name to a lab member, ` +
-        "so an admin will match it by hand. Next time, pick your name from the suggestions.",
+      `We recorded you as “${result.display_name}” but couldn't match it to a lab member, so an ` +
+        "admin will match it by hand. Next time, use your lab email or pick your name from the suggestions.",
     );
   }
   const wait = details.length ? CHECKIN_FORWARD_SECONDS.note : CHECKIN_FORWARD_SECONDS.plain;
   const zoom = escapeHtml(result.zoom_join_url);
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<meta http-equiv="refresh" content="${wait};url=${zoom}">
-<title>Checked in: ${escapeHtml(link.topic)}</title>
-<style nonce="${options.nonce}">${PAGE_STYLE}</style>
-</head>
-<body>
-<main>
+  return documentShell(
+    `Checked in: ${link.topic}`,
+    options.nonce,
+    `  <p class="eyebrow">Meeting check-in</p>
   <h1>${escapeHtml(link.topic)}</h1>
-  ${result.matched ? `<p class="when">${escapeHtml(result.display_name)}</p>` : ""}
-  <p class="status ${result.status}" role="status" data-status="${result.status}">${escapeHtml(headline)}</p>
+  ${result.matched ? `<p class="when">${escapeHtml(result.display_name)}</p>` : `<p class="when"></p>`}
+  <p class="status ${result.status}" role="status" data-status="${result.status}"><span class="dot"></span>${escapeHtml(headline)}</p>
+  <p class="via">${escapeHtml(VIA_LABEL[result.via])}</p>
   ${details.map((line) => `<p class="detail">${escapeHtml(line)}</p>`).join("\n  ")}
   <a class="join" href="${zoom}" rel="noreferrer">Join Zoom now</a>
-  <p class="note">Opening Zoom in ${wait} seconds…</p>
-</main>
-</body>
-</html>`;
+  <p class="note">Opening Zoom in ${wait} seconds…</p>`,
+    `<meta http-equiv="refresh" content="${wait};url=${zoom}">\n`,
+  );
 }
 
 function sendPage(res: ServerResponse, status: number, html: string, nonce: string): void {
@@ -260,7 +433,9 @@ function sendLimited(res: ServerResponse, retryAfter: number): void {
   res.end("Too many check-ins from this address. Please wait a few minutes.");
 }
 
-async function readFormName(req: IncomingMessage): Promise<string | undefined> {
+type CheckinForm = { name: string; remember: boolean; account: boolean };
+
+async function readForm(req: IncomingMessage): Promise<CheckinForm | undefined> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of req) {
@@ -275,15 +450,62 @@ async function readFormName(req: IncomingMessage): Promise<string | undefined> {
   const type = req.headers["content-type"]?.split(";", 1)[0]?.trim().toLowerCase();
   if (type === "application/json") {
     try {
-      const parsed: unknown = JSON.parse(body);
-      const name = (parsed as { name?: unknown } | null)?.name;
-      return typeof name === "string" ? name : "";
+      const parsed = JSON.parse(body) as Record<string, unknown> | null;
+      return {
+        name: typeof parsed?.name === "string" ? parsed.name : "",
+        remember: parsed?.remember === true,
+        account: parsed?.as === "account",
+      };
     } catch {
-      return "";
+      return { name: "", remember: false, account: false };
     }
   }
-  return new URLSearchParams(body).get("name") ?? "";
+  const form = new URLSearchParams(body);
+  return {
+    name: form.get("name") ?? "",
+    remember: form.get("remember") === "1",
+    account: form.get("as") === "account",
+  };
 }
+
+/** The name or email this device remembered, if any. */
+function rememberedTyped(req: IncomingMessage): string | undefined {
+  const cookies = req.headers.cookie;
+  if (typeof cookies !== "string") {
+    return undefined;
+  }
+  for (const pair of cookies.split(";")) {
+    const index = pair.indexOf("=");
+    if (index !== -1 && pair.slice(0, index).trim() === CHECKIN_REMEMBER_COOKIE) {
+      try {
+        const value = decodeURIComponent(pair.slice(index + 1).trim());
+        return value && value.length <= ADMINBOT_CHECKIN_NAME_MAX ? value : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+function rememberCookie(typed: string | null, secure: boolean): string {
+  const value = typed === null ? "" : encodeURIComponent(typed);
+  const age = typed === null ? 0 : REMEMBER_MAX_AGE_SECONDS;
+  return `${CHECKIN_REMEMBER_COOKIE}=${value}; Max-Age=${age}; HttpOnly; SameSite=Lax; Path=${MEETING_CHECKIN_PREFIX}${secure ? "; Secure" : ""}`;
+}
+
+/** Seconds from `now` until "HH:MM" today on the link's clock; negative once past. */
+function secondsUntil(now: Date, opensAt: string, timezone: string): number {
+  const clock = zonedClock(now, timezone);
+  const [hours = 0, minutes = 0] = opensAt.split(":").map(Number);
+  return (hours * 60 + minutes - clock.minutes) * 60 - now.getUTCSeconds();
+}
+
+/**
+ * The session's member, when the visitor is signed in to AdminBot in this browser. Resolved by
+ * the server (it owns the auth store); undefined for everyone else.
+ */
+export type MeetingCheckinWhoIs = (req: IncomingMessage) => Promise<AdminBotLabMember | undefined>;
 
 /**
  * Answers `/m/<token>` and `/m/<token>/names`. Returns whether the request was one of them.
@@ -295,6 +517,8 @@ export async function serveMeetingCheckin(
   service: AdminBotService,
   limiter: MeetingCheckinLimiter,
   ip: string | undefined,
+  whoIs: MeetingCheckinWhoIs = async () => undefined,
+  secure = false,
 ): Promise<boolean> {
   if (!url.pathname.startsWith(MEETING_CHECKIN_PREFIX)) {
     return false;
@@ -340,14 +564,48 @@ export async function serveMeetingCheckin(
   // HEAD (link unfurlers) answers like GET but is not an API operation: tested outside the `if`
   // so tooling/openapi-routes.ts lists only GET /m/{m_id} in the contract.
   const head = req.method === "HEAD";
-  if (!match[2] && (req.method === "GET" || head)) {
-    // Outside the meeting day there is nothing to record, so the link is just the Zoom link.
-    if (!checkins.momentNow(link)) {
-      sendRedirect(res, link.zoom_join_url);
-      return true;
+  const closedPage = (status: number, notice?: string) => {
+    const window = checkins.windowNow(link);
+    if (window.state === "open") {
+      return false;
     }
     const nonce = randomBytes(16).toString("base64");
-    sendPage(res, 200, renderMeetingCheckinPage(link, { nonce }), nonce);
+    const secondsToOpen =
+      window.state === "early"
+        ? secondsUntil(checkins.clock(), window.opens_at, link.timezone)
+        : undefined;
+    sendPage(
+      res,
+      status,
+      renderMeetingCheckinClosed(link, window, { nonce, secondsToOpen, notice }),
+      nonce,
+    );
+    return true;
+  };
+
+  if (!match[2] && (req.method === "GET" || head)) {
+    // Before the window or off the meeting day: say so, with the Zoom button, rather than
+    // forwarding silently -- somebody early should know check-in is not open yet.
+    if (closedPage(200)) {
+      return true;
+    }
+    const window = checkins.windowNow(link);
+    if (window.state !== "open") {
+      return true;
+    }
+    let viewer: CheckinViewer = { kind: "none" };
+    if (url.searchParams.get("as") !== "other") {
+      const member = await whoIs(req);
+      const typed = member ? undefined : rememberedTyped(req);
+      const remembered = typed ? checkins.memberForTyped(typed) : undefined;
+      viewer = member
+        ? { kind: "account", name: member.name }
+        : typed
+          ? { kind: "remembered", name: remembered?.name ?? typed, typed }
+          : { kind: "none" };
+    }
+    const nonce = randomBytes(16).toString("base64");
+    sendPage(res, 200, renderMeetingCheckinPage(link, window, { nonce, viewer }), nonce);
     return true;
   }
 
@@ -357,35 +615,63 @@ export async function serveMeetingCheckin(
       sendLimited(res, retryAfter);
       return true;
     }
-    const name = await readFormName(req);
-    if (name === undefined) {
+    const form = await readForm(req);
+    if (form === undefined) {
       res.statusCode = 413;
       res.setHeader("Cache-Control", "no-store");
       res.end("Too large.");
       return true;
     }
-    const result = checkins.checkIn(token, name);
-    if (!result.ok) {
-      const nonce = randomBytes(16).toString("base64");
-      sendPage(
-        res,
-        result.status,
-        renderMeetingCheckinPage(link, {
+    const member = form.account ? await whoIs(req) : undefined;
+    if (form.account && !member) {
+      const window = checkins.windowNow(link);
+      if (window.state === "open") {
+        const nonce = randomBytes(16).toString("base64");
+        sendPage(
+          res,
+          401,
+          renderMeetingCheckinPage(link, window, {
+            nonce,
+            error: "Your AdminBot sign-in has expired. Enter your name or email instead.",
+          }),
           nonce,
-          error: result.error.message,
-          name: name.slice(0, ADMINBOT_CHECKIN_NAME_MAX),
-        }),
-        nonce,
-      );
+        );
+        return true;
+      }
+    }
+    const result = checkins.checkIn(token, member ? { member } : { typed: form.name });
+    if (!result.ok) {
+      const window = checkins.windowNow(link);
+      if (window.state === "open") {
+        const nonce = randomBytes(16).toString("base64");
+        sendPage(
+          res,
+          result.status,
+          renderMeetingCheckinPage(link, window, {
+            nonce,
+            error: result.error.message,
+            name: form.name.slice(0, ADMINBOT_CHECKIN_NAME_MAX),
+          }),
+          nonce,
+        );
+        return true;
+      }
+      closedPage(result.status);
       return true;
     }
     if (result.payload.recorded) {
+      if (!member && form.remember) {
+        res.setHeader("Set-Cookie", rememberCookie(form.name.trim(), secure));
+      }
       const nonce = randomBytes(16).toString("base64");
       sendPage(res, 200, renderMeetingCheckinConfirmation(link, result.payload, { nonce }), nonce);
       return true;
     }
-    // Nothing recorded (not the meeting day, or the day is full): straight on to Zoom. 303, so the
-    // browser follows with a GET and a reload does not re-post the form.
+    // Nothing recorded. Outside the window that is said plainly; a full day (the cap) is the only
+    // case left, and that one forwards to Zoom. 303, so a reload does not re-post the form.
+    if (closedPage(200, "Check-in isn't open right now, so nothing was recorded.")) {
+      return true;
+    }
     res.statusCode = 303;
     res.setHeader("Location", result.payload.zoom_join_url);
     res.setHeader("Cache-Control", "no-store");

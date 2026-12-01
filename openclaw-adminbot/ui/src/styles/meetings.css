@@ -264,3 +264,108 @@
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: var(--space-2) var(--space-3);
 }
+
+/* Days a series meets: a row of plain checkboxes, Monday first. */
+.meetings__checkin-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  border: 0;
+}
+
+.meetings__checkin-days legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  font-size: var(--control-ui-text-sm);
+}
+
+.meetings__checkin-day {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Every series' link and attendance: ruled rows and a plain table, no inner boxes. */
+.meetings__board-list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meetings__board-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.meetings__board-topic {
+  font-weight: 500;
+}
+
+.meetings__board-action {
+  margin-left: auto;
+}
+
+.meetings__board-flag {
+  font-size: var(--control-ui-text-sm);
+  color: var(--muted);
+}
+
+.meetings__board-flag.warn {
+  color: var(--warn);
+}
+
+.meetings__members {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-collapse: collapse;
+  font-size: var(--control-ui-text-sm);
+}
+
+.meetings__members th,
+.meetings__members td {
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+  vertical-align: baseline;
+}
+
+.meetings__members thead th {
+  border-top: 0;
+  color: var(--muted);
+}
+
+.meetings__members tbody th {
+  font-weight: 500;
+}
+
+.meetings__dots {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.meetings__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.meetings__dot--on_time {
+  background: var(--accent);
+}
+
+.meetings__dot--late {
+  background: var(--warn);
+}
+
+.meetings__dot--missed {
+  border: 1.5px solid var(--border-strong, var(--border));
+}

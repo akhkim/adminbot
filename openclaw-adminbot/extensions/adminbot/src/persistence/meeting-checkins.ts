@@ -40,14 +40,33 @@ export function ensureMeetingCheckinSchema(db: DatabaseSync): void {
     checked_in_at TEXT NOT NULL,
     UNIQUE (link_id, occurrence_date, person_key)
   )`);
+  // Columns added after the first release: several weekdays, every-other-week series, and how
+  // somebody checked in. Older rows read back as weekly on their single weekday.
+  addMissingColumns(db, "adminbot_meeting_checkin_links", {
+    weekdays: "TEXT",
+    every_weeks: "INTEGER NOT NULL DEFAULT 1",
+    anchor_date: "TEXT",
+  });
+  addMissingColumns(db, "adminbot_meeting_checkins", { via: "TEXT" });
+}
+
+function addMissingColumns(db: DatabaseSync, table: string, columns: Record<string, string>): void {
+  const present = new Set(
+    (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((row) => row.name),
+  );
+  for (const [name, type] of Object.entries(columns)) {
+    if (!present.has(name)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
+  }
 }
 
 export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCheckinLink): void {
   db.prepare(
     `INSERT INTO adminbot_meeting_checkin_links
       (id, series_key, topic, zoom_join_url, weekday, time, timezone, window_before_min,
-       window_after_min, created_by, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       window_after_min, created_by, created_at, updated_at, weekdays, every_weeks, anchor_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        series_key = excluded.series_key,
        topic = excluded.topic,
@@ -57,7 +76,10 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
        timezone = excluded.timezone,
        window_before_min = excluded.window_before_min,
        window_after_min = excluded.window_after_min,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at,
+       weekdays = excluded.weekdays,
+       every_weeks = excluded.every_weeks,
+       anchor_date = excluded.anchor_date`,
   ).run(
     link.id,
     link.series_key,
@@ -71,7 +93,24 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
     link.created_by,
     link.created_at,
     link.updated_at,
+    JSON.stringify(link.weekdays),
+    link.every_weeks,
+    link.anchor_date ?? null,
   );
+}
+
+function weekdaysFromRow(value: unknown, fallback: number): number[] {
+  if (typeof value === "string" && value) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed) && parsed.length && parsed.every(Number.isInteger)) {
+        return parsed as number[];
+      }
+    } catch {
+      // A malformed column falls back to the single weekday it was saved with.
+    }
+  }
+  return [fallback];
 }
 
 function linkFromRow(row: Record<string, unknown>): AdminBotMeetingCheckinLink {
@@ -88,7 +127,21 @@ function linkFromRow(row: Record<string, unknown>): AdminBotMeetingCheckinLink {
     created_by: String(row.created_by),
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+    weekdays: weekdaysFromRow(row.weekdays, Number(row.weekday)),
+    every_weeks: Number(row.every_weeks) === 2 ? 2 : 1,
+    ...(typeof row.anchor_date === "string" && row.anchor_date
+      ? { anchor_date: row.anchor_date }
+      : {}),
   };
+}
+
+export function listMeetingCheckinLinks(db: DatabaseSync): AdminBotMeetingCheckinLink[] {
+  return (
+    db.prepare("SELECT * FROM adminbot_meeting_checkin_links ORDER BY topic, id").all() as Record<
+      string,
+      unknown
+    >[]
+  ).map(linkFromRow);
 }
 
 export function getMeetingCheckinLink(
@@ -120,8 +173,8 @@ export function insertMeetingCheckin(
       .prepare(
         `INSERT INTO adminbot_meeting_checkins
           (id, link_id, occurrence_date, person_key, display_name, member_id, status,
-           checked_in_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           checked_in_at, via)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(link_id, occurrence_date, person_key) DO NOTHING`,
       )
       .run(
@@ -133,6 +186,7 @@ export function insertMeetingCheckin(
         checkin.member_id ?? null,
         checkin.status,
         checkin.checked_in_at,
+        checkin.via ?? null,
       ).changes > 0
   );
 }
@@ -146,6 +200,7 @@ function checkinFromRow(row: Record<string, unknown>): AdminBotMeetingCheckin {
     ...(typeof row.member_id === "string" && row.member_id ? { member_id: row.member_id } : {}),
     status: row.status === "late" ? "late" : "on_time",
     checked_in_at: String(row.checked_in_at),
+    ...(row.via === "account" || row.via === "email" || row.via === "name" ? { via: row.via } : {}),
   };
 }
 
@@ -163,6 +218,23 @@ export function listMeetingCheckins(
          ORDER BY checked_in_at, id`,
       )
       .all(linkId, occurrenceDate) as Record<string, unknown>[]
+  ).map(checkinFromRow);
+}
+
+/** Every check-in on a link from `fromDate` on, oldest first. */
+export function listMeetingCheckinsSince(
+  db: DatabaseSync,
+  linkId: string,
+  fromDate: string,
+): AdminBotMeetingCheckin[] {
+  return (
+    db
+      .prepare(
+        `SELECT * FROM adminbot_meeting_checkins
+         WHERE link_id = ? AND occurrence_date >= ?
+         ORDER BY occurrence_date, checked_in_at, id`,
+      )
+      .all(linkId, fromDate) as Record<string, unknown>[]
   ).map(checkinFromRow);
 }
 

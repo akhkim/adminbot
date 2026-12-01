@@ -272,6 +272,7 @@ export type MemberAuthHost = {
   adminBotMeetingNudgeError?: string | null;
   adminBotMeetingRosters?: import("../api/meetings.ts").MeetingRosters;
   adminBotMeetingCheckins?: import("../api/meetings.ts").MeetingCheckinEntries;
+  adminBotMeetingCheckinBoard?: import("../api/meetings.ts").MeetingCheckinBoard;
   adminBotMemberDetails?: import("../controllers/member-detail.ts").AdminBotMemberDetails;
   adminBotDuplicatePairs?: import("../controllers/member-detail.ts").AdminBotDuplicatePairs;
   calendarEvents?: import("../api/calendar.ts").CalendarEvent[];
@@ -717,6 +718,7 @@ function clearMemberScopedData(host: MemberAuthHost): void {
   host.adminBotMeetingNudgeError = null;
   host.adminBotMeetingRosters = {};
   host.adminBotMeetingCheckins = {};
+  host.adminBotMeetingCheckinBoard = undefined;
   host.adminBotMemberDetails = {};
   host.adminBotDuplicatePairs = undefined;
   host.calendarEvents = undefined;

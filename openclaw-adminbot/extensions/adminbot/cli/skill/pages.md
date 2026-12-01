@@ -336,6 +336,8 @@ Website: `/meetings` · Who: member
 | `get-lab-meetings`                                   | GET `/lab/meetings`                                  |
 | `get-m-by-m-id-names`                                | GET `/m/{m_id}/names`                                |
 | `get-m-by-m-id`                                      | GET `/m/{m_id}`                                      |
+| `get-meeting-checkins-attendance`                    | GET `/meeting-checkins/attendance`                   |
+| `get-meeting-checkins-series`                        | GET `/meeting-checkins/series`                       |
 | `get-meeting-checkins`                               | GET `/meeting-checkins`                              |
 | `get-meetings-attendance-nudges`                     | GET `/meetings/attendance-nudges`                    |
 | `get-meetings-by-meetings-id`                        | GET `/meetings/{meetings_id}`                        |
@@ -343,6 +345,7 @@ Website: `/meetings` · Who: member
 | `get-meetings`                                       | GET `/meetings`                                      |
 | `get-slides-working-groups-preview`                  | GET `/slides/working-groups/preview`                 |
 | `post-m-by-m-id`                                     | POST `/m/{m_id}`                                     |
+| `post-meeting-checkins-links-all`                    | POST `/meeting-checkins/links/all`                   |
 | `post-meeting-checkins-links`                        | POST `/meeting-checkins/links`                       |
 | `post-meetings-attendance-nudges`                    | POST `/meetings/attendance-nudges`                   |
 | `post-meetings-invite-membership-run`                | POST `/meetings/invite-membership/run`               |

@@ -7,6 +7,8 @@ import { nothing } from "lit";
 import type { AppViewState } from "../../app-view-state.ts";
 import { resolveAdminBotBaseUrl } from "../auth/session.ts";
 import {
+  createAllAdminBotMeetingCheckinLinks,
+  loadAdminBotMeetingCheckinBoard,
   loadAdminBotMeetingCheckins,
   loadAdminBotMeetingRoster,
   mapAdminBotMeetingCheckin,
@@ -73,6 +75,18 @@ export function renderMeetingsSurface(state: AppViewState, scope: AdminBotSurfac
                 },
                 onMap: (topic: string, checkinId: string, memberId: string) => {
                   void mapAdminBotMeetingCheckin(state, topic, checkinId, memberId).finally(() =>
+                    requestHostUpdate?.(),
+                  );
+                },
+              },
+              checkinBoard: {
+                board: state.adminBotMeetingCheckinBoard,
+                baseUrl: resolveAdminBotBaseUrl(state.settings),
+                onOpen: () => {
+                  void loadAdminBotMeetingCheckinBoard(state).finally(() => requestHostUpdate?.());
+                },
+                onCreateAll: () => {
+                  void createAllAdminBotMeetingCheckinLinks(state).finally(() =>
                     requestHostUpdate?.(),
                   );
                 },

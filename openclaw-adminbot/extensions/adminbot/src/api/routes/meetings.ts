@@ -328,6 +328,35 @@ export const meetingsRoutes: readonly Route[] = [
       );
     }),
   ),
+  // Every meeting series with its link, or a draft link inferred from its recordings (weekdays,
+  // time, cadence, Zoom room), so an admin can set them all up at once.
+  get(
+    "/meeting-checkins/series",
+    adminSessionOnly(({ res, ctx }) => {
+      sendServiceResult(res, ctx.service.meetingCheckins().setup());
+    }),
+  ),
+  post(
+    "/meeting-checkins/links/all",
+    adminSessionOnly(({ res, ctx, principal }) => {
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .createAll(principal.kind === "member" ? principal.member.id : "service"),
+      );
+    }),
+  ),
+  // Attendance across every series with a link, and per member, over the last `weeks` weeks.
+  get(
+    "/meeting-checkins/attendance",
+    adminSessionOnly(({ res, ctx, url }) => {
+      sendServiceResult(
+        res,
+        ctx.service.meetingCheckins().attendance(url.searchParams.get("weeks") ?? undefined),
+      );
+    }),
+  ),
   put(
     /^\/meeting-checkins\/([^/]+)\/member$/u,
     adminSessionOnly(async ({ req, res, ctx, principal, params }) => {

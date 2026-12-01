@@ -2746,6 +2746,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/meeting-checkins/attendance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /meeting-checkins/attendance */
+    get: operations["get-meeting-checkins-attendance"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/meeting-checkins/links": {
     parameters: {
       query?: never;
@@ -2757,6 +2774,40 @@ export interface paths {
     put?: never;
     /** POST /meeting-checkins/links */
     post: operations["post-meeting-checkins-links"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/links/all": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /meeting-checkins/links/all */
+    post: operations["post-meeting-checkins-links-all"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /meeting-checkins/series */
+    get: operations["get-meeting-checkins-series"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -8432,6 +8483,9 @@ export interface components {
       topic: string;
       zoom_join_url: string;
       weekday: number;
+      weekdays: number[];
+      every_weeks: 2 | 1;
+      anchor_date?: string;
       time: string;
       timezone: string;
       window_before_min: number;
@@ -8451,6 +8505,76 @@ export interface components {
       /** @enum {string} */
       status: "on_time" | "late";
       checked_in_at: string;
+      /** @enum {string} */
+      via?: "name" | "email" | "account";
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinAttendance: {
+      since: string;
+      weeks: number;
+      series: components["schemas"]["AdminBotMeetingCheckinSeriesSummary"][];
+      members: components["schemas"]["AdminBotMeetingCheckinMemberSummary"][];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinSeriesSummary: {
+      link_id: string;
+      topic: string;
+      meeting_dates: string[];
+      checkins: number;
+      on_time: number;
+      late: number;
+      unmatched: number;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinMemberSummary: {
+      member_id: string;
+      name: string;
+      expected: number;
+      attended: number;
+      late: number;
+      rate: null | number;
+      recent: ({
+        date: string;
+        topic: string;
+        /** @enum {string} */
+        status: "on_time" | "late" | "missed";
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    MeetingCheckinCreateAll: {
+      created: components["schemas"]["AdminBotMeetingCheckinLink"][];
+      skipped: ({
+        topic: string;
+        reason: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinSetupRow: {
+      series_key: string;
+      topic: string;
+      count: number;
+      link: null | components["schemas"]["AdminBotMeetingCheckinLink"];
+      draft: {
+        weekdays: number[];
+        time: string;
+        timezone: string;
+        every_weeks: 2 | 1;
+        anchor_date?: string;
+        zoom_join_url?: string;
+        zoom_from_recording: boolean;
+        from_group_meeting: boolean;
+      } & {
+        [key: string]: unknown;
+      };
     } & {
       [key: string]: unknown;
     };
@@ -22199,7 +22323,9 @@ export interface operations {
   };
   "get-m-by-m-id": {
     parameters: {
-      query?: never;
+      query?: {
+        as?: string;
+      };
       header?: never;
       path: {
         m_id: string;
@@ -22772,6 +22898,39 @@ export interface operations {
       };
     };
   };
+  "get-meeting-checkins-attendance": {
+    parameters: {
+      query?: {
+        weeks?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinAttendance"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-meeting-checkins-links": {
     parameters: {
       query?: never;
@@ -22794,6 +22953,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminBotMeetingCheckinLink"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-meeting-checkins-links-all": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeetingCheckinCreateAll"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-meeting-checkins-series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            series: components["schemas"]["AdminBotMeetingCheckinSetupRow"][];
+          } & {
+            [key: string]: unknown;
+          };
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */

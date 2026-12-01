@@ -2,7 +2,7 @@
 
 import { render } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MeetingRecord, MeetingSeries } from "../api/meetings.ts";
+import type { MeetingCheckinBoard, MeetingRecord, MeetingSeries } from "../api/meetings.ts";
 import { renderAdminBotMeetings, type AdminBotMeetingsProps } from "./meetings.ts";
 
 afterEach(() => {
@@ -642,6 +642,8 @@ describe("meeting check-in link (admin)", () => {
     topic: "Weekly Lab Meeting",
     zoom_join_url: "https://utoronto.zoom.us/j/1234567890?pwd=abc",
     weekday: 1,
+    weekdays: [1, 4],
+    every_weeks: 1 as const,
     time: "09:30",
     timezone: "America/Toronto",
     window_before_min: 10,
@@ -657,7 +659,8 @@ describe("meeting check-in link (admin)", () => {
             {
               id: "c1",
               occurrence_date: "2026-11-30",
-              display_name: "Ada Lovelace",
+              // Typed as an email; the row shows the roster name it matched.
+              display_name: "ada@example.org",
               member_id: "m-ada",
               status: "on_time" as const,
               checked_in_at: "2026-11-30T14:27:00.000Z",
@@ -699,13 +702,19 @@ describe("meeting check-in link (admin)", () => {
     expect(view.querySelector(".meetings__checkin-link")?.textContent).not.toContain("zoom.us");
     view.querySelector<HTMLButtonElement>('[data-testid="meetings-checkin-copy"]')?.click();
     expect(writeText).toHaveBeenCalledWith(url);
-    expect(view.textContent).toContain("09:20–09:35");
+    const windowLine = view
+      .querySelector(".meetings__checkin-window")
+      ?.textContent?.replace(/\s+/gu, " ")
+      .trim();
+    expect(windowLine).toContain("Mondays and Thursdays at 09:30");
+    expect(windowLine).toContain("check-in opens 09:20 · on time until 09:35");
 
     const rows = [...view.querySelectorAll('[data-testid="meetings-checkin-row"]')];
     expect(rows.map((row) => row.textContent?.replace(/\s+/gu, " ").trim())).toEqual([
       expect.stringContaining("Ada Lovelace"),
       expect.stringContaining("AL (iPad)"),
     ]);
+    expect(rows[0]?.textContent).not.toContain("ada@example.org");
     expect(rows[0]?.textContent).toContain("09:27 · on time");
     expect(rows[1]?.textContent).toContain("09:52 · late");
     // The checklist: on time, late, and the roster members nobody has seen yet.
@@ -746,5 +755,185 @@ describe("meeting check-in link (admin)", () => {
   it("renders nothing of it for a member", () => {
     const view = renderView();
     expect(view.querySelector('[data-testid="meetings-checkin"]')).toBeNull();
+  });
+
+  it("saves every ticked day, and a meeting date for every other week", () => {
+    const base = checkins();
+    const view = renderView({ viewerIsAdmin: true, checkins: base });
+    const form = view.querySelector<HTMLFormElement>('[data-testid="meetings-checkin-form"]')!;
+    const day = (value: string) =>
+      form.querySelector<HTMLInputElement>(`input[name="weekdays"][value="${value}"]`)!;
+    expect(day("1").checked).toBe(true);
+    expect(day("4").checked).toBe(true);
+    expect(form.querySelector<HTMLElement>(".meetings__checkin-anchor")?.hidden).toBe(true);
+    day("4").checked = false;
+    day("3").checked = true;
+    const repeats = form.querySelector<HTMLSelectElement>('select[name="every_weeks"]')!;
+    repeats.value = "2";
+    repeats.dispatchEvent(new Event("change"));
+    expect(form.querySelector<HTMLElement>(".meetings__checkin-anchor")?.hidden).toBe(false);
+    form.querySelector<HTMLInputElement>('input[name="anchor_date"]')!.value = "2026-11-30";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        weekday: 1,
+        weekdays: [1, 3],
+        every_weeks: 2,
+        anchor_date: "2026-11-30",
+        window_before_min: 10,
+        window_after_min: 5,
+      }),
+    );
+
+    // No day ticked: nothing is sent.
+    base.onSaveLink.mockClear();
+    for (const box of form.querySelectorAll<HTMLInputElement>('input[name="weekdays"]')) {
+      box.checked = false;
+    }
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink).not.toHaveBeenCalled();
+  });
+
+  it("lists every series' link, drafts the rest, and shows attendance", () => {
+    const onCreateAll = vi.fn();
+    const onOpen = vi.fn();
+    const board = (state?: MeetingCheckinBoard) => ({
+      board: state,
+      baseUrl: "https://adminbot.example.org",
+      onOpen,
+      onCreateAll,
+    });
+    const closed = renderView({ viewerIsAdmin: true, checkinBoard: board() });
+    const fold = closed.querySelector<HTMLDetailsElement>('[data-testid="meetings-board"]')!;
+    fold.open = true;
+    fold.dispatchEvent(new Event("toggle"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkinBoard: board({
+        series: [
+          {
+            series_key: "weekly lab meeting",
+            topic: "Weekly Lab Meeting",
+            count: 4,
+            link: LINK,
+            draft: {
+              weekdays: [1],
+              time: "09:30",
+              timezone: "America/Toronto",
+              every_weeks: 1,
+              zoom_from_recording: false,
+              from_group_meeting: true,
+            },
+          },
+          {
+            series_key: "reading group",
+            topic: "Reading Group",
+            count: 3,
+            link: null,
+            draft: {
+              weekdays: [3],
+              time: "14:00",
+              timezone: "America/Toronto",
+              every_weeks: 2,
+              anchor_date: "2026-11-25",
+              zoom_join_url: "https://zoom.us/j/99887766554",
+              zoom_from_recording: true,
+              from_group_meeting: false,
+            },
+          },
+          {
+            series_key: "office hours",
+            topic: "Office Hours",
+            count: 1,
+            link: null,
+            draft: {
+              weekdays: [5],
+              time: "11:00",
+              timezone: "America/Toronto",
+              every_weeks: 1,
+              zoom_from_recording: false,
+              from_group_meeting: false,
+            },
+          },
+        ],
+        attendance: {
+          since: "2026-10-05",
+          weeks: 8,
+          series: [
+            {
+              link_id: "k3Xy9Qa",
+              topic: "Weekly Lab Meeting",
+              meeting_dates: ["2026-11-23", "2026-11-30"],
+              checkins: 5,
+              on_time: 4,
+              late: 1,
+              unmatched: 1,
+            },
+          ],
+          members: [
+            {
+              member_id: "m-ada",
+              name: "Ada Lovelace",
+              expected: 2,
+              attended: 2,
+              late: 0,
+              rate: 1,
+              recent: [
+                { date: "2026-11-23", topic: "Weekly Lab Meeting", status: "on_time" },
+                { date: "2026-11-30", topic: "Weekly Lab Meeting", status: "on_time" },
+              ],
+            },
+            {
+              member_id: "m-grace",
+              name: "Grace Hopper",
+              expected: 2,
+              attended: 1,
+              late: 1,
+              rate: 0.5,
+              recent: [
+                { date: "2026-11-23", topic: "Weekly Lab Meeting", status: "missed" },
+                { date: "2026-11-30", topic: "Weekly Lab Meeting", status: "late" },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    const flat = (node: Element | null | undefined) =>
+      node?.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+    const linked = view.querySelectorAll('[data-testid="meetings-board-linked"]');
+    expect(linked).toHaveLength(1);
+    expect(flat(linked[0])).toContain("Mondays and Thursdays · 09:30");
+    const drafts = [...view.querySelectorAll('[data-testid="meetings-board-draft"]')].map(flat);
+    expect(drafts[0]).toContain("would be Every other Wednesday at 14:00");
+    expect(drafts[0]).toContain("Zoom address read from a recording");
+    expect(drafts[1]).toContain("No Zoom address");
+    // Only the series with a Zoom address can be created in one go.
+    const create = view.querySelector<HTMLButtonElement>(
+      '[data-testid="meetings-board-create-all"]',
+    );
+    expect(flat(create)).toBe("Create check-in links for all series (1)");
+    create!.click();
+    expect(onCreateAll).toHaveBeenCalledTimes(1);
+
+    expect(flat(view.querySelector('[data-testid="meetings-board-series"]'))).toContain(
+      "2 meetings · 5 check-ins · 1 late · 1 to match",
+    );
+    const rows = [...view.querySelectorAll('[data-testid="meetings-board-members"] tbody tr')];
+    // Lowest rate first: who an admin is looking for.
+    expect(rows.map(flat)).toEqual([
+      expect.stringMatching(/^Grace Hopper 50% 1\/2 1/u),
+      expect.stringMatching(/^Ada Lovelace 100% 2\/2 0/u),
+    ]);
+    expect(
+      [...rows[0].querySelectorAll(".meetings__dot")].map((dot) => dot.className.split("--")[1]),
+    ).toEqual(["missed", "late"]);
+  });
+
+  it("shows no board to a member", () => {
+    const view = renderView();
+    expect(view.querySelector('[data-testid="meetings-board"]')).toBeNull();
   });
 });

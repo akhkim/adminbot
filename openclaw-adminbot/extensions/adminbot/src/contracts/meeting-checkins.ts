@@ -17,8 +17,17 @@ export type AdminBotMeetingCheckinLink = {
   topic: string;
   /** Where a visitor is sent. Never sent to anyone before they have checked in. */
   zoom_join_url: string;
-  /** 0 Sunday .. 6 Saturday, in `timezone`. */
+  /** The first of `weekdays`; kept for callers written before a link could meet on several days. */
   weekday: number;
+  /** Every weekday the series meets, 0 Sunday .. 6 Saturday, in `timezone`. Sorted, at least one. */
+  weekdays: number[];
+  /** 1 every week, 2 every other week. */
+  every_weeks: AdminBotMeetingCheckinCadence;
+  /**
+   * For `every_weeks: 2`, "YYYY-MM-DD" of any day in a week the series meets. Weeks run Monday to
+   * Sunday in `timezone`; a week an even number of weeks from this one is a meeting week.
+   */
+  anchor_date?: string;
   /** "HH:MM", 24-hour, in `timezone`. */
   time: string;
   timezone: string;
@@ -31,7 +40,15 @@ export type AdminBotMeetingCheckinLink = {
   updated_at: string;
 };
 
+export type AdminBotMeetingCheckinCadence = 1 | 2;
+
 export type AdminBotMeetingCheckinStatus = "on_time" | "late";
+
+/**
+ * How the person said who they are: signed in to AdminBot (the session cookie), by email, or by
+ * typing a name. Only the first is proof; the other two are what they say.
+ */
+export type AdminBotMeetingCheckinVia = "account" | "email" | "name";
 
 /** One person checking in to one day's meeting. */
 export type AdminBotMeetingCheckin = {
@@ -45,6 +62,90 @@ export type AdminBotMeetingCheckin = {
   member_id?: string;
   status: AdminBotMeetingCheckinStatus;
   checked_in_at: string;
+  /** Absent on check-ins made before the page offered more than a name. */
+  via?: AdminBotMeetingCheckinVia;
+};
+
+/**
+ * Where a link stands at a moment, which is what the public page shows.
+ *
+ * `open`: a check-in now is recorded, as `status`. `early`: today is a meeting day but the window
+ * has not opened -- nothing is recorded yet. `off`: not a meeting day (another weekday, or the off
+ * week of an every-other-week series). Every state carries the next opening, when there is one.
+ */
+export type AdminBotMeetingCheckinWindow =
+  | {
+      state: "open";
+      occurrence_date: string;
+      status: AdminBotMeetingCheckinStatus;
+      /** "HH:MM" the window opened and on-time ends, on the meeting's clock. */
+      opens_at: string;
+      on_time_until: string;
+    }
+  | { state: "early"; occurrence_date: string; opens_at: string; on_time_until: string }
+  | {
+      state: "off";
+      /** The next meeting day, or null when none falls in the next eight weeks. */
+      next: { date: string; weekday: number; opens_at: string } | null;
+    };
+
+/** One series' check-ins over a stretch of meeting days, for the admin attendance summary. */
+export type AdminBotMeetingCheckinSeriesSummary = {
+  link_id: string;
+  topic: string;
+  /** Meeting days in the stretch on which anybody checked in, oldest first. */
+  meeting_dates: string[];
+  checkins: number;
+  on_time: number;
+  late: number;
+  /** Check-ins no member was matched to yet. */
+  unmatched: number;
+};
+
+/** One lab member across every series they are counted for. */
+export type AdminBotMeetingCheckinMemberSummary = {
+  member_id: string;
+  name: string;
+  /** Meetings they were counted for: the group meeting always, other series once they came. */
+  expected: number;
+  attended: number;
+  late: number;
+  /** attended / expected, 0..1; null when nothing was expected. */
+  rate: number | null;
+  /** Their last meetings, oldest first, for a dot row. */
+  recent: { date: string; topic: string; status: AdminBotMeetingCheckinStatus | "missed" }[];
+};
+
+export type AdminBotMeetingCheckinAttendance = {
+  /** First day counted, "YYYY-MM-DD". */
+  since: string;
+  weeks: number;
+  series: AdminBotMeetingCheckinSeriesSummary[];
+  members: AdminBotMeetingCheckinMemberSummary[];
+};
+
+/**
+ * Every recorded series with its check-in link, or a draft of one worked out from its recordings
+ * for an admin to confirm: the weekdays and start it usually has, and a Zoom address read from the
+ * recordings' meeting id when there is one (without the passcode, which a Zoom notice does not
+ * carry -- so `zoom_from_recording` says to check it).
+ */
+export type AdminBotMeetingCheckinSetupRow = {
+  series_key: string;
+  topic: string;
+  count: number;
+  link: AdminBotMeetingCheckinLink | null;
+  draft: {
+    weekdays: number[];
+    time: string;
+    timezone: string;
+    every_weeks: AdminBotMeetingCheckinCadence;
+    anchor_date?: string;
+    zoom_join_url?: string;
+    zoom_from_recording: boolean;
+    /** Whether the schedule came from the lab's group meeting settings rather than recordings. */
+    from_group_meeting: boolean;
+  };
 };
 
 export const ADMINBOT_CHECKIN_WINDOW_BEFORE_MIN = 10;

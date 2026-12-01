@@ -1,5 +1,5 @@
-// The meeting check-in link over real HTTP: the public page, the redirect to Zoom, the window, the
-// rate limit, and the admin side that reads check-ins and maps unmatched names.
+// The meeting check-in link over real HTTP: the public page and its states, sign-in, email and
+// remembered check-ins, the window, the rate limit, and the admin side that reads check-ins and maps unmatched names.
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -201,7 +201,7 @@ describe("meeting check-in link", () => {
     expect((await overview(lab)).checkins).toHaveLength(1);
   });
 
-  it("is on time inside the window, late later that day, and only a redirect on other days", async () => {
+  it("is on time inside the window, late later that day, and says when it opens otherwise", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
 
@@ -219,15 +219,26 @@ describe("meeting check-in link", () => {
       ["zhijing", "late"],
     ]);
 
-    // Before the window opens, and on a Tuesday, the link is just the Zoom link.
-    for (const at of [MEETING_START - minutes(11), MEETING_START + minutes(24 * 60)]) {
-      lab.clock.at = at;
-      const page = await fetch(`${lab.baseUrl}/m/${link.id}`, { redirect: "manual" });
-      expect(page.status).toBe(302);
-      expect(page.headers.get("location")).toBe(ZOOM);
-      const posted = await checkIn(lab, link.id, "Someone Else");
-      expect(posted.status).toBe(303);
-    }
+    // Before the window opens the page says when it does, with the Zoom button; on a Tuesday it
+    // says there is no meeting and names the next one. Neither records anything.
+    lab.clock.at = MEETING_START - minutes(11);
+    const early = await fetch(`${lab.baseUrl}/m/${link.id}`, { redirect: "manual" });
+    expect(early.status).toBe(200);
+    const earlyHtml = await early.text();
+    expect(earlyHtml).toContain("Check-in opens at 09:20");
+    expect(earlyHtml).toContain(`href="${ZOOM}"`);
+    expect(earlyHtml).toContain('http-equiv="refresh" content="60"');
+    expect(earlyHtml).not.toContain("<form");
+    const tooEarly = await checkIn(lab, link.id, "Someone Else");
+    expect(tooEarly.status).toBe(200);
+    expect(await tooEarly.text()).toContain("nothing was recorded");
+
+    lab.clock.at = MEETING_START + minutes(24 * 60);
+    const tuesday = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(tuesday).toContain("No meeting today");
+    expect(tuesday).toContain("Monday 7 Dec, 09:30");
+    expect(tuesday).toContain("check-in opens 09:20");
+    expect((await checkIn(lab, link.id, "Someone Else")).status).toBe(200);
     expect((await overview(lab, "2026-11-30")).checkins).toHaveLength(2);
     expect((await overview(lab, "2026-12-01")).checkins).toHaveLength(0);
   });
@@ -252,7 +263,8 @@ describe("meeting check-in link", () => {
     expect(unknown.status).toBe(200);
     const unknownPage = await unknown.text();
     expect(unknownPage).toContain("Checked in on time at 09:30");
-    expect(unknownPage).toContain("couldn&#39;t match that name to a lab member");
+    expect(unknownPage).toContain("couldn&#39;t match it to a lab member");
+    expect(unknownPage).toContain("Checked in by name");
     expect(unknownPage).toContain(`content="6;url=${ZOOM}"`);
     const before = await overview(lab);
     expect(before.unmatched.map((row) => row.display_name)).toEqual(["AL (iPad)"]);
@@ -315,6 +327,126 @@ describe("meeting check-in link", () => {
     expect(attendees).toHaveLength(2);
   });
 
+  it("checks in in one tap when signed in to AdminBot, and by email for anyone else", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const cookie = `adminbot_session=${lab.tokens.ada}`;
+
+    const page = await (await fetch(`${lab.baseUrl}/m/${link.id}`, { headers: { cookie } })).text();
+    expect(page).toContain("Signed in to AdminBot as <strong>Ada Lovelace</strong>");
+    expect(page).toContain('name="as" value="account"');
+    expect(page).not.toContain('id="name"');
+    // "Not you?" shows the ordinary field.
+    const other = await (
+      await fetch(`${lab.baseUrl}/m/${link.id}?as=other`, { headers: { cookie } })
+    ).text();
+    expect(other).toContain('id="name"');
+
+    const tapped = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", cookie },
+      body: "as=account",
+    });
+    expect(tapped.status).toBe(200);
+    expect(await tapped.text()).toContain("Checked in with your AdminBot account");
+    expect(tapped.headers.get("set-cookie")).toBeNull();
+
+    // A stale session does not silently check in as nobody.
+    const stale = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        cookie: "adminbot_session=expired",
+      },
+      body: "as=account",
+    });
+    expect(stale.status).toBe(401);
+    expect(await stale.text()).toContain("sign-in has expired");
+
+    // A minute on, so the day's list has one order (ties fall back to random ids).
+    lab.clock.at = MEETING_START + minutes(1);
+    const byEmail = await checkIn(lab, link.id, "Zhijing@CS.Toronto.edu");
+    expect(await byEmail.text()).toContain("Checked in by email");
+    const bad = await checkIn(lab, link.id, "nobody@");
+    expect(bad.status).toBe(400);
+
+    const day = await overview(lab);
+    expect(day.checkins.map((row) => [row.member_id, row.via])).toEqual([
+      ["ada", "account"],
+      ["zhijing", "email"],
+    ]);
+  });
+
+  it("remembers a typed name on this device, and welcomes it back", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const posted = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ name: "ada@cs.toronto.edu", remember: "1" }).toString(),
+    });
+    const setCookie = posted.headers.get("set-cookie") ?? "";
+    expect(setCookie).toContain("adminbot_checkin=ada%40cs.toronto.edu");
+    expect(setCookie).toContain("HttpOnly");
+    expect(setCookie).toContain("SameSite=Lax");
+    expect(setCookie).toContain("Path=/m/");
+
+    const back = await (
+      await fetch(`${lab.baseUrl}/m/${link.id}`, {
+        headers: { cookie: "adminbot_checkin=ada%40cs.toronto.edu" },
+      })
+    ).text();
+    expect(back).toContain("Welcome back, <strong>Ada Lovelace</strong>");
+    expect(back).toContain('type="hidden" name="name" value="ada@cs.toronto.edu"');
+
+    // Unticked, nothing is stored.
+    const forget = await checkIn(lab, link.id, "Zhijing Jin");
+    expect(forget.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("uses the link's own window, and skips a biweekly series' off-weeks", async () => {
+    const lab = await startLab();
+    const response = await fetch(`${lab.baseUrl}/meeting-checkins/links`, {
+      method: "POST",
+      headers: as(lab, "zhijing"),
+      body: JSON.stringify({
+        topic: "Reading Group",
+        zoom_join_url: ZOOM,
+        weekdays: [1, 4],
+        every_weeks: 2,
+        anchor_date: "2026-11-30",
+        time: "09:30",
+        timezone: "America/Toronto",
+        window_before_min: 5,
+        window_after_min: 2,
+      }),
+    });
+    expect(response.status).toBe(200);
+    const link = (await response.json()) as AdminBotMeetingCheckinLink;
+    expect(link).toMatchObject({ weekday: 1, weekdays: [1, 4], every_weeks: 2 });
+
+    lab.clock.at = MEETING_START - minutes(6);
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain(
+      "Check-in opens at 09:25",
+    );
+    lab.clock.at = MEETING_START;
+    const open = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(open).toContain("Check-in opens 09:25 · on time until 09:32");
+    expect(open).toContain("Every other Monday and Thursday");
+    lab.clock.at = MEETING_START + minutes(3);
+    expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain(
+      "Checked in late at 09:33",
+    );
+
+    // Thursday the same week meets; the next Monday (an off-week) does not.
+    lab.clock.at = MEETING_START + minutes(3 * 24 * 60);
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("<form");
+    lab.clock.at = MEETING_START + minutes(7 * 24 * 60);
+    const offWeek = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(offWeek).toContain("No meeting today");
+    expect(offWeek).toContain("Monday 14 Dec");
+  });
+
   it("suggests lab members' names only, and only for a known link", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
@@ -335,7 +467,7 @@ describe("meeting check-in link", () => {
     const link = await createLink(lab);
     const empty = await checkIn(lab, link.id, "   ");
     expect(empty.status).toBe(400);
-    expect(await empty.text()).toContain("Enter your name");
+    expect(await empty.text()).toContain("Enter your name or email");
 
     // The mock does not trust X-Forwarded-For, so every request here is one address.
     let limited: Response | undefined;
@@ -347,6 +479,132 @@ describe("meeting check-in link", () => {
     }
     expect(limited?.status).toBe(429);
     expect(Number(limited?.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("drafts a link for every series, creates them in one go, and summarizes attendance", async () => {
+    const lab = await startLab();
+    const record = (id: string, topic: string, startedAt: string) => {
+      const filed = lab.mock.service.upsertMeeting({
+        id,
+        topic,
+        started_at: startedAt,
+        duration_minutes: 60,
+        recording: { share_url: "https://utoronto.zoom.us/rec/share/x" },
+        attendees: [],
+        source: "manual",
+      });
+      expect(filed.ok).toBe(true);
+    };
+    record("zoom-81234567890-2026-11-23", "Weekly Jinesis Meeting", "2026-11-23T14:31:00.000Z");
+    // Every other Wednesday at 14:00 Toronto.
+    for (const date of ["2026-10-28", "2026-11-11", "2026-11-25"]) {
+      record(`zoom-99887766554-${date}`, "Reading Group", `${date}T19:00:00.000Z`);
+    }
+    record("manual-office-hours", "Office Hours", "2026-11-27T16:00:00.000Z");
+
+    const forbidden = await fetch(`${lab.baseUrl}/meeting-checkins/series`, {
+      headers: as(lab, "ada"),
+    });
+    expect(forbidden.status).toBe(403);
+    const setup = await fetch(`${lab.baseUrl}/meeting-checkins/series`, {
+      headers: as(lab, "zhijing"),
+    });
+    expect(setup.status).toBe(200);
+    const { series } = (await setup.json()) as {
+      series: { topic: string; link: unknown; draft: Record<string, unknown> }[];
+    };
+    const byTopic = new Map(series.map((row) => [row.topic, row]));
+    expect(byTopic.get("Weekly Jinesis Meeting")).toMatchObject({
+      link: null,
+      draft: { from_group_meeting: true, zoom_join_url: "https://zoom.us/j/81234567890" },
+    });
+    expect(byTopic.get("Reading Group")?.draft).toMatchObject({
+      weekdays: [3],
+      time: "14:00",
+      every_weeks: 2,
+      anchor_date: "2026-11-25",
+      zoom_join_url: "https://zoom.us/j/99887766554",
+      zoom_from_recording: true,
+    });
+    expect(byTopic.get("Office Hours")?.draft.zoom_join_url).toBeUndefined();
+
+    expect(
+      (
+        await fetch(`${lab.baseUrl}/meeting-checkins/links/all`, {
+          method: "POST",
+          headers: as(lab, "ada"),
+          body: "{}",
+        })
+      ).status,
+    ).toBe(403);
+    const all = await fetch(`${lab.baseUrl}/meeting-checkins/links/all`, {
+      method: "POST",
+      headers: as(lab, "zhijing"),
+      body: "{}",
+    });
+    expect(all.status).toBe(200);
+    const made = (await all.json()) as {
+      created: AdminBotMeetingCheckinLink[];
+      skipped: { topic: string; reason: string }[];
+    };
+    expect(made.created.map((link) => link.topic).toSorted()).toEqual([
+      "Reading Group",
+      "Weekly Jinesis Meeting",
+    ]);
+    expect(made.skipped).toEqual([
+      { topic: "Office Hours", reason: expect.stringContaining("No Zoom address") },
+    ]);
+    // A second run has nothing left to create.
+    const again = await fetch(`${lab.baseUrl}/meeting-checkins/links/all`, {
+      method: "POST",
+      headers: as(lab, "zhijing"),
+      body: "{}",
+    });
+    expect(((await again.json()) as { created: unknown[] }).created).toEqual([]);
+
+    // Pin the group meeting to Monday 09:30 so the test clock is inside its window.
+    const group = await fetch(`${lab.baseUrl}/meeting-checkins/links`, {
+      method: "POST",
+      headers: as(lab, "zhijing"),
+      body: JSON.stringify({
+        topic: "Weekly Jinesis Meeting",
+        zoom_join_url: ZOOM,
+        weekdays: [1],
+        time: "09:30",
+        timezone: "America/Toronto",
+      }),
+    });
+    const groupLink = (await group.json()) as AdminBotMeetingCheckinLink;
+    expect((await checkIn(lab, groupLink.id, "Ada Lovelace")).status).toBe(200);
+
+    expect(
+      (
+        await fetch(`${lab.baseUrl}/meeting-checkins/attendance?weeks=0`, {
+          headers: as(lab, "zhijing"),
+        })
+      ).status,
+    ).toBe(400);
+    const summary = await fetch(`${lab.baseUrl}/meeting-checkins/attendance?weeks=4`, {
+      headers: as(lab, "zhijing"),
+    });
+    expect(summary.status).toBe(200);
+    const attendance = (await summary.json()) as {
+      weeks: number;
+      series: { topic: string; meeting_dates: string[]; checkins: number }[];
+      members: { member_id: string; expected: number; attended: number; rate: number | null }[];
+    };
+    expect(attendance.weeks).toBe(4);
+    expect(attendance.series.find((row) => row.topic === "Weekly Jinesis Meeting")).toMatchObject({
+      meeting_dates: ["2026-11-30"],
+      checkins: 1,
+    });
+    // A held Reading Group nobody checked in to is not a meeting anyone missed.
+    expect(attendance.series.find((row) => row.topic === "Reading Group")?.meeting_dates).toEqual(
+      [],
+    );
+    const member = (id: string) => attendance.members.find((row) => row.member_id === id);
+    expect(member("ada")).toMatchObject({ expected: 1, attended: 1, rate: 1 });
+    expect(member("zhijing")).toMatchObject({ expected: 1, attended: 0, rate: 0 });
   });
 
   it("keeps the admin routes behind an admin session", async () => {

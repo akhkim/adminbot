@@ -148,7 +148,9 @@ import {
   getMeetingCheckinLink,
   getMeetingCheckinLinkBySeries,
   insertMeetingCheckin,
+  listMeetingCheckinLinks,
   listMeetingCheckins,
+  listMeetingCheckinsSince,
   mapMeetingCheckin,
   saveMeetingCheckinLink,
 } from "./meeting-checkins.js";
@@ -2881,6 +2883,12 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   }
   listMeetingCheckins(linkId: string, occurrenceDate: string): AdminBotMeetingCheckin[] {
     return listMeetingCheckins(this.db, linkId, occurrenceDate);
+  }
+  listMeetingCheckinLinks(): AdminBotMeetingCheckinLink[] {
+    return listMeetingCheckinLinks(this.db);
+  }
+  listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[] {
+    return listMeetingCheckinsSince(this.db, linkId, fromDate);
   }
   getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined {
     return getMeetingCheckin(this.db, id);

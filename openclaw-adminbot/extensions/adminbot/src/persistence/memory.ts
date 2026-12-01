@@ -1239,6 +1239,27 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
       .map((row) => structuredClone(row));
   }
 
+  listMeetingCheckinLinks(): AdminBotMeetingCheckinLink[] {
+    return [...this.meetingCheckinLinks.values()]
+      .toSorted(
+        (left, right) => left.topic.localeCompare(right.topic) || left.id.localeCompare(right.id),
+      )
+      .map((link) => structuredClone(link));
+  }
+
+  listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[] {
+    return [...this.meetingCheckins.values()]
+      .map((row) => row.checkin)
+      .filter((row) => row.link_id === linkId && row.occurrence_date >= fromDate)
+      .toSorted(
+        (left, right) =>
+          left.occurrence_date.localeCompare(right.occurrence_date) ||
+          left.checked_in_at.localeCompare(right.checked_in_at) ||
+          left.id.localeCompare(right.id),
+      )
+      .map((row) => structuredClone(row));
+  }
+
   getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined {
     const row = [...this.meetingCheckins.values()].find((entry) => entry.checkin.id === id);
     return row ? structuredClone(row.checkin) : undefined;

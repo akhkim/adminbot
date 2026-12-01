@@ -103,6 +103,8 @@ import { dispatchRoute } from "./routes/router.js";
 import {
   ApiTokenRateLimitedError,
   authorizePersonalTokenRequest,
+  cookieToken,
+  requestIsSecure,
   resolvePrincipal,
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
@@ -799,6 +801,14 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, ctx: Admi
       ctx.service,
       ctx.meetingCheckinLimiter,
       remoteIp(req, ctx.trustProxyHeaders),
+      async (request) => {
+        // Signed in to AdminBot in this browser: the session cookie names the member, so checking
+        // in is one tap. SameSite=Lax keeps another site's form from posting with it.
+        const token = cookieToken(request);
+        const principal = token ? await ctx.auth.resolveSession(token) : undefined;
+        return principal?.kind === "member" ? principal.member : undefined;
+      },
+      requestIsSecure(req, ctx.trustProxyHeaders),
     ))
   ) {
     return;

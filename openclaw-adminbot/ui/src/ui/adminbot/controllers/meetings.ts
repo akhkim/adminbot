@@ -12,6 +12,9 @@
 import {
   createMeeting,
   fetchMeeting,
+  createAllMeetingCheckinLinks,
+  fetchMeetingCheckinAttendance,
+  fetchMeetingCheckinSeries,
   fetchMeetingCheckins,
   mapMeetingCheckin,
   saveMeetingCheckinLink,
@@ -22,6 +25,7 @@ import {
   saveMeetingAttendance,
   sendMeetingAttendanceNudges,
   type MeetingAttendee,
+  type MeetingCheckinBoard,
   type MeetingCheckinEntries,
   type MeetingCheckinLinkInput,
   type MeetingRecord,
@@ -518,4 +522,73 @@ export async function mapAdminBotMeetingCheckin(
       ? { overview: result.value }
       : { ...held, error: failureText(result, "Could not map that name.", baseUrl) },
   );
+}
+
+// ---------------------------------------------------------------------------
+// Every series at once (admin): which have a link, drafts for the rest, and attendance
+//
+// Read when the panel is first opened, not with the tab: it reads every series' check-ins, and
+// most visits to Meetings are somebody catching up on a recording.
+// ---------------------------------------------------------------------------
+
+/** How far back the attendance summary looks. */
+export const CHECKIN_ATTENDANCE_WEEKS = 8;
+
+function setBoard(host: AdminBotHost, board: MeetingCheckinBoard): void {
+  host.adminBotMeetingCheckinBoard = board;
+  host.requestUpdate?.();
+}
+
+/** Read every series' link state and the attendance summary, side by side. */
+export async function loadAdminBotMeetingCheckinBoard(host: AdminBotHost): Promise<void> {
+  const stored = loadStoredMemberSession();
+  if (!stored || host.adminBotMeetingCheckinBoard?.loading) {
+    return;
+  }
+  const held = host.adminBotMeetingCheckinBoard;
+  const pending = { ...held, loading: true, error: undefined };
+  setBoard(host, pending);
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const [series, attendance] = await Promise.all([
+    fetchMeetingCheckinSeries(stored.sessionToken, baseUrl),
+    fetchMeetingCheckinAttendance(CHECKIN_ATTENDANCE_WEEKS, stored.sessionToken, baseUrl),
+  ]);
+  if (!sameSession(stored.sessionToken) || host.adminBotMeetingCheckinBoard !== pending) {
+    return;
+  }
+  const failed = !series.ok ? series : !attendance.ok ? attendance : undefined;
+  setBoard(host, {
+    ...held,
+    series: series.ok ? series.value.series : held?.series,
+    attendance: attendance.ok ? attendance.value : held?.attendance,
+    error: failed ? failureText(failed, "Could not load check-in links.", baseUrl) : undefined,
+  });
+}
+
+/**
+ * Create a link for every series that has none, then re-read the board and drop each series'
+ * cached overview, so an opened series shows its new link.
+ */
+export async function createAllAdminBotMeetingCheckinLinks(host: AdminBotHost): Promise<void> {
+  const stored = loadStoredMemberSession();
+  const held = host.adminBotMeetingCheckinBoard;
+  if (!stored || held?.busy) {
+    return;
+  }
+  setBoard(host, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await createAllMeetingCheckinLinks(stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return;
+  }
+  if (!result.ok) {
+    setBoard(host, {
+      ...held,
+      error: failureText(result, "Could not create the check-in links.", baseUrl),
+    });
+    return;
+  }
+  host.adminBotMeetingCheckins = {};
+  setBoard(host, { ...held, lastCreate: result.value });
+  await loadAdminBotMeetingCheckinBoard(host);
 }
