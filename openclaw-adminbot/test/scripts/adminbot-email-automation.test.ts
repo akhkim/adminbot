@@ -10,6 +10,7 @@ import {
   validTimeZone,
   formatTalkLatex,
   outcomeLabelChange,
+  calendarEditorAddresses,
   resolveEmailAutomationSlackAccount,
   StateStore,
   type EmailMessage,
@@ -58,6 +59,79 @@ afterAll(() => {
 });
 
 describe("adminbot email automation", () => {
+  describe("personal-calendar editors", () => {
+    const acl = {
+      rules: [
+        { role: "owner", scope: { type: "user", value: "abc123@group.calendar.google.com" } },
+        { role: "owner", scope: { type: "user", value: "PI@example.edu" } },
+        { role: "writer", scope: { type: "user", value: "secretary@example.com" } },
+        { role: "writer", scope: { type: "user", value: "bot@example.com" } },
+        { role: "reader", scope: { type: "user", value: "reader@example.com" } },
+        { role: "writer", scope: { type: "domain", value: "example.org" } },
+      ],
+    };
+
+    it("are the owners and writers, minus the bot and the calendar's own id", () => {
+      expect([...calendarEditorAddresses(acl, "bot@example.com")].sort()).toEqual([
+        "pi@example.edu",
+        "secretary@example.com",
+      ]);
+      expect(calendarEditorAddresses(undefined).size).toBe(0);
+    });
+
+    it("may ask for a calendar event, handled without review even at low confidence", () => {
+      const editors = calendarEditorAddresses(acl, "bot@example.com");
+      const request = classification({ category: "calendar_event", confidence: 0.4 });
+      expect(
+        authorizeClassification(message({ from: "secretary@example.com" }), request, undefined, editors)
+          .category,
+      ).toBe("calendar_event");
+      expect(
+        resolveCalendarTarget("secretary@example.com", "personal", editors),
+      ).toBe("personal");
+    });
+
+    it("get nothing beyond calendar events", () => {
+      const editors = calendarEditorAddresses(acl, "bot@example.com");
+      for (const category of ["reimbursement", "talk_entry", "onboarding_instruction"] as const) {
+        expect(
+          authorizeClassification(
+            message({ from: "secretary@example.com" }),
+            classification({ category, confidence: 0.99 }),
+            undefined,
+            editors,
+          ).category,
+          category,
+        ).toBe("unknown");
+      }
+      // And somebody who is not an editor is still held, as before.
+      expect(
+        authorizeClassification(
+          message({ from: "reader@example.com" }),
+          classification({ category: "calendar_event", confidence: 0.99 }),
+          undefined,
+          editors,
+        ).category,
+      ).toBe("unknown");
+    });
+
+    it("are read with a calendar ACL listing, which the no-delete guard allows", () => {
+      expect(calendarCommandRefusal(["calendar", "acl", "abc@group.calendar.google.com", "--json"])).toBeUndefined();
+      expect(calendarCommandRefusal(["calendar", "acl", "delete", "abc"])).toBeDefined();
+      expect(calendarCommandRefusal(["calendar", "delete", "abc@group.calendar.google.com"])).toBeDefined();
+    });
+  });
+
+  it("files a handled calendar request under its own label, out of the inbox", () => {
+    const change = outcomeLabelChange("calendar_completed");
+    expect(change.add).toEqual(["AdminBot/Calendar Handled"]);
+    expect(change.remove).toEqual(
+      expect.arrayContaining(["AdminBot/Handled", "AdminBot/Needs Review", "AdminBot/Error", "INBOX"]),
+    );
+    // And the ordinary handled label clears the calendar one, so a message never carries both.
+    expect(outcomeLabelChange("completed").remove).toContain("AdminBot/Calendar Handled");
+  });
+
   // The thread is the identifier, not the address. These threads are ones AdminBot opened with one
   // candidate, so a reply on one is that candidate's -- and holding it for review because they
   // replied from Gmail, or from the new university account the thread is about, was most of what
