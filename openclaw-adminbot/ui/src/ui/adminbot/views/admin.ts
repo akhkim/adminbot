@@ -39,7 +39,8 @@ import { icons } from "../../icons.ts";
 import type { MemberProfileUpdate } from "../api/members.ts";
 import type { ConferenceRoster, PaperSlotOverviewRow } from "../api/paper-admin.ts";
 import type { PaperSlotRow } from "../api/papers.ts";
-import { loadStoredMemberSession } from "../auth/session.ts";
+import { loadStoredMemberSession, resolveAdminBotBaseUrl } from "../auth/session.ts";
+import { loadSettings } from "../../storage.ts";
 import type { AdminBotEmailReviewResolution, MemberNudgeChannel } from "../auth/session.ts";
 import {
   type BlockerRow,
@@ -4097,7 +4098,15 @@ function renderPanel(props: AdminBotProps) {
   const general = props.mode === "general";
   switch (props.panel) {
     case "reimbursements":
+      // Step-by-step prep first; the older chat assistant stays one click away below it.
+      void import("./reimbursement-steps.ts");
       return html`<div class="card adminbot-card adminbot-card--wide">
+        <adminbot-reimbursement-steps
+          .baseUrl=${resolveAdminBotBaseUrl(loadSettings())}
+          .sessionToken=${loadStoredMemberSession()?.sessionToken ?? ""}
+        ></adminbot-reimbursement-steps>
+        <details class="adminbot-reimbursement-assistant">
+          <summary>Ask the reimbursement assistant instead</summary>
         ${renderAdminBotReimbursements({
           canSubmit: props.connected,
           state: props.reimbursement,
@@ -4107,6 +4116,7 @@ function renderPanel(props: AdminBotProps) {
           onFunderChange: props.onReimbursementFunderChange,
           onSubmit: props.onSubmitReimbursement,
         })}
+        </details>
       </div>`;
     case "actions":
       if (general) {

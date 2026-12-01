@@ -1,0 +1,297 @@
+// The step-by-step reimbursement prep: the shapes the service stores and the page renders.
+//
+// A claim is the member's own record of one trip, built one step at a time and saved after each
+// change, so somebody who stops at the hotel step comes back to the hotel step. Nothing here is a
+// new rule: every check a step shows is a rule from reimbursement-rules.ts, a required form field,
+// one element of a hotel folio (R1.2 split into what the folio must show), or a reason the finance
+// office gave for sending a past receipt back.
+import type {
+  AdminBotReimbursementEvidence,
+  AdminBotReimbursementFunder,
+  AdminBotReimbursementSeverity,
+} from "./reimbursement-rules.js";
+
+export const REIMBURSEMENT_STEP_IDS = [
+  "funder",
+  "trip",
+  "flights",
+  "hotel",
+  "transport",
+  "meals",
+  "registration",
+  "documents",
+  "review",
+] as const;
+export type ReimbursementStepId = (typeof REIMBURSEMENT_STEP_IDS)[number];
+
+export const REIMBURSEMENT_EXPENSE_CATEGORIES = [
+  "flights",
+  "hotel",
+  "transport",
+  "meals",
+  "registration",
+] as const;
+export type ReimbursementExpenseCategory = (typeof REIMBURSEMENT_EXPENSE_CATEGORIES)[number];
+
+export function isReimbursementStepId(value: unknown): value is ReimbursementStepId {
+  return (REIMBURSEMENT_STEP_IDS as readonly unknown[]).includes(value);
+}
+
+export function isReimbursementExpenseCategory(
+  value: unknown,
+): value is ReimbursementExpenseCategory {
+  return (REIMBURSEMENT_EXPENSE_CATEGORIES as readonly unknown[]).includes(value);
+}
+
+/** Free-text fields on a claim. The first nine are the ones the forms generator requires. */
+export const REIMBURSEMENT_CLAIM_FIELDS = [
+  "claimant_name",
+  "claimant_email",
+  "claimant_address",
+  "claimant_title",
+  "trip_title",
+  "trip_dates",
+  "trip_location",
+  "purpose",
+  "currency",
+  "trip_end_date",
+  "non_reimbursable_items",
+  "director_cap_amount",
+] as const;
+export type ReimbursementClaimField = (typeof REIMBURSEMENT_CLAIM_FIELDS)[number];
+
+type BooleanKeys<T> = { [K in keyof T]-?: NonNullable<T[K]> extends boolean ? K : never }[keyof T];
+
+/**
+ * The evidence flags a member answers yes or no to. The five `claims_*` flags are not here: they
+ * follow from which expenses are on the claim, so a member cannot say "no hotel" and list one.
+ * `accommodation_folio_attached` is not here either -- it is set only when every hotel receipt
+ * shows everything a folio must (see hotel-receipt.ts), never by a single tick.
+ */
+export type ReimbursementAnswerFlag = Exclude<
+  BooleanKeys<AdminBotReimbursementEvidence>,
+  | "claims_accommodation"
+  | "claims_air_or_rail"
+  | "claims_meals_or_hospitality"
+  | "claims_registration"
+  | "accommodation_folio_attached"
+>;
+
+/** What a hotel receipt shows, element by element. Absent means not shown. */
+export type HotelReceiptFacts = {
+  /** Issued by the hotel itself, not Booking.com, Expedia, a travel agent or a card statement. */
+  issued_by_hotel?: boolean;
+  /** The check-out folio or final invoice, not a booking or reservation confirmation. */
+  final_folio?: boolean;
+  guest_name?: boolean;
+  /** Check-in and check-out dates. */
+  stay_dates?: boolean;
+  /** One line per night with that night's rate. */
+  nightly_rates_itemized?: boolean;
+  taxes_shown?: boolean;
+  /** Paid in full: a payment line and a zero balance. */
+  paid_in_full?: boolean;
+};
+
+export type ReimbursementClaimExpense = {
+  id: string;
+  category: ReimbursementExpenseCategory;
+  /** ISO date of the transaction. */
+  date: string;
+  description: string;
+  amount: number;
+  currency: string;
+  /** The file name the member will attach to the email, so the summary can list it. */
+  receipt_name: string;
+  /** The receipt shows this amount and this date (R1.4). */
+  receipt_shows_amount_and_date?: boolean;
+  /** Hotel lines only: what the folio shows, and optionally its pasted text for the scanner. */
+  hotel?: { facts: HotelReceiptFacts; text?: string };
+};
+
+export type ReimbursementClaim = {
+  id: string;
+  member_id: string;
+  created_at: string;
+  updated_at: string;
+  funder?: AdminBotReimbursementFunder;
+  fields: Partial<Record<ReimbursementClaimField, string>>;
+  answers: Partial<Record<ReimbursementAnswerFlag, boolean>>;
+  expenses: ReimbursementClaimExpense[];
+  /** "This past problem is not on my receipt", by item key (`returned:<reason id>`). */
+  acknowledged: Record<string, boolean>;
+  /** The member's note for a check they cannot meet, by item key. Goes to the finance office. */
+  justifications: Record<string, string>;
+  /** Steps the member has said are correct. A later edit to a step takes it off this list. */
+  confirmed: ReimbursementStepId[];
+  current_step: ReimbursementStepId;
+  finished_at?: string;
+};
+
+export type ReimbursementStepItemKind = "field" | "question" | "rule" | "receipt" | "returned";
+
+/** One check on one step, and where it stands. */
+export type ReimbursementStepItem = {
+  /** Stable across saves, so a justification stays attached to the check it explains. */
+  key: string;
+  kind: ReimbursementStepItemKind;
+  rule_id?: string;
+  severity: AdminBotReimbursementSeverity;
+  title: string;
+  detail: string;
+  remedy: string;
+  unrecoverable?: boolean;
+  /** The yes/no answer that clears this item, when one does. */
+  answer?: ReimbursementAnswerFlag;
+  /** The claim field that clears this item ("funder" for the funder choice). */
+  field?: ReimbursementClaimField | "funder";
+  /** The expense line this item is about. */
+  expense_id?: string;
+  /**
+   * Whether a written justification may stand in for meeting the check. A missing name or an
+   * unanswered question has to be fixed; a rule the member cannot meet can be explained.
+   */
+  justifiable: boolean;
+  passes: boolean;
+  justification?: string;
+  /** Passes, or carries a justification. A step confirms only when every item is resolved. */
+  resolved: boolean;
+};
+
+/**
+ * One save from the page. Every part is optional; `expenses` replaces the list. An answer of
+ * `null` clears it back to unanswered, and an empty justification removes it.
+ */
+export type ReimbursementClaimPatch = {
+  funder?: AdminBotReimbursementFunder | null;
+  fields?: Partial<Record<ReimbursementClaimField, string>>;
+  answers?: Partial<Record<ReimbursementAnswerFlag, boolean | null>>;
+  expenses?: ReimbursementClaimExpense[];
+  acknowledged?: Record<string, boolean>;
+  justifications?: Record<string, string>;
+  current_step?: ReimbursementStepId;
+};
+
+export type ReimbursementStepEvaluation = {
+  step: ReimbursementStepId;
+  items: ReimbursementStepItem[];
+  can_confirm: boolean;
+};
+
+/** A receipt the finance office accepted, kept as a reference for one category. */
+export type ReimbursementApprovedExample = {
+  id: string;
+  category: ReimbursementExpenseCategory;
+  title: string;
+  /** Why this receipt passes, in the uploader's words. Optional. */
+  note?: string;
+  filename: string;
+  content_type: "application/pdf" | "image/png" | "image/jpeg";
+  size_bytes: number;
+  uploaded_by: string;
+  uploaded_at: string;
+};
+
+/** A reason the finance office gave for sending a receipt back. Shown as a check on its step. */
+export type ReimbursementReturnReason = {
+  id: string;
+  category: ReimbursementExpenseCategory;
+  reason: string;
+  recorded_by: string;
+  recorded_at: string;
+};
+
+export type ReimbursementUsageEventKind =
+  | "claim_started"
+  | "step_reached"
+  | "step_confirmed"
+  | "claim_finished"
+  | "draft_opened";
+
+export type ReimbursementUsageEvent = {
+  member_id: string;
+  member_name: string;
+  claim_id: string;
+  kind: ReimbursementUsageEventKind;
+  step?: ReimbursementStepId;
+  at: string;
+};
+
+export type ReimbursementUsageRow = {
+  member_id: string;
+  member_name: string;
+  claims_started: number;
+  claims_finished: number;
+  drafts_opened: number;
+  /** The furthest step any of this member's open claims reached. */
+  furthest_step?: ReimbursementStepId;
+  last_seen_at: string;
+};
+
+export type ReimbursementUsageReport = {
+  members: ReimbursementUsageRow[];
+  /** Claims that reached each step, in step order: the drop-off is the fall between two. */
+  funnel: Array<{ step: ReimbursementStepId; claims: number }>;
+  claims_started: number;
+  claims_finished: number;
+  drafts_opened: number;
+};
+
+export type ReimbursementStepsConfig = {
+  /** Where the Gmail draft is addressed. Blank until an admin sets it; nothing is hardcoded. */
+  finance_email: string;
+};
+
+/** One line of the member's claim list. */
+export type ReimbursementClaimSummary = {
+  id: string;
+  title: string;
+  current_step: ReimbursementStepId;
+  confirmed_steps: number;
+  updated_at: string;
+  finished_at?: string;
+};
+
+export type ReimbursementStepsOverview = {
+  claims: ReimbursementClaimSummary[];
+  /** Whether an admin has set the finance address the draft goes to. */
+  finance_email_set: boolean;
+  admin: boolean;
+};
+
+/** The email to finance as the member will open it. Built on the server, never sent by it. */
+export type ReimbursementEmailDraftView = {
+  to: string;
+  subject: string;
+  summary: string;
+  body: string;
+  shortened: boolean;
+  gmail_url: string;
+  mailto_url: string;
+  attachments: string[];
+};
+
+/** Everything one claim's pages need, in one read. */
+export type ReimbursementClaimView = {
+  claim: ReimbursementClaim;
+  evaluations: ReimbursementStepEvaluation[];
+  /** Metadata only; each file is fetched when opened. */
+  examples: ReimbursementApprovedExample[];
+  draft: ReimbursementEmailDraftView;
+  justifications: Array<{ step: ReimbursementStepId; check: string; rule_id?: string; text: string }>;
+};
+
+/**
+ * The answer to "Is this correct?". A refusal is not an error: the view comes back either way, so
+ * the page redraws the step with whatever still blocks it.
+ */
+export type ReimbursementConfirmResult = {
+  confirmed: boolean;
+  view: ReimbursementClaimView;
+};
+
+export type ReimbursementLibrary = {
+  examples: ReimbursementApprovedExample[];
+  return_reasons: ReimbursementReturnReason[];
+  config: ReimbursementStepsConfig;
+};

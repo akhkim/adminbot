@@ -27,6 +27,7 @@ import { paperMentorRoutes } from "./papermentor.js";
 import { papersRoutes } from "./papers.js";
 import { posterPrintingRoutes } from "./poster-printing.js";
 import { profileRoutes } from "./profile.js";
+import { reimbursementStepsRoutes } from "./reimbursement-steps.js";
 import { reimbursementsRoutes } from "./reimbursements.js";
 import { reviewsRoutes } from "./reviews.js";
 import type { Route } from "./router.js";
@@ -53,6 +54,7 @@ export const AUTHENTICATED_ROUTES: readonly Route[] = [
   ...directoryRoutes,
   ...conferencePapersRoutes,
   ...reimbursementsRoutes,
+  ...reimbursementStepsRoutes,
   ...governanceRoutes,
   ...calendarRoutes,
   ...assistantRoutes,

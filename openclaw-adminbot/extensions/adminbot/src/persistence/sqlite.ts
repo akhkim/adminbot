@@ -153,6 +153,7 @@ import {
   savePaperAiTextCheck,
 } from "./paper-ai-text-checks.js";
 import { createPosterPrintStore } from "./poster-printing.js";
+import { createReimbursementStepsStore } from "./reimbursement-steps.js";
 import {
   ensureReferenceScanSchema,
   getReferenceScan,
@@ -314,6 +315,9 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   }
   posterPrintStore() {
     return createPosterPrintStore(this.db);
+  }
+  reimbursementStepsStore() {
+    return createReimbursementStepsStore(this.db);
   }
 
   memberDraftStore() {

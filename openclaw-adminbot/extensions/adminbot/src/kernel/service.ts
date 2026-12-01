@@ -312,6 +312,7 @@ import { paperTargetsVenue } from "../contracts/venue-targets.js";
 import type { createCollaboratorChatRequestStore } from "../persistence/collaborator-chat-requests.js";
 import type { DiscoveredHelpRequest } from "../persistence/lab-sharing-discovery.js";
 import type { AdminBotPosterPrintStore } from "../persistence/poster-printing.js";
+import type { ReimbursementStepsStore } from "../persistence/reimbursement-steps.js";
 import type { CalendarEventsReader } from "../workflows/calendar/events.js";
 import { resolveLabCalendar } from "../workflows/calendar/lab-calendar.js";
 import { memberAddresses } from "../workflows/calendar/standing-meetings.js";
@@ -659,6 +660,7 @@ import {
   writePiReviewAck,
 } from "./service.pi-review.js";
 import { PosterPrintingService } from "./service.poster-printing.js";
+import { ReimbursementStepsService } from "./service.reimbursement-steps.js";
 import {
   sweepProfessorDigest,
   type ProfessorDigestSweepResult,
@@ -735,6 +737,7 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   ): DiscoveredHelpRequest[];
   collaboratorChatRequestStore?(): ReturnType<typeof createCollaboratorChatRequestStore>;
   posterPrintStore?(): AdminBotPosterPrintStore;
+  reimbursementStepsStore?(): ReimbursementStepsStore;
   saveProposal(proposal: AdminBotStoredProposal): void;
   getProposal(actionId: string): AdminBotStoredProposal | undefined;
   updateProposal(proposal: AdminBotStoredProposal): void;
@@ -10061,6 +10064,14 @@ export class AdminBotService {
         reply: slackStopReply(params.command, stopped),
       },
     };
+  }
+
+  /** The step-by-step reimbursement prep (kernel/service.reimbursement-steps.ts). */
+  reimbursementSteps() {
+    return new ReimbursementStepsService({
+      store: this.store,
+      now: () => this.options.now?.() ?? new Date(),
+    });
   }
 
   /** Poster print batches per conference site (kernel/service.poster-printing.ts). */
