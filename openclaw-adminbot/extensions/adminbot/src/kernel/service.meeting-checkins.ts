@@ -15,6 +15,7 @@ import {
   ADMINBOT_CHECKIN_WINDOW_BEFORE_MIN,
   type AdminBotMeetingCheckin,
   type AdminBotMeetingCheckinAttendance,
+  type AdminBotMeetingCheckinException,
   type AdminBotMeetingCheckinLink,
   type AdminBotMeetingCheckinMemberSummary,
   type AdminBotMeetingCheckinSetupRow,
@@ -22,15 +23,27 @@ import {
   type AdminBotMeetingCheckinVia,
   type AdminBotMeetingCheckinWindow,
 } from "../contracts/meeting-checkins.js";
+import type { AdminBotCalendarEvent } from "../workflows/calendar/events.js";
 import { normalizeName } from "../workflows/meetings/attendance.js";
 import {
+  addDays,
   checkinNameSuggestions,
+  clockLabel,
   checkinWindow,
+  exceptionFor,
   foldCheckins,
   inferCheckinSchedule,
+  isMeetingDay,
+  linkWeekdays,
   meetingDaysBetween,
   memberForCheckinName,
+  occurrencesBetween,
+  occurrencesOn,
+  scheduleFor,
+  weekdayOf,
   zonedClock,
+  zonedInstant,
+  startMinutes,
 } from "../workflows/meetings/checkin-window.js";
 import { meetingSeriesKey, summarizeMeetingSeries } from "../workflows/meetings/records.js";
 import type { AdminBotServiceResponse, AdminBotServiceStore } from "./service.js";
@@ -114,15 +127,109 @@ export type AdminBotMeetingCheckinLinkInput = {
   timezone?: unknown;
   window_before_min?: unknown;
   window_after_min?: unknown;
+  /**
+   * "YYYY-MM-DD": when the weekday, cadence, time or zone changes, the day the new schedule
+   * starts. Days before it keep the old one, so past meetings and their attendance stay where they
+   * were. Defaults to today.
+   */
+  effective_from?: unknown;
+};
+
+/** An admin moving or cancelling one meeting. */
+export type AdminBotMeetingCheckinExceptionInput = {
+  topic?: unknown;
+  /** The day the meeting was scheduled for. */
+  occurrence_date?: unknown;
+  kind?: unknown;
+  /** For a move: the new day; defaults to the scheduled one (a time change only). */
+  date?: unknown;
+  /** For a move: the new start; defaults to the scheduled one (a day change only). */
+  time?: unknown;
+  /** For a move: another Zoom room for that one meeting. */
+  zoom_join_url?: unknown;
+};
+
+/** One upcoming meeting of a series as it stands: as scheduled, moved, or cancelled. */
+export type AdminBotMeetingCheckinUpcoming = {
+  occurrence_date: string;
+  /** The day it happens on (the scheduled day unless moved). */
+  date: string;
+  weekday: number;
+  time: string;
+  /** ISO instant of the start. */
+  starts_at: string;
+  state: "scheduled" | "moved" | "cancelled";
+  zoom_join_url?: string;
+  source?: AdminBotMeetingCheckinException["source"];
 };
 
 export type AdminBotMeetingCheckinOverview = {
   link: AdminBotMeetingCheckinLink | null;
-  /** The day shown: the requested one, else the series' most recent meeting day up to today. */
+  /** The day shown: the requested one, else the series' most recent meeting up to today. */
   occurrence_date: string | null;
+  /** The shown day's move or cancellation, if it had one. */
+  exception?: AdminBotMeetingCheckinException;
   checkins: AdminBotMeetingCheckin[];
   /** The day's check-ins no member was matched to, for an admin to map. */
   unmatched: AdminBotMeetingCheckin[];
+  /** The next scheduled meetings from today, with any moves and cancellations. */
+  upcoming: AdminBotMeetingCheckinUpcoming[];
+};
+
+const UPCOMING_COUNT = 6;
+
+/** How far ahead a calendar sync looks, and how far back it checks recordings. */
+const SYNC_DAYS = 28;
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** "2026-12-29" as "Tue 29 Dec", the way the admin page names days in its calendar notes. */
+function syncDay(date: string): string {
+  const day = new Date(`${date}T12:00:00.000Z`);
+  return `${DAY_NAMES[day.getUTCDay()]} ${day.getUTCDate()} ${MONTH_NAMES[day.getUTCMonth()]}`;
+}
+
+/** Something the calendar or the recordings say that a sync would not act on by itself. */
+export type AdminBotMeetingCheckinSyncFlag = {
+  link_id: string;
+  topic: string;
+  kind: "unscheduled_event" | "missing_event" | "schedule_mismatch" | "unscheduled_recording";
+  /** The scheduled meeting it is about, when there is one. */
+  occurrence_date?: string;
+  /** The day and start the calendar or recording shows. */
+  date: string;
+  time?: string;
+  source: "calendar" | "recording";
+  message: string;
+};
+
+export type AdminBotMeetingCheckinSyncResult = {
+  /** Moves applied (or undone) from the calendar: one per meeting. */
+  applied: Array<{
+    link_id: string;
+    topic: string;
+    occurrence_date: string;
+    action: "moved" | "restored";
+    date: string;
+    time: string;
+  }>;
+  flags: AdminBotMeetingCheckinSyncFlag[];
+  /** Whether the lab calendar could be read; recordings are checked either way. */
+  calendar?: "read" | "unavailable";
 };
 
 /**
@@ -236,11 +343,13 @@ export class MeetingCheckinService {
     const now = this.now();
     const window = checkinWindow(now, link);
     if (window.state !== "open") {
-      return ok({ zoom_join_url: link.zoom_join_url, recorded: false });
+      return ok({ zoom_join_url: zoomForWindow(window, link), recorded: false });
     }
+    // A meeting moved to another Zoom room for that one day forwards there.
+    const zoomJoinUrl = window.zoom_join_url ?? link.zoom_join_url;
     const day = this.store.listMeetingCheckins(link.id, window.occurrence_date);
     if (day.length >= ADMINBOT_CHECKIN_DAILY_CAP) {
-      return ok({ zoom_join_url: link.zoom_join_url, recorded: false });
+      return ok({ zoom_join_url: zoomJoinUrl, recorded: false });
     }
     const personKey = member?.id ?? `${via === "email" ? "email" : "name"}:${normalizeName(typed)}`;
     const checkin: AdminBotMeetingCheckin = {
@@ -256,7 +365,7 @@ export class MeetingCheckinService {
     if (this.store.insertMeetingCheckin(checkin, personKey)) {
       this.foldIntoDay(link, window.occurrence_date);
       return ok({
-        zoom_join_url: link.zoom_join_url,
+        zoom_join_url: zoomJoinUrl,
         recorded: true,
         duplicate: false,
         matched: Boolean(member),
@@ -274,7 +383,7 @@ export class MeetingCheckinService {
         : !row.member_id && normalizeName(row.display_name) === key,
     );
     return ok({
-      zoom_join_url: link.zoom_join_url,
+      zoom_join_url: zoomJoinUrl,
       recorded: true,
       duplicate: true,
       matched: Boolean(member ?? earlier?.member_id),
@@ -307,19 +416,133 @@ export class MeetingCheckinService {
     }
     const link = this.store.getMeetingCheckinLinkBySeries(seriesKey);
     if (!link) {
-      return ok({ link: null, occurrence_date: null, checkins: [], unmatched: [] });
+      return ok({ link: null, occurrence_date: null, checkins: [], unmatched: [], upcoming: [] });
     }
     const today = zonedClock(this.now(), link.timezone);
-    // The latest meeting day up to today, off weeks of an every-other-week series skipped.
+    // The latest meeting held up to today (by the day it actually happened), off weeks of an
+    // every-other-week series and cancelled weeks skipped; named by the day it was scheduled for.
     const day =
-      date ?? meetingDaysBetween(shiftDate(today.date, -56), today.date, link).at(-1) ?? today.date;
+      date ??
+      occurrencesBetween(shiftDate(today.date, -56), today.date, link).at(-1)?.occurrence_date ??
+      today.date;
     const checkins = this.store.listMeetingCheckins(link.id, day);
+    const exception = exceptionFor(day, link);
     return ok({
       link,
       occurrence_date: day,
+      ...(exception ? { exception } : {}),
       checkins,
       unmatched: checkins.filter((checkin) => !checkin.member_id),
+      upcoming: upcomingMeetings(link, today.date),
     });
+  }
+
+  /**
+   * Admin: move one meeting to another day or time (or another Zoom room), or cancel it. The
+   * meeting keeps its scheduled day as its name, so the link records check-ins at the new day and
+   * time against it, and records nothing at the old slot. Setting it again replaces it.
+   */
+  setException(
+    input: AdminBotMeetingCheckinExceptionInput,
+    actor: string,
+    source: AdminBotMeetingCheckinException["source"] = "admin",
+  ): AdminBotServiceResponse<AdminBotMeetingCheckinOverview> {
+    const link = this.store.getMeetingCheckinLinkBySeries(meetingSeriesKey(cleanName(input.topic)));
+    if (!link) {
+      return fail(404, "This series has no check-in link yet.");
+    }
+    const occurrenceDate = textField(input.occurrence_date);
+    if (!DATE_PATTERN.test(occurrenceDate)) {
+      return fail(400, "Give the meeting's scheduled day as YYYY-MM-DD.");
+    }
+    if (!isMeetingDay(occurrenceDate, weekdayOf(occurrenceDate), link)) {
+      return fail(400, `${link.topic} is not scheduled on ${occurrenceDate}.`);
+    }
+    const kind = textField(input.kind);
+    if (kind !== "moved" && kind !== "cancelled") {
+      return fail(400, "Say whether the meeting moved or is cancelled.");
+    }
+    const exception: AdminBotMeetingCheckinException = {
+      occurrence_date: occurrenceDate,
+      kind,
+      source,
+      created_by: actor,
+      created_at: this.now().toISOString(),
+    };
+    if (kind === "moved") {
+      const date = textField(input.date) || occurrenceDate;
+      if (!DATE_PATTERN.test(date) || Number.isNaN(Date.parse(date))) {
+        return fail(400, "Give the new day as YYYY-MM-DD.");
+      }
+      // A week either way: a move further than that is a different meeting, not this one.
+      if (Math.abs(Date.parse(date) - Date.parse(occurrenceDate)) > 7 * 86_400_000) {
+        return fail(400, "Move a meeting by at most a week; cancel it instead.");
+      }
+      const time = textField(input.time) || scheduleFor(occurrenceDate, link).time;
+      if (!TIME_PATTERN.test(time)) {
+        return fail(400, "The new start time must be HH:MM, 24-hour.");
+      }
+      const rawZoom = textField(input.zoom_join_url);
+      if (rawZoom) {
+        const zoom = zoomUrl(rawZoom);
+        if (!zoom) {
+          return fail(400, "The join link must be an https Zoom address.");
+        }
+        exception.zoom_join_url = zoom;
+      }
+      if (date === occurrenceDate && time === scheduleFor(occurrenceDate, link).time && !rawZoom) {
+        return this.clearException(link.topic, occurrenceDate, actor);
+      }
+      exception.date = date;
+      exception.time = time;
+    }
+    this.store.saveMeetingCheckinLink({
+      ...link,
+      exceptions: [
+        ...(link.exceptions ?? []).filter((entry) => entry.occurrence_date !== occurrenceDate),
+        exception,
+      ].toSorted((left, right) => left.occurrence_date.localeCompare(right.occurrence_date)),
+      updated_at: exception.created_at,
+    });
+    this.audit({
+      type: "meeting_checkin.exception_set",
+      actor,
+      details: { link_id: link.id, occurrence_date: occurrenceDate, kind, source },
+    });
+    return this.overview(link.topic, occurrenceDate);
+  }
+
+  /** Admin: put one meeting back to its schedule. */
+  clearException(
+    topic: unknown,
+    rawDate: unknown,
+    actor: string,
+  ): AdminBotServiceResponse<AdminBotMeetingCheckinOverview> {
+    const link = this.store.getMeetingCheckinLinkBySeries(meetingSeriesKey(cleanName(topic)));
+    if (!link) {
+      return fail(404, "This series has no check-in link yet.");
+    }
+    const occurrenceDate = textField(rawDate);
+    if (!DATE_PATTERN.test(occurrenceDate)) {
+      return fail(400, "Give the meeting's scheduled day as YYYY-MM-DD.");
+    }
+    const kept = (link.exceptions ?? []).filter(
+      (entry) => entry.occurrence_date !== occurrenceDate,
+    );
+    if (kept.length !== (link.exceptions ?? []).length) {
+      const { exceptions: _dropped, ...rest } = link;
+      this.store.saveMeetingCheckinLink({
+        ...rest,
+        ...(kept.length ? { exceptions: kept } : {}),
+        updated_at: this.now().toISOString(),
+      });
+      this.audit({
+        type: "meeting_checkin.exception_cleared",
+        actor,
+        details: { link_id: link.id, occurrence_date: occurrenceDate },
+      });
+    }
+    return this.overview(link.topic, occurrenceDate);
   }
 
   /**
@@ -335,15 +558,15 @@ export class MeetingCheckinService {
     if (!seriesKey) {
       return fail(400, "Name the meeting series.");
     }
-    let zoom: URL;
-    try {
-      zoom = new URL(textField(input.zoom_join_url));
-    } catch {
-      return fail(400, "Paste the meeting's Zoom join link.");
-    }
-    // Only Zoom: a public link that forwards anywhere an admin typed is an open redirect in waiting.
-    if (zoom.protocol !== "https:" || !ZOOM_HOST.test(zoom.hostname)) {
-      return fail(400, "The join link must be an https Zoom address.");
+    const rawZoom = textField(input.zoom_join_url);
+    const zoom = zoomUrl(rawZoom);
+    if (!zoom) {
+      return fail(
+        400,
+        URL.canParse(rawZoom)
+          ? "The join link must be an https Zoom address."
+          : "Paste the meeting's Zoom join link.",
+      );
     }
     const existing = this.store.getMeetingCheckinLinkBySeries(seriesKey);
     const base = existing ?? adminBotDefaultGroupMeeting;
@@ -400,11 +623,40 @@ export class MeetingCheckinService {
       }
     }
     const stamp = this.now().toISOString();
+    // A permanent change: the schedule up to `effective_from` is kept, so meetings before it (and
+    // the check-ins recorded against them) keep the weekday and time they had.
+    let history = existing?.history;
+    if (
+      existing &&
+      scheduleChanged(existing, { weekdays, everyWeeks, anchorDate, time, timezone })
+    ) {
+      const today = zonedClock(this.now(), timezone).date;
+      const from = input.effective_from === undefined ? today : textField(input.effective_from);
+      if (!DATE_PATTERN.test(from) || Number.isNaN(Date.parse(from))) {
+        return fail(400, "Give the day the new schedule starts as YYYY-MM-DD.");
+      }
+      const latest = existing.history?.at(-1)?.until;
+      if (latest && from <= latest) {
+        return fail(400, `The schedule already changed on ${latest}; pick a later day.`);
+      }
+      history = [
+        ...(existing.history ?? []),
+        {
+          until: from,
+          weekday: existing.weekday,
+          weekdays: linkWeekdays(existing),
+          every_weeks: existing.every_weeks,
+          ...(existing.anchor_date ? { anchor_date: existing.anchor_date } : {}),
+          time: existing.time,
+          timezone: existing.timezone,
+        },
+      ];
+    }
     const link: AdminBotMeetingCheckinLink = {
       id: existing?.id ?? newToken(),
       series_key: seriesKey,
       topic,
-      zoom_join_url: zoom.toString(),
+      zoom_join_url: zoom,
       weekday: weekdays[0],
       weekdays,
       every_weeks: everyWeeks,
@@ -416,6 +668,8 @@ export class MeetingCheckinService {
       created_by: existing?.created_by ?? actor,
       created_at: existing?.created_at ?? stamp,
       updated_at: stamp,
+      ...(existing?.exceptions?.length ? { exceptions: existing.exceptions } : {}),
+      ...(history?.length ? { history } : {}),
     };
     this.store.saveMeetingCheckinLink(link);
     this.audit({
@@ -532,7 +786,10 @@ export class MeetingCheckinService {
       ]),
     );
     const series = this.store.listMeetingCheckinLinks().map((link) => {
-      const checkins = this.store.listMeetingCheckinsSince(link.id, since);
+      // A week an admin cancelled after people had checked in is not one anybody missed.
+      const checkins = this.store
+        .listMeetingCheckinsSince(link.id, since)
+        .filter((row) => exceptionFor(row.occurrence_date, link)?.kind !== "cancelled");
       const dates = [...new Set(checkins.map((row) => row.occurrence_date))].toSorted();
       for (const tally of tallies.values()) {
         const mine = new Map(
@@ -625,9 +882,12 @@ export class MeetingCheckinService {
     if (Number.isNaN(started.getTime())) {
       return meeting;
     }
-    const checkins = this.store.listMeetingCheckins(
-      link.id,
-      zonedClock(started, link.timezone).date,
+    // The meetings held that day, by the day each was scheduled for: a Monday meeting moved to
+    // Tuesday is filed on Tuesday and its check-ins are under Monday.
+    const day = zonedClock(started, link.timezone).date;
+    const held = occurrencesOn(day, link).map((entry) => entry.occurrence_date);
+    const checkins = (held.length ? held : [day]).flatMap((date) =>
+      this.store.listMeetingCheckins(link.id, date),
     );
     const roster = meeting.attendees ?? [];
     if (!checkins.length && !roster.some((attendee) => attendee.source === "checkin")) {
@@ -636,8 +896,210 @@ export class MeetingCheckinService {
     return { ...meeting, attendees: foldCheckins(roster, checkins) };
   }
 
-  /** Re-fold a day's check-ins into whichever of the series' records fell on that day. */
-  private foldIntoDay(link: AdminBotMeetingCheckinLink, date: string): void {
+  /**
+   * Reads the lab calendar's events (and the series' recent recordings) against every link.
+   *
+   * Applied by itself only when it is unambiguous: one occurrence of the series' own recurring
+   * event (its id names the slot it was scheduled for, `<series>_20261207T143000Z`), whose slot is
+   * the link's scheduled day and time, now starting at another time within a week. An admin's own
+   * move or cancellation always wins. Everything else -- a one-off event on another day, a
+   * scheduled week with no event (cancelled? or just not on this calendar), a recurring series at
+   * a different time from the link, a recording on a day nobody scheduled -- is returned as a flag
+   * for an admin, who can move or cancel the week with one click.
+   */
+  syncFromCalendar(
+    events: AdminBotCalendarEvent[],
+    actor: string,
+  ): AdminBotServiceResponse<AdminBotMeetingCheckinSyncResult> {
+    const result: AdminBotMeetingCheckinSyncResult = { applied: [], flags: [] };
+    for (const original of this.store.listMeetingCheckinLinks()) {
+      let link = original;
+      const today = zonedClock(this.now(), link.timezone).date;
+      const horizon = addDays(today, SYNC_DAYS);
+      const flag = (entry: Omit<AdminBotMeetingCheckinSyncFlag, "link_id" | "topic">) =>
+        result.flags.push({ link_id: link.id, topic: link.topic, ...entry });
+      const zoomId = /\/j\/(\d{9,12})/u.exec(link.zoom_join_url)?.[1];
+      const mine = events.filter(
+        (event) =>
+          !event.all_day &&
+          ((zoomId && `${event.location ?? ""} ${event.description ?? ""}`.includes(zoomId)) ||
+            meetingSeriesKey(event.summary) === link.series_key),
+      );
+      const covered = new Set<string>();
+      for (const event of mine) {
+        const startedAt = new Date(event.start);
+        if (Number.isNaN(startedAt.getTime())) {
+          continue;
+        }
+        const actual = zonedClock(startedAt, link.timezone);
+        const actualTime = clockLabel(actual.minutes);
+        if (actual.date < today || actual.date > horizon) {
+          continue;
+        }
+        const slot = /_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u.exec(event.id);
+        if (slot) {
+          const [, year, month, day, hour, minute, second] = slot;
+          const scheduled = zonedClock(
+            new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`),
+            link.timezone,
+          );
+          const occurrenceDate = scheduled.date;
+          if (!isMeetingDay(occurrenceDate, weekdayOf(occurrenceDate), link)) {
+            flag({
+              kind: "schedule_mismatch",
+              date: actual.date,
+              time: actualTime,
+              source: "calendar",
+              message: `The calendar's ${link.topic} series meets on ${syncDay(occurrenceDate)}, which is not on this link's schedule. Check the link's weekday.`,
+            });
+            continue;
+          }
+          covered.add(occurrenceDate);
+          const scheduledTime = scheduleFor(occurrenceDate, link).time;
+          if (clockLabel(scheduled.minutes) !== scheduledTime) {
+            flag({
+              kind: "schedule_mismatch",
+              occurrence_date: occurrenceDate,
+              date: actual.date,
+              time: actualTime,
+              source: "calendar",
+              message: `The calendar has ${link.topic} at ${clockLabel(scheduled.minutes)}; the link says ${scheduledTime}. Change the link's time if the calendar is right.`,
+            });
+            continue;
+          }
+          const existing = exceptionFor(occurrenceDate, link);
+          if (existing?.source === "admin") {
+            continue;
+          }
+          const unmoved = actual.date === occurrenceDate && actualTime === scheduledTime;
+          if (unmoved) {
+            if (existing) {
+              const cleared = this.clearException(link.topic, occurrenceDate, actor);
+              if (cleared.ok && cleared.payload.link) {
+                link = cleared.payload.link;
+              }
+              result.applied.push({
+                link_id: link.id,
+                topic: link.topic,
+                occurrence_date: occurrenceDate,
+                action: "restored",
+                date: occurrenceDate,
+                time: scheduledTime,
+              });
+            }
+            continue;
+          }
+          if (
+            existing?.kind === "moved" &&
+            existing.date === actual.date &&
+            existing.time === actualTime
+          ) {
+            continue;
+          }
+          const saved = this.setException(
+            {
+              topic: link.topic,
+              occurrence_date: occurrenceDate,
+              kind: "moved",
+              date: actual.date,
+              time: actualTime,
+            },
+            actor,
+            "calendar",
+          );
+          if (!saved.ok) {
+            flag({
+              kind: "unscheduled_event",
+              occurrence_date: occurrenceDate,
+              date: actual.date,
+              time: actualTime,
+              source: "calendar",
+              message: `The calendar moved ${link.topic} from ${syncDay(occurrenceDate)} to ${syncDay(actual.date)} ${actualTime}: ${saved.error.message}`,
+            });
+            continue;
+          }
+          if (saved.payload.link) {
+            link = saved.payload.link;
+          }
+          result.applied.push({
+            link_id: link.id,
+            topic: link.topic,
+            occurrence_date: occurrenceDate,
+            action: "moved",
+            date: actual.date,
+            time: actualTime,
+          });
+          continue;
+        }
+        // A single event: fine when it is a meeting the link already expects there.
+        const expected = occurrencesOn(actual.date, link).find(
+          (entry) => entry.time === actualTime,
+        );
+        if (expected) {
+          covered.add(expected.occurrence_date);
+          continue;
+        }
+        const nearest = nearestUnchangedMeeting(link, actual.date, covered);
+        flag({
+          kind: "unscheduled_event",
+          ...(nearest ? { occurrence_date: nearest } : {}),
+          date: actual.date,
+          time: actualTime,
+          source: "calendar",
+          message: `The calendar has ${link.topic} on ${syncDay(actual.date)} at ${actualTime}, which the link does not expect. If a week moved, move it here.`,
+        });
+      }
+      // Scheduled weeks with no event, when the calendar does carry this series at all.
+      if (mine.length) {
+        for (const entry of upcomingMeetings(link, today, 99)) {
+          if (entry.occurrence_date > horizon) {
+            break;
+          }
+          if (entry.state === "scheduled" && !covered.has(entry.occurrence_date)) {
+            flag({
+              kind: "missing_event",
+              occurrence_date: entry.occurrence_date,
+              date: entry.date,
+              time: entry.time,
+              source: "calendar",
+              message: `No calendar event for ${link.topic} on ${syncDay(entry.occurrence_date)}. Cancelled? If so, cancel it here so nobody is counted missing.`,
+            });
+          }
+        }
+      }
+      // Recordings from the last four weeks on a day no meeting of the series was held.
+      const since = addDays(today, -SYNC_DAYS);
+      for (const record of this.store.listMeetingsPage({
+        limit: 20,
+        minimumMinutes: 0,
+        seriesKey: link.series_key,
+      })) {
+        const started = new Date(record.started_at);
+        if (Number.isNaN(started.getTime())) {
+          continue;
+        }
+        const held = zonedClock(started, link.timezone);
+        if (held.date < since || held.date > today || occurrencesOn(held.date, link).length) {
+          continue;
+        }
+        const nearest = nearestUnchangedMeeting(link, held.date, new Set());
+        flag({
+          kind: "unscheduled_recording",
+          ...(nearest ? { occurrence_date: nearest } : {}),
+          date: held.date,
+          time: clockLabel(held.minutes),
+          source: "recording",
+          message: `${link.topic} was recorded on ${syncDay(held.date)} at ${clockLabel(held.minutes)}, which was not a scheduled day. If that week moved, move it here so check-ins count.`,
+        });
+      }
+    }
+    return ok(result);
+  }
+
+  /** Re-fold a meeting's check-ins into whichever of the series' records fell on its day. */
+  private foldIntoDay(link: AdminBotMeetingCheckinLink, occurrenceDate: string): void {
+    const exception = exceptionFor(occurrenceDate, link);
+    const date = exception?.kind === "moved" ? (exception.date ?? occurrenceDate) : occurrenceDate;
     const records = this.store.listMeetingsPage({
       limit: 20,
       minimumMinutes: 0,
@@ -654,4 +1116,101 @@ export class MeetingCheckinService {
       }
     }
   }
+}
+
+/** An https Zoom address, normalised, or undefined. */
+function zoomUrl(raw: string): string | undefined {
+  let zoom: URL;
+  try {
+    zoom = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  // Only Zoom: a public link that forwards anywhere an admin typed is an open redirect in waiting.
+  return zoom.protocol === "https:" && ZOOM_HOST.test(zoom.hostname) ? zoom.toString() : undefined;
+}
+
+/** The Zoom room a window's page offers: the moved meeting's own, else the series'. */
+export function zoomForWindow(
+  window: AdminBotMeetingCheckinWindow,
+  link: AdminBotMeetingCheckinLink,
+): string {
+  if (window.state === "early" || window.state === "open") {
+    return window.zoom_join_url ?? link.zoom_join_url;
+  }
+  if (window.state === "moved") {
+    return exceptionFor(window.occurrence_date, link)?.zoom_join_url ?? link.zoom_join_url;
+  }
+  return link.zoom_join_url;
+}
+
+function scheduleChanged(
+  existing: AdminBotMeetingCheckinLink,
+  next: {
+    weekdays: number[];
+    everyWeeks: number;
+    anchorDate?: string;
+    time: string;
+    timezone: string;
+  },
+): boolean {
+  return (
+    linkWeekdays(existing).join(",") !== next.weekdays.join(",") ||
+    existing.every_weeks !== next.everyWeeks ||
+    (next.everyWeeks === 2 && existing.anchor_date !== next.anchorDate) ||
+    existing.time !== next.time ||
+    existing.timezone !== next.timezone
+  );
+}
+
+/**
+ * The scheduled meeting a stray event or recording on `date` most likely stands in for: the
+ * nearest one within six days that has no move or cancellation yet and no calendar event of its
+ * own. Offered to the admin as the week to move; never applied by itself.
+ */
+function nearestUnchangedMeeting(
+  link: AdminBotMeetingCheckinLink,
+  date: string,
+  covered: ReadonlySet<string>,
+): string | undefined {
+  const distance = (day: string) =>
+    Math.abs(Date.parse(`${day}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`));
+  return meetingDaysBetween(addDays(date, -6), addDays(date, 6), link)
+    .filter((day) => !covered.has(day) && !exceptionFor(day, link))
+    .toSorted((a, b) => distance(a) - distance(b))[0];
+}
+
+/**
+ * The series' next meetings from `today` on, as scheduled, with each one's move or cancellation:
+ * what the admin board lists to move or cancel a week.
+ */
+export function upcomingMeetings(
+  link: AdminBotMeetingCheckinLink,
+  today: string,
+  count = UPCOMING_COUNT,
+): AdminBotMeetingCheckinUpcoming[] {
+  const found: AdminBotMeetingCheckinUpcoming[] = [];
+  for (let step = 0; step <= 56 && found.length < count; step++) {
+    const scheduled = addDays(today, step);
+    if (!isMeetingDay(scheduled, weekdayOf(scheduled), link)) {
+      continue;
+    }
+    const exception = exceptionFor(scheduled, link);
+    const date = exception?.kind === "moved" ? (exception.date ?? scheduled) : scheduled;
+    const time =
+      exception?.kind === "moved"
+        ? (exception.time ?? scheduleFor(scheduled, link).time)
+        : scheduleFor(scheduled, link).time;
+    found.push({
+      occurrence_date: scheduled,
+      date,
+      weekday: weekdayOf(date),
+      time,
+      starts_at: zonedInstant(date, startMinutes(time), link.timezone).toISOString(),
+      state: exception ? exception.kind : "scheduled",
+      ...(exception?.zoom_join_url ? { zoom_join_url: exception.zoom_join_url } : {}),
+      ...(exception ? { source: exception.source } : {}),
+    });
+  }
+  return found;
 }

@@ -15,11 +15,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AdminBotLabMember } from "../contracts/actions.js";
 import type {
   AdminBotMeetingCheckinLink,
+  AdminBotMeetingCheckinNext,
   AdminBotMeetingCheckinWindow,
 } from "../contracts/meeting-checkins.js";
 import { ADMINBOT_CHECKIN_NAME_MAX } from "../contracts/meeting-checkins.js";
 import type { AdminBotService } from "../kernel/service.js";
-import type { MeetingCheckinResult } from "../kernel/service.meeting-checkins.js";
+import { zoomForWindow, type MeetingCheckinResult } from "../kernel/service.meeting-checkins.js";
 import { zonedClock } from "../workflows/meetings/checkin-window.js";
 import { sendJson } from "./server.http.js";
 
@@ -117,6 +118,55 @@ function dayLabel(date: string, weekday: number): string {
   return `${WEEKDAYS[weekday] ?? ""} ${day} ${MONTHS[month - 1] ?? ""}`;
 }
 
+/** "Tue 8 Dec". */
+function shortDayLabel(date: string, weekday: number): string {
+  const [, month = 1, day = 1] = date.split("-").map(Number);
+  return `${(WEEKDAYS[weekday] ?? "").slice(0, 3)} ${day} ${MONTHS[month - 1] ?? ""}`;
+}
+
+function weekdayOfDate(date: string): number {
+  return new Date(`${date}T12:00:00Z`).getUTCDay();
+}
+
+/**
+ * A start time on the meeting's clock, tagged with its instant so the page can add the viewer's
+ * own clock when they are somewhere else (see LOCAL_TIME_SCRIPT).
+ */
+function timeTag(time: string, startsAt?: string): string {
+  return startsAt
+    ? `<time datetime="${escapeHtml(startsAt)}" data-local>${escapeHtml(time)}</time>`
+    : escapeHtml(time);
+}
+
+/**
+ * Adds " (09:00 your time)" after each tagged time when the viewer's clock reads differently at
+ * that instant -- Mexico City or Europe on a Toronto meeting. Compares the rendered times, not zone
+ * names, so Detroit on a Toronto meeting adds nothing, and it follows each side's DST by itself.
+ */
+function localTimeScript(nonce: string, timezone: string): string {
+  return `<script nonce="${nonce}">
+  (() => {
+    const mine = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!mine) return;
+    const fmt = (zone) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", hour: "2-digit", minute: "2-digit" });
+    let theirs, local;
+    try { theirs = fmt(${JSON.stringify(timezone)}); local = fmt(mine); } catch { return; }
+    for (const node of document.querySelectorAll("time[data-local]")) {
+      const at = new Date(node.getAttribute("datetime"));
+      if (Number.isNaN(at.getTime())) continue;
+      const there = theirs.format(at);
+      const here = local.format(at);
+      if (there === here) continue;
+      const [hereDay, hereClock] = [here.slice(0, 3), here.slice(-5)];
+      const note = document.createElement("span");
+      note.className = "local";
+      note.textContent = " (" + (there.slice(0, 3) === hereDay ? "" : hereDay + " ") + hereClock + " your time)";
+      node.after(note);
+    }
+  })();
+</script>`;
+}
+
 /** Who the page already knows, so checking in is one tap. */
 export type CheckinViewer =
   | { kind: "account"; name: string }
@@ -168,11 +218,15 @@ export function renderMeetingCheckinPage(
   const error = options.error
     ? `<p class="error" role="alert">${escapeHtml(options.error)}</p>`
     : "";
+  const time = window.time ?? link.time;
   const live =
     window.status === "on_time"
       ? `<p class="pill open"><span class="dot"></span>Check-in open · on time until ${window.on_time_until}</p>`
-      : `<p class="pill late"><span class="dot"></span>Started at ${escapeHtml(link.time)} · you'll be marked late</p>`;
-  const windowLine = `<p class="window">Check-in opens ${window.opens_at} · on time until ${window.on_time_until}</p>`;
+      : `<p class="pill late"><span class="dot"></span>Started at ${timeTag(time, window.starts_at)} · you'll be marked late</p>`;
+  const movedLine = window.moved_from
+    ? `<p class="moved">This week only: moved from ${escapeHtml(dayLabel(window.moved_from, weekdayOfDate(window.moved_from)))}, ${escapeHtml(link.time)}</p>`
+    : "";
+  const windowLine = `<p class="window">Starts ${timeTag(time, window.starts_at)} · check-in opens ${window.opens_at} · on time until ${window.on_time_until}</p>`;
   let form: string;
   if (viewer.kind === "account" || viewer.kind === "remembered") {
     const hidden =
@@ -202,7 +256,7 @@ export function renderMeetingCheckinPage(
   </form>
   <p class="switch"><a href="/?next=${encodeURIComponent(action)}">Sign in to AdminBot</a> for one-tap check-in.</p>`;
   }
-  const script =
+  const nameScript =
     viewer.kind === "none"
       ? `<script nonce="${options.nonce}">
   (() => {
@@ -236,11 +290,13 @@ export function renderMeetingCheckinPage(
     options.nonce,
     `${header(link)}
   ${live}
+  ${movedLine}
   ${error}
   ${form}
   ${windowLine}
   <p class="note">Checking in records that you came, then opens the Zoom meeting.</p>
-${script}`,
+${nameScript}
+${localTimeScript(options.nonce, link.timezone)}`,
   );
 }
 
@@ -252,19 +308,36 @@ ${script}`,
 export function renderMeetingCheckinClosed(
   link: PageLink,
   window: Exclude<AdminBotMeetingCheckinWindow, { state: "open" }>,
-  options: { nonce: string; secondsToOpen?: number; notice?: string },
+  options: { nonce: string; secondsToOpen?: number; notice?: string; zoomJoinUrl?: string },
 ): string {
-  const zoom = escapeHtml(link.zoom_join_url);
+  const zoom = escapeHtml(options.zoomJoinUrl ?? link.zoom_join_url);
+  const nextLine = (next: AdminBotMeetingCheckinNext | null, label = "Next") =>
+    next
+      ? `<p class="detail">${label}: <strong>${escapeHtml(dayLabel(next.date, next.weekday))}, ${timeTag(next.time ?? link.time, next.starts_at)}</strong> · check-in opens ${next.opens_at}</p>`
+      : "";
   let status: string;
   let detail: string;
+  let note = "Nothing is recorded outside a meeting.";
   if (window.state === "early") {
-    status = `<p class="pill wait"><span class="dot"></span>Check-in opens at ${window.opens_at}</p>`;
-    detail = `<p class="detail">The meeting starts at ${escapeHtml(link.time)}. Check-in opens at ${window.opens_at} and you're on time until ${window.on_time_until}.</p>`;
+    const time = window.time ?? link.time;
+    // Early on the day a meeting was moved to a later time: the old slot says where it went.
+    status = window.moved_from
+      ? `<p class="pill moved"><span class="dot"></span>This week's meeting moved to ${escapeHtml(time)}</p>`
+      : `<p class="pill wait"><span class="dot"></span>Check-in opens at ${window.opens_at}</p>`;
+    detail = `<p class="detail">The meeting starts at <strong>${timeTag(time, window.starts_at)}</strong>. Check-in opens at ${window.opens_at} and you're on time until ${window.on_time_until}.</p>`;
+    note = "Keep this page open; it refreshes when check-in opens.";
+  } else if (window.state === "moved") {
+    const to = window.to;
+    const when = `${to.date === window.occurrence_date ? "" : `${shortDayLabel(to.date, to.weekday).split(" ")[0]} `}${to.time ?? link.time}`;
+    status = `<p class="pill moved"><span class="dot"></span>This week's meeting moved to ${escapeHtml(when)}</p>`;
+    detail = nextLine(to, "Now on");
+    note = "Nothing is recorded at the old time. Use this same link then.";
+  } else if (window.state === "cancelled") {
+    status = `<p class="pill off"><span class="dot"></span>No meeting this week</p>`;
+    detail = `<p class="detail">This week's meeting is cancelled.</p>${nextLine(window.next)}`;
   } else {
     status = `<p class="pill off"><span class="dot"></span>No meeting today</p>`;
-    detail = window.next
-      ? `<p class="detail">Next: <strong>${escapeHtml(dayLabel(window.next.date, window.next.weekday))}, ${escapeHtml(link.time)}</strong> · check-in opens ${window.next.opens_at}</p>`
-      : "";
+    detail = nextLine(window.next);
   }
   const refresh =
     window.state === "early" && options.secondsToOpen !== undefined && options.secondsToOpen <= 3600
@@ -280,8 +353,9 @@ export function renderMeetingCheckinClosed(
   ${status}
   ${notice}
   ${detail}
-  <a class="join ghost" href="${zoom}" rel="noreferrer">Join Zoom</a>
-  <p class="note">${window.state === "early" ? "Keep this page open; it refreshes when check-in opens." : "Nothing is recorded outside a meeting."}</p>`,
+  ${window.state === "cancelled" ? "" : `<a class="join ghost" href="${zoom}" rel="noreferrer">Join Zoom</a>`}
+  <p class="note">${note}</p>
+${localTimeScript(options.nonce, link.timezone)}`,
     refresh,
   );
 }
@@ -308,6 +382,9 @@ const PAGE_STYLE = `
   .pill.late { color: var(--amber); }
   .pill.wait { color: var(--muted); }
   .pill.off { color: var(--muted); }
+  .pill.moved { color: var(--amber); }
+  .moved { margin: -1rem 0 1.5rem; font-size: .85rem; color: var(--amber); }
+  .local { color: var(--muted); font-weight: 400; }
   @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .45); }
     100% { box-shadow: 0 0 0 .7rem rgba(37, 99, 235, 0); } }
   @media (prefers-reduced-motion: reduce) { .pill.open .dot { animation: none; } }
@@ -577,7 +654,12 @@ export async function serveMeetingCheckin(
     sendPage(
       res,
       status,
-      renderMeetingCheckinClosed(link, window, { nonce, secondsToOpen, notice }),
+      renderMeetingCheckinClosed(link, window, {
+        nonce,
+        secondsToOpen,
+        notice,
+        zoomJoinUrl: zoomForWindow(window, link),
+      }),
       nonce,
     );
     return true;
@@ -664,7 +746,15 @@ export async function serveMeetingCheckin(
         res.setHeader("Set-Cookie", rememberCookie(form.name.trim(), secure));
       }
       const nonce = randomBytes(16).toString("base64");
-      sendPage(res, 200, renderMeetingCheckinConfirmation(link, result.payload, { nonce }), nonce);
+      // A moved meeting's late note says the time it actually started.
+      const window = checkins.windowNow(link);
+      const time = window.state === "open" ? (window.time ?? link.time) : link.time;
+      sendPage(
+        res,
+        200,
+        renderMeetingCheckinConfirmation({ ...link, time }, result.payload, { nonce }),
+        nonce,
+      );
       return true;
     }
     // Nothing recorded. Outside the window that is said plainly; a full day (the cap) is the only

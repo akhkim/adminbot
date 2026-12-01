@@ -38,9 +38,54 @@ export type AdminBotMeetingCheckinLink = {
   created_by: string;
   created_at: string;
   updated_at: string;
+  /**
+   * One-off changes to single meetings, keyed by the day the meeting was scheduled for: moved to
+   * another day or time (and possibly another Zoom room), or cancelled. Absent when there are none.
+   */
+  exceptions?: AdminBotMeetingCheckinException[];
+  /**
+   * Schedules the series had before a permanent change, oldest first. Each applies to days before
+   * its `until`; the link's own fields apply from the last `until` on. Absent when it never changed.
+   */
+  history?: AdminBotMeetingCheckinScheduleEra[];
 };
 
 export type AdminBotMeetingCheckinCadence = 1 | 2;
+
+/** The schedule fields of a link, as they were before a permanent change. */
+export type AdminBotMeetingCheckinScheduleEra = {
+  /** "YYYY-MM-DD", exclusive: the first day the next schedule applied. */
+  until: string;
+  weekday: number;
+  weekdays: number[];
+  every_weeks: AdminBotMeetingCheckinCadence;
+  anchor_date?: string;
+  time: string;
+  timezone: string;
+};
+
+/**
+ * One meeting of a series that does not happen as scheduled.
+ *
+ * `occurrence_date` is the day it was scheduled for and stays the meeting's name: check-ins at the
+ * new day and time are recorded against it, so "this week's meeting" is one row in attendance
+ * wherever it ended up. `moved` gives the new local day and/or time (either may be unchanged) and
+ * optionally another Zoom address; `cancelled` means nobody is expected that week.
+ */
+export type AdminBotMeetingCheckinException = {
+  occurrence_date: string;
+  kind: "moved" | "cancelled";
+  /** For `moved`: the new local day, "YYYY-MM-DD". */
+  date?: string;
+  /** For `moved`: the new start, "HH:MM" in the link's timezone. */
+  time?: string;
+  /** For `moved`: a different Zoom room for that one meeting. */
+  zoom_join_url?: string;
+  /** An admin set it, or it was read from the lab calendar (and may be replaced by a later read). */
+  source: "admin" | "calendar";
+  created_by: string;
+  created_at: string;
+};
 
 export type AdminBotMeetingCheckinStatus = "on_time" | "late";
 
@@ -74,20 +119,65 @@ export type AdminBotMeetingCheckin = {
  * week of an every-other-week series). Every state carries the next opening, when there is one.
  */
 export type AdminBotMeetingCheckinWindow =
-  | {
+  | ({
       state: "open";
       occurrence_date: string;
       status: AdminBotMeetingCheckinStatus;
       /** "HH:MM" the window opened and on-time ends, on the meeting's clock. */
       opens_at: string;
       on_time_until: string;
-    }
-  | { state: "early"; occurrence_date: string; opens_at: string; on_time_until: string }
+    } & AdminBotMeetingCheckinWindowDetail)
+  | ({
+      state: "early";
+      occurrence_date: string;
+      opens_at: string;
+      on_time_until: string;
+    } & AdminBotMeetingCheckinWindowDetail)
   | {
       state: "off";
       /** The next meeting day, or null when none falls in the next eight weeks. */
-      next: { date: string; weekday: number; opens_at: string } | null;
+      next: AdminBotMeetingCheckinNext | null;
+    }
+  | {
+      /** Today's meeting was cancelled. */
+      state: "cancelled";
+      occurrence_date: string;
+      next: AdminBotMeetingCheckinNext | null;
+    }
+  | {
+      /** Today's meeting was moved to another day; nothing is recorded at the old slot. */
+      state: "moved";
+      occurrence_date: string;
+      to: AdminBotMeetingCheckinNext;
     };
+
+/**
+ * The next meeting: its local day, start and window opening on the series' clock, and the instant
+ * it starts (so a page can show it on the viewer's own clock).
+ */
+export type AdminBotMeetingCheckinNext = {
+  date: string;
+  weekday: number;
+  opens_at: string;
+  /** "HH:MM" on the series' clock. Absent on links written before meetings could move. */
+  time?: string;
+  /** ISO instant of the start. */
+  starts_at?: string;
+  /** Set when this meeting was moved: the day it was scheduled for. */
+  moved_from?: string;
+};
+
+/**
+ * Extra detail on an `open` or `early` window: the meeting's start on the series' clock and as an
+ * instant, and, when this meeting was moved, the day it was scheduled for and any Zoom room set
+ * for it alone.
+ */
+export type AdminBotMeetingCheckinWindowDetail = {
+  time?: string;
+  starts_at?: string;
+  moved_from?: string;
+  zoom_join_url?: string;
+};
 
 /** One series' check-ins over a stretch of meeting days, for the admin attendance summary. */
 export type AdminBotMeetingCheckinSeriesSummary = {

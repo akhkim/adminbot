@@ -13,6 +13,8 @@ import {
   loadAdminBotMeetingRoster,
   mapAdminBotMeetingCheckin,
   saveAdminBotMeetingCheckinLink,
+  setAdminBotMeetingCheckinException,
+  syncAdminBotMeetingCheckins,
 } from "../controllers/meetings.ts";
 import { renderAdminBotMeetings } from "../views/meetings.ts";
 import type { AdminBotSurfaceScope } from "./scope.ts";
@@ -73,6 +75,14 @@ export function renderMeetingsSurface(state: AppViewState, scope: AdminBotSurfac
                     requestHostUpdate?.(),
                   );
                 },
+                onException: (topic, occurrenceDate, input) => {
+                  void setAdminBotMeetingCheckinException(
+                    state,
+                    topic,
+                    occurrenceDate,
+                    input,
+                  ).finally(() => requestHostUpdate?.());
+                },
                 onMap: (topic: string, checkinId: string, memberId: string) => {
                   void mapAdminBotMeetingCheckin(state, topic, checkinId, memberId).finally(() =>
                     requestHostUpdate?.(),
@@ -89,6 +99,17 @@ export function renderMeetingsSurface(state: AppViewState, scope: AdminBotSurfac
                   void createAllAdminBotMeetingCheckinLinks(state).finally(() =>
                     requestHostUpdate?.(),
                   );
+                },
+                onSync: () => {
+                  void syncAdminBotMeetingCheckins(state).finally(() => requestHostUpdate?.());
+                },
+                onResolve: (topic, occurrenceDate, input) => {
+                  void setAdminBotMeetingCheckinException(
+                    state,
+                    topic,
+                    occurrenceDate,
+                    input,
+                  ).finally(() => requestHostUpdate?.());
                 },
               },
             }

@@ -332,6 +332,7 @@ Website: `/meetings` · Who: member
 
 | Operation ID                                         | Route                                                |
 | ---------------------------------------------------- | ---------------------------------------------------- |
+| `delete-meeting-checkins-exceptions`                 | DELETE `/meeting-checkins/exceptions`                |
 | `delete-meetings-by-meetings-id`                     | DELETE `/meetings/{meetings_id}`                     |
 | `get-lab-meetings`                                   | GET `/lab/meetings`                                  |
 | `get-m-by-m-id-names`                                | GET `/m/{m_id}/names`                                |
@@ -347,11 +348,13 @@ Website: `/meetings` · Who: member
 | `post-m-by-m-id`                                     | POST `/m/{m_id}`                                     |
 | `post-meeting-checkins-links-all`                    | POST `/meeting-checkins/links/all`                   |
 | `post-meeting-checkins-links`                        | POST `/meeting-checkins/links`                       |
+| `post-meeting-checkins-sync`                         | POST `/meeting-checkins/sync`                        |
 | `post-meetings-attendance-nudges`                    | POST `/meetings/attendance-nudges`                   |
 | `post-meetings-invite-membership-run`                | POST `/meetings/invite-membership/run`               |
 | `post-meetings`                                      | POST `/meetings`                                     |
 | `post-slides-working-groups-apply`                   | POST `/slides/working-groups/apply`                  |
 | `put-meeting-checkins-by-meeting-checkins-id-member` | PUT `/meeting-checkins/{meeting_checkins_id}/member` |
+| `put-meeting-checkins-exceptions`                    | PUT `/meeting-checkins/exceptions`                   |
 | `put-meetings-by-meetings-id-attendance`             | PUT `/meetings/{meetings_id}/attendance`             |
 
 ## Workshop nudges

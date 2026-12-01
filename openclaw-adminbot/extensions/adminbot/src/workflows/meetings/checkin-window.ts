@@ -5,7 +5,9 @@
 import type { AdminBotLabMember, AdminBotMeetingAttendee } from "../../contracts/actions.js";
 import type {
   AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinException,
   AdminBotMeetingCheckinLink,
+  AdminBotMeetingCheckinNext,
   AdminBotMeetingCheckinStatus,
   AdminBotMeetingCheckinWindow,
 } from "../../contracts/meeting-checkins.js";
@@ -40,7 +42,7 @@ export function zonedClock(
   };
 }
 
-function startMinutes(time: string): number {
+export function startMinutes(time: string): number {
   const match = /^(\d{1,2}):(\d{2})$/u.exec(time.trim());
   if (!match) {
     return 9 * 60 + 30;
@@ -78,6 +80,13 @@ export type CheckinSchedule = Pick<
   | "weekdays"
   | "every_weeks"
   | "anchor_date"
+  | "exceptions"
+  | "history"
+>;
+
+type ScheduleFields = Pick<
+  CheckinSchedule,
+  "weekday" | "weekdays" | "every_weeks" | "anchor_date" | "time" | "timezone"
 >;
 
 /** The weekdays a link meets on; a link stored before `weekdays` existed has only `weekday`. */
@@ -85,76 +94,223 @@ export function linkWeekdays(link: Pick<CheckinSchedule, "weekday" | "weekdays">
   return link.weekdays?.length ? link.weekdays : [link.weekday];
 }
 
-/** Whether `date` (its weekday given) is one the series meets on, off weeks included. */
-export function isMeetingDay(date: string, weekday: number, link: CheckinSchedule): boolean {
-  if (!linkWeekdays(link).includes(weekday)) {
-    return false;
-  }
-  if ((link.every_weeks ?? 1) < 2 || !link.anchor_date) {
-    return true;
-  }
-  const weeks = weekIndex(date) - weekIndex(link.anchor_date);
-  return ((weeks % link.every_weeks) + link.every_weeks) % link.every_weeks === 0;
+/** 0 Sunday .. 6 Saturday for "YYYY-MM-DD" (1970-01-01, epoch day 0, was a Thursday). */
+export function weekdayOf(date: string): number {
+  return (((epochDay(date) + 4) % 7) + 7) % 7;
 }
 
-/** The first meeting day after `date`, within eight weeks. */
-export function nextMeetingDay(
+/** "YYYY-MM-DD" `days` after (or before) `date`. */
+export function addDays(date: string, days: number): string {
+  return dateFromEpochDay(epochDay(date) + days);
+}
+
+/**
+ * The schedule that applied on `date`: the earliest earlier schedule still in force then (its
+ * `until` is after the day), else the link's own. A permanent change moves the old schedule into
+ * `history`, so the days before the change keep the weekday and time they actually had.
+ */
+export function scheduleFor(date: string, link: CheckinSchedule): ScheduleFields {
+  const era = (link.history ?? [])
+    .filter((entry) => date < entry.until)
+    .toSorted((left, right) => left.until.localeCompare(right.until))[0];
+  return era ?? link;
+}
+
+/**
+ * Whether `date` (its weekday given) is one the series was scheduled to meet on under the schedule
+ * then in force, off weeks included. One-off moves and cancellations are not applied here.
+ */
+export function isMeetingDay(date: string, weekday: number, link: CheckinSchedule): boolean {
+  const schedule = scheduleFor(date, link);
+  if (!linkWeekdays(schedule).includes(weekday)) {
+    return false;
+  }
+  if ((schedule.every_weeks ?? 1) < 2 || !schedule.anchor_date) {
+    return true;
+  }
+  const weeks = weekIndex(date) - weekIndex(schedule.anchor_date);
+  return ((weeks % schedule.every_weeks) + schedule.every_weeks) % schedule.every_weeks === 0;
+}
+
+/** The one-off change to the meeting scheduled for `occurrenceDate`, if it is still a meeting day. */
+export function exceptionFor(
+  occurrenceDate: string,
+  link: CheckinSchedule,
+): AdminBotMeetingCheckinException | undefined {
+  const exception = link.exceptions?.find((entry) => entry.occurrence_date === occurrenceDate);
+  return exception && isMeetingDay(occurrenceDate, weekdayOf(occurrenceDate), link)
+    ? exception
+    : undefined;
+}
+
+/**
+ * One meeting as it actually happens: the day it was scheduled for (`occurrence_date`, which names
+ * it in attendance), the day and start it has after any move, and the Zoom room set for it alone.
+ */
+export type CheckinOccurrence = {
+  occurrence_date: string;
+  date: string;
+  /** "HH:MM" on the series' clock. */
+  time: string;
+  timezone: string;
+  zoom_join_url?: string;
+  /** Set when it was moved (to another day, another time, or both). */
+  moved: boolean;
+};
+
+/** Every meeting that happens on local day `date`, earliest start first. Cancelled ones are not. */
+export function occurrencesOn(date: string, link: CheckinSchedule): CheckinOccurrence[] {
+  const found: CheckinOccurrence[] = [];
+  if (isMeetingDay(date, weekdayOf(date), link) && !exceptionFor(date, link)) {
+    const schedule = scheduleFor(date, link);
+    found.push({
+      occurrence_date: date,
+      date,
+      time: schedule.time,
+      timezone: link.timezone,
+      moved: false,
+    });
+  }
+  for (const exception of link.exceptions ?? []) {
+    if (
+      exception.kind === "moved" &&
+      (exception.date ?? exception.occurrence_date) === date &&
+      exceptionFor(exception.occurrence_date, link)
+    ) {
+      found.push({
+        occurrence_date: exception.occurrence_date,
+        date,
+        time: exception.time ?? scheduleFor(exception.occurrence_date, link).time,
+        timezone: link.timezone,
+        ...(exception.zoom_join_url ? { zoom_join_url: exception.zoom_join_url } : {}),
+        moved: true,
+      });
+    }
+  }
+  return found.toSorted((left, right) => startMinutes(left.time) - startMinutes(right.time));
+}
+
+/**
+ * The instant local `date` at `minutes` past midnight is in `timezone`. Wall-clock, so a 10:00
+ * meeting stays at 10:00 across a daylight-saving change: 15:00Z before Toronto springs forward,
+ * 14:00Z after. A time skipped by the change lands an hour later, as clocks do.
+ */
+export function zonedInstant(date: string, minutes: number, timezone: string): Date {
+  const wall = epochDay(date) * 86_400_000 + minutes * 60_000;
+  let guess = wall;
+  for (let pass = 0; pass < 3; pass++) {
+    const clock = zonedClock(new Date(guess), timezone);
+    const shown = epochDay(clock.date) * 86_400_000 + clock.minutes * 60_000;
+    if (shown === wall) {
+      break;
+    }
+    guess += wall - shown;
+  }
+  return new Date(guess);
+}
+
+function nextFor(occurrence: CheckinOccurrence, link: CheckinSchedule): AdminBotMeetingCheckinNext {
+  const start = startMinutes(occurrence.time);
+  return {
+    date: occurrence.date,
+    weekday: weekdayOf(occurrence.date),
+    opens_at: clockLabel(start - link.window_before_min),
+    time: occurrence.time,
+    starts_at: zonedInstant(occurrence.date, start, link.timezone).toISOString(),
+    ...(occurrence.moved ? { moved_from: occurrence.occurrence_date } : {}),
+  };
+}
+
+/** The first meeting after local day `date`, within eight weeks. */
+export function nextMeetingAfter(
   date: string,
   link: CheckinSchedule,
-): { date: string; weekday: number } | null {
-  const start = epochDay(date);
+): AdminBotMeetingCheckinNext | null {
   for (let step = 1; step <= 56; step++) {
-    const day = dateFromEpochDay(start + step);
-    // 1970-01-01 (epoch day 0) was a Thursday, weekday 4.
-    const weekday = (((start + step + 4) % 7) + 7) % 7;
-    if (isMeetingDay(day, weekday, link)) {
-      return { date: day, weekday };
+    const occurrence = occurrencesOn(addDays(date, step), link)[0];
+    if (occurrence) {
+      return nextFor(occurrence, link);
     }
   }
   return null;
 }
 
+/** The first scheduled meeting day after `date`, within eight weeks. */
+export function nextMeetingDay(
+  date: string,
+  link: CheckinSchedule,
+): { date: string; weekday: number } | null {
+  const next = nextMeetingAfter(date, link);
+  return next ? { date: next.date, weekday: next.weekday } : null;
+}
+
 /**
- * Where a link stands at `now`: open (and whether a check-in now is on time or late), early (a
- * meeting day before the window opens), or off (not a meeting day: another weekday, or the off
- * week of an every-other-week series).
+ * Where a link stands at `now`, which is what the public page shows.
  *
- * On a meeting day, from `window_before_min` before the start to `window_after_min` after it is on
- * time, so checking in five minutes early counts the same as at the start; the rest of that day is
- * late. The window does not wrap midnight; a meeting starting in the first ten minutes of a day
- * opens its window at midnight.
+ * On a day with a meeting (as scheduled, or moved there), from `window_before_min` before the
+ * start to `window_after_min` after it is on time, so checking in five minutes early counts the
+ * same as at the start; the rest of that day is late. With two meetings in one day, the latest one
+ * whose window has opened counts. The window does not wrap midnight; a meeting starting in the
+ * first ten minutes of a day opens its window at midnight.
+ *
+ * On a day whose meeting was moved away or cancelled, the state says so (`moved`, `cancelled`) and
+ * nothing is recorded; otherwise it is `off`, with the next meeting.
  */
 export function checkinWindow(now: Date, link: CheckinSchedule): AdminBotMeetingCheckinWindow {
   const clock = zonedClock(now, link.timezone);
-  const start = startMinutes(link.time);
-  const opensAt = clockLabel(start - link.window_before_min);
-  const onTimeUntil = clockLabel(start + link.window_after_min);
-  if (!isMeetingDay(clock.date, clock.weekday, link)) {
-    const next = nextMeetingDay(clock.date, link);
-    return { state: "off", next: next ? { ...next, opens_at: opensAt } : null };
-  }
-  const offset = clock.minutes - start;
-  if (offset < -link.window_before_min) {
+  const today = occurrencesOn(clock.date, link);
+  if (today.length) {
+    const opened = today.filter(
+      (entry) => clock.minutes >= startMinutes(entry.time) - link.window_before_min,
+    );
+    const occurrence = opened.at(-1) ?? today[0];
+    const start = startMinutes(occurrence.time);
+    const detail = {
+      time: occurrence.time,
+      starts_at: zonedInstant(occurrence.date, start, link.timezone).toISOString(),
+      ...(occurrence.moved ? { moved_from: occurrence.occurrence_date } : {}),
+      ...(occurrence.zoom_join_url ? { zoom_join_url: occurrence.zoom_join_url } : {}),
+    };
+    const opensAt = clockLabel(start - link.window_before_min);
+    const onTimeUntil = clockLabel(start + link.window_after_min);
+    const offset = clock.minutes - start;
+    if (offset < -link.window_before_min) {
+      return {
+        state: "early",
+        occurrence_date: occurrence.occurrence_date,
+        opens_at: opensAt,
+        on_time_until: onTimeUntil,
+        ...detail,
+      };
+    }
     return {
-      state: "early",
-      occurrence_date: clock.date,
+      state: "open",
+      occurrence_date: occurrence.occurrence_date,
+      status: offset <= link.window_after_min ? "on_time" : "late",
       opens_at: opensAt,
       on_time_until: onTimeUntil,
+      ...detail,
     };
   }
-  return {
-    state: "open",
-    occurrence_date: clock.date,
-    status: offset <= link.window_after_min ? "on_time" : "late",
-    opens_at: opensAt,
-    on_time_until: onTimeUntil,
-  };
+  const exception = exceptionFor(clock.date, link);
+  if (exception?.kind === "moved") {
+    const target = exception.date ?? exception.occurrence_date;
+    const moved = occurrencesOn(target, link).find((entry) => entry.occurrence_date === clock.date);
+    if (moved) {
+      return { state: "moved", occurrence_date: clock.date, to: nextFor(moved, link) };
+    }
+  }
+  const next = nextMeetingAfter(clock.date, link);
+  if (exception?.kind === "cancelled") {
+    return { state: "cancelled", occurrence_date: clock.date, next };
+  }
+  return { state: "off", next };
 }
 
 /**
  * What a check-in at `now` is, or null when it is not one at all: before the window opens, and on
- * any day that is not a meeting day, nothing is recorded -- a Thursday click on a Monday link is
- * somebody fetching the address, not somebody arriving.
+ * any day without a meeting, nothing is recorded -- a Thursday click on a Monday link is somebody
+ * fetching the address, not somebody arriving.
  */
 export function checkinMoment(
   now: Date,
@@ -166,16 +322,25 @@ export function checkinMoment(
     : null;
 }
 
-/** The meeting days from `from` to `to` inclusive, oldest first. */
-export function meetingDaysBetween(from: string, to: string, link: CheckinSchedule): string[] {
-  const days: string[] = [];
+/**
+ * The meetings held from `from` to `to` inclusive (by the day they actually happened), oldest
+ * first. Cancelled meetings are left out.
+ */
+export function occurrencesBetween(
+  from: string,
+  to: string,
+  link: CheckinSchedule,
+): CheckinOccurrence[] {
+  const found: CheckinOccurrence[] = [];
   for (let day = epochDay(from); day <= epochDay(to); day++) {
-    const date = dateFromEpochDay(day);
-    if (isMeetingDay(date, (((day + 4) % 7) + 7) % 7, link)) {
-      days.push(date);
-    }
+    found.push(...occurrencesOn(dateFromEpochDay(day), link));
   }
-  return days;
+  return found;
+}
+
+/** The meetings from `from` to `to`, named by the day each was scheduled for, oldest first. */
+export function meetingDaysBetween(from: string, to: string, link: CheckinSchedule): string[] {
+  return occurrencesBetween(from, to, link).map((entry) => entry.occurrence_date);
 }
 
 /** The Zoom meeting id in a record id filed from a Zoom notice: `zoom-<id>-<YYYY-MM-DD>`. */

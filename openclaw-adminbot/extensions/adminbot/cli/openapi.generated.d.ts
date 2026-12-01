@@ -2763,6 +2763,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/meeting-checkins/exceptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /meeting-checkins/exceptions */
+    put: operations["put-meeting-checkins-exceptions"];
+    post?: never;
+    /** DELETE /meeting-checkins/exceptions */
+    delete: operations["delete-meeting-checkins-exceptions"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/meeting-checkins/links": {
     parameters: {
       query?: never;
@@ -2808,6 +2826,23 @@ export interface paths {
     get: operations["get-meeting-checkins-series"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /meeting-checkins/sync */
+    post: operations["post-meeting-checkins-sync"];
     delete?: never;
     options?: never;
     head?: never;
@@ -6390,6 +6425,8 @@ export interface components {
         | "meeting.attendance_updated"
         | "meeting_checkin.link_saved"
         | "meeting_checkin.mapped"
+        | "meeting_checkin.exception_set"
+        | "meeting_checkin.exception_cleared"
         | "meeting_attendance.nudged"
         | "meeting.deleted"
         | "slack.channel_naming_checked"
@@ -8472,8 +8509,10 @@ export interface components {
     AdminBotMeetingCheckinOverview: {
       link: null | components["schemas"]["AdminBotMeetingCheckinLink"];
       occurrence_date: null | string;
+      exception?: components["schemas"]["AdminBotMeetingCheckinException"];
       checkins: components["schemas"]["AdminBotMeetingCheckin"][];
       unmatched: components["schemas"]["AdminBotMeetingCheckin"][];
+      upcoming: components["schemas"]["AdminBotMeetingCheckinUpcoming"][];
     } & {
       [key: string]: unknown;
     };
@@ -8493,6 +8532,33 @@ export interface components {
       created_by: string;
       created_at: string;
       updated_at: string;
+      exceptions?: components["schemas"]["AdminBotMeetingCheckinException"][];
+      history?: components["schemas"]["AdminBotMeetingCheckinScheduleEra"][];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinException: {
+      occurrence_date: string;
+      /** @enum {string} */
+      kind: "cancelled" | "moved";
+      date?: string;
+      time?: string;
+      zoom_join_url?: string;
+      /** @enum {string} */
+      source: "admin" | "calendar";
+      created_by: string;
+      created_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinScheduleEra: {
+      until: string;
+      weekday: number;
+      weekdays: number[];
+      every_weeks: 2 | 1;
+      anchor_date?: string;
+      time: string;
+      timezone: string;
     } & {
       [key: string]: unknown;
     };
@@ -8507,6 +8573,20 @@ export interface components {
       checked_in_at: string;
       /** @enum {string} */
       via?: "name" | "email" | "account";
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinUpcoming: {
+      occurrence_date: string;
+      date: string;
+      weekday: number;
+      time: string;
+      starts_at: string;
+      /** @enum {string} */
+      state: "cancelled" | "moved" | "scheduled";
+      zoom_join_url?: string;
+      /** @enum {string} */
+      source?: "admin" | "calendar";
     } & {
       [key: string]: unknown;
     };
@@ -8578,16 +8658,30 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AdminBotMeetingCheckinSyncFlag: {
+      link_id: string;
+      topic: string;
+      /** @enum {string} */
+      kind: "unscheduled_event" | "missing_event" | "schedule_mismatch" | "unscheduled_recording";
+      occurrence_date?: string;
+      date: string;
+      time?: string;
+      /** @enum {string} */
+      source: "calendar" | "recording";
+      message: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotMeetingListRow: {
       id: string;
       notes?: string;
       /** @enum {string} */
       source: "manual" | "zoom_email" | "participant_report";
+      recording: components["schemas"]["AdminBotMeetingRecordingLinks"];
       started_at: string;
       topic: string;
       duration_minutes?: number;
       duration_seconds?: number;
-      recording: components["schemas"]["AdminBotMeetingRecordingLinks"];
       snapshots?: components["schemas"]["AdminBotMeetingSnapshotState"];
       attendee_count?: number;
       attendees?: components["schemas"]["AdminBotMeetingListAttendee"][];
@@ -9634,7 +9728,7 @@ export interface components {
     CitationCheckFinding: {
       citation: string;
       /** @enum {string} */
-      status: "not_found" | "matched" | "review" | "unavailable";
+      status: "not_found" | "unavailable" | "matched" | "review";
       explanation: string;
       source?: string;
       title?: string;
@@ -9658,7 +9752,7 @@ export interface components {
       extractor_version?: number;
       findings?: ({
         /** @enum {string} */
-        status: "not_found" | "matched" | "review" | "unavailable";
+        status: "not_found" | "unavailable" | "matched" | "review";
         citation: string;
         explanation: string;
       } & {
@@ -22931,6 +23025,77 @@ export interface operations {
       };
     };
   };
+  "put-meeting-checkins-exceptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-meeting-checkins-exceptions": {
+    parameters: {
+      query?: {
+        date?: string;
+        series?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-meeting-checkins-links": {
     parameters: {
       query?: never;
@@ -23016,6 +23181,54 @@ export interface operations {
         content: {
           "application/json": {
             series: components["schemas"]["AdminBotMeetingCheckinSetupRow"][];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-meeting-checkins-sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @enum {string} */
+            calendar: "read" | "unavailable";
+            applied: ({
+              link_id: string;
+              topic: string;
+              occurrence_date: string;
+              /** @enum {string} */
+              action: "moved" | "restored";
+              date: string;
+              time: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            flags: components["schemas"]["AdminBotMeetingCheckinSyncFlag"][];
           } & {
             [key: string]: unknown;
           };
@@ -31447,7 +31660,7 @@ export interface operations {
           "application/json": {
             recorded: boolean;
             /** @enum {string} */
-            skipped?: "unplaced" | "unavailable" | "visibility";
+            skipped?: "unavailable" | "unplaced" | "visibility";
             city?: string;
             region?: string;
             country?: string;

@@ -357,6 +357,65 @@ export const meetingsRoutes: readonly Route[] = [
       );
     }),
   ),
+  // Move one meeting (another day, time or Zoom room) or cancel it; DELETE puts it back.
+  put(
+    "/meeting-checkins/exceptions",
+    adminSessionOnly(async ({ req, res, ctx, principal }) => {
+      const body = readRecord(await readJson(req, 16 * 1024));
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .setException(body, principal.kind === "member" ? principal.member.id : "service"),
+      );
+    }),
+  ),
+  del(
+    "/meeting-checkins/exceptions",
+    adminSessionOnly(({ res, ctx, url, principal }) => {
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .clearException(
+            url.searchParams.get("series") ?? "",
+            url.searchParams.get("date") ?? "",
+            principal.kind === "member" ? principal.member.id : "service",
+          ),
+      );
+    }),
+  ),
+  // Reads the lab calendar for the next four weeks: applies the moves it can trust, flags the rest.
+  post(
+    "/meeting-checkins/sync",
+    adminSessionOnly(async ({ res, ctx, principal }) => {
+      let events: Awaited<ReturnType<NonNullable<typeof ctx.readCalendarEvents>>> = [];
+      let calendar: "read" | "unavailable" = "read";
+      if (ctx.readCalendarEvents) {
+        try {
+          const from = new Date();
+          events = await ctx.readCalendarEvents({
+            calendarId: ctx.labCalendar.id,
+            from: from.toISOString(),
+            to: new Date(from.getTime() + 29 * 86_400_000).toISOString(),
+            max: 250,
+          });
+        } catch {
+          // Recordings are still checked; the page says the calendar could not be read.
+          calendar = "unavailable";
+        }
+      } else {
+        calendar = "unavailable";
+      }
+      const result = ctx.service
+        .meetingCheckins()
+        .syncFromCalendar(events, principal.kind === "member" ? principal.member.id : "service");
+      sendServiceResult(
+        res,
+        result.ok ? { ...result, payload: { ...result.payload, calendar } } : result,
+      );
+    }),
+  ),
   put(
     /^\/meeting-checkins\/([^/]+)\/member$/u,
     adminSessionOnly(async ({ req, res, ctx, principal, params }) => {

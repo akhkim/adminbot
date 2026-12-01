@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AdminBotMeetingCheckinLink } from "../contracts/meeting-checkins.js";
 import { withCompleteProfile } from "../contracts/profile-completion.test-helpers.js";
 import type { AdminBotMeetingCheckinOverview } from "../kernel/service.meeting-checkins.js";
+import type { CalendarEventsReader } from "../workflows/calendar/events.js";
 import { createAdminBotMockService } from "./server.js";
 
 const SERVICE_TOKEN = "test-service-token";
@@ -46,7 +47,9 @@ const MEMBERS = [
   ["zhijing", "Zhijing Jin", "admin"],
 ] as const;
 
-async function startLab(): Promise<Lab> {
+async function startLab(
+  options: { calendarEventsReader?: CalendarEventsReader } = {},
+): Promise<Lab> {
   const clock = { at: MEETING_START };
   const sensitiveInfoPath = path.join(
     os.tmpdir(),
@@ -56,6 +59,7 @@ async function startLab(): Promise<Lab> {
     serviceToken: SERVICE_TOKEN,
     sensitiveInfoPath,
     now: () => new Date(clock.at),
+    ...options,
     calendarInviteRunner: async () => {},
     accountApprovedEmailRunner: async () => {},
     dcsRosterRecorder: async () => ({
@@ -236,7 +240,9 @@ describe("meeting check-in link", () => {
     lab.clock.at = MEETING_START + minutes(24 * 60);
     const tuesday = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
     expect(tuesday).toContain("No meeting today");
-    expect(tuesday).toContain("Monday 7 Dec, 09:30");
+    expect(tuesday).toMatch(
+      /Monday 7 Dec, <time datetime="2026-12-07T14:30:00.000Z" data-local>09:30</u,
+    );
     expect(tuesday).toContain("check-in opens 09:20");
     expect((await checkIn(lab, link.id, "Someone Else")).status).toBe(200);
     expect((await overview(lab, "2026-11-30")).checkins).toHaveLength(2);
@@ -431,7 +437,7 @@ describe("meeting check-in link", () => {
     );
     lab.clock.at = MEETING_START;
     const open = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
-    expect(open).toContain("Check-in opens 09:25 · on time until 09:32");
+    expect(open).toContain("check-in opens 09:25 · on time until 09:32");
     expect(open).toContain("Every other Monday and Thursday");
     lab.clock.at = MEETING_START + minutes(3);
     expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain(
@@ -627,5 +633,219 @@ describe("meeting check-in link", () => {
       body: JSON.stringify({ topic: TOPIC, zoom_join_url: "https://evil.example/j/1" }),
     });
     expect(notZoom.status).toBe(400);
+  });
+
+  it("moves one week to Tuesday, changes another's time, and cancels a third", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const exception = (body: Record<string, unknown>, member = "zhijing") =>
+      fetch(`${lab.baseUrl}/meeting-checkins/exceptions`, {
+        method: "PUT",
+        headers: as(lab, member),
+        body: JSON.stringify({ topic: TOPIC, ...body }),
+      });
+    const move = {
+      occurrence_date: "2026-12-07",
+      kind: "moved",
+      date: "2026-12-08",
+      time: "11:00",
+      zoom_join_url: "https://utoronto.zoom.us/j/5555555555",
+    };
+    expect((await exception(move, "ada")).status).toBe(403);
+    // Only a scheduled meeting can move, and only by a week.
+    expect((await exception({ ...move, occurrence_date: "2026-12-08" })).status).toBe(400);
+    expect((await exception({ ...move, date: "2026-12-21" })).status).toBe(400);
+    expect((await exception({ ...move, zoom_join_url: "https://evil.example/j/1" })).status).toBe(
+      400,
+    );
+    const moved = await exception(move);
+    expect(moved.status).toBe(200);
+    const board = (await moved.json()) as AdminBotMeetingCheckinOverview;
+    expect(board.exception).toMatchObject({ kind: "moved", date: "2026-12-08", source: "admin" });
+    expect(board.upcoming.find((entry) => entry.occurrence_date === "2026-12-07")).toMatchObject({
+      state: "moved",
+      date: "2026-12-08",
+      time: "11:00",
+    });
+
+    // Monday at the old time: the page says where it went and records nothing.
+    lab.clock.at = Date.parse("2026-12-07T14:30:00.000Z");
+    const old = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(old).toContain("This week's meeting moved to Tue 11:00");
+    expect(old).toContain("https://utoronto.zoom.us/j/5555555555");
+    const refused = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
+    expect(refused).toContain("nothing was recorded");
+
+    // Tuesday 11:01: the same link records against Monday's meeting, and opens the moved room.
+    lab.clock.at = Date.parse("2026-12-08T16:01:00.000Z");
+    const page = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(page).toContain("This week only: moved from Monday 7 Dec, 09:30");
+    const confirmed = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
+    expect(confirmed).toContain("Checked in on time");
+    expect(confirmed).toContain("url=https://utoronto.zoom.us/j/5555555555");
+    const day = (await (
+      await fetch(
+        `${lab.baseUrl}/meeting-checkins?series=${encodeURIComponent(TOPIC)}&date=2026-12-07`,
+        { headers: as(lab, "zhijing") },
+      )
+    ).json()) as AdminBotMeetingCheckinOverview;
+    expect(day.checkins.map((row) => row.member_id)).toEqual(["ada"]);
+
+    // A time change: 09:30 becomes 10:30 on 14 December. At 09:30 the page says so.
+    expect(
+      (await exception({ occurrence_date: "2026-12-14", kind: "moved", time: "10:30" })).status,
+    ).toBe(200);
+    lab.clock.at = Date.parse("2026-12-14T14:30:00.000Z");
+    const early = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(early).toContain("This week's meeting moved to 10:30");
+    expect(early).toContain("Check-in opens at 10:20");
+
+    // A cancelled week: no Zoom button, nothing recorded, nobody missing.
+    expect((await exception({ occurrence_date: "2026-12-21", kind: "cancelled" })).status).toBe(
+      200,
+    );
+    lab.clock.at = Date.parse("2026-12-21T14:30:00.000Z");
+    const cancelled = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(cancelled).toContain("No meeting this week");
+    expect(cancelled).not.toContain("Join Zoom");
+    expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain(
+      "nothing was recorded",
+    );
+
+    // Undo puts the week back.
+    const undone = await fetch(
+      `${lab.baseUrl}/meeting-checkins/exceptions?series=${encodeURIComponent(TOPIC)}&date=2026-12-21`,
+      { method: "DELETE", headers: as(lab, "zhijing") },
+    );
+    expect(undone.status).toBe(200);
+    expect(((await undone.json()) as AdminBotMeetingCheckinOverview).exception).toBeUndefined();
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("Check-in open");
+  });
+
+  it("changes the weekday from a given day, keeping earlier meetings where they were", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    expect((await checkIn(lab, link.id, "Ada Lovelace")).status).toBe(200);
+    const change = (body: Record<string, unknown>) =>
+      fetch(`${lab.baseUrl}/meeting-checkins/links`, {
+        method: "POST",
+        headers: as(lab, "zhijing"),
+        body: JSON.stringify({
+          topic: TOPIC,
+          zoom_join_url: ZOOM,
+          timezone: "America/Toronto",
+          ...body,
+        }),
+      });
+    const saved = await change({ weekday: 3, time: "14:00", effective_from: "2026-12-09" });
+    expect(saved.status).toBe(200);
+    const updated = (await saved.json()) as AdminBotMeetingCheckinLink;
+    expect(updated.history).toEqual([
+      expect.objectContaining({ until: "2026-12-09", weekday: 1, time: "09:30" }),
+    ]);
+    // Not before the last change.
+    expect((await change({ weekday: 4, time: "14:00", effective_from: "2026-12-01" })).status).toBe(
+      400,
+    );
+    // Last Monday's check-in is still there under Monday.
+    const past = (await (
+      await fetch(
+        `${lab.baseUrl}/meeting-checkins?series=${encodeURIComponent(TOPIC)}&date=2026-11-30`,
+        { headers: as(lab, "zhijing") },
+      )
+    ).json()) as AdminBotMeetingCheckinOverview;
+    expect(past.checkins).toHaveLength(1);
+    // 7 December is still a Monday meeting; 14 December is not; Wednesday 16th is.
+    lab.clock.at = Date.parse("2026-12-07T14:30:00.000Z");
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("Check-in open");
+    lab.clock.at = Date.parse("2026-12-14T14:30:00.000Z");
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("No meeting today");
+    lab.clock.at = Date.parse("2026-12-16T19:00:00.000Z");
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("Check-in open");
+  });
+
+  it("applies a moved occurrence from the lab calendar, and flags what it cannot trust", async () => {
+    const event = (id: string, start: string, summary = TOPIC) => ({
+      id,
+      summary,
+      start,
+      location: "https://utoronto.zoom.us/j/1234567890",
+    });
+    const lab = await startLab({
+      calendarEventsReader: async () => [
+        // Monday 7 Dec's occurrence, dragged to Tuesday 11:00 in Google Calendar.
+        event("series1_20261207T143000Z", "2026-12-08T16:00:00.000Z"),
+        // 14 Dec as scheduled.
+        event("series1_20261214T143000Z", "2026-12-14T14:30:00.000Z"),
+        // 21 Dec has no event (cancelled in Google?), and a one-off on Thursday 17 Dec.
+        event("oneoff", "2026-12-17T15:00:00.000Z"),
+        // Something else entirely.
+        event("other_20261208T150000Z", "2026-12-08T15:00:00.000Z", "Reading Group"),
+      ],
+    });
+    lab.clock.at = Date.parse("2026-12-01T12:00:00.000Z");
+    const link = await createLink(lab);
+    const sync = await fetch(`${lab.baseUrl}/meeting-checkins/sync`, {
+      method: "POST",
+      headers: as(lab, "zhijing"),
+    });
+    expect(sync.status).toBe(200);
+    const result = (await sync.json()) as {
+      applied: { occurrence_date: string; action: string; date: string; time: string }[];
+      flags: { kind: string; occurrence_date?: string; date: string }[];
+      calendar: string;
+    };
+    expect(result.calendar).toBe("read");
+    expect(result.applied).toEqual([
+      expect.objectContaining({
+        occurrence_date: "2026-12-07",
+        action: "moved",
+        date: "2026-12-08",
+        time: "11:00",
+      }),
+    ]);
+    expect(result.flags.map((flag) => [flag.kind, flag.date])).toEqual(
+      expect.arrayContaining([
+        ["unscheduled_event", "2026-12-17"],
+        ["missing_event", "2026-12-21"],
+      ]),
+    );
+    expect(result.flags.some((flag) => flag.date === "2026-12-14")).toBe(false);
+    // Notes name days the way the admin page does, not as ISO dates.
+    expect(result.flags.find((flag) => flag.kind === "missing_event")?.message).toContain(
+      "on Mon 21 Dec.",
+    );
+    expect(result.flags.find((flag) => flag.kind === "unscheduled_event")?.message).toContain(
+      "on Thu 17 Dec at",
+    );
+    // The one-off Thursday is offered as the move for the week with no event.
+    expect(result.flags.find((flag) => flag.kind === "unscheduled_event")?.occurrence_date).toBe(
+      "2026-12-21",
+    );
+    const stored = lab.mock.service.meetingCheckins().linkForToken(link.id);
+    expect(stored?.exceptions).toEqual([
+      expect.objectContaining({ occurrence_date: "2026-12-07", source: "calendar" }),
+    ]);
+
+    // An admin's own decision is never overwritten by a later sync.
+    await fetch(`${lab.baseUrl}/meeting-checkins/exceptions`, {
+      method: "PUT",
+      headers: as(lab, "zhijing"),
+      body: JSON.stringify({ topic: TOPIC, occurrence_date: "2026-12-07", kind: "cancelled" }),
+    });
+    const again = (await (
+      await fetch(`${lab.baseUrl}/meeting-checkins/sync`, {
+        method: "POST",
+        headers: as(lab, "zhijing"),
+      })
+    ).json()) as typeof result;
+    expect(again.applied).toEqual([]);
+    expect(lab.mock.service.meetingCheckins().linkForToken(link.id)?.exceptions).toEqual([
+      expect.objectContaining({
+        occurrence_date: "2026-12-07",
+        kind: "cancelled",
+        source: "admin",
+      }),
+    ]);
   });
 });

@@ -16,8 +16,11 @@ import {
   fetchMeetingCheckinAttendance,
   fetchMeetingCheckinSeries,
   fetchMeetingCheckins,
+  clearMeetingCheckinException,
   mapMeetingCheckin,
   saveMeetingCheckinLink,
+  setMeetingCheckinException,
+  syncMeetingCheckins,
   fetchMeetingAttendanceNudges,
   fetchMeetings,
   fetchMeetingSeries,
@@ -27,6 +30,7 @@ import {
   type MeetingAttendee,
   type MeetingCheckinBoard,
   type MeetingCheckinEntries,
+  type MeetingCheckinExceptionInput,
   type MeetingCheckinLinkInput,
   type MeetingRecord,
   type MeetingRosters,
@@ -591,4 +595,90 @@ export async function createAllAdminBotMeetingCheckinLinks(host: AdminBotHost): 
   host.adminBotMeetingCheckins = {};
   setBoard(host, { ...held, lastCreate: result.value });
   await loadAdminBotMeetingCheckinBoard(host);
+}
+
+/**
+ * Move or cancel one meeting, or put it back (`input.kind` absent). The reply is the series'
+ * refreshed overview; a calendar flag about that meeting is dropped from the board, since the admin
+ * has now answered it.
+ */
+export async function setAdminBotMeetingCheckinException(
+  host: AdminBotHost,
+  topic: string,
+  occurrenceDate: string,
+  input?: Omit<MeetingCheckinExceptionInput, "topic" | "occurrence_date">,
+): Promise<boolean> {
+  const stored = loadStoredMemberSession();
+  const held = host.adminBotMeetingCheckins?.[topic];
+  if (!stored || held?.busy) {
+    return false;
+  }
+  setCheckins(host, topic, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = input
+    ? await setMeetingCheckinException(
+        { ...input, topic, occurrence_date: occurrenceDate },
+        stored.sessionToken,
+        baseUrl,
+      )
+    : await clearMeetingCheckinException(topic, occurrenceDate, stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return false;
+  }
+  if (!result.ok) {
+    setCheckins(host, topic, {
+      ...held,
+      error: failureText(result, "Could not change that meeting.", baseUrl),
+    });
+    return false;
+  }
+  setCheckins(host, topic, { overview: result.value });
+  const board = host.adminBotMeetingCheckinBoard;
+  if (board?.sync) {
+    setBoard(host, {
+      ...board,
+      sync: {
+        ...board.sync,
+        flags: board.sync.flags.filter(
+          (flag) => flag.topic !== topic || flag.occurrence_date !== occurrenceDate,
+        ),
+      },
+    });
+  }
+  return true;
+}
+
+/**
+ * Read the lab calendar against every link: moves it can trust are applied, the rest come back
+ * as flags for the board.
+ */
+export async function syncAdminBotMeetingCheckins(host: AdminBotHost): Promise<void> {
+  const stored = loadStoredMemberSession();
+  const held = host.adminBotMeetingCheckinBoard;
+  if (!stored || held?.syncing) {
+    return;
+  }
+  setBoard(host, { ...held, syncing: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await syncMeetingCheckins(stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return;
+  }
+  const latest = host.adminBotMeetingCheckinBoard;
+  if (!result.ok) {
+    setBoard(host, {
+      ...latest,
+      syncing: false,
+      error: failureText(result, "Could not check the lab calendar.", baseUrl),
+    });
+    return;
+  }
+  setBoard(host, { ...latest, syncing: false, sync: result.value });
+  // Series already shown re-read their upcoming meetings; the rest read when opened.
+  const moved = new Set(result.value.applied.map((entry) => entry.topic));
+  await Promise.all(
+    [...moved]
+      .filter((topic) => host.adminBotMeetingCheckins?.[topic])
+      .map((topic) => loadAdminBotMeetingCheckins(host, topic)),
+  );
 }

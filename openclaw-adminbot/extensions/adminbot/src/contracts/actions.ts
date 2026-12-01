@@ -3099,6 +3099,9 @@ export type AdminBotAuditEvent = {
     // A check-in itself is not audited: it is a public write whose own row is the record.
     | "meeting_checkin.link_saved"
     | "meeting_checkin.mapped"
+    // One meeting moved or cancelled (by an admin, or applied from the lab calendar), and undone.
+    | "meeting_checkin.exception_set"
+    | "meeting_checkin.exception_cleared"
     // One row per member per streak of missed meetings. Keyed on the meetings themselves rather
     // than on the day it ran, so a cron, a retry and an admin's button collapse into one message.
     | "meeting_attendance.nudged"

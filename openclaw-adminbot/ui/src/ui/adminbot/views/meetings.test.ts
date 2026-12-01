@@ -680,6 +680,7 @@ describe("meeting check-in link (admin)", () => {
     baseUrl: "https://adminbot.example.org/",
     onLoad: vi.fn(),
     onSaveLink: vi.fn(),
+    onException: vi.fn(),
     onMap,
   });
 
@@ -802,6 +803,8 @@ describe("meeting check-in link (admin)", () => {
       baseUrl: "https://adminbot.example.org",
       onOpen,
       onCreateAll,
+      onSync: vi.fn(),
+      onResolve: vi.fn(),
     });
     const closed = renderView({ viewerIsAdmin: true, checkinBoard: board() });
     const fold = closed.querySelector<HTMLDetailsElement>('[data-testid="meetings-board"]')!;
@@ -930,6 +933,248 @@ describe("meeting check-in link (admin)", () => {
     expect(
       [...rows[0].querySelectorAll(".meetings__dot")].map((dot) => dot.className.split("--")[1]),
     ).toEqual(["missed", "late"]);
+  });
+
+  const flat = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+
+  it("lists the next weeks with Move and Cancel, and Undo on a week already changed", () => {
+    const base = checkins();
+    const entry = base.entries[WEEKLY.topic];
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkins: {
+        ...base,
+        entries: {
+          [WEEKLY.topic]: {
+            overview: {
+              ...entry.overview,
+              link: {
+                ...LINK,
+                weekdays: [1],
+                history: [
+                  {
+                    until: "2026-11-25",
+                    weekday: 3,
+                    weekdays: [3],
+                    every_weeks: 1,
+                    time: "14:00",
+                    timezone: "America/Toronto",
+                  },
+                ],
+              },
+              upcoming: [
+                {
+                  occurrence_date: "2026-12-07",
+                  date: "2026-12-08",
+                  weekday: 2,
+                  time: "11:00",
+                  starts_at: "2026-12-08T16:00:00.000Z",
+                  state: "moved",
+                  zoom_join_url: "https://zoom.us/j/9999999999",
+                  source: "admin",
+                },
+                {
+                  occurrence_date: "2026-12-14",
+                  date: "2026-12-14",
+                  weekday: 1,
+                  time: "09:30",
+                  starts_at: "2026-12-14T14:30:00.000Z",
+                  state: "scheduled",
+                },
+                {
+                  occurrence_date: "2026-12-21",
+                  date: "2026-12-21",
+                  weekday: 1,
+                  time: "09:30",
+                  starts_at: "2026-12-21T14:30:00.000Z",
+                  state: "cancelled",
+                  source: "calendar",
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+    // Why older weeks look different: the schedule before the last permanent change.
+    expect(flat(view.querySelector('[data-testid="meetings-checkin-was"]'))).toBe(
+      "Before Wed 25 Nov: Wednesdays at 14:00",
+    );
+    const rows = [...view.querySelectorAll('[data-testid="meetings-upcoming-row"]')];
+    expect(rows.map((row) => row.getAttribute("data-state"))).toEqual([
+      "moved",
+      "scheduled",
+      "cancelled",
+    ]);
+    expect(flat(rows[0])).toContain("Mon 7 Dec Moved to Tue 8 Dec, 11:00");
+    expect(flat(rows[0])).toContain("different Zoom");
+    expect(flat(rows[2])).toContain("from the calendar");
+
+    // Undo clears a change; Cancel week sends a cancellation.
+    rows[0].querySelector<HTMLButtonElement>('[data-testid="meetings-upcoming-undo"]')!.click();
+    expect(base.onException).toHaveBeenLastCalledWith(WEEKLY.topic, "2026-12-07");
+    rows[1].querySelector<HTMLButtonElement>('[data-testid="meetings-upcoming-cancel"]')!.click();
+    expect(base.onException).toHaveBeenLastCalledWith(WEEKLY.topic, "2026-12-14", {
+      kind: "cancelled",
+    });
+    // Move: a new day and time, and a different Zoom room for that week only.
+    const form = rows[1].querySelector<HTMLFormElement>(".meetings__upcoming-move form")!;
+    form.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-12-15";
+    form.querySelector<HTMLInputElement>('input[name="time"]')!.value = "11:00";
+    form.querySelector<HTMLInputElement>('input[name="zoom_join_url"]')!.value =
+      "https://zoom.us/j/5555555555";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onException).toHaveBeenLastCalledWith(WEEKLY.topic, "2026-12-14", {
+      kind: "moved",
+      date: "2026-12-15",
+      time: "11:00",
+      zoom_join_url: "https://zoom.us/j/5555555555",
+    });
+  });
+
+  it("shows a cancelled week with no missing list, and a moved week where it was held", () => {
+    const base = checkins();
+    const at = (exception: NonNullable<AdminBotMeetingsProps["checkins"]>["entries"][string]) =>
+      renderView({
+        viewerIsAdmin: true,
+        members: [{ id: "m-grace", name: "Grace Hopper" }],
+        checkins: { ...base, entries: { [WEEKLY.topic]: exception } },
+      });
+    const overview = base.entries[WEEKLY.topic].overview;
+    const cancelled = at({
+      overview: {
+        ...overview,
+        checkins: [],
+        exception: {
+          occurrence_date: "2026-11-30",
+          kind: "cancelled",
+          source: "admin",
+          created_by: "zhijing",
+          created_at: "2026-11-20T00:00:00.000Z",
+        },
+      },
+    });
+    expect(flat(cancelled.querySelector('[data-testid="meetings-checkin-cancelled"]'))).toBe(
+      "Cancelled that week. Nobody is counted missing.",
+    );
+    expect(cancelled.querySelector('[data-testid="meetings-checkin-missing"]')).toBeNull();
+    document.body.innerHTML = "";
+    const moved = at({
+      overview: {
+        ...overview,
+        exception: {
+          occurrence_date: "2026-11-30",
+          kind: "moved",
+          date: "2026-12-01",
+          time: "11:00",
+          source: "admin",
+          created_by: "zhijing",
+          created_at: "2026-11-20T00:00:00.000Z",
+        },
+      },
+    });
+    expect(flat(moved.querySelector('[data-testid="meetings-checkin-moved"]'))).toBe(
+      "Held on Tue 1 Dec at 11:00.",
+    );
+    expect(moved.querySelector('[data-testid="meetings-checkin-missing"]')).not.toBeNull();
+  });
+
+  it("sends the date a permanent change applies from", () => {
+    const base = checkins();
+    const view = renderView({ viewerIsAdmin: true, checkins: base });
+    const form = view.querySelector<HTMLFormElement>('[data-testid="meetings-checkin-form"]')!;
+    form.querySelector<HTMLInputElement>('input[name="effective_from"]')!.value = "2026-12-09";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink).toHaveBeenCalledWith(
+      expect.objectContaining({ effective_from: "2026-12-09" }),
+    );
+    // Left blank, the change is the series' schedule from now on, with no date sent.
+    base.onSaveLink.mockClear();
+    form.querySelector<HTMLInputElement>('input[name="effective_from"]')!.value = "";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink.mock.calls[0]?.[0]).not.toHaveProperty("effective_from");
+  });
+
+  it("checks the lab calendar and offers one-click answers to what it flags", () => {
+    const onSync = vi.fn();
+    const onResolve = vi.fn();
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkinBoard: {
+        baseUrl: "https://adminbot.example.org",
+        onOpen: vi.fn(),
+        onCreateAll: vi.fn(),
+        onSync,
+        onResolve,
+        board: {
+          series: [],
+          sync: {
+            calendar: "read",
+            applied: [
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                occurrence_date: "2026-12-07",
+                action: "moved",
+                date: "2026-12-08",
+                time: "11:00",
+              },
+            ],
+            flags: [
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                kind: "missing_event",
+                occurrence_date: "2026-12-21",
+                date: "2026-12-21",
+                source: "calendar",
+                message: "No calendar event on Mon 21 Dec.",
+              },
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                kind: "unscheduled_event",
+                occurrence_date: "2026-12-14",
+                date: "2026-12-17",
+                time: "15:00",
+                source: "calendar",
+                message: "A calendar event on Thu 17 Dec at 15:00.",
+              },
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                kind: "schedule_mismatch",
+                date: "2026-12-28",
+                source: "calendar",
+                message: "The calendar series is at 10:00.",
+              },
+            ],
+          },
+        },
+      },
+    });
+    view.querySelector<HTMLButtonElement>('[data-testid="meetings-sync-run"]')!.click();
+    expect(onSync).toHaveBeenCalledTimes(1);
+    expect(flat(view.querySelector('[data-testid="meetings-sync-applied"]'))).toBe(
+      "Weekly Lab Meeting: Mon 7 Dec moved to Tue 8 Dec, 11:00 (from the calendar)",
+    );
+    const flags = [...view.querySelectorAll('[data-testid="meetings-sync-flags"] li')];
+    expect(flags).toHaveLength(3);
+    // A mismatch has no one-click answer; it is for an admin to read.
+    expect(flags[2].querySelector("button")).toBeNull();
+    view.querySelector<HTMLButtonElement>('[data-testid="meetings-sync-cancel"]')!.click();
+    expect(onResolve).toHaveBeenLastCalledWith("Weekly Lab Meeting", "2026-12-21", {
+      kind: "cancelled",
+    });
+    const move = view.querySelector<HTMLButtonElement>('[data-testid="meetings-sync-move"]')!;
+    expect(flat(move)).toBe("Move Mon 14 Dec here");
+    move.click();
+    expect(onResolve).toHaveBeenLastCalledWith("Weekly Lab Meeting", "2026-12-14", {
+      kind: "moved",
+      date: "2026-12-17",
+      time: "15:00",
+    });
   });
 
   it("shows no board to a member", () => {

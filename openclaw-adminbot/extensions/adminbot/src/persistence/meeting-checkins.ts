@@ -1,7 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
   AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinException,
   AdminBotMeetingCheckinLink,
+  AdminBotMeetingCheckinScheduleEra,
 } from "../contracts/meeting-checkins.js";
 
 /**
@@ -46,6 +48,9 @@ export function ensureMeetingCheckinSchema(db: DatabaseSync): void {
     weekdays: "TEXT",
     every_weeks: "INTEGER NOT NULL DEFAULT 1",
     anchor_date: "TEXT",
+    // One-off moves and cancellations, and the schedules before a permanent change (JSON).
+    exceptions: "TEXT",
+    history: "TEXT",
   });
   addMissingColumns(db, "adminbot_meeting_checkins", { via: "TEXT" });
 }
@@ -65,8 +70,9 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
   db.prepare(
     `INSERT INTO adminbot_meeting_checkin_links
       (id, series_key, topic, zoom_join_url, weekday, time, timezone, window_before_min,
-       window_after_min, created_by, created_at, updated_at, weekdays, every_weeks, anchor_date)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       window_after_min, created_by, created_at, updated_at, weekdays, every_weeks, anchor_date,
+       exceptions, history)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        series_key = excluded.series_key,
        topic = excluded.topic,
@@ -79,7 +85,9 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
        updated_at = excluded.updated_at,
        weekdays = excluded.weekdays,
        every_weeks = excluded.every_weeks,
-       anchor_date = excluded.anchor_date`,
+       anchor_date = excluded.anchor_date,
+       exceptions = excluded.exceptions,
+       history = excluded.history`,
   ).run(
     link.id,
     link.series_key,
@@ -96,7 +104,22 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
     JSON.stringify(link.weekdays),
     link.every_weeks,
     link.anchor_date ?? null,
+    link.exceptions?.length ? JSON.stringify(link.exceptions) : null,
+    link.history?.length ? JSON.stringify(link.history) : null,
   );
+}
+
+/** A JSON array column, or undefined when it is empty or unreadable. */
+function arrayFromRow(value: unknown): unknown[] | undefined {
+  if (typeof value !== "string" || !value) {
+    return undefined;
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) && parsed.length ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function weekdaysFromRow(value: unknown, fallback: number): number[] {
@@ -114,7 +137,7 @@ function weekdaysFromRow(value: unknown, fallback: number): number[] {
 }
 
 function linkFromRow(row: Record<string, unknown>): AdminBotMeetingCheckinLink {
-  return {
+  const link: AdminBotMeetingCheckinLink = {
     id: String(row.id),
     series_key: String(row.series_key),
     topic: String(row.topic),
@@ -132,6 +155,13 @@ function linkFromRow(row: Record<string, unknown>): AdminBotMeetingCheckinLink {
     ...(typeof row.anchor_date === "string" && row.anchor_date
       ? { anchor_date: row.anchor_date }
       : {}),
+  };
+  const exceptions = arrayFromRow(row.exceptions) as AdminBotMeetingCheckinException[] | undefined;
+  const history = arrayFromRow(row.history) as AdminBotMeetingCheckinScheduleEra[] | undefined;
+  return {
+    ...link,
+    ...(exceptions ? { exceptions } : {}),
+    ...(history ? { history } : {}),
   };
 }
 

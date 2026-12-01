@@ -18352,6 +18352,103 @@
         }
       }
     },
+    "/meeting-checkins/exceptions": {
+      "delete": {
+        "operationId": "delete-meeting-checkins-exceptions",
+        "summary": "DELETE /meeting-checkins/exceptions",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put-meeting-checkins-exceptions",
+        "summary": "PUT /meeting-checkins/exceptions",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/meeting-checkins/links": {
       "post": {
         "operationId": "post-meeting-checkins-links",
@@ -18460,6 +18557,101 @@
                   },
                   "required": [
                     "series"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/sync": {
+      "post": {
+        "operationId": "post-meeting-checkins-sync",
+        "summary": "POST /meeting-checkins/sync",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "calendar": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "unavailable"
+                      ]
+                    },
+                    "applied": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "link_id": {
+                            "type": "string"
+                          },
+                          "topic": {
+                            "type": "string"
+                          },
+                          "occurrence_date": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "moved",
+                              "restored"
+                            ]
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "link_id",
+                          "topic",
+                          "occurrence_date",
+                          "action",
+                          "date",
+                          "time"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "flags": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotMeetingCheckinSyncFlag"
+                      }
+                    }
+                  },
+                  "required": [
+                    "calendar",
+                    "applied",
+                    "flags"
                   ],
                   "additionalProperties": true
                 }
@@ -32875,8 +33067,8 @@
                     "skipped": {
                       "type": "string",
                       "enum": [
-                        "unplaced",
                         "unavailable",
+                        "unplaced",
                         "visibility"
                       ]
                     },
@@ -39253,6 +39445,8 @@
               "meeting.attendance_updated",
               "meeting_checkin.link_saved",
               "meeting_checkin.mapped",
+              "meeting_checkin.exception_set",
+              "meeting_checkin.exception_cleared",
               "meeting_attendance.nudged",
               "meeting.deleted",
               "slack.channel_naming_checked",
@@ -45952,6 +46146,9 @@
               }
             ]
           },
+          "exception": {
+            "$ref": "#/components/schemas/AdminBotMeetingCheckinException"
+          },
           "checkins": {
             "type": "array",
             "items": {
@@ -45963,13 +46160,20 @@
             "items": {
               "$ref": "#/components/schemas/AdminBotMeetingCheckin"
             }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinUpcoming"
+            }
           }
         },
         "required": [
           "link",
           "occurrence_date",
           "checkins",
-          "unmatched"
+          "unmatched",
+          "upcoming"
         ],
         "additionalProperties": true
       },
@@ -46032,6 +46236,18 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinException"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinScheduleEra"
+            }
           }
         },
         "required": [
@@ -46049,6 +46265,98 @@
           "created_by",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinException": {
+        "type": "object",
+        "properties": {
+          "occurrence_date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "moved"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "zoom_join_url": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "calendar"
+            ]
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "occurrence_date",
+          "kind",
+          "source",
+          "created_by",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinScheduleEra": {
+        "type": "object",
+        "properties": {
+          "until": {
+            "type": "string"
+          },
+          "weekday": {
+            "type": "number"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "every_weeks": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 2
+              },
+              {
+                "type": "number",
+                "const": 1
+              }
+            ]
+          },
+          "anchor_date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "weekday",
+          "weekdays",
+          "every_weeks",
+          "time",
+          "timezone"
         ],
         "additionalProperties": true
       },
@@ -46096,6 +46404,53 @@
           "display_name",
           "status",
           "checked_in_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinUpcoming": {
+        "type": "object",
+        "properties": {
+          "occurrence_date": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "weekday": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "moved",
+              "scheduled"
+            ]
+          },
+          "zoom_join_url": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "calendar"
+            ]
+          }
+        },
+        "required": [
+          "occurrence_date",
+          "date",
+          "weekday",
+          "time",
+          "starts_at",
+          "state"
         ],
         "additionalProperties": true
       },
@@ -46353,6 +46708,54 @@
         ],
         "additionalProperties": true
       },
+      "AdminBotMeetingCheckinSyncFlag": {
+        "type": "object",
+        "properties": {
+          "link_id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unscheduled_event",
+              "missing_event",
+              "schedule_mismatch",
+              "unscheduled_recording"
+            ]
+          },
+          "occurrence_date": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "calendar",
+              "recording"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "link_id",
+          "topic",
+          "kind",
+          "date",
+          "source",
+          "message"
+        ],
+        "additionalProperties": true
+      },
       "AdminBotMeetingListRow": {
         "type": "object",
         "properties": {
@@ -46370,6 +46773,9 @@
               "participant_report"
             ]
           },
+          "recording": {
+            "$ref": "#/components/schemas/AdminBotMeetingRecordingLinks"
+          },
           "started_at": {
             "type": "string"
           },
@@ -46381,9 +46787,6 @@
           },
           "duration_seconds": {
             "type": "number"
-          },
-          "recording": {
-            "$ref": "#/components/schemas/AdminBotMeetingRecordingLinks"
           },
           "snapshots": {
             "$ref": "#/components/schemas/AdminBotMeetingSnapshotState"
@@ -46462,9 +46865,9 @@
         "required": [
           "id",
           "source",
+          "recording",
           "started_at",
-          "topic",
-          "recording"
+          "topic"
         ],
         "additionalProperties": true
       },
@@ -49556,9 +49959,9 @@
             "type": "string",
             "enum": [
               "not_found",
+              "unavailable",
               "matched",
-              "review",
-              "unavailable"
+              "review"
             ]
           },
           "explanation": {
@@ -49634,9 +50037,9 @@
                   "type": "string",
                   "enum": [
                     "not_found",
+                    "unavailable",
                     "matched",
-                    "review",
-                    "unavailable"
+                    "review"
                   ]
                 },
                 "citation": {

@@ -292,6 +292,75 @@ export type MeetingCheckinLink = {
   timezone: string;
   window_before_min: number;
   window_after_min: number;
+  /** One-week moves and cancellations, by the day each meeting was scheduled for. */
+  exceptions?: MeetingCheckinException[];
+  /** Schedules before a permanent change, oldest first; each applies to days before `until`. */
+  history?: Array<{
+    until: string;
+    weekday: number;
+    weekdays?: number[];
+    every_weeks?: 1 | 2;
+    time: string;
+    timezone: string;
+  }>;
+};
+
+export type MeetingCheckinException = {
+  occurrence_date: string;
+  kind: "moved" | "cancelled";
+  date?: string;
+  time?: string;
+  zoom_join_url?: string;
+  /** An admin set it, or the lab calendar did (a later calendar read may replace it). */
+  source: "admin" | "calendar";
+  created_by: string;
+  created_at: string;
+};
+
+/** One of the next meetings: where and when it happens, after any move or cancellation. */
+export type MeetingCheckinUpcoming = {
+  occurrence_date: string;
+  date: string;
+  weekday: number;
+  time: string;
+  starts_at: string;
+  state: "scheduled" | "moved" | "cancelled";
+  zoom_join_url?: string;
+  source?: MeetingCheckinException["source"];
+};
+
+export type MeetingCheckinExceptionInput = {
+  topic: string;
+  occurrence_date: string;
+  kind: "moved" | "cancelled";
+  date?: string;
+  time?: string;
+  zoom_join_url?: string;
+};
+
+export type MeetingCheckinSyncFlag = {
+  link_id: string;
+  topic: string;
+  kind: "unscheduled_event" | "missing_event" | "schedule_mismatch" | "unscheduled_recording";
+  /** The scheduled meeting it is about, or the one it most likely stands in for. */
+  occurrence_date?: string;
+  date: string;
+  time?: string;
+  source: "calendar" | "recording";
+  message: string;
+};
+
+export type MeetingCheckinSyncResult = {
+  applied: Array<{
+    link_id: string;
+    topic: string;
+    occurrence_date: string;
+    action: "moved" | "restored";
+    date: string;
+    time: string;
+  }>;
+  flags: MeetingCheckinSyncFlag[];
+  calendar?: "read" | "unavailable";
 };
 
 export type MeetingCheckin = {
@@ -308,8 +377,12 @@ export type MeetingCheckin = {
 export type MeetingCheckinOverview = {
   link: MeetingCheckinLink | null;
   occurrence_date: string | null;
+  /** The shown day's move or cancellation, if it had one. */
+  exception?: MeetingCheckinException;
   checkins: MeetingCheckin[];
   unmatched: MeetingCheckin[];
+  /** The next meetings from today, with moves and cancellations applied. */
+  upcoming?: MeetingCheckinUpcoming[];
 };
 
 export type MeetingCheckinLinkInput = {
@@ -323,6 +396,8 @@ export type MeetingCheckinLinkInput = {
   timezone?: string;
   window_before_min?: number;
   window_after_min?: number;
+  /** A schedule change applies from this day; earlier meetings keep the old one. */
+  effective_from?: string;
 };
 
 /** A recorded series, with its link or a draft of one read off its recordings. */
@@ -380,6 +455,9 @@ export type MeetingCheckinBoard = {
   series?: MeetingCheckinSetupRow[];
   attendance?: MeetingCheckinAttendance;
   lastCreate?: MeetingCheckinCreateAll;
+  /** The last calendar check, and whether one is running. */
+  sync?: MeetingCheckinSyncResult;
+  syncing?: boolean;
   error?: string;
 };
 
@@ -392,7 +470,7 @@ export type MeetingCheckinEntries = Record<
 async function checkinCall<T>(
   baseUrl: string,
   path: string,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   sessionToken: string,
   body?: unknown,
 ): Promise<AuthResult<T>> {
@@ -473,6 +551,38 @@ export function mapMeetingCheckin(
     sessionToken,
     { member_id: memberId },
   );
+}
+
+/** Move one meeting (day, time, Zoom room) or cancel it; answers the series' refreshed overview. */
+export function setMeetingCheckinException(
+  input: MeetingCheckinExceptionInput,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(baseUrl, "/meeting-checkins/exceptions", "PUT", sessionToken, input);
+}
+
+/** Put one meeting back on its usual day and time. */
+export function clearMeetingCheckinException(
+  topic: string,
+  occurrenceDate: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins/exceptions?series=${encodeURIComponent(topic)}&date=${encodeURIComponent(occurrenceDate)}`,
+    "DELETE",
+    sessionToken,
+  );
+}
+
+/** Read the lab calendar against every link: apply clear moves, flag the rest. */
+export function syncMeetingCheckins(
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinSyncResult>> {
+  return checkinCall(baseUrl, "/meeting-checkins/sync", "POST", sessionToken, {});
 }
 
 // ---------------------------------------------------------------------------
