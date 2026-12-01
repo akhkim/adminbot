@@ -1998,6 +1998,9 @@ export type OutreachReadyReport = {
   skipped: Array<{ venue: string; reason: string }>;
 };
 
+/** #help-rec-letter-request, where recommendation-letter requesters are added on submit. */
+export const ADMINBOT_REC_LETTER_CHANNEL_ID = "C0BUBKRPS0Z";
+
 export class AdminBotService {
   constructor(
     private readonly store: AdminBotServiceStore = new AdminBotMemoryStore(),
@@ -2588,6 +2591,49 @@ export class AdminBotService {
       joined.push({ channel: theme.meetingChannel, theme: theme.id, member_id: member.id });
     }
     return { joined, skipped };
+  }
+
+  /**
+   * Add somebody who has just asked for recommendation letters to #help-rec-letter-request.
+   *
+   * That channel is where letter logistics get sorted out with whoever is writing them, and a
+   * requester who is not in it never sees the questions. Same contract as the theme-channel invites
+   * above: a T1 `slack.invite_to_channel` filed and fired without waiting, so the request is saved
+   * whether or not Slack answers, and a failed invite stays on record as a re-runnable proposal.
+   *
+   * Keyed on the person and the channel, so a second request collapses onto the first invite rather
+   * than filing another. Pinned by channel id, which survives a rename; ADMINBOT_REC_LETTER_CHANNEL_ID
+   * overrides it. A member with no Slack user id (or an email sitting where one should be) is
+   * skipped: there is nobody to invite.
+   */
+  private inviteToRecLetterChannel(member: AdminBotLabMember): void {
+    const slackUserId = member.slack_user_id?.trim() ?? "";
+    if (!/^[UW][A-Z0-9]{6,}$/u.test(slackUserId)) {
+      return;
+    }
+    const channel =
+      process.env.ADMINBOT_REC_LETTER_CHANNEL_ID?.trim() || ADMINBOT_REC_LETTER_CHANNEL_ID;
+    const proposed = this.createProposal({
+      type: "slack.invite_to_channel",
+      summary: `Add ${member.name} to #help-rec-letter-request (they requested recommendation letters)`,
+      target: {
+        service: "slack",
+        channel: "slack",
+        target: channel,
+        recipientMemberId: member.id,
+      },
+      proposed_payload: { channel, user_id: slackUserId },
+      rationale: "They submitted a recommendation letter request in AdminBot.",
+      undo_plan: "Leave the channel, or have an admin remove the member from it.",
+      idempotency_key: `rec-letter-channel:${member.id}:${channel}`,
+    });
+    if (!proposed.ok || proposed.payload.status !== "approved") {
+      return;
+    }
+    void this.execute(proposed.payload.id, { dry_run: false }).catch(() => {
+      // The proposal and its audit row stand, so an invite that did not land is visible and
+      // re-runnable rather than lost.
+    });
   }
 
   private prepareProposal(proposal: AdminBotActionProposal): AdminBotStoredProposal {
@@ -12771,6 +12817,9 @@ export class AdminBotService {
         ...(prepared.request.deadline_at ? { deadline_at: prepared.request.deadline_at } : {}),
       },
     });
+    if (prepared.request.kind === "recommendation_letters") {
+      this.inviteToRecLetterChannel(member);
+    }
     // Echoed back without the bytes the caller just sent us: the client has the files already, and
     // a submit that replied with 20MB of its own upload would double the cost of every send.
     return { ok: true, status: 201, payload: withoutAttachmentBytes(prepared.request) };
