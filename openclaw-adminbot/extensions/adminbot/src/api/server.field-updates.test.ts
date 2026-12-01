@@ -22,7 +22,7 @@ afterEach(async () => {
 
 /** The fake model: each test says what the sentence "means". */
 function fakeParser(answers: Record<string, ParsedFieldUpdate>) {
-  return vi.fn(async (text: string) => {
+  return vi.fn(async (text: string, _signal?: AbortSignal, _known?: unknown) => {
     const answer = answers[text];
     if (!answer) {
       throw new Error("model unavailable");
@@ -292,7 +292,7 @@ describe("plain-language field updates (web)", () => {
   });
 
   it("asks which person when the name matches several, then plans for the one picked", async () => {
-    const { call } = await startService();
+    const { call, parseFieldUpdate } = await startService();
     const first = (await (
       await call("/field-updates/plan", { text: "set Example's hours to 10" })
     ).json()) as Planned;
@@ -311,6 +311,11 @@ describe("plain-language field updates (web)", () => {
     ).json()) as Planned;
     expect(picked.status).toBe("planned");
     expect(picked.subject.id).toBe("bob");
+    // The parser is told the record is already chosen, so it does not ask which one.
+    expect(parseFieldUpdate.mock.calls.at(-1)?.[2]).toEqual({
+      kind: "member",
+      label: expect.stringContaining("Example"),
+    });
   });
 
   it("updates a paper through the paper save", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminBotLabMember, AdminBotPaperRecord } from "../../contracts/actions.js";
 import { coerceFieldValue, findField } from "./catalog.js";
-import { readParsedFieldUpdate } from "./parse.js";
+import { dropSubjectNoise, readParsedFieldUpdate } from "./parse.js";
 import { draftFieldUpdate, driftedFields } from "./plan.js";
 import { resolveMember, resolvePaper } from "./resolve.js";
 
@@ -136,5 +136,18 @@ describe("readParsedFieldUpdate", () => {
         '{"subject_kind":"member","subject":"Ada","changes":[{"field":"x","op":"delete","value":""}],"unclear":[]}',
       ),
     ).toThrow();
+  });
+});
+
+describe("dropSubjectNoise", () => {
+  it("drops the model's 'which record' complaints and keeps real ones", () => {
+    expect(
+      dropSubjectNoise([
+        "The specific paper title or short name is not provided",
+        "The specific paper title or alias to update is not explicitly stated in the sentence.",
+        "The sentence refers to 'this' paper without providing the specific title or short name to identify the record.",
+        "The exact Springer journal is not given.",
+      ]),
+    ).toEqual(["The exact Springer journal is not given."]);
   });
 });
