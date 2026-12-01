@@ -220,8 +220,8 @@ export function renderAdminPanelsSurface(state: AppViewState, scope: AdminBotSur
           onGenerateReimbursement: () => void generateAdminBotReimbursement(state),
           onResetReimbursement: () => resetAdminBotReimbursement(state),
           onReimbursementFunderChange: (funder) => setAdminBotReimbursementFunder(state, funder),
-          onSubmitReimbursement: () => {
-            void submitAdminBotReimbursement(state).finally(() => requestHostUpdate?.());
+          onSubmitReimbursement: (route) => {
+            void submitAdminBotReimbursement(state, route).finally(() => requestHostUpdate?.());
           },
           memberNudge: state.adminBotMemberNudge,
           blockerSort: state.adminBotBlockerSort,

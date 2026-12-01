@@ -10079,6 +10079,19 @@ details[open] > .ov-expandable-toggle::after {
   font-size: 0.9em;
 }
 
+.adminbot-reimbursement-submit__ask {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* The Concur steps are instructions to follow, not a status, so plain text in the body colour. */
+.adminbot-reimbursement-sent__steps {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  font: inherit;
+  color: var(--text);
+}
+
 .adminbot-reimbursement-workspace {
   display: grid;
   grid-template-columns: minmax(320px, 0.9fr) minmax(420px, 1.1fr);

@@ -59,6 +59,7 @@ import type {
   AdminBotPaperSaveInput,
   AdminBotPaperStep,
   AdminBotSensitiveInfoRecord,
+  AdminBotReimbursementClaimantRoute,
   AdminBotReimbursementState,
   AdminBotSettings,
   AdminBotStandingMeetingsState,
@@ -317,7 +318,7 @@ export type AdminBotProps = {
   onReimbursementFunderChange: (
     funder: import("../../../../../extensions/adminbot/src/contracts/reimbursement-rules.js").AdminBotReimbursementFunder,
   ) => void;
-  onSubmitReimbursement: () => void;
+  onSubmitReimbursement: (route?: AdminBotReimbursementClaimantRoute) => void;
   memberNudge: AdminBotMemberNudgeState;
   onNudgeChannelChange: (channel: MemberNudgeChannel) => void;
   onNudgeMessageChange: (message: string) => void;
