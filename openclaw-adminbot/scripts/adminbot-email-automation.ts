@@ -35,6 +35,7 @@ import {
   GMAIL_SCAN_DEFAULT_LOOKBACK_MS,
   gmailScanQuery,
   type EmailReplyPurpose,
+  type ModelCalendarRequest,
   type ModelClassification,
   type ModelEmailDraft,
   type ModelImage,
@@ -1183,7 +1184,17 @@ async function extractCalendarRequest(
   google: GoogleClient,
 ): Promise<{ calendar: "personal" | "lab"; events: CalendarEvent[] }> {
   const images = await google.imageAttachments(message);
-  const request = await model.calendar(message, images);
+  return calendarEventsFromRequest(await model.calendar(message, images));
+}
+
+/**
+ * The model's calendar request with every event's times placed in the right zones. Exported so
+ * the replay harness (adminbot-calendar-email-replay.ts) runs the same step a live pass does.
+ */
+export function calendarEventsFromRequest(request: ModelCalendarRequest): {
+  calendar: "personal" | "lab";
+  events: CalendarEvent[];
+} {
   // The personal calendar is kept in Toronto time (see the calendar-email skill), and so is the lab
   // calendar; an event with no zone and no place is read in that zone and says so in its notes.
   const events = request.events

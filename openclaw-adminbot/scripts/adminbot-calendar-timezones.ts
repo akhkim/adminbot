@@ -227,6 +227,69 @@ function localDate(utcMs: number, zone: string): string {
   return formatInZone(utcMs, zone).slice(0, 10);
 }
 
+/** Whole local days from `fromDate` to `toDate` (YYYY-MM-DD each). */
+function dayDifference(fromDate: string, toDate: string): number {
+  return Math.round((Date.parse(toDate) - Date.parse(fromDate)) / DAY);
+}
+
+/** "06:40", or "06:40+1" / "06:55-1" when the local date differs from the reference date. */
+function clockWithDayMark(utcMs: number, zone: string, referenceDate: string): string {
+  const days = dayDifference(referenceDate, localDate(utcMs, zone));
+  const mark = days === 0 ? "" : days > 0 ? `+${days}` : `${days}`;
+  return `${localClock(utcMs, zone)}${mark}`;
+}
+
+/** "Mexico City time", "UTC+02:00", "UTC": how a person names the zone in one glance. */
+export function zoneDisplayName(zone: string): string {
+  if (zone === "UTC" || zone === "Etc/UTC") {
+    return "UTC";
+  }
+  const fixed = /^Etc\/GMT([+-])(\d{1,2})$/u.exec(zone);
+  if (fixed) {
+    // POSIX Etc names are sign-inverted: Etc/GMT-2 is UTC+2.
+    const hours = Number(fixed[2]) * (fixed[1] === "-" ? 1 : -1);
+    return `UTC${formatOffset(hours * 60)}`;
+  }
+  const city = zone.split("/").at(-1)?.replaceAll("_", " ") ?? zone;
+  return `${city} time`;
+}
+
+type DisplayEnd = { utcMs: number; zone: string; airport?: string };
+
+/**
+ * The lines that open a created event's description, so whoever checks it reads both local
+ * times without converting: "Departs MEX 18:05 Mexico City time · Arrives YYZ 00:20+1 Toronto
+ * time", then the same span in the calendar's zone, which is what the calendar grid shows.
+ * Empty for an event wholly in the calendar's zone: the grid already says everything.
+ */
+export function localTimesLines(
+  start: DisplayEnd,
+  end: DisplayEnd,
+  calendarZone: string,
+  journey: boolean,
+): string[] {
+  if (!journey && start.zone === calendarZone && end.zone === calendarZone) {
+    return [];
+  }
+  const travelling = journey || start.zone !== end.zone;
+  const startDate = localDate(start.utcMs, start.zone);
+  const side = (verb: string, at: DisplayEnd, clock: string) =>
+    [verb, at.airport, clock, zoneDisplayName(at.zone)].filter(Boolean).join(" ");
+  const lines = [
+    [
+      side(travelling ? "Departs" : "Starts", start, localClock(start.utcMs, start.zone)),
+      side(travelling ? "Arrives" : "Ends", end, clockWithDayMark(end.utcMs, end.zone, startDate)),
+    ].join(" · "),
+  ];
+  if (start.zone !== calendarZone || end.zone !== calendarZone) {
+    const calendarStartDate = localDate(start.utcMs, calendarZone);
+    lines.push(
+      `On the calendar (${zoneDisplayName(calendarZone)}): ${localClock(start.utcMs, calendarZone)} – ${clockWithDayMark(end.utcMs, calendarZone, calendarStartDate)}`,
+    );
+  }
+  return lines;
+}
+
 type Abbreviation = {
   /** Zones the abbreviation names, the usual reading first. */
   zones: string[];
@@ -537,13 +600,17 @@ export function resolveCalendarEvent(
     confirmations.push(
       `The end time as written (${localClock(placedEnd.utcMs, endZone.zone)}) is before the start, so it was moved to the next day (${localDate(placedEnd.utcMs, endZone.zone)}).`,
     );
-  } else if (
-    isFlight &&
-    localDate(placedEnd.utcMs, endZone.zone) > localDate(placedStart.utcMs, startZone.zone)
-  ) {
-    confirmations.push(
-      `Overnight flight: arrives ${localDate(placedEnd.utcMs, endZone.zone)} at ${localClock(placedEnd.utcMs, endZone.zone)} ${endZone.zone} time, the day after departure.`,
+  } else if (isFlight) {
+    const days = dayDifference(
+      localDate(placedStart.utcMs, startZone.zone),
+      localDate(placedEnd.utcMs, endZone.zone),
     );
+    if (days > 0) {
+      // A red-eye across the date line lands two local days later; say how many, not "the next".
+      confirmations.push(
+        `Overnight flight: arrives ${localDate(placedEnd.utcMs, endZone.zone)} at ${localClock(placedEnd.utcMs, endZone.zone)} ${endZone.zone} time, ${days === 1 ? "the day after departure" : `${days} days after the departure date`}.`,
+      );
+    }
   }
 
   for (const [label, placed, zone] of [
@@ -577,13 +644,21 @@ export function resolveCalendarEvent(
     }
   }
 
-  const description = confirmations.length
-    ? [
-        "⚠ Please confirm the times:",
-        ...confirmations.map((line) => `- ${line}`),
-        ...(base.description ? ["", base.description] : []),
-      ].join("\n")
-    : base.description;
+  const blocks = [
+    localTimesLines(
+      { utcMs: placedStart.utcMs, zone: startZone.zone, airport: startZone.airport },
+      { utcMs: placedEnd.utcMs, zone: endZone.zone, airport: endZone.airport },
+      defaultZone,
+      isFlight,
+    ),
+    confirmations.length
+      ? ["⚠ Please confirm the times:", ...confirmations.map((line) => `- ${line}`)]
+      : [],
+    base.description ? [base.description] : [],
+  ].filter((block) => block.length > 0);
+  const description = blocks.length
+    ? blocks.map((block) => block.join("\n")).join("\n\n")
+    : undefined;
 
   return {
     event: {

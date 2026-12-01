@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { AIRPORT_TIME_ZONES, airportTimeZone } from "../../scripts/adminbot-airport-time-zones.js";
 import {
+  localTimesLines,
   parseWallClock,
   placeWallClock,
   resolveCalendarEvent,
   validTimeZone,
+  zoneDisplayName,
   type ExtractedCalendarEvent,
 } from "../../scripts/adminbot-calendar-timezones.js";
 
@@ -60,7 +62,15 @@ describe("flights", () => {
     expect(confirmations).toEqual([
       "Overnight flight: arrives 2027-01-16 at 08:00 Europe/Zurich time, the day after departure.",
     ]);
-    expect(event.description).toMatch(/^⚠ Please confirm the times:\n- Overnight flight/u);
+    expect(event.description).toBe(
+      [
+        "Departs YYZ 18:15 Toronto time · Arrives ZRH 08:00+1 Zurich time",
+        "On the calendar (Toronto time): 18:15 – 02:00+1",
+        "",
+        "⚠ Please confirm the times:",
+        "- Overnight flight: arrives 2027-01-16 at 08:00 Europe/Zurich time, the day after departure.",
+      ].join("\n"),
+    );
   });
 
   it("Toronto → Zurich with the +1 dropped and Toronto's zone on both ends", () => {
@@ -106,7 +116,13 @@ describe("flights", () => {
       "end: model wrote UTC-04:00, America/Toronto is UTC-05:00 then",
     ]);
     expect(confirmations).toEqual([]);
-    expect(event.description).toBeUndefined();
+    // Both local clocks, then the arrival as the Toronto calendar shows it (start is already 07:00 there).
+    expect(event.description).toBe(
+      [
+        "Departs ZRH 13:00 Zurich time · Arrives YYZ 16:20 Toronto time",
+        "On the calendar (Toronto time): 07:00 – 16:20",
+      ].join("\n"),
+    );
   });
 
   it("a connection through London keeps the layover airport in London's zone", () => {
@@ -317,7 +333,14 @@ describe("meetings", () => {
     );
     expect(event.start).toBe("2027-02-10T15:00:00+01:00");
     expect(confirmations).toEqual([]);
-    expect(event.description).toBe("Bring the slides.");
+    expect(event.description).toBe(
+      [
+        "Starts 15:00 Zurich time · Ends 16:00 Zurich time",
+        "On the calendar (Toronto time): 09:00 – 10:00",
+        "",
+        "Bring the slides.",
+      ].join("\n"),
+    );
   });
 
   it("an offset the email states is used as written", () => {
@@ -361,5 +384,41 @@ describe("airport table", () => {
     }
     expect(airportTimeZone("zrh")).toBe("Europe/Zurich");
     expect(airportTimeZone("XXX")).toBeUndefined();
+  });
+});
+
+describe("times shown in the description", () => {
+  it("names zones the way a reader says them", () => {
+    expect(zoneDisplayName("America/Mexico_City")).toBe("Mexico City time");
+    expect(zoneDisplayName("America/Argentina/Buenos_Aires")).toBe("Buenos Aires time");
+    expect(zoneDisplayName("UTC")).toBe("UTC");
+  });
+
+  it("marks an arrival on a later or earlier local day", () => {
+    const depart = Date.parse("2027-01-15T07:40:00Z"); // 23:40 Vancouver on the 14th
+    const arrive = Date.parse("2027-01-15T22:30:00Z"); // 09:30 Sydney on the 16th
+    expect(
+      localTimesLines(
+        { utcMs: depart, zone: "America/Vancouver", airport: "YVR" },
+        { utcMs: arrive, zone: "Australia/Sydney", airport: "SYD" },
+        TORONTO,
+        true,
+      ),
+    ).toEqual([
+      "Departs YVR 23:40 Vancouver time · Arrives SYD 09:30+2 Sydney time",
+      "On the calendar (Toronto time): 02:40 – 17:30",
+    ]);
+  });
+
+  it("adds nothing for an ordinary event in the calendar's own zone", () => {
+    const start = Date.parse("2027-02-10T20:00:00Z");
+    expect(
+      localTimesLines(
+        { utcMs: start, zone: TORONTO },
+        { utcMs: start + 3_600_000, zone: TORONTO },
+        TORONTO,
+        false,
+      ),
+    ).toEqual([]);
   });
 });
