@@ -5,6 +5,7 @@
 // The server is the gate (extensions/adminbot/src/api/routes/practice.ts); nothing here decides
 // whether a request is sent. This only shows the member what the server will do.
 import { loadSettings } from "../../storage.ts";
+import { memberAuthHeaders } from "../api/device-clock.ts";
 import { loadStoredMemberSession, resolveAdminBotBaseUrl } from "../auth/session.ts";
 
 export type PracticeChecklistItem = { id: string; label: string; done: boolean };
@@ -122,7 +123,7 @@ async function call(
     const response = await pageFetch(`${current.baseUrl}${path}`, {
       method,
       headers: {
-        Authorization: `Bearer ${current.token}`,
+        ...memberAuthHeaders(current.token),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
