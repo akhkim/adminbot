@@ -158,9 +158,13 @@ describe("scanHotelReceiptText", () => {
   });
 
   it("reads European decimals in the balance", () => {
-    const scan = scanHotelReceiptText(GOOD_FOLIO.replace("Balance Due                               0.00", "Saldo 0,00"));
+    const scan = scanHotelReceiptText(
+      GOOD_FOLIO.replace("Balance Due                               0.00", "Saldo 0,00"),
+    );
     expect(scan.problems.paid_in_full).toBeUndefined();
-    const owing = scanHotelReceiptText(GOOD_FOLIO.replace("Balance Due                               0.00", "Saldo 1.234,56"));
+    const owing = scanHotelReceiptText(
+      GOOD_FOLIO.replace("Balance Due                               0.00", "Saldo 1.234,56"),
+    );
     expect(owing.problems.paid_in_full).toMatch(/1\.234,56/u);
   });
 });

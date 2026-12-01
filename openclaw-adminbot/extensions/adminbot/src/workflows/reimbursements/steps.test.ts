@@ -128,7 +128,10 @@ describe("evaluateClaim", () => {
     const claim = newReimbursementClaim({ id: "c1", memberId: "m1", now: NOW });
     const funder = evaluateClaimStep(claim, "funder", CONTEXT);
     expect(funder.can_confirm).toBe(false);
-    expect(funder.items.map((item) => item.key)).toEqual(["field:funder", "question:grant_restricted"]);
+    expect(funder.items.map((item) => item.key)).toEqual([
+      "field:funder",
+      "question:grant_restricted",
+    ]);
     // Without a funder there is no ruleset, so the expense steps show no rules yet.
     expect(evaluateClaimStep(claim, "hotel", CONTEXT).items).toEqual([]);
   });
@@ -172,13 +175,15 @@ describe("evaluateClaim", () => {
   it("requires a gate question answered before the step confirms", () => {
     const claim = applyClaimPatch(readyDcsClaim(), { answers: { premium_cabin: null } }, CONTEXT);
     const flights = evaluateClaimStep(claim, "flights", CONTEXT);
-    expect(flights.items.find((item) => item.key === "question:premium_cabin")?.resolved).toBe(false);
+    expect(flights.items.find((item) => item.key === "question:premium_cabin")?.resolved).toBe(
+      false,
+    );
     expect(flights.can_confirm).toBe(false);
     // Answering yes brings in the rule it gates.
     const premium = applyClaimPatch(claim, { answers: { premium_cabin: true } }, CONTEXT);
-    expect(
-      evaluateClaimStep(premium, "flights", CONTEXT).items.map((item) => item.key),
-    ).toContain("rule:R2.6");
+    expect(evaluateClaimStep(premium, "flights", CONTEXT).items.map((item) => item.key)).toContain(
+      "rule:R2.6",
+    );
   });
 
   it("checks the trip fields", () => {
@@ -225,13 +230,22 @@ describe("hotel receipts on the hotel step", () => {
   it("lets a written justification resolve a folio the member cannot get", () => {
     const missing = applyClaimPatch(
       readyDcsClaim(),
-      { expenses: [FLIGHT, { ...HOTEL, hotel: { facts: { ...HOTEL.hotel!.facts, taxes_shown: false } } }] },
+      {
+        expenses: [
+          FLIGHT,
+          { ...HOTEL, hotel: { facts: { ...HOTEL.hotel!.facts, taxes_shown: false } } },
+        ],
+      },
       CONTEXT,
     );
     expect(evaluateClaimStep(missing, "hotel", CONTEXT).can_confirm).toBe(false);
     const explained = applyClaimPatch(
       missing,
-      { justifications: { "receipt:h1:folio": "  The hotel is tax-exempt for university guests.  " } },
+      {
+        justifications: {
+          "receipt:h1:folio": "  The hotel is tax-exempt for university guests.  ",
+        },
+      },
       CONTEXT,
     );
     const hotel = evaluateClaimStep(explained, "hotel", CONTEXT);
@@ -272,7 +286,11 @@ describe("returned reasons", () => {
     const returned = hotel.items.find((item) => item.key === "returned:r1")!;
     expect(returned.title).toMatch(/one total/u);
     expect(hotel.can_confirm).toBe(false);
-    expect(evaluateClaimStep(claim, "flights", { ...CONTEXT, returnReasons: reasons }).items.map((item) => item.key)).not.toContain("returned:r1");
+    expect(
+      evaluateClaimStep(claim, "flights", { ...CONTEXT, returnReasons: reasons }).items.map(
+        (item) => item.key,
+      ),
+    ).not.toContain("returned:r1");
     const acknowledged = applyClaimPatch(claim, { acknowledged: { "returned:r1": true } }, CONTEXT);
     expect(
       evaluateClaimStep(acknowledged, "hotel", { ...CONTEXT, returnReasons: reasons }).can_confirm,

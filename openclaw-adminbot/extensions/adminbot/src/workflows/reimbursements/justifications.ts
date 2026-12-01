@@ -25,14 +25,19 @@ export function collectJustifications(
   return evaluations.flatMap((evaluation) =>
     evaluation.items
       .filter((item) => !item.passes && item.justification)
-      .map((item) => ({
-        step: evaluation.step,
-        step_title: reimbursementStep(evaluation.step).title,
-        key: item.key,
-        ...(item.rule_id ? { rule_id: item.rule_id } : {}),
-        check: item.title,
-        text: item.justification!,
-      })),
+      .map((item) => {
+        const entry: ReimbursementJustificationEntry = {
+          step: evaluation.step,
+          step_title: reimbursementStep(evaluation.step).title,
+          key: item.key,
+          check: item.title,
+          text: item.justification!,
+        };
+        if (item.rule_id) {
+          entry.rule_id = item.rule_id;
+        }
+        return entry;
+      }),
   );
 }
 

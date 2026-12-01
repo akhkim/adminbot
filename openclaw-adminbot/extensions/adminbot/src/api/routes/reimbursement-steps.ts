@@ -1,3 +1,5 @@
+import type { ReimbursementClaimPatch } from "../../contracts/reimbursement-steps.js";
+import type { ReimbursementStepsViewer } from "../../kernel/service.reimbursement-steps.js";
 // The step-by-step reimbursement prep (kernel/service.reimbursement-steps.ts).
 //
 // Members work on their own claims; the service answers 404 for anybody else's. The library
@@ -5,10 +7,14 @@
 // step shows it, and changed only from an admin's own session: the service token has no business
 // choosing which receipts members are told are good.
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
-import type { ReimbursementClaimPatch } from "../../contracts/reimbursement-steps.js";
-import type { ReimbursementStepsViewer } from "../../kernel/service.reimbursement-steps.js";
 import { APPROVED_EXAMPLE_MAX_BYTES } from "../../workflows/reimbursements/approved-examples.js";
-import { readJson, readJsonOrEmpty, readRecord, sendJson, sendServiceResult } from "../server.http.js";
+import {
+  readJson,
+  readJsonOrEmpty,
+  readRecord,
+  sendJson,
+  sendServiceResult,
+} from "../server.http.js";
 import { adminSessionOnly, isPrivileged, memberOnly } from "./guards.js";
 import { del, get, post, put, type Route } from "./router.js";
 
@@ -54,7 +60,9 @@ export const reimbursementStepsRoutes: readonly Route[] = [
   put(
     /^\/reimbursement-claims\/([^/]+)$/u,
     memberOnly(async ({ req, res, principal, ctx, params }) => {
-      const body = readRecord(await readJson(req, CLAIM_BODY_LIMIT_BYTES)) as ReimbursementClaimPatch;
+      const body = readRecord(
+        await readJson(req, CLAIM_BODY_LIMIT_BYTES),
+      ) as ReimbursementClaimPatch;
       sendServiceResult(
         res,
         ctx.service.reimbursementSteps().updateClaim(params[1]!, body, viewer(principal)),

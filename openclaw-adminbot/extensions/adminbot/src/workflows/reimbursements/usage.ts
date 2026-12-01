@@ -32,7 +32,10 @@ export function buildReimbursementUsageReport(
       finishedClaims.add(event.claim_id);
       furthestByClaim.set(event.claim_id, REIMBURSEMENT_STEP_IDS.length - 1);
     } else if (reached >= 0) {
-      furthestByClaim.set(event.claim_id, Math.max(furthestByClaim.get(event.claim_id) ?? 0, reached));
+      furthestByClaim.set(
+        event.claim_id,
+        Math.max(furthestByClaim.get(event.claim_id) ?? 0, reached),
+      );
     }
     if (event.kind === "draft_opened") {
       draftsOpened += 1;
@@ -65,12 +68,14 @@ export function buildReimbursementUsageReport(
   const rows = [...members.values()].map(({ claims, finished, ...row }): ReimbursementUsageRow => {
     const open = [...claims].filter((claim) => !finished.has(claim));
     const furthest = Math.max(-1, ...open.map((claim) => furthestByClaim.get(claim) ?? 0));
-    return {
-      ...row,
+    const counted: ReimbursementUsageRow = Object.assign(row, {
       claims_started: claims.size,
       claims_finished: finished.size,
-      ...(furthest >= 0 ? { furthest_step: REIMBURSEMENT_STEP_IDS[furthest] } : {}),
-    };
+    });
+    if (furthest >= 0) {
+      counted.furthest_step = REIMBURSEMENT_STEP_IDS[furthest];
+    }
+    return counted;
   });
   rows.sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at));
 

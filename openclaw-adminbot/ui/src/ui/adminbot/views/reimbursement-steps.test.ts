@@ -20,7 +20,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function claimView(change: Partial<ReimbursementClaim> = {}, financeEmail = ""): ReimbursementClaimView {
+function claimView(
+  change: Partial<ReimbursementClaim> = {},
+  financeEmail = "",
+): ReimbursementClaimView {
   const claim = {
     ...newReimbursementClaim({
       id: "rc_synthetic",
@@ -81,17 +84,25 @@ it("offers to start a claim, then opens it on the first step", async () => {
     }
     return json({ error: { message: "unexpected" } }, 500);
   });
-  expect(root.querySelector("[data-testid=reimbursement-empty]")?.textContent).toContain("No claims yet");
+  expect(root.querySelector("[data-testid=reimbursement-empty]")?.textContent).toContain(
+    "No claims yet",
+  );
   expect(root.querySelector("adminbot-reimbursement-library")).toBeNull();
 
   (root.querySelector("[data-testid=reimbursement-start]") as HTMLButtonElement).click();
   await vi.waitFor(() =>
-    expect(root.querySelector("[data-testid=reimbursement-step-title]")?.textContent).toBe("Who is paying"),
+    expect(root.querySelector("[data-testid=reimbursement-step-title]")?.textContent).toBe(
+      "Who is paying",
+    ),
   );
   await el.updateComplete;
-  expect(calls.map((call) => `${call.method} ${call.path}`)).toContain("POST /reimbursement-claims");
+  expect(calls.map((call) => `${call.method} ${call.path}`)).toContain(
+    "POST /reimbursement-claims",
+  );
   // No Back on the first step, and the funder check is listed as open.
-  expect([...root.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Back")).toBe(false);
+  expect(
+    [...root.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Back"),
+  ).toBe(false);
   expect(root.querySelector("[data-testid=reimbursement-checks] li.open")).not.toBeNull();
 });
 
@@ -99,7 +110,18 @@ it("keeps the step and says why when 'Is this correct?' is refused", async () =>
   const view = claimView();
   const { el, root } = await mount((method, path) => {
     if (method === "GET" && path === "/reimbursement-claims") {
-      return json({ ...EMPTY, claims: [{ id: view.claim.id, title: "Untitled claim", current_step: "funder", confirmed_steps: 0, updated_at: NOW.toISOString() }] });
+      return json({
+        ...EMPTY,
+        claims: [
+          {
+            id: view.claim.id,
+            title: "Untitled claim",
+            current_step: "funder",
+            confirmed_steps: 0,
+            updated_at: NOW.toISOString(),
+          },
+        ],
+      });
     }
     if (method === "GET" && path === `/reimbursement-claims/${view.claim.id}`) {
       return json(view);
@@ -110,11 +132,15 @@ it("keeps the step and says why when 'Is this correct?' is refused", async () =>
     return json({ error: { message: "unexpected" } }, 500);
   });
   (root.querySelector("[data-testid=reimbursement-claims] button") as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(root.querySelector("[data-testid=reimbursement-confirm]")).not.toBeNull());
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-confirm]")).not.toBeNull(),
+  );
   (root.querySelector("[data-testid=reimbursement-confirm]") as HTMLButtonElement).click();
   await vi.waitFor(() => expect(root.querySelector(".error")?.textContent).toContain("still need"));
   await el.updateComplete;
-  expect(root.querySelector("[data-testid=reimbursement-step-title]")?.textContent).toBe("Who is paying");
+  expect(root.querySelector("[data-testid=reimbursement-step-title]")?.textContent).toBe(
+    "Who is paying",
+  );
 });
 
 it("saves a funder choice as a partial PUT and redraws from the answer", async () => {
@@ -122,7 +148,18 @@ it("saves a funder choice as a partial PUT and redraws from the answer", async (
   const chosen = claimView({ funder: "DCS" });
   const { el, calls, root } = await mount((method, path) => {
     if (method === "GET" && path === "/reimbursement-claims") {
-      return json({ ...EMPTY, claims: [{ id: view.claim.id, title: "Untitled claim", current_step: "funder", confirmed_steps: 0, updated_at: NOW.toISOString() }] });
+      return json({
+        ...EMPTY,
+        claims: [
+          {
+            id: view.claim.id,
+            title: "Untitled claim",
+            current_step: "funder",
+            confirmed_steps: 0,
+            updated_at: NOW.toISOString(),
+          },
+        ],
+      });
     }
     if (method === "GET") {
       return json(view);
@@ -148,7 +185,18 @@ it("opens the Gmail draft, records it, and warns when no finance address is set"
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   const { calls, root } = await mount((method, path) => {
     if (method === "GET" && path === "/reimbursement-claims") {
-      return json({ ...EMPTY, claims: [{ id: view.claim.id, title: "Trip", current_step: "review", confirmed_steps: 8, updated_at: NOW.toISOString() }] });
+      return json({
+        ...EMPTY,
+        claims: [
+          {
+            id: view.claim.id,
+            title: "Trip",
+            current_step: "review",
+            confirmed_steps: 8,
+            updated_at: NOW.toISOString(),
+          },
+        ],
+      });
     }
     if (method === "GET") {
       return json(view);
@@ -159,12 +207,16 @@ it("opens the Gmail draft, records it, and warns when no finance address is set"
     return json({ error: { message: "unexpected" } }, 500);
   });
   (root.querySelector("[data-testid=reimbursement-claims] button") as HTMLButtonElement).click();
-  await vi.waitFor(() => expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).not.toBeNull());
+  await vi.waitFor(() =>
+    expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).not.toBeNull(),
+  );
   expect(root.textContent).toContain("No finance address is set yet");
   (root.querySelector("[data-testid=reimbursement-open-gmail]") as HTMLButtonElement).click();
   expect(open).toHaveBeenCalledWith(view.draft.gmail_url, "_blank", "noopener");
   await vi.waitFor(() =>
-    expect(calls.some((call) => call.path.endsWith("/draft-opened") && call.method === "POST")).toBe(true),
+    expect(
+      calls.some((call) => call.path.endsWith("/draft-opened") && call.method === "POST"),
+    ).toBe(true),
   );
 });
 
@@ -174,11 +226,19 @@ it("shows the setup section to admins only", async () => {
       return json({ ...EMPTY, admin: true });
     }
     if (path === "/reimbursement-usage") {
-      return json({ members: [], funnel: [], claims_started: 0, claims_finished: 0, drafts_opened: 0 });
+      return json({
+        members: [],
+        funnel: [],
+        claims_started: 0,
+        claims_finished: 0,
+        drafts_opened: 0,
+      });
     }
     return json({ examples: [], return_reasons: [], config: { finance_email: "" } });
   });
-  await vi.waitFor(() => expect(root.querySelector("adminbot-reimbursement-library")).not.toBeNull());
+  await vi.waitFor(() =>
+    expect(root.querySelector("adminbot-reimbursement-library")).not.toBeNull(),
+  );
   const library = root.querySelector("adminbot-reimbursement-library") as HTMLElement & {
     updateComplete: Promise<unknown>;
   };
@@ -192,13 +252,25 @@ it("asks hotel questions only of claims with a hotel, and lists open checks firs
   const hotelQuestions = (expenses: ReimbursementClaim["expenses"]) =>
     visibleQuestions("hotel", expenses).map((question) => question.flag);
   const hotel = [
-    { id: "ex_1", category: "hotel" as const, date: "2026-11-02", description: "Hotel", amount: 300, currency: "CAD", receipt_name: "hotel.pdf" },
+    {
+      id: "ex_1",
+      category: "hotel" as const,
+      date: "2026-11-02",
+      description: "Hotel",
+      amount: 300,
+      currency: "CAD",
+      receipt_name: "hotel.pdf",
+    },
   ];
-  expect(hotelQuestions(hotel).length).toBeGreaterThanOrEqual(hotelQuestions(withoutHotel.claim.expenses).length);
+  expect(hotelQuestions(hotel).length).toBeGreaterThanOrEqual(
+    hotelQuestions(withoutHotel.claim.expenses).length,
+  );
   const funder = withoutHotel.evaluations.find((entry) => entry.step === "funder")!;
   const ordered = orderedItems(funder);
   const firstResolved = ordered.findIndex((item) => item.resolved);
-  expect(firstResolved === -1 || ordered.slice(firstResolved).every((item) => item.resolved)).toBe(true);
+  expect(firstResolved === -1 || ordered.slice(firstResolved).every((item) => item.resolved)).toBe(
+    true,
+  );
 });
 
 it("counts where claims stop between steps", () => {

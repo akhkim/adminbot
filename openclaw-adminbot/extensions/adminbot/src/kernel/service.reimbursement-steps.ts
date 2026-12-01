@@ -150,12 +150,9 @@ export class ReimbursementStepsService {
         evaluations,
         financeEmail: records.config().finance_email,
       }),
-      justifications: collectJustifications(evaluations).map(({ step, check, rule_id, text }) => ({
-        step,
-        check,
-        ...(rule_id ? { rule_id } : {}),
-        text,
-      })),
+      justifications: collectJustifications(evaluations).map(({ step, check, rule_id, text }) =>
+        rule_id ? { step, check, rule_id, text } : { step, check, text },
+      ),
     };
   }
 
@@ -304,12 +301,13 @@ export class ReimbursementStepsService {
     if (!viewer.admin) {
       return fail(403, ADMIN_ONLY);
     }
-    return this.records.deleteExample(id)
-      ? ok({ deleted: true })
-      : fail(404, "No such example.");
+    return this.records.deleteExample(id) ? ok({ deleted: true }) : fail(404, "No such example.");
   }
 
-  addReturnReason(raw: unknown, viewer: ReimbursementStepsViewer): Result<ReimbursementReturnReason> {
+  addReturnReason(
+    raw: unknown,
+    viewer: ReimbursementStepsViewer,
+  ): Result<ReimbursementReturnReason> {
     if (!viewer.admin) {
       return fail(403, ADMIN_ONLY);
     }
@@ -357,4 +355,3 @@ export class ReimbursementStepsService {
     return ok(buildReimbursementUsageReport(this.records.listEvents()));
   }
 }
-

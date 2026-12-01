@@ -660,7 +660,6 @@ import {
   writePiReviewAck,
 } from "./service.pi-review.js";
 import { PosterPrintingService } from "./service.poster-printing.js";
-import { ReimbursementStepsService } from "./service.reimbursement-steps.js";
 import {
   sweepProfessorDigest,
   type ProfessorDigestSweepResult,
@@ -676,6 +675,7 @@ import {
   sweepRecLetterOverdueConfirmations,
   undoLetterConfirmation,
 } from "./service.rec-letter-overdue.js";
+import { ReimbursementStepsService } from "./service.reimbursement-steps.js";
 import { ScheduledMemberChangeService } from "./service.scheduled-member-changes.js";
 import { runSlackRosterSync, type SlackRosterSyncOptions } from "./service.slack-roster-sync.js";
 import {

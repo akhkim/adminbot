@@ -10,8 +10,16 @@ describe.each([
 ])("reimbursement steps store (%s)", (_name, make) => {
   it("keeps claims per member, newest first", () => {
     const store = make();
-    const older = newReimbursementClaim({ id: "rc_1", memberId: "m1", now: new Date("2026-11-01T00:00:00Z") });
-    const newer = newReimbursementClaim({ id: "rc_2", memberId: "m1", now: new Date("2026-11-02T00:00:00Z") });
+    const older = newReimbursementClaim({
+      id: "rc_1",
+      memberId: "m1",
+      now: new Date("2026-11-01T00:00:00Z"),
+    });
+    const newer = newReimbursementClaim({
+      id: "rc_2",
+      memberId: "m1",
+      now: new Date("2026-11-02T00:00:00Z"),
+    });
     store.saveClaim(older);
     store.saveClaim(newer);
     store.saveClaim(newReimbursementClaim({ id: "rc_3", memberId: "m2", now: new Date() }));
@@ -51,12 +59,27 @@ describe.each([
     expect(store.config()).toEqual({ finance_email: "" });
     store.saveConfig({ finance_email: "finance@example.invalid" });
     expect(store.config().finance_email).toBe("finance@example.invalid");
-    store.saveReturnReason({ id: "rr_1", category: "hotel", reason: "No folio", recorded_by: "A", recorded_at: "2026-11-01T00:00:00Z" });
+    store.saveReturnReason({
+      id: "rr_1",
+      category: "hotel",
+      reason: "No folio",
+      recorded_by: "A",
+      recorded_at: "2026-11-01T00:00:00Z",
+    });
     expect(store.listReturnReasons()).toHaveLength(1);
     expect(store.deleteReturnReason("rr_1")).toBe(true);
     for (const kind of ["claim_started", "draft_opened"] as const) {
-      store.recordEvent({ member_id: "m1", member_name: "M", claim_id: "rc_1", kind, at: "2026-11-01T00:00:00Z" });
+      store.recordEvent({
+        member_id: "m1",
+        member_name: "M",
+        claim_id: "rc_1",
+        kind,
+        at: "2026-11-01T00:00:00Z",
+      });
     }
-    expect(store.listEvents().map((event) => event.kind)).toEqual(["claim_started", "draft_opened"]);
+    expect(store.listEvents().map((event) => event.kind)).toEqual([
+      "claim_started",
+      "draft_opened",
+    ]);
   });
 });

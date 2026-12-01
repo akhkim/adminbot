@@ -40,7 +40,11 @@ export function funnelDrops(
 ): Array<{ step: ReimbursementStepId; reached: number; lost: number }> {
   return report.funnel.map((row, index) => {
     const next = report.funnel[index + 1];
-    return { step: row.step, reached: row.claims, lost: next ? Math.max(row.claims - next.claims, 0) : 0 };
+    return {
+      step: row.step,
+      reached: row.claims,
+      lost: next ? Math.max(row.claims - next.claims, 0) : 0,
+    };
   });
 }
 
@@ -270,7 +274,9 @@ export class ReimbursementLibraryView extends LitElement {
   }
 
   private async removeEntry(kind: "example" | "reason", id: string) {
-    if (!window.confirm(kind === "example" ? "Remove this example?" : "Remove this returned reason?")) {
+    if (
+      !window.confirm(kind === "example" ? "Remove this example?" : "Remove this returned reason?")
+    ) {
       return;
     }
     const result =
@@ -340,8 +346,14 @@ export class ReimbursementLibraryView extends LitElement {
                   >
                     ${example.title}
                   </button>
-                  <span class="muted">${CATEGORY_LABEL[example.category]} · ${example.uploaded_by}</span>
-                  <button type="button" class="link danger" @click=${() => void this.removeEntry("example", example.id)}>
+                  <span class="muted"
+                    >${CATEGORY_LABEL[example.category]} · ${example.uploaded_by}</span
+                  >
+                  <button
+                    type="button"
+                    class="link danger"
+                    @click=${() => void this.removeEntry("example", example.id)}
+                  >
                     Remove
                   </button>
                 </li>`,
@@ -350,8 +362,18 @@ export class ReimbursementLibraryView extends LitElement {
         <form @submit=${(event: SubmitEvent) => void this.upload(event)}>
           ${this.categorySelect()}
           <input type="text" name="title" aria-label="Title" placeholder="Title" />
-          <input type="text" name="note" aria-label="Why it passed" placeholder="Why it passed (optional)" />
-          <input type="file" name="file" accept=${ACCEPTED_TYPES.join(",")} aria-label="Receipt file" />
+          <input
+            type="text"
+            name="note"
+            aria-label="Why it passed"
+            placeholder="Why it passed (optional)"
+          />
+          <input
+            type="file"
+            name="file"
+            accept=${ACCEPTED_TYPES.join(",")}
+            aria-label="Receipt file"
+          />
           <button type="submit" ?disabled=${this.uploading}>Add example</button>
         </form>
       </details>
@@ -364,7 +386,11 @@ export class ReimbursementLibraryView extends LitElement {
                 (reason) => html`<li>
                   <span>${reason.reason}</span>
                   <span class="muted">${CATEGORY_LABEL[reason.category]}</span>
-                  <button type="button" class="link danger" @click=${() => void this.removeEntry("reason", reason.id)}>
+                  <button
+                    type="button"
+                    class="link danger"
+                    @click=${() => void this.removeEntry("reason", reason.id)}
+                  >
                     Remove
                   </button>
                 </li>`,
@@ -372,7 +398,13 @@ export class ReimbursementLibraryView extends LitElement {
             </ul>`}
         <form @submit=${(event: SubmitEvent) => void this.addReason(event)}>
           ${this.categorySelect()}
-          <input type="text" name="reason" aria-label="Reason" placeholder="What finance said was wrong" required />
+          <input
+            type="text"
+            name="reason"
+            aria-label="Reason"
+            placeholder="What finance said was wrong"
+            required
+          />
           <button type="submit">Add reason</button>
         </form>
       </details>
@@ -391,7 +423,12 @@ export class ReimbursementLibraryView extends LitElement {
         : html`<h3>Where claims stop</h3>
             <table>
               <thead>
-                <tr><th>Step</th><th>Reached</th><th>Stopped here</th><th></th></tr>
+                <tr>
+                  <th>Step</th>
+                  <th>Reached</th>
+                  <th>Stopped here</th>
+                  <th></th>
+                </tr>
               </thead>
               <tbody>
                 ${funnelDrops(report).map(
@@ -399,7 +436,12 @@ export class ReimbursementLibraryView extends LitElement {
                     <td>${reimbursementStep(row.step).title}</td>
                     <td>${row.reached}</td>
                     <td>${row.lost || ""}</td>
-                    <td><span class="bar" style="width:${Math.round((row.reached / top) * 120)}px"></span></td>
+                    <td>
+                      <span
+                        class="bar"
+                        style="width:${Math.round((row.reached / top) * 120)}px"
+                      ></span>
+                    </td>
                   </tr>`,
                 )}
               </tbody>
@@ -407,7 +449,13 @@ export class ReimbursementLibraryView extends LitElement {
             <h3>Members</h3>
             <table>
               <thead>
-                <tr><th>Member</th><th>Started</th><th>Finished</th><th>Furthest</th><th>Last used</th></tr>
+                <tr>
+                  <th>Member</th>
+                  <th>Started</th>
+                  <th>Finished</th>
+                  <th>Furthest</th>
+                  <th>Last used</th>
+                </tr>
               </thead>
               <tbody>
                 ${report.members.map(

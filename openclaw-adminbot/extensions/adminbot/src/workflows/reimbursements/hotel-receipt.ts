@@ -92,8 +92,7 @@ const TAX =
   /\b(tax|taxes|hst|gst|pst|qst|vat|tva|iva|mwst|occupancy|tourism (levy|tax|fee)|city tax|municipal accommodation)\b/iu;
 const GUEST_NAME = /^\s*(guest( name)?|name|guest\(s\))\s*[:#-]\s*\S{2,}/imu;
 
-const MONTH =
-  "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
 const DATE_SOURCE = `(\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4}|\\d{1,2}[ -]${MONTH}[ -,]*\\d{2,4}|${MONTH} \\d{1,2},? \\d{4})`;
 const DATE = new RegExp(DATE_SOURCE, "iu");
 const ARRIVAL = new RegExp(`\\b(arrival|arrive[sd]?|check[- ]?in)\\b[^\\n]*?${DATE_SOURCE}`, "iu");
@@ -104,8 +103,10 @@ const DEPARTURE = new RegExp(
 const ROOM_LINE = /\b(room|accommodation|lodging|nightly|night|rate|chambre|zimmer)\b/iu;
 const LUMP_SUM = /\b(\d+)\s*(nights?|nuits?|nächte)\b/iu;
 const MONEY = /(\d{1,3}(?:[ ,.]\d{3})*[.,]\d{2})\b/u;
-const BALANCE = /\b(balance( due)?|amount due|outstanding|solde|saldo)\b[^\n\d]*(-?\(?\d[\d ,.]*\)?)/iu;
-const PAYMENT = /\b(payment|paid|visa|mastercard|master card|amex|american express|debit|credit card)\b/iu;
+const BALANCE =
+  /\b(balance( due)?|amount due|outstanding|solde|saldo)\b[^\n\d]*(-?\(?\d[\d ,.]*\)?)/iu;
+const PAYMENT =
+  /\b(payment|paid|visa|mastercard|master card|amex|american express|debit|credit card)\b/iu;
 const DEPOSIT_ONLY = /\b(deposit|prepayment|advance payment)\b/iu;
 
 function amountValue(raw: string): number {
@@ -163,7 +164,9 @@ export function scanHotelReceiptText(text: string): HotelReceiptScan {
     found.stay_dates = true;
   }
 
-  const roomLines = lines.filter((line) => DATE.test(line) && ROOM_LINE.test(line) && MONEY.test(line));
+  const roomLines = lines.filter(
+    (line) => DATE.test(line) && ROOM_LINE.test(line) && MONEY.test(line),
+  );
   const lumpSum = lines.find((line) => LUMP_SUM.test(line) && MONEY.test(line) && !DATE.test(line));
   const arrivalDay = arrival ? isoDay(arrival[2]!) : undefined;
   const departureDay = departure ? isoDay(departure[2]!) : undefined;
@@ -210,7 +213,11 @@ export function assessHotelReceipt(input: {
   const elements = HOTEL_RECEIPT_ELEMENTS.map(({ key, label, remedy }) => {
     const problem = scan.problems[key];
     const shown = !problem && (facts[key] === true || scan.found[key] === true);
-    return { key, label, remedy, shown, ...(problem ? { problem } : {}) };
+    const element: HotelReceiptAssessment["elements"][number] = { key, label, remedy, shown };
+    if (problem) {
+      element.problem = problem;
+    }
+    return element;
   });
   return { elements, passes: elements.every((element) => element.shown) };
 }

@@ -40,13 +40,18 @@ function decodeBase64(data: string): Uint8Array | undefined {
  * Check an upload before it is stored. The declared type must match the file's first bytes:
  * a file served back to members as a PDF had better be one.
  */
-export function validateApprovedExampleUpload(raw: unknown): ValidationResult<ApprovedExampleUpload> {
+export function validateApprovedExampleUpload(
+  raw: unknown,
+): ValidationResult<ApprovedExampleUpload> {
   if (!raw || typeof raw !== "object") {
     return { ok: false, error: "Send category, title, filename, content_type and data." };
   }
   const input = raw as Record<string, unknown>;
   if (!isReimbursementExpenseCategory(input.category)) {
-    return { ok: false, error: "Pick a category: flights, hotel, transport, meals or registration." };
+    return {
+      ok: false,
+      error: "Pick a category: flights, hotel, transport, meals or registration.",
+    };
   }
   const title = typeof input.title === "string" ? input.title.trim().slice(0, 120) : "";
   if (!title) {
@@ -92,7 +97,10 @@ export function validateReturnReason(
 ): ValidationResult<Pick<ReimbursementReturnReason, "category" | "reason">> {
   const input = (raw ?? {}) as Record<string, unknown>;
   if (!isReimbursementExpenseCategory(input.category)) {
-    return { ok: false, error: "Pick a category: flights, hotel, transport, meals or registration." };
+    return {
+      ok: false,
+      error: "Pick a category: flights, hotel, transport, meals or registration.",
+    };
   }
   const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 300) : "";
   if (!reason) {

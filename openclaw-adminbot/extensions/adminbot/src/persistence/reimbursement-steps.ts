@@ -58,7 +58,10 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
   };
   const parse = <T>(rows: unknown[]): T[] =>
     (rows as Array<{ payload_json: string }>).map((row) => JSON.parse(row.payload_json) as T);
-  const byTime = <T>(key: (value: T) => string) => (a: T, b: T) => key(a).localeCompare(key(b));
+  const byTime =
+    <T>(key: (value: T) => string) =>
+    (a: T, b: T) =>
+      key(a).localeCompare(key(b));
 
   return {
     getClaim(id: string): ReimbursementClaim | undefined {
@@ -74,8 +77,8 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
       if (!db) {
         return [...memory.claims.values()]
           .filter((claim) => claim.member_id === memberId)
-          .sort(byTime<ReimbursementClaim>((claim) => claim.updated_at))
-          .reverse();
+          .toSorted(byTime<ReimbursementClaim>((claim) => claim.updated_at))
+          .toReversed();
       }
       return parse(
         db
@@ -112,7 +115,7 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
             db.prepare("SELECT payload_json FROM adminbot_reimbursement_examples").all(),
           )
         : [...memory.examples.values()];
-      return all.sort(byTime<ReimbursementApprovedExample>((example) => example.uploaded_at));
+      return all.toSorted(byTime<ReimbursementApprovedExample>((example) => example.uploaded_at));
     },
     saveExample(example: ReimbursementApprovedExample, bytes: Uint8Array): void {
       if (!db) {
@@ -145,7 +148,9 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
       }
       db.prepare("DELETE FROM adminbot_reimbursement_example_files WHERE id = ?").run(id);
       return (
-        Number(db.prepare("DELETE FROM adminbot_reimbursement_examples WHERE id = ?").run(id).changes) > 0
+        Number(
+          db.prepare("DELETE FROM adminbot_reimbursement_examples WHERE id = ?").run(id).changes,
+        ) > 0
       );
     },
 
@@ -155,7 +160,7 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
             db.prepare("SELECT payload_json FROM adminbot_reimbursement_return_reasons").all(),
           )
         : [...memory.reasons.values()];
-      return all.sort(byTime<ReimbursementReturnReason>((reason) => reason.recorded_at));
+      return all.toSorted(byTime<ReimbursementReturnReason>((reason) => reason.recorded_at));
     },
     saveReturnReason(reason: ReimbursementReturnReason): void {
       if (!db) {
@@ -173,7 +178,8 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
       }
       return (
         Number(
-          db.prepare("DELETE FROM adminbot_reimbursement_return_reasons WHERE id = ?").run(id).changes,
+          db.prepare("DELETE FROM adminbot_reimbursement_return_reasons WHERE id = ?").run(id)
+            .changes,
         ) > 0
       );
     },
@@ -214,7 +220,9 @@ export function createReimbursementStepsStore(db?: DatabaseSync) {
         return [...memory.events];
       }
       return parse(
-        db.prepare("SELECT payload_json FROM adminbot_reimbursement_usage_events ORDER BY seq").all(),
+        db
+          .prepare("SELECT payload_json FROM adminbot_reimbursement_usage_events ORDER BY seq")
+          .all(),
       );
     },
   };

@@ -54,7 +54,10 @@ function day(iso: string | undefined): string {
   return iso ? iso.slice(0, 10) : "";
 }
 
-function newExpense(category: ReimbursementExpenseCategory, currency: string): ReimbursementClaimExpense {
+function newExpense(
+  category: ReimbursementExpenseCategory,
+  currency: string,
+): ReimbursementClaimExpense {
   const id =
     typeof crypto !== "undefined" && "randomUUID" in crypto
       ? `ex_${crypto.randomUUID().slice(0, 12)}`
@@ -77,7 +80,8 @@ export function visibleQuestions(
   expenses: readonly ReimbursementClaimExpense[],
 ) {
   return reimbursementStep(step).questions.filter(
-    (question) => !question.needs || expenses.some((expense) => expense.category === question.needs),
+    (question) =>
+      !question.needs || expenses.some((expense) => expense.category === question.needs),
   );
 }
 
@@ -363,9 +367,11 @@ export class ReimbursementStepsView extends LitElement {
       this.error = "Sign in to prepare a reimbursement.";
       return;
     }
-    const seen = peekAuthedRead(this.client.baseUrl, "/reimbursement-claims", this.sessionToken) as
-      | ReimbursementStepsOverview
-      | null;
+    const seen = peekAuthedRead(
+      this.client.baseUrl,
+      "/reimbursement-claims",
+      this.sessionToken,
+    ) as ReimbursementStepsOverview | null;
     if (Array.isArray(seen?.claims)) {
       this.overview = seen;
     }
@@ -473,7 +479,9 @@ export class ReimbursementStepsView extends LitElement {
     return run;
   }
 
-  private saveExpenses(change: (expenses: ReimbursementClaimExpense[]) => ReimbursementClaimExpense[]) {
+  private saveExpenses(
+    change: (expenses: ReimbursementClaimExpense[]) => ReimbursementClaimExpense[],
+  ) {
     const view = this.view;
     if (!view) {
       return;
@@ -563,7 +571,11 @@ export class ReimbursementStepsView extends LitElement {
     const overview = this.overview;
     if (!overview) {
       return this.sessionToken
-        ? renderSkeleton({ count: 3, label: "Loading your claims", testId: "reimbursement-steps-loading" })
+        ? renderSkeleton({
+            count: 3,
+            label: "Loading your claims",
+            testId: "reimbursement-steps-loading",
+          })
         : nothing;
     }
     return html`<section>
@@ -587,7 +599,11 @@ export class ReimbursementStepsView extends LitElement {
               ${overview.claims.map(
                 (claim) => html`<li>
                   <div class="head">
-                    <button type="button" class="link" @click=${() => void this.openClaim(claim.id)}>
+                    <button
+                      type="button"
+                      class="link"
+                      @click=${() => void this.openClaim(claim.id)}
+                    >
                       ${claim.title}
                     </button>
                     <span class="muted"
@@ -640,14 +656,15 @@ export class ReimbursementStepsView extends LitElement {
         <p class="muted">${step.intro}</p>
       </div>
       ${this.shown === "funder" ? this.renderFunder(claim.funder) : nothing}
-      ${step.fields.length ? this.renderFields(view) : nothing}
-      ${this.renderQuestions(view)}
+      ${step.fields.length ? this.renderFields(view) : nothing} ${this.renderQuestions(view)}
       ${step.category ? this.renderExpenses(view, step.category) : nothing}
       ${evaluation ? this.renderChecks(view, evaluation) : nothing}
       ${this.shown === "review" ? this.renderReview(view) : nothing}
       <div class="actions">
         ${this.shown !== "funder"
-          ? html`<button type="button" ?disabled=${this.busy} @click=${() => this.back()}>Back</button>`
+          ? html`<button type="button" ?disabled=${this.busy} @click=${() => this.back()}>
+              Back
+            </button>`
           : nothing}
         <button
           type="button"
@@ -740,7 +757,8 @@ export class ReimbursementStepsView extends LitElement {
           type="button"
           class="link"
           data-testid="reimbursement-add-expense"
-          @click=${() => this.saveExpenses((expenses) => [...expenses, newExpense(category, currency)])}
+          @click=${() =>
+            this.saveExpenses((expenses) => [...expenses, newExpense(category, currency)])}
         >
           Add a receipt
         </button>
@@ -828,7 +846,8 @@ export class ReimbursementStepsView extends LitElement {
       <button
         type="button"
         class="link danger"
-        @click=${() => this.saveExpenses((expenses) => expenses.filter((entry) => entry.id !== expense.id))}
+        @click=${() =>
+          this.saveExpenses((expenses) => expenses.filter((entry) => entry.id !== expense.id))}
       >
         Remove
       </button>
@@ -930,8 +949,8 @@ export class ReimbursementStepsView extends LitElement {
                 void this.save({
                   justifications: { [item.key]: (event.target as HTMLTextAreaElement).value },
                 })}
-            ></textarea
-          ></label>`
+            ></textarea>
+          </label>`
         : nothing}
     </li>`;
   }
@@ -988,7 +1007,10 @@ export class ReimbursementStepsView extends LitElement {
               </button>`
             : nothing}
         </div>
-        <p class="muted">AdminBot does not send anything. Check the email, attach your receipts, then send it yourself.</p>
+        <p class="muted">
+          AdminBot does not send anything. Check the email, attach your receipts, then send it
+          yourself.
+        </p>
       </div>`;
   }
 }

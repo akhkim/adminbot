@@ -36,11 +36,11 @@ import {
 import { t } from "../../../i18n/index.ts";
 import { formatRelativeTimestamp } from "../../format.ts";
 import { icons } from "../../icons.ts";
+import { loadSettings } from "../../storage.ts";
 import type { MemberProfileUpdate } from "../api/members.ts";
 import type { ConferenceRoster, PaperSlotOverviewRow } from "../api/paper-admin.ts";
 import type { PaperSlotRow } from "../api/papers.ts";
 import { loadStoredMemberSession, resolveAdminBotBaseUrl } from "../auth/session.ts";
-import { loadSettings } from "../../storage.ts";
 import type { AdminBotEmailReviewResolution, MemberNudgeChannel } from "../auth/session.ts";
 import {
   type BlockerRow,
@@ -4107,15 +4107,15 @@ function renderPanel(props: AdminBotProps) {
         ></adminbot-reimbursement-steps>
         <details class="adminbot-reimbursement-assistant">
           <summary>Ask the reimbursement assistant instead</summary>
-        ${renderAdminBotReimbursements({
-          canSubmit: props.connected,
-          state: props.reimbursement,
-          onMessage: props.onReimbursementMessage,
-          onGenerate: props.onGenerateReimbursement,
-          onReset: props.onResetReimbursement,
-          onFunderChange: props.onReimbursementFunderChange,
-          onSubmit: props.onSubmitReimbursement,
-        })}
+          ${renderAdminBotReimbursements({
+            canSubmit: props.connected,
+            state: props.reimbursement,
+            onMessage: props.onReimbursementMessage,
+            onGenerate: props.onGenerateReimbursement,
+            onReset: props.onResetReimbursement,
+            onFunderChange: props.onReimbursementFunderChange,
+            onSubmit: props.onSubmitReimbursement,
+          })}
         </details>
       </div>`;
     case "actions":

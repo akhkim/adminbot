@@ -278,7 +278,12 @@ export type ReimbursementClaimView = {
   /** Metadata only; each file is fetched when opened. */
   examples: ReimbursementApprovedExample[];
   draft: ReimbursementEmailDraftView;
-  justifications: Array<{ step: ReimbursementStepId; check: string; rule_id?: string; text: string }>;
+  justifications: Array<{
+    step: ReimbursementStepId;
+    check: string;
+    rule_id?: string;
+    text: string;
+  }>;
 };
 
 /**

@@ -30,7 +30,10 @@ async function call<T>(
   const baseUrl = client.baseUrl.replace(/\/+$/u, "");
   const result = await authedJson(baseUrl, path, method, client.token, payload);
   if ("unreachable" in result) {
-    return { ok: false, message: "AdminBot could not be reached. Your last change may not be saved." };
+    return {
+      ok: false,
+      message: "AdminBot could not be reached. Your last change may not be saved.",
+    };
   }
   const body = result.body as (T & { error?: { message?: string } }) | null;
   if (!result.response.ok) {
@@ -49,7 +52,8 @@ export const reimbursementStepsApi = {
     call<ReimbursementStepsOverview>(client, "GET", "/reimbursement-claims"),
   create: (client: StepsClient) =>
     call<ReimbursementClaimView>(client, "POST", "/reimbursement-claims", {}),
-  claim: (client: StepsClient, id: string) => call<ReimbursementClaimView>(client, "GET", claimPath(id)),
+  claim: (client: StepsClient, id: string) =>
+    call<ReimbursementClaimView>(client, "GET", claimPath(id)),
   update: (client: StepsClient, id: string, patch: ReimbursementClaimPatch) =>
     call<ReimbursementClaimView>(client, "PUT", claimPath(id), patch),
   remove: (client: StepsClient, id: string) =>
@@ -71,7 +75,8 @@ export const reimbursementStepsApi = {
       content_type: string;
       data: string;
     },
-  ) => call<ReimbursementApprovedExample>(client, "POST", "/reimbursement-library/examples", upload),
+  ) =>
+    call<ReimbursementApprovedExample>(client, "POST", "/reimbursement-library/examples", upload),
   deleteExample: (client: StepsClient, id: string) =>
     call<{ deleted: true }>(
       client,
@@ -79,7 +84,12 @@ export const reimbursementStepsApi = {
       `/reimbursement-library/examples/${encodeURIComponent(id)}`,
     ),
   addReturnReason: (client: StepsClient, reason: { category: string; reason: string }) =>
-    call<ReimbursementReturnReason>(client, "POST", "/reimbursement-library/return-reasons", reason),
+    call<ReimbursementReturnReason>(
+      client,
+      "POST",
+      "/reimbursement-library/return-reasons",
+      reason,
+    ),
   deleteReturnReason: (client: StepsClient, id: string) =>
     call<{ deleted: true }>(
       client,

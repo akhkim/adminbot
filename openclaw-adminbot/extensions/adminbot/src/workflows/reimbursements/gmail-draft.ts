@@ -39,7 +39,10 @@ function total(claim: ReimbursementClaim): string {
     const currency = expense.currency || "?";
     byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + expense.amount);
   }
-  return [...byCurrency].map(([currency, amount]) => `${amount.toFixed(2)} ${currency}`).join(" + ") || "0.00";
+  return (
+    [...byCurrency].map(([currency, amount]) => `${amount.toFixed(2)} ${currency}`).join(" + ") ||
+    "0.00"
+  );
 }
 
 function subject(claim: ReimbursementClaim): string {
@@ -64,7 +67,8 @@ export function buildClaimSummary(
     "",
     `Expenses (${claim.expenses.length}), total ${total(claim)}:`,
     ...claim.expenses.map(
-      (expense, index) => `${index + 1}. ${expense.category}: ${expenseLabel(expense)} - receipt: ${expense.receipt_name || "(none)"}`,
+      (expense, index) =>
+        `${index + 1}. ${expense.category}: ${expenseLabel(expense)} - receipt: ${expense.receipt_name || "(none)"}`,
     ),
     ...(notes ? ["", notes] : []),
   ].join("\n");
@@ -72,7 +76,10 @@ export function buildClaimSummary(
 
 function attachmentBlock(attachments: readonly string[]): string {
   return attachments.length
-    ? ["Attached (in this order):", ...attachments.map((name, index) => `${index + 1}. ${name}`)].join("\n")
+    ? [
+        "Attached (in this order):",
+        ...attachments.map((name, index) => `${index + 1}. ${name}`),
+      ].join("\n")
     : "";
 }
 
@@ -100,7 +107,8 @@ export function buildReimbursementEmailDraft(params: {
   const subjectLine = subject(claim);
   const summary = buildClaimSummary(claim, evaluations);
   const attachments = claim.expenses.map((expense) => expense.receipt_name).filter(Boolean);
-  const greeting = "Hello,\n\nPlease find my reimbursement claim below. The signed form and receipts are attached.";
+  const greeting =
+    "Hello,\n\nPlease find my reimbursement claim below. The signed form and receipts are attached.";
   const signoff = `Thank you,\n${claim.fields.claimant_name ?? ""}`.trim();
   const fullBody = composeBody([greeting, summary, attachmentBlock(attachments), signoff]);
 

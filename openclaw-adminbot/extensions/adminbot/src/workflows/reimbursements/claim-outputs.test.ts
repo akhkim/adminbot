@@ -186,7 +186,9 @@ describe("approved example uploads", () => {
         data: pdf,
       }).ok,
     ).toBe(false);
-    const huge = Buffer.concat([Buffer.from("%PDF"), Buffer.alloc(5 * 1024 * 1024)]).toString("base64");
+    const huge = Buffer.concat([Buffer.from("%PDF"), Buffer.alloc(5 * 1024 * 1024)]).toString(
+      "base64",
+    );
     expect(
       validateApprovedExampleUpload({
         category: "meals",
@@ -198,10 +200,12 @@ describe("approved example uploads", () => {
   });
 
   it("checks returned reasons and the finance address", () => {
-    expect(validateReturnReason({ category: "hotel", reason: " One total for the stay " })).toEqual({
-      ok: true,
-      value: { category: "hotel", reason: "One total for the stay" },
-    });
+    expect(validateReturnReason({ category: "hotel", reason: " One total for the stay " })).toEqual(
+      {
+        ok: true,
+        value: { category: "hotel", reason: "One total for the stay" },
+      },
+    );
     expect(validateReturnReason({ category: "hotel", reason: "" }).ok).toBe(false);
     expect(validateFinanceEmail("")).toEqual({ ok: true, value: "" });
     expect(validateFinanceEmail("a@b.ca, c@d.ca").ok).toBe(false);

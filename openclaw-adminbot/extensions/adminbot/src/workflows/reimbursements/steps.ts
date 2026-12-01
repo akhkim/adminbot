@@ -70,10 +70,14 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
   {
     id: "funder",
     title: "Who is paying",
-    intro: "DCS and MPI IS have different rules, and some contradict each other. Pick the one paying.",
+    intro:
+      "DCS and MPI IS have different rules, and some contradict each other. Pick the one paying.",
     fields: [],
     questions: [
-      { flag: "grant_restricted", question: "Is the grant restricted to certain spending categories?" },
+      {
+        flag: "grant_restricted",
+        question: "Is the grant restricted to certain spending categories?",
+      },
     ],
     rules: [{ rule: "R0.3", answer: "grant_category_open", gate: "grant_restricted" }],
   },
@@ -85,7 +89,11 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
       { field: "claimant_name", label: "Your full name", required: true },
       { field: "claimant_email", label: "Your email", required: true },
       { field: "claimant_address", label: "Your mailing address", required: true },
-      { field: "claimant_title", label: "Your role (e.g. PhD student, visiting researcher)", required: true },
+      {
+        field: "claimant_title",
+        label: "Your role (e.g. PhD student, visiting researcher)",
+        required: true,
+      },
       { field: "trip_title", label: "Trip or event name", required: true },
       { field: "trip_location", label: "City and country", required: true },
       { field: "trip_dates", label: "Travel dates", required: true },
@@ -94,14 +102,24 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
       { field: "currency", label: "Currency you are claiming in", required: true },
     ],
     questions: [
-      { flag: "mixed_personal_business", question: "Did the trip mix personal and business travel?" },
-      { flag: "has_legs_away_from_home", question: "Did the trip have more than one leg away from home?" },
+      {
+        flag: "mixed_personal_business",
+        question: "Did the trip mix personal and business travel?",
+      },
+      {
+        flag: "has_legs_away_from_home",
+        question: "Did the trip have more than one leg away from home?",
+      },
       { flag: "trip_extends_beyond_event", question: "Did you stay longer than the event?" },
       { flag: "split_funding", question: "Is anyone else paying for part of this trip?" },
     ],
     rules: [
       { rule: "R1.5", answer: "business_purpose_per_item" },
-      { rule: "R2.1", answer: "business_portion_quote_at_booking", gate: "mixed_personal_business" },
+      {
+        rule: "R2.1",
+        answer: "business_portion_quote_at_booking",
+        gate: "mixed_personal_business",
+      },
       { rule: "R2.2", answer: "quote_and_invoice_comparable", gate: "mixed_personal_business" },
       { rule: "R2.5", answer: "approver_notified_before_booking", gate: "mixed_personal_business" },
       { rule: "R2.3", answer: "purpose_per_leg", gate: "has_legs_away_from_home" },
@@ -182,7 +200,12 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
     rules: [
       { rule: "R1.6", answer: "attendees_per_receipt", needs: "meals" },
       { rule: "R1.7", answer: "per_diem_not_covered_elsewhere", gate: "claims_per_diem" },
-      { rule: "R3.5", answer: "group_meal_paid_by_senior", gate: "claims_group_meal", needs: "meals" },
+      {
+        rule: "R3.5",
+        answer: "group_meal_paid_by_senior",
+        gate: "claims_group_meal",
+        needs: "meals",
+      },
     ],
   },
   {
@@ -203,7 +226,8 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
     fields: [
       {
         field: "non_reimbursable_items",
-        label: "Anything on the receipts you are not claiming (comma-separated; leave blank if none)",
+        label:
+          "Anything on the receipts you are not claiming (comma-separated; leave blank if none)",
         required: false,
       },
       { field: "director_cap_amount", label: "Cap the director approved, if any", required: false },
@@ -299,7 +323,7 @@ export function claimEvidence(claim: ReimbursementClaim): AdminBotReimbursementE
   const cap = Number.parseFloat(claim.fields.director_cap_amount ?? "");
   const nonReimbursable = (claim.fields.non_reimbursable_items ?? "")
     .split(",")
-    .map((item) => item.trim())
+    .map((part) => part.trim())
     .filter(Boolean);
   const nonEur = claim.expenses.some((expense) => expense.currency.toUpperCase() !== "EUR");
   return {
@@ -382,7 +406,10 @@ function ruleItem(
   });
 }
 
-function expenseItems(claim: ReimbursementClaim, expense: ReimbursementClaimExpense): ReimbursementStepItem[] {
+function expenseItems(
+  claim: ReimbursementClaim,
+  expense: ReimbursementClaimExpense,
+): ReimbursementStepItem[] {
   const label = expenseLabel(expense);
   const items: ReimbursementStepItem[] = [];
   const missing = [
@@ -409,7 +436,10 @@ function expenseItems(claim: ReimbursementClaim, expense: ReimbursementClaimExpe
     }),
   );
   if (expense.category === "hotel") {
-    const assessment = assessHotelReceipt({ facts: expense.hotel?.facts, text: expense.hotel?.text });
+    const assessment = assessHotelReceipt({
+      facts: expense.hotel?.facts,
+      text: expense.hotel?.text,
+    });
     const gaps = assessment.elements.filter((element) => !element.shown);
     items.push(
       item(claim, {
@@ -621,7 +651,8 @@ function sanitizeExpense(raw: unknown, index: number): ReimbursementClaimExpense
   if (!isReimbursementExpenseCategory(input.category)) {
     return undefined;
   }
-  const amount = typeof input.amount === "number" && Number.isFinite(input.amount) ? input.amount : 0;
+  const amount =
+    typeof input.amount === "number" && Number.isFinite(input.amount) ? input.amount : 0;
   const id = text(input.id, 64).replace(/[^\w-]/gu, "") || `expense-${index + 1}`;
   const expense: ReimbursementClaimExpense = {
     id,
@@ -629,9 +660,13 @@ function sanitizeExpense(raw: unknown, index: number): ReimbursementClaimExpense
     date: ISO_DATE.test(text(input.date, 10)) ? text(input.date, 10) : "",
     description: text(input.description, 300),
     amount: Math.max(0, Math.round(amount * 100) / 100),
-    currency: text(input.currency, 3).toUpperCase().replace(/[^A-Z]/gu, ""),
+    currency: text(input.currency, 3)
+      .toUpperCase()
+      .replace(/[^A-Z]/gu, ""),
     receipt_name: text(input.receipt_name, 200),
-    ...(input.receipt_shows_amount_and_date === true ? { receipt_shows_amount_and_date: true } : {}),
+    ...(input.receipt_shows_amount_and_date === true
+      ? { receipt_shows_amount_and_date: true }
+      : {}),
   };
   if (input.category === "hotel") {
     const rawHotel = (input.hotel ?? {}) as { facts?: Record<string, unknown>; text?: unknown };
@@ -654,7 +689,12 @@ function stepFingerprint(
 ): string {
   const step = reimbursementStep(evaluation.step);
   return JSON.stringify([
-    evaluation.items.map((entry) => [entry.key, entry.passes, entry.justification ?? "", entry.detail]),
+    evaluation.items.map((entry) => [
+      entry.key,
+      entry.passes,
+      entry.justification ?? "",
+      entry.detail,
+    ]),
     step.category ? claim.expenses.filter((expense) => expense.category === step.category) : [],
   ]);
 }
@@ -745,7 +785,10 @@ export function applyClaimPatch(
   const after = evaluateClaim(next, context);
   const changed = new Set(
     after
-      .filter((evaluation, index) => stepFingerprint(next, evaluation) !== stepFingerprint(claim, before[index]!))
+      .filter(
+        (evaluation, index) =>
+          stepFingerprint(next, evaluation) !== stepFingerprint(claim, before[index]!),
+      )
       .map((evaluation) => evaluation.step),
   );
   next.confirmed = next.confirmed.filter((step) => !changed.has(step));
@@ -809,8 +852,9 @@ export function newReimbursementClaim(params: {
 
 /** Every flag a member may answer: the questions and the rule statements, nothing derived. */
 const ANSWER_FLAGS = new Set<string>(
-  REIMBURSEMENT_STEPS.flatMap((step) => [
-    ...step.questions.map((question) => question.flag),
-    ...step.rules.flatMap((entry) => (entry.answer ? [entry.answer] : [])),
-  ]),
+  REIMBURSEMENT_STEPS.flatMap((step) =>
+    step.questions
+      .map((question) => question.flag)
+      .concat(step.rules.flatMap((entry) => (entry.answer ? [entry.answer] : []))),
+  ),
 );

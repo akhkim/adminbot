@@ -153,12 +153,12 @@ import {
   savePaperAiTextCheck,
 } from "./paper-ai-text-checks.js";
 import { createPosterPrintStore } from "./poster-printing.js";
-import { createReimbursementStepsStore } from "./reimbursement-steps.js";
 import {
   ensureReferenceScanSchema,
   getReferenceScan,
   saveReferenceScan,
 } from "./reference-scans.js";
+import { createReimbursementStepsStore } from "./reimbursement-steps.js";
 import { SqliteApiTokens } from "./sqlite.api-tokens.js";
 import { SqliteAuditLog } from "./sqlite.audit.js";
 import { SqliteLabMemberCache } from "./sqlite.lab-members.js";
