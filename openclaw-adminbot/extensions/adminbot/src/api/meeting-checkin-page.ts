@@ -99,7 +99,9 @@ function localTimeScript(nonce: string, timezone: string): string {
       const note = document.createElement("span");
       note.className = "local";
       note.textContent = " (" + (there.slice(0, 3) === hereDay ? "" : hereDay + " ") + hereClock + " your time)";
-      node.after(note);
+      // After the zone when one follows: "09:30 Toronto (15:30 your time)".
+      const zone = node.nextElementSibling;
+      (zone && zone.matches("[data-zone]") ? zone : node).after(note);
     }
   })();
 </script>`;
@@ -172,7 +174,7 @@ function meetingLines(
     ? `\n  <p class="when moved">This week only: moved from ${escapeHtml(dayLabel(today.moved_from, weekdayOfDate(today.moved_from)))}, ${escapeHtml(link.time)}</p>`
     : "";
   return `  <p class="topic">${escapeHtml(link.topic)}</p>
-  <p class="when">${slot} · ${time} ${escapeHtml(zoneLabel(link.timezone))}</p>${moved}`;
+  <p class="when">${slot} · ${time} <span data-zone>${escapeHtml(zoneLabel(link.timezone))}</span></p>${moved}`;
 }
 
 /** "Toronto" from "America/Toronto": what people call the clock they are on. */
@@ -477,7 +479,7 @@ const PAGE_STYLE = `
     border-radius: 6px; background: var(--strong); color: var(--bg); font-weight: 500;
     text-decoration: none; opacity: .9; transition: opacity 150ms ease; }
   .signin:hover { opacity: 1; }
-  main { width: min(440px, 100%); margin: auto; padding: 24px 24px 96px;
+  main { width: min(440px, 100%); margin: clamp(0px, 14vh, 128px) auto auto; padding: 24px 24px 96px;
     animation: rise 240ms var(--ease); }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
   .logo { display: block; border-radius: 50%; margin-bottom: 24px; opacity: .9; }
