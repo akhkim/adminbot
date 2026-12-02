@@ -1697,6 +1697,12 @@ function renderMemberEditPopover(member: AdminBotLabMember, index: number, props
       </button>
       <div class="card-title">Edit member</div>
       <div class="card-sub">${member.name} · ${member.id}</div>
+      ${props.mode === "admin"
+        ? html`<adminbot-practice-member-switch
+            member-id=${member.id}
+            name=${member.name}
+          ></adminbot-practice-member-switch>`
+        : nothing}
       ${openedMemberEditors.has(member.id)
         ? html`<form
               class="adminbot-form"
@@ -2192,6 +2198,12 @@ function renderMemberSpreadsheet(props: AdminBotProps, allMembers: AdminBotLabMe
                       >
                         ${rowEdit === "admin" ? "Edit" : "Edit my profile"}
                       </button>`}
+                  ${props.mode === "admin"
+                    ? html`<adminbot-practice-member-switch
+                        member-id=${member.id}
+                        name=${member.name}
+                      ></adminbot-practice-member-switch>`
+                    : nothing}
                   ${props.onViewAsMember && member.id !== props.signedInMemberId
                     ? html`<button
                         class="btn btn--sm btn--ghost adminbot-member-sheet__edit"
@@ -4086,6 +4098,7 @@ function renderAnnouncements(props: AdminBotProps) {
             ${draft.busy
               ? "Sending…"
               : `Send to ${recipientCount} recipient${recipientCount === 1 ? "" : "s"}`}
+            <adminbot-practice-label></adminbot-practice-label>
           </button>
         </div>
       </div>

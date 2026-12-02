@@ -26,6 +26,7 @@
 @import "./styles/toast.css";
 @import "./styles/loading.css";
 @import "./styles/usage.css";
+@import "./styles/practice.css";
 @import "@create-markdown/preview/themes/system.css";
 
 .cm-preview {

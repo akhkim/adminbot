@@ -92,6 +92,7 @@ import type {
   AdminBotRemovePendingRequest,
   AdminBotRiskTier,
   AdminBotSettings,
+  AdminBotPracticeAccount,
   AdminBotSettingsInput,
   AdminBotVenueIndexStatus,
   AdminBotVenuePaper,
@@ -642,6 +643,11 @@ import {
 } from "./service.calendar-membership.js";
 import { reconcileCameraReadyCalendar } from "./service.camera-ready.js";
 import { beginCollaboratorChatExecution } from "./service.collaborator-chats.js";
+import {
+  currentPracticeActor,
+  PRACTICE_NOT_SENT_REASON,
+  practicePayloadPreview,
+} from "./practice-mode.js";
 import {
   recommendationDirectory,
   previewRecommendation,
@@ -3374,6 +3380,34 @@ export class AdminBotService {
       });
       return { ok: true, status: 200, payload: result };
     }
+    // Practice account: stop before any connector, membership probe, Slack conversation claim or
+    // in-service write. The HTTP layer already refuses a practising member's writes, so this is
+    // the second line: anything that reaches execute under a practice session (an agent tool, a
+    // route on the passthrough list by mistake) is recorded like a kill-switched send (simulated,
+    // proposal stays approved, no execution result saved), so nothing practised can ever read as
+    // executed, with the would-be payload so the member can see what would have gone out.
+    const practiceActor = currentPracticeActor();
+    if (practiceActor) {
+      const result: AdminBotExecutionResult = {
+        ...baseResult,
+        status: "simulated",
+        not_delivered_reason: PRACTICE_NOT_SENT_REASON,
+      };
+      this.recordAudit({
+        type: "execution.practice",
+        action_id: actionId,
+        actor: practiceActor,
+        details: {
+          action_type: proposal.type,
+          risk_tier: proposal.risk_tier,
+          idempotency_key: idempotencyKey,
+          not_delivered_reason: PRACTICE_NOT_SENT_REASON,
+          practice: true,
+          would_send: practicePayloadPreview(proposal),
+        },
+      });
+      return { ok: true, status: 200, payload: result };
+    }
     const membershipError = proposal.type.startsWith("calendar.")
       ? calendarMembershipWriteError(proposal, this.store.listLabMembers(), resolveLabCalendar().id)
       : undefined;
@@ -3943,6 +3977,75 @@ export class AdminBotService {
 
   getSettings(): AdminBotServiceResponse<AdminBotSettings> {
     return { ok: true, status: 200, payload: this.resolveSettings() };
+  }
+
+  /** The member's practice switch, or undefined when practice was never set for them. */
+  practiceAccount(memberId: string): AdminBotPracticeAccount | undefined {
+    return this.resolveSettings().practice_accounts?.[memberId];
+  }
+
+  /** True while the member's writes are to be stopped (kernel/practice-mode.ts). */
+  isPracticing(memberId: string): boolean {
+    return this.practiceAccount(memberId)?.enabled === true;
+  }
+
+  listPracticeAccounts(): Record<string, AdminBotPracticeAccount> {
+    return { ...this.resolveSettings().practice_accounts };
+  }
+
+  /**
+   * Switches practice and/or self-toggle for one member. A member set for the first time may
+   * switch it themselves unless told otherwise. Who may call this is the route's question.
+   */
+  setPracticeAccount(
+    memberId: string,
+    patch: { enabled?: boolean; allow_self_toggle?: boolean },
+    actor: string,
+  ): AdminBotPracticeAccount {
+    const current = this.resolveSettings();
+    const before = current.practice_accounts?.[memberId];
+    const next: AdminBotPracticeAccount = {
+      enabled: patch.enabled ?? before?.enabled ?? false,
+      allow_self_toggle: patch.allow_self_toggle ?? before?.allow_self_toggle ?? true,
+      updated_at: new Date().toISOString(),
+      updated_by: actor,
+    };
+    this.store.saveSettings({
+      ...current,
+      practice_accounts: { ...current.practice_accounts, [memberId]: next },
+    });
+    this.recordAudit({
+      type: "practice.changed",
+      actor,
+      details: {
+        member_id: memberId,
+        enabled: next.enabled,
+        allow_self_toggle: next.allow_self_toggle,
+        ...(before ? { was: { enabled: before.enabled, allow_self_toggle: before.allow_self_toggle } } : {}),
+      },
+    });
+    return next;
+  }
+
+  /** A practising member's write that was stopped before its handler ran. */
+  recordPracticeBlocked(actor: string, details: Record<string, unknown>): void {
+    this.recordAudit({ type: "practice.blocked", actor, details });
+  }
+
+  /** The member's own practice trail, newest first: blocked writes and practised executions. */
+  practiceLog(memberId: string, limit = 200): AdminBotAuditEvent[] {
+    // By type, which the stores answer from an index, rather than a scan of the whole log.
+    const since = new Date(0).toISOString();
+    return [
+      ...this.store.listAuditEventsSince("practice.blocked", since),
+      ...this.store.listAuditEventsSince("execution.practice", since),
+    ]
+      .filter((event) => event.actor === memberId)
+      // The stores list oldest first; reversing before the stable sort keeps rows written in the
+      // same millisecond newest first too.
+      .reverse()
+      .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+      .slice(0, limit);
   }
 
   /** The member the settings name as the lab's PI, or undefined when none is set. */

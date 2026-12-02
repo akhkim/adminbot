@@ -3138,6 +3138,7 @@ export function renderApp(state: AppViewState) {
         ?inert=${state.onboarding}
         aria-hidden=${state.onboarding ? "true" : nothing}
       >
+        <adminbot-practice-banner></adminbot-practice-banner>
         <div class="topnav-shell">
           <button
             type="button"
