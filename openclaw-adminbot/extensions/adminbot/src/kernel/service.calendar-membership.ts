@@ -8,6 +8,7 @@ import {
 import type { AdminBotLabMember, AdminBotStoredProposal } from "../contracts/actions.js";
 import { groupMeetingSeriesId, resolveGroupMeetingEventId } from "../contracts/group-meeting.js";
 import { adminBotCalendarShareEmail } from "../contracts/member-outreach-email.js";
+import { parseAdminBotMemberRoles } from "../contracts/member-roles.js";
 import { isActiveChannelEligible } from "./service.active-channels.js";
 import type { AdminBotService, AdminBotServiceStore } from "./service.js";
 
@@ -43,12 +44,30 @@ function isLabCalendarEligible(member: AdminBotLabMember): boolean {
   return isActiveChannelEligible(member) || hasLabCalendarAccessOverride(member);
 }
 
+/**
+ * A member whose Career stage includes Professor.
+ *
+ * Kept on the lab calendar and the Monday meeting if they are already there, whatever their Member
+ * Type: a collaborating professor somebody invited by hand is there on purpose, and the weekly
+ * sweep taking them off again was the complaint. Never added, though -- the grant half of the sync
+ * still follows isLabCalendarEligible, so being a professor is a reason not to remove someone,
+ * not a reason to share the calendar with every professor on the roster.
+ */
+function isProfessor(member: AdminBotLabMember): boolean {
+  return parseAdminBotMemberRoles(member.role).some((role) => role.toLowerCase() === "professor");
+}
+
+/** Who the sweep may take off the calendar: not eligible, and not a professor who is already on it. */
+function isRemovableFromLabCalendar(member: AdminBotLabMember): boolean {
+  return !isLabCalendarEligible(member) && !isProfessor(member);
+}
+
 export function ineligibleCalendarEmails(members: readonly AdminBotLabMember[]) {
-  const eligible = calendarEmails(members.filter(isLabCalendarEligible));
-  // Preserve ambiguous addresses shared with an eligible member, and external guests.
+  const kept = calendarEmails(members.filter((member) => !isRemovableFromLabCalendar(member)));
+  // Preserve ambiguous addresses shared with a kept member, and external guests.
   return new Set(
-    [...calendarEmails(members.filter((member) => !isLabCalendarEligible(member)))].filter(
-      (email) => !eligible.has(email),
+    [...calendarEmails(members.filter(isRemovableFromLabCalendar))].filter(
+      (email) => !kept.has(email),
     ),
   );
 }

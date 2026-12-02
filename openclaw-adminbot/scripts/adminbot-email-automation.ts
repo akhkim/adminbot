@@ -22,6 +22,11 @@ import {
 import { loadConfig } from "../src/config/config.js";
 import type { OpenClawConfig } from "../src/config/types/openclaw.js";
 import { resolveSecretInputString } from "../src/secrets/resolve-secret-input-string.js";
+import {
+  resolveCalendarEvent,
+  validTimeZone,
+  type ResolvedCalendarEvent,
+} from "./adminbot-calendar-timezones.js";
 import { downloadLinkedDriveFiles } from "./adminbot-drive-download.js";
 import { deliveryFailureReason, parseDeliveryFailure } from "./adminbot-email-bounce.js";
 import { adminbotServiceDatabasePath } from "./adminbot-service-database.js";
@@ -30,6 +35,7 @@ import {
   GMAIL_SCAN_DEFAULT_LOOKBACK_MS,
   gmailScanQuery,
   type EmailReplyPurpose,
+  type ModelCalendarRequest,
   type ModelClassification,
   type ModelEmailDraft,
   type ModelImage,
@@ -74,6 +80,14 @@ const personalCalendar = () =>
 const adminRecipient = () =>
   addressList("ADMINBOT_CONTACT_EMAILS")[0] ??
   requireEnv("ADMINBOT_CONTACT_EMAILS");
+/**
+ * Who hears about a "something broke" email: `ADMINBOT_ERROR_REPORT_EMAILS` (the maintainer), or
+ * the admin contact when that is unset. Comma-separated, so more than one person can be alerted.
+ */
+const errorReportRecipients = () => {
+  const configured = addressList("ADMINBOT_ERROR_REPORT_EMAILS");
+  return configured.length > 0 ? configured : [adminRecipient()];
+};
 /** The Slack Connect channel onboarding invites land in. */
 const slackChannel = () => requireEnv("ADMINBOT_ONBOARDING_CHANNEL_ID");
 
@@ -195,16 +209,7 @@ export type OnboardingDecision = "trial" | "direct" | "decline";
 
 type Classification = ModelClassification;
 
-type CalendarEvent = {
-  summary: string;
-  start: string;
-  end: string;
-  allDay: boolean;
-  description?: string;
-  location?: string;
-  startTimeZone?: string;
-  endTimeZone?: string;
-};
+type CalendarEvent = ResolvedCalendarEvent;
 
 type TalkEntry = {
   title: string;
@@ -397,9 +402,14 @@ export function authorizeClassification(
   const sender = normalizeAddress(message.from);
   // A personal-calendar editor is as trusted as a configured sender, but only for a calendar
   // request: it is processed automatically, with no review, exactly like Zhijing's own.
+  // A problem report is trusted from the same people: whoever can edit the personal calendar is
+  // somebody the lab handed real work to (Zhijing's assistant, the secretary account), and a
+  // report of what went wrong with that work is exactly what they should be able to send.
   const privileged =
     privilegedSenders().has(sender) ||
-    (classification.category === "calendar_event" && calendarEditors.has(sender));
+    ((classification.category === "calendar_event" ||
+      classification.category === "error_report") &&
+      calendarEditors.has(sender));
   // A task from one of the handful of configured lab addresses is taken at its word. The confidence
   // gate exists for mail from strangers, where a misread costs an unwanted action; here the sender
   // is already trusted for exactly this, and holding their requests meant every "put this in the
@@ -428,10 +438,16 @@ export function authorizeClassification(
   // whoever sent it. Authority still comes from the actual Gmail From header and never from the
   // forwarded body: the classifier prompt refuses to read instructions out of quoted text, and
   // nothing here lets content name its own category or its own sender.
+  //
+  // error_report sits with them for the same reason: its only effect is a copy of the email in
+  // the maintainer's inbox and a one-line acknowledgement to the person who wrote it, and a
+  // misread costs one email somebody skims. Holding it behind the gate is what left problem reports
+  // sitting unread in the review queue, which is the failure this category exists to end.
   const trustedRequestCategory =
     classification.category === "calendar_event" ||
     classification.category === "talk_entry" ||
-    classification.category === "reimbursement";
+    classification.category === "reimbursement" ||
+    classification.category === "error_report";
   const trustedRequest = trustedRequestCategory && privileged;
   if (classification.confidence < 0.8 && !trustedRequest) {
     return {
@@ -496,10 +512,13 @@ export function authorizeClassification(
   // message that never gets sent. So it has to come from inside the lab. The roster check is done
   // by the caller (it needs the store); here we only refuse the obviously-outside case where the
   // sender is not a known address at all and the pass has no roster to consult.
+  // A stranger's "it's broken" stays in the review queue: an alert path anybody on the internet
+  // can trigger is a way to fill the maintainer's inbox.
   const privilegedCategory =
     classification.category === "calendar_event" ||
     classification.category === "reimbursement" ||
-    classification.category === "talk_entry";
+    classification.category === "talk_entry" ||
+    classification.category === "error_report";
   if (privilegedCategory && !privileged) {
     return {
       ...classification,
@@ -508,6 +527,50 @@ export function authorizeClassification(
     };
   }
   return classification;
+}
+
+/** The reply a reporter gets, so they know the report reached a person and is not in a queue. */
+export const ERROR_REPORT_ACK =
+  "Thanks, this has been passed to the AdminBot maintainer, who will look at it and reply. " +
+  "If it is urgent, message Ayush on Slack as well.";
+
+/** Longest stretch of the reporter's email copied into the alert; the thread link has the rest. */
+const ERROR_REPORT_BODY_LIMIT = 4000;
+
+/**
+ * The alert the maintainer receives for a problem report. Pure, so its content is testable.
+ */
+export function errorReportAlert(
+  message: EmailMessage,
+  reason: string,
+): { subject: string; body: string } {
+  const who = message.fromName ? `${message.fromName} <${message.from}>` : message.from;
+  const when =
+    message.internalDate && Number.isFinite(Number(message.internalDate))
+      ? new Date(Number(message.internalDate)).toISOString()
+    : "unknown";
+  const text = message.body.trim();
+  const excerpt =
+    text.length > ERROR_REPORT_BODY_LIMIT
+      ? `${text.slice(0, ERROR_REPORT_BODY_LIMIT)}\n[... cut; the rest is in the thread]`
+      : text || "(empty body)";
+  return {
+    subject: `[AdminBot problem report] ${message.subject || "(no subject)"}`,
+    body: [
+      `${who} reported a problem by emailing AdminBot.`,
+      "",
+      `Subject: ${message.subject || "(no subject)"}`,
+      `Received: ${when}`,
+      `Why it was read as a problem report: ${reason}`,
+      `Thread in the AdminBot mailbox: https://mail.google.com/mail/u/0/#all/${message.threadId}`,
+      "",
+      "What they wrote:",
+      "",
+      excerpt,
+      "",
+      "They were sent an acknowledgement saying the maintainer will reply.",
+    ].join("\n"),
+  };
 }
 
 async function draftGuidedEmail(
@@ -1154,22 +1217,10 @@ function collectAttachmentParts(
   return result;
 }
 
-/**
- * The zone name if the runtime knows it, otherwise undefined.
- *
- * The model names zones from its own knowledge and sometimes invents one -- "Europe/Frankfurt" for
- * a Frankfurt departure. Passed through, that is an event Google rejects or labels wrongly. The
- * RFC3339 offset already fixes the instant, so dropping a bad name costs only the label.
- */
-export function validTimeZone(zone: string | null | undefined): string | undefined {
-  if (!zone) return undefined;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return zone;
-  } catch {
-    return undefined;
-  }
-}
+// The model names zones from its own knowledge and sometimes invents one -- "Europe/Frankfurt" for
+// a Frankfurt departure. validTimeZone drops those; resolveCalendarEvent then falls back to the
+// airport table, a zone the email states, or the calendar's zone, in that order.
+export { validTimeZone };
 
 /**
  * Which calendar a request may write to.
@@ -1199,19 +1250,28 @@ async function extractCalendarRequest(
   google: GoogleClient,
 ): Promise<{ calendar: "personal" | "lab"; events: CalendarEvent[] }> {
   const images = await google.imageAttachments(message);
-  const request = await model.calendar(message, images);
+  return calendarEventsFromRequest(await model.calendar(message, images));
+}
+
+/**
+ * The model's calendar request with every event's times placed in the right zones. Exported so
+ * the replay harness (adminbot-calendar-email-replay.ts) runs the same step a live pass does.
+ */
+export function calendarEventsFromRequest(request: ModelCalendarRequest): {
+  calendar: "personal" | "lab";
+  events: CalendarEvent[];
+} {
+  // The personal calendar is kept in Toronto time (see the calendar-email skill), and so is the lab
+  // calendar; an event with no zone and no place is read in that zone and says so in its notes.
   const events = request.events
     .filter((event) => event.summary && event.start && event.end)
-    .map((event) => ({
-      summary: event.summary,
-      start: event.start,
-      end: event.end,
-      allDay: event.allDay,
-      description: event.description ?? undefined,
-      location: event.location ?? undefined,
-      startTimeZone: validTimeZone(event.startTimeZone),
-      endTimeZone: validTimeZone(event.endTimeZone),
-    }));
+    .map((event) => {
+      const resolved = resolveCalendarEvent(event, DEFAULT_TIMEZONE);
+      for (const correction of resolved.corrections) {
+        console.warn(`[adminbot-email] calendar zone corrected (${event.summary}): ${correction}`);
+      }
+      return resolved.event;
+    });
   return { calendar: request.calendar, events };
 }
 
@@ -1748,6 +1808,18 @@ async function processMessage(
       });
       await state.effect(message.id, "send_reimbursement", () =>
         google.send(adminRecipient(), draft.subject, draft.body, files),
+      );
+    } else if (classification.category === "error_report") {
+      // Written from the email itself, not by the model: the maintainer needs the reporter's own
+      // words, and a model summary of a bug report is a second place for the bug to hide.
+      const alert = errorReportAlert(message, classification.reason);
+      for (const recipient of errorReportRecipients()) {
+        await state.effect(message.id, `error_report_alert:${recipient}`, () =>
+          google.send(recipient, alert.subject, alert.body),
+        );
+      }
+      await state.effect(message.id, "error_report_ack", () =>
+        google.reply(message.id, ERROR_REPORT_ACK),
       );
     } else if (classification.category === "paperflow_bcc") {
       // No reply and no acknowledgement. The author was told bcc'ing is all that is needed, and a

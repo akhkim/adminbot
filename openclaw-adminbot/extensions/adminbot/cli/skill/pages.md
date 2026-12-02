@@ -212,11 +212,28 @@ Website: `/badges` · Who: admin
 
 Website: `/reimbursements` · Who: anyone
 
-| Operation ID                   | Route                           |
-| ------------------------------ | ------------------------------- |
-| `post-reimbursements-converse` | POST `/reimbursements/converse` |
-| `post-reimbursements-generate` | POST `/reimbursements/generate` |
-| `post-reimbursements-submit`   | POST `/reimbursements/submit`   |
+| Operation ID                                                                     | Route                                                                           |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `delete-reimbursement-claims-by-reimbursement-claims-id`                         | DELETE `/reimbursement-claims/{reimbursement_claims_id}`                        |
+| `delete-reimbursement-library-examples-by-examples-id`                           | DELETE `/reimbursement-library/examples/{examples_id}`                          |
+| `delete-reimbursement-library-return-reasons-by-return-reasons-id`               | DELETE `/reimbursement-library/return-reasons/{return_reasons_id}`              |
+| `get-reimbursement-claims-by-reimbursement-claims-id`                            | GET `/reimbursement-claims/{reimbursement_claims_id}`                           |
+| `get-reimbursement-claims`                                                       | GET `/reimbursement-claims`                                                     |
+| `get-reimbursement-library-examples-by-examples-id-file`                         | GET `/reimbursement-library/examples/{examples_id}/file`                        |
+| `get-reimbursement-library`                                                      | GET `/reimbursement-library`                                                    |
+| `get-reimbursement-usage`                                                        | GET `/reimbursement-usage`                                                      |
+| `post-reimbursement-claims-by-reimbursement-claims-id-decision`                  | POST `/reimbursement-claims/{reimbursement_claims_id}/decision`                 |
+| `post-reimbursement-claims-by-reimbursement-claims-id-draft-opened`              | POST `/reimbursement-claims/{reimbursement_claims_id}/draft-opened`             |
+| `post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm` | POST `/reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm` |
+| `post-reimbursement-claims-by-reimbursement-claims-id-submit`                    | POST `/reimbursement-claims/{reimbursement_claims_id}/submit`                   |
+| `post-reimbursement-claims`                                                      | POST `/reimbursement-claims`                                                    |
+| `post-reimbursement-library-examples`                                            | POST `/reimbursement-library/examples`                                          |
+| `post-reimbursement-library-return-reasons`                                      | POST `/reimbursement-library/return-reasons`                                    |
+| `post-reimbursements-converse`                                                   | POST `/reimbursements/converse`                                                 |
+| `post-reimbursements-generate`                                                   | POST `/reimbursements/generate`                                                 |
+| `post-reimbursements-submit`                                                     | POST `/reimbursements/submit`                                                   |
+| `put-reimbursement-claims-by-reimbursement-claims-id`                            | PUT `/reimbursement-claims/{reimbursement_claims_id}`                           |
+| `put-reimbursement-library-config`                                               | PUT `/reimbursement-library/config`                                             |
 
 ## Settings, automation and ops
 

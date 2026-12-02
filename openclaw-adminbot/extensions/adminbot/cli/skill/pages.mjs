@@ -49,7 +49,7 @@ const PAGES = [
     /^\/(email\/threads|field-updates)/u,
   ],
   ["Badges", "/badges", "admin", /^\/badges/u],
-  ["Reimbursements", "/reimbursements", "anyone", /^\/reimbursements/u],
+  ["Reimbursements", "/reimbursements", "anyone", /^\/reimbursement(s|-claims|-library|-usage)/u],
   [
     "Settings, automation and ops",
     "/settings",
