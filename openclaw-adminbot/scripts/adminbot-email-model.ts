@@ -66,11 +66,16 @@ const calendarEventSchema = z
     allDay: z.boolean(),
     description: z.string().max(10_000).nullable(),
     location: z.string().max(500).nullable(),
-    // Per end, because a flight starts in one zone and lands in another. RFC3339 offsets already
-    // make the instants right; these only label them, so the event reads "10:25 Frankfurt" rather
-    // than the same instant restated in Toronto.
+    // Per end, because a flight starts in one zone and lands in another. start/end are the local
+    // times as written; adminbot-calendar-timezones.ts places them, so these zones decide the
+    // instant and are checked against the airports and any zone the email states.
     startTimeZone: z.string().max(100).nullable(),
     endTimeZone: z.string().max(100).nullable(),
+    // IATA codes, so the airport table rather than the model's memory picks a flight's zones.
+    startAirport: z.string().max(10).nullable(),
+    endAirport: z.string().max(10).nullable(),
+    // The zone exactly as the email writes it ("CET", "Zurich time", "UTC+2"), or null.
+    statedTimeZone: z.string().max(100).nullable(),
   })
   .strict();
 
@@ -516,10 +521,16 @@ addresses unless they appear in requiredFacts. Return a useful subject without R
 attached images. Today is ${today}; a date given without a year is the next such date on or after
 today.
 Preserve every explicit date, time, timezone, title, location, and description. For a timed event,
-start and end must be RFC3339 with the UTC offset in force at that place and date. Set
-startTimeZone and endTimeZone to the IANA zone of each end (for a flight, the departure and arrival
-airports' zones), using real IANA names such as Europe/Berlin (Frankfurt) or America/Los_Angeles
-(San Francisco); use null when no place or zone is implied, which means America/Toronto.
+start and end are the local date and time exactly as written, as YYYY-MM-DDTHH:MM:SS with no UTC
+offset and no conversion: a flight's departure is the departure airport's local time and its
+arrival is the arrival airport's local time. When an itinerary marks the arrival "+1" or with a
+later date, the end date is that later local date. Set startTimeZone and endTimeZone to the IANA
+zone of each end (for a flight, the departure and arrival airports' zones; for anything else, the
+zone of the event's place), using real IANA names such as Europe/Berlin (Frankfurt) or
+America/Los_Angeles (San Francisco); use null when no place or zone is implied. For a flight, set
+startAirport and endAirport to the departure and arrival airports' three-letter IATA codes;
+otherwise null. Set statedTimeZone to the time zone exactly as the email writes it next to the
+times (for example "CET", "EST", "Zurich time", "UTC+2"), or null when the email names none.
 Infer a one-hour duration only when a start time is explicit and no duration or end time is given.
 Only when no time is stated, use date-only start, next-day date-only end, and allDay=true.
 A flight is its own event, titled like "Flight FRA → SFO (Lufthansa)".
