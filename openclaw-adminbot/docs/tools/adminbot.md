@@ -2368,6 +2368,22 @@ An empty SQLite member roster, failed/incomplete Slack read, or unavailable conn
 closed. Run only against the intended production member database. Local tests use synthetic
 Slack responses and never contact Slack or remove live users.
 
+### Adding the lab calendar
+
+Calendar access is a silent reader grant on the lab calendar. It sends no email, and Google does
+not put a newly shared calendar in the recipient's own list, so a member with access sees nothing
+until they add it. The **Add the lab calendar** step in Getting started carries the link:
+`https://calendar.google.com/calendar/r?cid=<ADMINBOT_LAB_EMAIL, URL-encoded>`. It adds the calendar
+to whichever Google account is signed in, which must be the address the calendar was shared with:
+the profile's calendar email, else a Gmail on the profile.
+
+The step is optional, because only full members and major coauthors hold access and the onboarding
+follow-up messages people about required steps. It used to be completed for everyone at approval;
+those members keep it as done, with the link on its row under **Already done**. Where
+`ADMINBOT_LAB_EMAIL` is unset it starts done and has no link.
+
+If someone says they cannot see the calendar, send them that link rather than granting again.
+
 ### Daily lab calendar event membership
 
 The same daily 08:00 `adminbot-active-channels` job also calls
