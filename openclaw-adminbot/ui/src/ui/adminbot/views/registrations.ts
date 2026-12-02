@@ -1,6 +1,7 @@
 // Control UI view renders the admin "Member requests" approval queue.
 import { html, nothing } from "lit";
 import { t } from "../../../i18n/index.ts";
+import { renderSkeleton } from "../../loading/skeleton.ts";
 import type { MemberRegistration } from "../auth/session.ts";
 import type { RegistrationDecision, RegistrationsLoadError } from "../data/registrations.ts";
 
@@ -15,12 +16,12 @@ export type AdminBotRegistrationsProps = {
 };
 
 // Signup applicants submit a free-form profile; surface the fields the AdminBot
-// signup form collects, skipping blanks so a sparse request stays readable.
+// signup form collects, skipping blanks so a sparse request stays readable. Resident location is
+// the exception and is rendered apart from this list: see renderResidentLocation.
 const SIGNUP_FIELDS: Array<[string, string]> = [
   ["affiliation", "adminbotRegistrations.field.affiliation"],
   ["research_branch", "adminbotRegistrations.field.researchBranch"],
   ["research_topics", "adminbotRegistrations.field.researchTopics"],
-  ["location", "adminbotRegistrations.field.location"],
   ["timezone", "adminbotRegistrations.field.timezone"],
   ["personal_website", "adminbotRegistrations.field.website"],
   ["notes", "adminbotRegistrations.field.notes"],
@@ -65,18 +66,35 @@ function errorSummaryKey(error: RegistrationsLoadError): string {
 function renderErrorState(props: AdminBotRegistrationsProps, error: RegistrationsLoadError) {
   const retryable = error === "unreachable" || error === "failed";
   return html`
-    <div class="card adminbot-card adminbot-card--wide">
-      <div class="card-title">${t("adminbotRegistrations.empty.title")}</div>
-      <div class="card-sub">${t(errorSummaryKey(error))}</div>
+    <p class="adminbot-registrations__status muted">
+      ${t(errorSummaryKey(error))}
       ${retryable
-        ? html`<div class="adminbot-form__actions">
-            <button class="btn btn--sm" type="button" @click=${props.onRefresh}>
-              ${t("adminbotRegistrations.retry")}
-            </button>
-          </div>`
+        ? html`<button class="btn btn--sm btn--ghost" type="button" @click=${props.onRefresh}>
+            ${t("adminbotRegistrations.retry")}
+          </button>`
         : nothing}
-    </div>
+    </p>
   `;
+}
+
+/**
+ * Where the person lives, always shown and always first.
+ *
+ * The approver decides membership tier and which city's lunches and channels someone joins on
+ * this, so a missing answer has to be visible as missing. The field is optional on the signup form
+ * and absent from many roster records; skipping the row when blank, as the other fields do, left
+ * the approver unable to tell "not given" from "not shown here".
+ */
+function renderResidentLocation(location: string) {
+  return html`<div class="adminbot-registration__field">
+    <dt>${t("adminbotRegistrations.field.location")}</dt>
+    <dd>
+      ${location ||
+      html`<span class="adminbot-form__meta"
+        >${t("adminbotRegistrations.field.locationMissing")}</span
+      >`}
+    </dd>
+  </div>`;
 }
 
 function renderClaimDetails(registration: MemberRegistration) {
@@ -89,6 +107,14 @@ function renderClaimDetails(registration: MemberRegistration) {
           ${t("adminbotRegistrations.field.memberId")}: ${registration.member_id}
         </div>`
       : nothing}
+    ${
+      // An older service does not send the field at all; say nothing rather than "Not provided".
+      registration.member_location === undefined
+        ? nothing
+        : html`<dl class="adminbot-registration__fields">
+            ${renderResidentLocation(registration.member_location.trim())}
+          </dl>`
+    }
   `;
 }
 
@@ -102,16 +128,15 @@ function renderSignupDetails(registration: MemberRegistration) {
     <div class="adminbot-registration__member">
       ${name || t("adminbotRegistrations.unnamedApplicant")}
     </div>
-    ${fields.length
-      ? html`<dl class="adminbot-registration__fields">
-          ${fields.map(
-            ([label, value]) => html`<div class="adminbot-registration__field">
-              <dt>${label}</dt>
-              <dd>${value}</dd>
-            </div>`,
-          )}
-        </dl>`
-      : nothing}
+    <dl class="adminbot-registration__fields">
+      ${renderResidentLocation(profileText(profile.location))}
+      ${fields.map(
+        ([label, value]) => html`<div class="adminbot-registration__field">
+          <dt>${label}</dt>
+          <dd>${value}</dd>
+        </div>`,
+      )}
+    </dl>
   `;
 }
 
@@ -124,7 +149,7 @@ function renderRegistration(props: AdminBotRegistrationsProps, registration: Mem
       ? t("adminbotRegistrations.kind.claim")
       : t("adminbotRegistrations.kind.signup");
   return html`
-    <li class="card adminbot-card adminbot-card--wide adminbot-registration">
+    <li class="adminbot-registration">
       <div class="adminbot-registration__head">
         <span class="ab-chip">${kindLabel}</span>
         <span class="adminbot-form__meta ab-num">
@@ -175,42 +200,30 @@ function renderDecisionButtons(
 export function renderAdminBotRegistrations(props: AdminBotRegistrationsProps) {
   if (props.loading && props.registrations.length === 0) {
     return html`<section class="adminbot-shell">
-      <div class="card adminbot-card adminbot-card--wide">
-        <div class="adminbot-form__meta">${t("adminbotRegistrations.loading")}</div>
-      </div>
+      ${renderSkeleton({
+        count: 4,
+        label: t("adminbotRegistrations.loading"),
+        testId: "registrations-loading",
+      })}
     </section>`;
   }
   if (props.error) {
     return html`<section class="adminbot-shell">${renderErrorState(props, props.error)}</section>`;
   }
   return html`
-    <section class="adminbot-shell">
-      <div class="card adminbot-card adminbot-card--wide">
-        <div class="card-title">${t("adminbotRegistrations.title")}</div>
-        <div class="card-sub">${t("adminbotRegistrations.sub")}</div>
-        ${props.notice
-          ? html`<div
-              class="callout ${props.notice.kind === "error" ? "danger" : "success"}"
-              role="status"
-            >
-              ${props.notice.text}
-            </div>`
-          : nothing}
-        <div class="adminbot-form__actions">
-          <button
-            class="btn btn--sm"
-            type="button"
-            ?disabled=${props.loading}
-            @click=${props.onRefresh}
+    <section class="adminbot-shell adminbot-registrations-page">
+      ${props.notice
+        ? html`<div
+            class="callout ${props.notice.kind === "error" ? "danger" : "success"}"
+            role="status"
           >
-            ${t("adminbotRegistrations.refresh")}
-          </button>
-        </div>
-      </div>
-      ${props.registrations.length === 0
-        ? html`<div class="card adminbot-card adminbot-card--wide">
-            <div class="adminbot-form__meta">${t("adminbotRegistrations.empty.none")}</div>
+            ${props.notice.text}
           </div>`
+        : nothing}
+      ${props.registrations.length === 0
+        ? html`<p class="adminbot-registrations__status muted">
+            ${t("adminbotRegistrations.empty.none")}
+          </p>`
         : html`<ul class="adminbot-registrations">
             ${props.registrations.map((registration) => renderRegistration(props, registration))}
           </ul>`}

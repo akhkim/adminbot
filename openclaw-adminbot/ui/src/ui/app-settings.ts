@@ -2,6 +2,7 @@ import { ADMINBOT_PASSWORD_RESET_PATH } from "../../../extensions/adminbot/src/c
 // Control UI module implements app settings behavior.
 import { roleScopesAllow } from "../../../src/shared/operator-scope-compat.js";
 import { t } from "../i18n/index.ts";
+import { registerAdminBotPageReads } from "./adminbot/auth/page-reads.ts";
 import { loadStoredMemberSession } from "./adminbot/auth/session.ts";
 import { ensureAdminQueuesForTab } from "./adminbot/controllers/admin-queues.ts";
 import {
@@ -72,6 +73,7 @@ import { loadUsage, type UsageState } from "./controllers/usage.ts";
 import { resolveCronJobLastRunStatus } from "./cron-status.ts";
 import { syncCustomThemeStyleTag } from "./custom-theme.ts";
 import { notePageIntent, trackPageActivity } from "./loading/page-activity.ts";
+import { prefetchTabDataNow } from "./loading/page-data-prefetch.ts";
 import { rememberPageScroll, restorePageScroll } from "./loading/page-scroll.ts";
 import { isMonitoredAuthProvider } from "./model-auth-helpers.ts";
 import {
@@ -128,7 +130,7 @@ type SettingsHost = ProfileGateState & {
   pendingGatewayToken?: string | null;
   passwordResetToken?: string;
   // The code from `adminbot auth login`'s link, shown on My Profile for the member to approve.
-  cliLoginCode?: string;
+  cliLoginOpen?: boolean;
   loginMode?: import("./adminbot/auth/flow.ts").LoginMode;
   requestUpdate?: () => void;
   updateComplete?: Promise<unknown>;
@@ -175,6 +177,9 @@ type SettingsAppHost = SettingsHost &
     attentionItems: AttentionItem[];
     hello: { auth?: { role?: string; scopes?: string[] } } | null;
   };
+
+// Which read each AdminBot page opens with, so choosing or approaching a tab can start it early.
+registerAdminBotPageReads();
 
 export function applySettings(host: SettingsHost, next: UiSettings) {
   const normalized = {
@@ -356,16 +361,11 @@ export function applySettingsFromUrl(host: SettingsHost) {
     shouldCleanUrl = true;
   }
 
-  // The code `adminbot auth login` printed, from the link it opened on My Profile. Not a secret --
-  // approving it takes the member's password -- but stripped like the reset token so a copied
-  // address bar cannot carry someone else's pending login. The shape check keeps arbitrary text
-  // out of the approval card.
-  const cliLoginRaw = params.get("cliLogin") ?? hashParams.get("cliLogin");
-  if (cliLoginRaw != null) {
-    const code = normalizeOptionalString(cliLoginRaw)?.toUpperCase();
-    if (code && /^[A-Z]{4}-?[A-Z]{4}$/u.test(code)) {
-      host.cliLoginCode = code.includes("-") ? code : `${code.slice(0, 4)}-${code.slice(4)}`;
-    }
+  // The link `adminbot auth login` opened on My Profile. It only opens the approval card; the member
+  // types the code from their own terminal there. Any value is ignored on purpose (older CLIs put
+  // the code here), so a link someone else sent never carries a code that could be approved.
+  if (params.has("cliLogin") || hashParams.has("cliLogin")) {
+    host.cliLoginOpen = true;
     params.delete("cliLogin");
     hashParams.delete("cliLogin");
     shouldCleanUrl = true;
@@ -833,6 +833,8 @@ function applyTabSelection(
     // Navigation is something the viewer asked for: the progress line may show for what follows,
     // and each page keeps its own place in the shared content pane.
     notePageIntent();
+    // The page's first read goes out now, beside the download of its code, not after it.
+    prefetchTabDataNow(next);
     const pane = () => globalThis.document?.querySelector<HTMLElement>("main.content");
     rememberPageScroll(prev, pane());
     if (next !== "chat") {

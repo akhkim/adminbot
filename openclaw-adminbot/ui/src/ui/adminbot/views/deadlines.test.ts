@@ -667,6 +667,35 @@ describe("renderDeadlines", () => {
     expect(container.querySelector('[data-testid="deadline-proposal-form-panel"]')).not.toBeNull();
   });
 
+  it.each([
+    [true, true],
+    [false, false],
+  ])("sends a new venue as archival unless unticked (ticked: %s)", async (ticked, expected) => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const store = new TestProposalStore();
+    const submitPublic = vi.spyOn(store, "submitPublic");
+    render(renderDeadlines({ role: "anonymous", proposalStore: store }), container);
+    await settle(container);
+    buttonNamed(container, "Propose a new deadline").click();
+    await settle(container);
+    const form = container.querySelector<HTMLFormElement>(".deadline-proposal__form")!;
+    const box = form.querySelector<HTMLInputElement>('[data-testid="deadline-proposal-archival"]')!;
+    // Archival is the default; the submitter opts out.
+    expect(box.checked).toBe(true);
+    for (const [name, value] of Object.entries(proposalInput())) {
+      (form.elements.namedItem(name) as HTMLInputElement).value = value;
+    }
+    box.checked = ticked;
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await settle(container);
+    expect(submitPublic).toHaveBeenCalledWith(
+      expect.objectContaining({ archival: expected }),
+      expect.any(String),
+      expect.anything(),
+    );
+  });
+
   it("lets a visitor submit without exposing proposal history", async () => {
     const container = document.createElement("div");
     document.body.append(container);
@@ -1726,8 +1755,30 @@ it("starts with a loading state and no bundled records", async () => {
   vi.spyOn(store, "listPublished").mockImplementation(() => new Promise(() => {}));
   render(renderDeadlines({ proposalStore: store }), container);
   await settle(container);
-  expect(container.textContent).toContain("Loading live deadlines");
+  const skeleton = container.querySelector('[data-testid="skeleton"]');
+  expect(skeleton?.getAttribute("aria-label")).toBe("Loading live deadlines…");
   expect(container.textContent).not.toContain("ICLR 2027");
+});
+
+it("paints the last dataset at once on a return visit while it refreshes", async () => {
+  const store = new TestProposalStore();
+  vi.spyOn(store, "listPublished").mockResolvedValue([
+    { ...DEADLINE_VENUES[0], id: "cached-venue", name: "Cached workshop" },
+  ]);
+  const first = document.createElement("div");
+  document.body.append(first);
+  render(renderDeadlines({ proposalStore: store }), first);
+  await settle(first);
+  first.remove();
+
+  vi.spyOn(store, "listPublished").mockImplementation(() => new Promise(() => {}));
+  const second = document.createElement("div");
+  document.body.append(second);
+  render(renderDeadlines({ proposalStore: store }), second);
+  await settle(second);
+  expect(second.querySelector('[data-testid="skeleton"]')).toBeNull();
+  expect(second.textContent).toContain("Cached workshop");
+  vi.restoreAllMocks();
 });
 
 describe("add to my timeline", () => {

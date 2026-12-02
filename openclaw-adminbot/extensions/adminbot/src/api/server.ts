@@ -33,6 +33,7 @@ import {
   type AdminBotServiceOptions,
   type AdminBotServiceStore,
 } from "../kernel/service.js";
+import { createMemoryApiUsageLog } from "../persistence/api-usage.js";
 import { createCollaboratorChatRequestStore } from "../persistence/collaborator-chat-requests.js";
 import { createMemoryErrorLog } from "../persistence/error-log.js";
 import { createMemoryFailedRequestLedger } from "../persistence/failed-requests.js";
@@ -63,7 +64,9 @@ import { createImportColumnMapper } from "../workflows/papers/import-columns.js"
 import { createPublicationMailingRunner } from "../workflows/papers/mailing-list-email.js";
 import type { OpenReviewPaperSyncSourceDeps } from "../workflows/papers/openreview-paper-sync-sources.js";
 import { createAdminBotOpenReviewWorkflow } from "../workflows/papers/openreview-workflow.js";
+import { parseOutreachConfig } from "../workflows/papers/paper-outreach.js";
 import { createLocalWorkshopMatcher } from "../workflows/papers/workshop-match-llm.js";
+import { createAcceptanceSheet } from "./acceptance-sheet.js";
 import { defaultCallSheet } from "./call-sheet-config.js";
 import { memberSheetSource, resolveMemberSheetConfig } from "./member-sheet-config.js";
 import { createNotificationDraftHandler } from "./notification-drafts.js";
@@ -95,7 +98,12 @@ import { memberEnrollmentContext } from "./routes/onboarding.js";
 import { DEFAULT_ALLOWED_ORIGINS, applyCors, parseOrigins, remoteIp } from "./routes/origin.js";
 import { createOpenReviewCitationWatch, createIclrIntegrityWatch } from "./routes/reviews.js";
 import { dispatchRoute } from "./routes/router.js";
-import { ApiTokenRateLimitedError, resolvePrincipal } from "./routes/session.js";
+import {
+  ApiTokenRateLimitedError,
+  authorizePersonalTokenRequest,
+  resolvePrincipal,
+} from "./routes/session.js";
+import { trackApiUsage } from "./routes/usage.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";
 import {
@@ -218,6 +226,9 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   const errorLog =
     options.errorLog ??
     (store instanceof AdminBotSqliteStore ? store.errorLog() : createMemoryErrorLog());
+  const apiUsage =
+    options.apiUsage ??
+    (store instanceof AdminBotSqliteStore ? store.apiUsageLog() : createMemoryApiUsageLog());
   const llmRouter =
     options.llmRouter ??
     createLlmLoadRouter({
@@ -259,6 +270,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   // Built here rather than injected from the launcher, like the geolocator above: both are pure
   // functions of the environment, and the composition root has nothing to add to either.
   const venuePapersReader = options.venuePapersReader ?? createOpenReviewNotesReader();
+  const acceptanceSheet = options.acceptanceSheet ?? createAcceptanceSheet();
   const paperMentorUploadReviewer =
     options.paperMentorUploadReviewer ??
     paperMentorUploadReviewerFromEnv(process.env, {
@@ -566,6 +578,9 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(options.cvScanDeps ? { cvScanDeps: options.cvScanDeps } : {}),
     ...(options.cvDigestPublisher ? { cvDigestPublisher: options.cvDigestPublisher } : {}),
     publicationMailingRunner: options.publicationMailingRunner ?? createPublicationMailingRunner(),
+    outreachConfig:
+      options.outreachConfig ?? parseOutreachConfig(process.env.ADMINBOT_OUTREACH_CONFIG),
+    ...(acceptanceSheet ? { acceptanceSheet } : {}),
     ...(paperMentorUploadReviewer ? { paperMentorUploadReviewer } : {}),
     ...(venuePapersReader ? { venuePapersReader } : {}),
     embedder,
@@ -585,6 +600,11 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       : {}),
     ...(options.readActiveChannels ? { readActiveChannels: options.readActiveChannels } : {}),
     ...(options.readSlackDirectory ? { readSlackDirectory: options.readSlackDirectory } : {}),
+    ...(options.readMailThreads ? { readMailThreads: options.readMailThreads } : {}),
+    ...(options.readSlackConversation
+      ? { readSlackConversation: options.readSlackConversation }
+      : {}),
+    ...(options.parseFieldUpdate ? { parseFieldUpdate: options.parseFieldUpdate } : {}),
     ...(options.slackPlaceholderUserIds
       ? { slackPlaceholderUserIds: options.slackPlaceholderUserIds }
       : {}),
@@ -617,6 +637,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     llmRouter,
     failedRequestLedger,
     errorLog,
+    apiUsage,
   };
   // Needs the route context -- the member sheet, the Monday meeting reader -- so it is bound last.
   onboardingArms.enroll = (proposal) =>
@@ -678,7 +699,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   cvSweepFirstCheck?.unref();
   const server = createServer(async (req, res) => {
     try {
-      await routeRequest(req, res, ctx);
+      await trackApiUsage(req, res, apiUsage, () => routeRequest(req, res, ctx));
     } catch (error) {
       if (error instanceof PayloadTooLargeError) {
         sendJson(res, 413, { error: { message: error.message } });
@@ -692,9 +713,10 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         });
         return;
       }
-      sendJson(res, 500, {
-        error: { message: error instanceof Error ? error.message : "mock service failed" },
-      });
+      // The cause goes to the service log, not the caller: a raw message can carry a file path, a
+      // query or a record's contents, and a CLI token can provoke errors in bulk.
+      console.error("adminbot request failed", req.method, req.url?.split("?")[0], error);
+      sendJson(res, 500, { error: { message: "AdminBot hit an internal error" } });
     }
   });
   return {
@@ -722,6 +744,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       if (cvSweepTimer) {
         clearInterval(cvSweepTimer);
       }
+      apiUsage.flush();
       closeDurable();
     },
   };
@@ -766,6 +789,8 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, ctx: Admi
     res.end();
     return;
   }
+
+  if (!(await authorizePersonalTokenRequest(req, res, ctx, url))) return;
 
   // Login-free pages, the deadline feed and photos (./server.public.ts).
   if (servePublicRoute(req, res, url, ctx)) {

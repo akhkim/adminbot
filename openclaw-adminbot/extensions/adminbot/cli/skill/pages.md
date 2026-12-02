@@ -126,48 +126,65 @@ Website: `/profile-overview` · Who: admin
 
 Website: `/members` · Who: member (edits: admin)
 
-| Operation ID                                 | Route                                                   |
-| -------------------------------------------- | ------------------------------------------------------- |
-| `delete-lab-members-by-members-id`           | DELETE `/lab/members/{members_id}`                      |
-| `get-lab-location-drifts`                    | GET `/lab/location-drifts`                              |
-| `get-lab-members-by-members-id-detail`       | GET `/lab/members/{members_id}/detail`                  |
-| `get-lab-members-by-members-id-locations`    | GET `/lab/members/{members_id}/locations`               |
-| `get-lab-members-by-members-id-recent-edits` | GET `/lab/members/{members_id}/recent-edits`            |
-| `get-lab-members-by-members-id-travel`       | GET `/lab/members/{members_id}/travel`                  |
-| `get-lab-members-collaborator-schedules`     | GET `/lab/members/collaborator-schedules`               |
-| `get-lab-members-duplicates`                 | GET `/lab/members/duplicates`                           |
-| `get-lab-members-roster`                     | GET `/lab/members/roster`                               |
-| `get-lab-members-self`                       | GET `/lab/members/self`                                 |
-| `get-lab-members-without-email`              | GET `/lab/members/without-email`                        |
-| `get-lab-members`                            | GET `/lab/members`                                      |
-| `get-lab_stats-member_map`                   | GET `/lab_stats/member_map`                             |
-| `get-member-map-coverage`                    | GET `/member-map/coverage`                              |
-| `get-member-map`                             | GET `/member-map`                                       |
-| `get-nudges-campaigns`                       | GET `/nudges/campaigns`                                 |
-| `get-nudges-escalated`                       | GET `/nudges/escalated`                                 |
-| `post-lab-members-backfill-calendar-invites` | POST `/lab/members/backfill-calendar-invites` (dry-run) |
-| `post-lab-members-by-members-id-email`       | POST `/lab/members/{members_id}/email`                  |
-| `post-lab-members-by-members-id-id`          | POST `/lab/members/{members_id}/id`                     |
-| `post-lab-members-merge`                     | POST `/lab/members/merge`                               |
-| `post-lab-members-without-email-purge`       | POST `/lab/members/without-email/purge` (dry-run)       |
-| `post-lab-members`                           | POST `/lab/members`                                     |
-| `post-member-map-refresh`                    | POST `/member-map/refresh`                              |
-| `post-members-active-channels-sync`          | POST `/members/active-channels/sync`                    |
-| `post-members-calendar-membership-sync`      | POST `/members/calendar-membership/sync`                |
-| `post-members-city-channels-sync`            | POST `/members/city-channels/sync`                      |
-| `post-members-directory-refresh-slack`       | POST `/members/directory/refresh-slack`                 |
-| `post-members-disengagement-run`             | POST `/members/disengagement/run`                       |
-| `post-members-graduations-run`               | POST `/members/graduations/run`                         |
-| `post-members-notes-migrate`                 | POST `/members/notes/migrate`                           |
-| `post-members-nudge-list-seed`               | POST `/members/nudge-list/seed` (dry-run)               |
-| `post-members-thesis-milestones-run`         | POST `/members/thesis-milestones/run`                   |
-| `post-members-topic-channels-run`            | POST `/members/topic-channels/run`                      |
-| `post-nudges-escalate-run`                   | POST `/nudges/escalate/run`                             |
-| `post-nudges-professor-digest-run`           | POST `/nudges/professor-digest/run` (dry-run)           |
-| `post-nudges-send`                           | POST `/nudges/send`                                     |
-| `post-nudges-slack-stop`                     | POST `/nudges/slack-stop`                               |
-| `post-nudges-snooze`                         | POST `/nudges/snooze`                                   |
-| `put-lab-members-by-members-id`              | PUT `/lab/members/{members_id}`                         |
+| Operation ID                                                         | Route                                                                |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `delete-lab-members-by-members-id`                                   | DELETE `/lab/members/{members_id}`                                   |
+| `delete-lab-scheduled-member-changes-by-scheduled-member-changes-id` | DELETE `/lab/scheduled-member-changes/{scheduled_member_changes_id}` |
+| `get-lab-location-drifts`                                            | GET `/lab/location-drifts`                                           |
+| `get-lab-members-by-members-id-detail`                               | GET `/lab/members/{members_id}/detail`                               |
+| `get-lab-members-by-members-id-locations`                            | GET `/lab/members/{members_id}/locations`                            |
+| `get-lab-members-by-members-id-recent-edits`                         | GET `/lab/members/{members_id}/recent-edits`                         |
+| `get-lab-members-by-members-id-travel`                               | GET `/lab/members/{members_id}/travel`                               |
+| `get-lab-members-collaborator-schedules`                             | GET `/lab/members/collaborator-schedules`                            |
+| `get-lab-members-duplicates`                                         | GET `/lab/members/duplicates`                                        |
+| `get-lab-members-roster`                                             | GET `/lab/members/roster`                                            |
+| `get-lab-members-self`                                               | GET `/lab/members/self`                                              |
+| `get-lab-members-without-email`                                      | GET `/lab/members/without-email`                                     |
+| `get-lab-members`                                                    | GET `/lab/members`                                                   |
+| `get-lab-scheduled-member-changes`                                   | GET `/lab/scheduled-member-changes`                                  |
+| `get-lab_stats-member_map`                                           | GET `/lab_stats/member_map`                                          |
+| `get-member-map-coverage`                                            | GET `/member-map/coverage`                                           |
+| `get-member-map`                                                     | GET `/member-map`                                                    |
+| `get-nudges-campaigns`                                               | GET `/nudges/campaigns`                                              |
+| `get-nudges-escalated`                                               | GET `/nudges/escalated`                                              |
+| `post-lab-members-backfill-calendar-invites`                         | POST `/lab/members/backfill-calendar-invites` (dry-run)              |
+| `post-lab-members-by-members-id-email`                               | POST `/lab/members/{members_id}/email`                               |
+| `post-lab-members-by-members-id-id`                                  | POST `/lab/members/{members_id}/id`                                  |
+| `post-lab-members-merge`                                             | POST `/lab/members/merge`                                            |
+| `post-lab-members-without-email-purge`                               | POST `/lab/members/without-email/purge` (dry-run)                    |
+| `post-lab-members`                                                   | POST `/lab/members`                                                  |
+| `post-lab-scheduled-member-changes-run`                              | POST `/lab/scheduled-member-changes/run`                             |
+| `post-lab-scheduled-member-changes`                                  | POST `/lab/scheduled-member-changes`                                 |
+| `post-member-map-refresh`                                            | POST `/member-map/refresh`                                           |
+| `post-members-active-channels-sync`                                  | POST `/members/active-channels/sync`                                 |
+| `post-members-calendar-membership-sync`                              | POST `/members/calendar-membership/sync`                             |
+| `post-members-city-channels-sync`                                    | POST `/members/city-channels/sync`                                   |
+| `post-members-directory-refresh-slack`                               | POST `/members/directory/refresh-slack`                              |
+| `post-members-disengagement-run`                                     | POST `/members/disengagement/run`                                    |
+| `post-members-graduations-run`                                       | POST `/members/graduations/run`                                      |
+| `post-members-notes-migrate`                                         | POST `/members/notes/migrate`                                        |
+| `post-members-nudge-list-seed`                                       | POST `/members/nudge-list/seed` (dry-run)                            |
+| `post-members-thesis-milestones-run`                                 | POST `/members/thesis-milestones/run`                                |
+| `post-members-topic-channels-run`                                    | POST `/members/topic-channels/run`                                   |
+| `post-nudges-escalate-run`                                           | POST `/nudges/escalate/run`                                          |
+| `post-nudges-professor-digest-run`                                   | POST `/nudges/professor-digest/run` (dry-run)                        |
+| `post-nudges-send`                                                   | POST `/nudges/send`                                                  |
+| `post-nudges-slack-stop`                                             | POST `/nudges/slack-stop`                                            |
+| `post-nudges-snooze`                                                 | POST `/nudges/snooze`                                                |
+| `put-lab-members-by-members-id`                                      | PUT `/lab/members/{members_id}`                                      |
+
+## Member page: email replies and plain-language field updates
+
+Website: `/members` · Who: admin
+
+| Operation ID                | Route                        |
+| --------------------------- | ---------------------------- |
+| `get-email-threads`         | GET `/email/threads`         |
+| `post-email-threads-reply`  | POST `/email/threads/reply`  |
+| `post-field-updates-apply`  | POST `/field-updates/apply`  |
+| `post-field-updates-cancel` | POST `/field-updates/cancel` |
+| `post-field-updates-plan`   | POST `/field-updates/plan`   |
+| `post-field-updates-slack`  | POST `/field-updates/slack`  |
 
 ## Badges
 
@@ -193,11 +210,28 @@ Website: `/badges` · Who: admin
 
 Website: `/reimbursements` · Who: anyone
 
-| Operation ID                   | Route                           |
-| ------------------------------ | ------------------------------- |
-| `post-reimbursements-converse` | POST `/reimbursements/converse` |
-| `post-reimbursements-generate` | POST `/reimbursements/generate` |
-| `post-reimbursements-submit`   | POST `/reimbursements/submit`   |
+| Operation ID                                                                     | Route                                                                           |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `delete-reimbursement-claims-by-reimbursement-claims-id`                         | DELETE `/reimbursement-claims/{reimbursement_claims_id}`                        |
+| `delete-reimbursement-library-examples-by-examples-id`                           | DELETE `/reimbursement-library/examples/{examples_id}`                          |
+| `delete-reimbursement-library-return-reasons-by-return-reasons-id`               | DELETE `/reimbursement-library/return-reasons/{return_reasons_id}`              |
+| `get-reimbursement-claims-by-reimbursement-claims-id`                            | GET `/reimbursement-claims/{reimbursement_claims_id}`                           |
+| `get-reimbursement-claims`                                                       | GET `/reimbursement-claims`                                                     |
+| `get-reimbursement-library-examples-by-examples-id-file`                         | GET `/reimbursement-library/examples/{examples_id}/file`                        |
+| `get-reimbursement-library`                                                      | GET `/reimbursement-library`                                                    |
+| `get-reimbursement-usage`                                                        | GET `/reimbursement-usage`                                                      |
+| `post-reimbursement-claims-by-reimbursement-claims-id-decision`                  | POST `/reimbursement-claims/{reimbursement_claims_id}/decision`                 |
+| `post-reimbursement-claims-by-reimbursement-claims-id-draft-opened`              | POST `/reimbursement-claims/{reimbursement_claims_id}/draft-opened`             |
+| `post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm` | POST `/reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm` |
+| `post-reimbursement-claims-by-reimbursement-claims-id-submit`                    | POST `/reimbursement-claims/{reimbursement_claims_id}/submit`                   |
+| `post-reimbursement-claims`                                                      | POST `/reimbursement-claims`                                                    |
+| `post-reimbursement-library-examples`                                            | POST `/reimbursement-library/examples`                                          |
+| `post-reimbursement-library-return-reasons`                                      | POST `/reimbursement-library/return-reasons`                                    |
+| `post-reimbursements-converse`                                                   | POST `/reimbursements/converse`                                                 |
+| `post-reimbursements-generate`                                                   | POST `/reimbursements/generate`                                                 |
+| `post-reimbursements-submit`                                                     | POST `/reimbursements/submit`                                                   |
+| `put-reimbursement-claims-by-reimbursement-claims-id`                            | PUT `/reimbursement-claims/{reimbursement_claims_id}`                           |
+| `put-reimbursement-library-config`                                               | PUT `/reimbursement-library/config`                                             |
 
 ## Settings, automation and ops
 
@@ -212,8 +246,13 @@ Website: `/settings` · Who: admin
 | `get-ops-llm-load`                          | GET `/ops/llm-load`                         |
 | `get-settings`                              | GET `/settings`                             |
 | `get-slack-channels`                        | GET `/slack/channels`                       |
+| `get-slack-conversations`                   | GET `/slack/conversations`                  |
 | `get-ui-tab-visits-rows`                    | GET `/ui/tab-visits/rows`                   |
 | `get-ui-tab-visits`                         | GET `/ui/tab-visits`                        |
+| `get-usage-adoption`                        | GET `/usage/adoption`                       |
+| `get-usage-automation`                      | GET `/usage/automation`                     |
+| `get-usage-requests`                        | GET `/usage/requests`                       |
+| `get-usage-summary`                         | GET `/usage/summary`                        |
 | `post-automation-email-review-by-review-id` | POST `/automation/email/review/{review_id}` |
 | `post-automation-email-review-propose`      | POST `/automation/email/review/propose`     |
 | `post-automation-email-run`                 | POST `/automation/email/run`                |
@@ -222,6 +261,7 @@ Website: `/settings` · Who: admin
 | `post-ops-errors-by-errors-id-resolve`      | POST `/ops/errors/{errors_id}/resolve`      |
 | `post-slack-channel-naming-events`          | POST `/slack/channel-naming/events`         |
 | `post-slack-channel-naming-sweep-run`       | POST `/slack/channel-naming/sweep/run`      |
+| `post-slack-conversations-reply`            | POST `/slack/conversations/reply`           |
 | `post-ui-errors`                            | POST `/ui/errors`                           |
 | `post-ui-tab-visits`                        | POST `/ui/tab-visits`                       |
 | `put-settings`                              | PUT `/settings`                             |
@@ -274,7 +314,7 @@ Website: `/signatures, /rec-letters, /meeting-requests` · Who: member (queues: 
 | `post-logistics-freeze-incidents`                                          | POST `/logistics/freeze-incidents`                                         |
 | `post-logistics-rec-letter-channel-run`                                    | POST `/logistics/rec-letter-channel/run`                                   |
 | `post-logistics-rec-letter-overdue-run`                                    | POST `/logistics/rec-letter-overdue/run` (dry-run)                         |
-| `post-logistics-rec-letter-reminders-run`                                  | POST `/logistics/rec-letter-reminders/run`                                 |
+| `post-logistics-rec-letter-reminders-run`                                  | POST `/logistics/rec-letter-reminders/run` (dry-run)                       |
 | `post-logistics-requests-by-requests-id-confirm-submitted-undo`            | POST `/logistics/requests/{requests_id}/confirm-submitted/undo`            |
 | `post-logistics-requests-by-requests-id-confirm-submitted`                 | POST `/logistics/requests/{requests_id}/confirm-submitted`                 |
 | `post-logistics-requests-by-requests-id-signed`                            | POST `/logistics/requests/{requests_id}/signed`                            |
@@ -320,10 +360,14 @@ Website: `/workshop-nudges` · Who: admin
 
 Website: `/mailing-list` · Who: admin
 
-| Operation ID                    | Route                            |
-| ------------------------------- | -------------------------------- |
-| `get-papers-mailing-list`       | GET `/papers/mailing-list`       |
-| `post-papers-mailing-list-send` | POST `/papers/mailing-list/send` |
+| Operation ID                            | Route                                              |
+| --------------------------------------- | -------------------------------------------------- |
+| `get-papers-mailing-list`               | GET `/papers/mailing-list`                         |
+| `get-papers-outreach`                   | GET `/papers/outreach`                             |
+| `post-papers-mailing-list-send`         | POST `/papers/mailing-list/send`                   |
+| `post-papers-outreach-acceptance-sheet` | POST `/papers/outreach/acceptance-sheet` (dry-run) |
+| `post-papers-outreach-send`             | POST `/papers/outreach/send`                       |
+| `post-papers-outreach-summary`          | POST `/papers/outreach/summary`                    |
 
 ## My work (your papers, weekly notes, checklist)
 
@@ -331,6 +375,7 @@ Website: `/my-work` · Who: member
 
 | Operation ID                                       | Route                                             |
 | -------------------------------------------------- | ------------------------------------------------- |
+| `get-my-projects-by-projects-id-weekly-updates`    | GET `/my/projects/{projects_id}/weekly-updates`   |
 | `get-my-projects`                                  | GET `/my/projects`                                |
 | `get-papers-by-papers-id-slots`                    | GET `/papers/{papers_id}/slots`                   |
 | `get-papers-by-papers-id-weekly-updates`           | GET `/papers/{papers_id}/weekly-updates`          |
@@ -372,6 +417,7 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `get-openreview-status`                                                   | GET `/openreview/status`                                                  |
 | `get-openreview-suggest-reviewers`                                        | GET `/openreview/suggest-reviewers`                                       |
 | `get-papers-by-papers-id-internal-peer-review`                            | GET `/papers/{papers_id}/internal-peer-review`                            |
+| `get-papers-by-papers-id-poster-print`                                    | GET `/papers/{papers_id}/poster-print`                                    |
 | `get-papers-by-papers-id-recent-edits`                                    | GET `/papers/{papers_id}/recent-edits`                                    |
 | `get-papers-by-papers-id`                                                 | GET `/papers/{papers_id}`                                                 |
 | `get-papers-conference-rosters`                                           | GET `/papers/conference-rosters`                                          |
@@ -413,6 +459,7 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `post-papers-x-draft`                                                     | POST `/papers/x-draft`                                                    |
 | `put-papers-by-papers-id-attendees`                                       | PUT `/papers/{papers_id}/attendees`                                       |
 | `put-papers-by-papers-id-internal-peer-review`                            | PUT `/papers/{papers_id}/internal-peer-review`                            |
+| `put-papers-by-papers-id-poster-print`                                    | PUT `/papers/{papers_id}/poster-print`                                    |
 | `put-papers-by-papers-id-reimbursements-by-reimbursements-id`             | PUT `/papers/{papers_id}/reimbursements/{reimbursements_id}`              |
 | `put-papers-by-papers-id`                                                 | PUT `/papers/{papers_id}`                                                 |
 
@@ -428,6 +475,17 @@ Website: `/conference-papers` · Who: anyone
 | `post-venue-papers-index`                   | POST `/venue-papers/index`                  |
 | `post-venue-papers-search`                  | POST `/venue-papers/search`                 |
 | `put-conferences-by-conferences-id-trip`    | PUT `/conferences/{conferences_id}/trip`    |
+
+## Poster printing (Conference papers)
+
+Website: `/conference-papers` · Who: admin
+
+| Operation ID                                         | Route                                                |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| `get-poster-printing`                                | GET `/poster-printing`                               |
+| `post-poster-printing-by-poster-printing-id-printed` | POST `/poster-printing/{poster_printing_id}/printed` |
+| `post-poster-printing-scheduled-run`                 | POST `/poster-printing/scheduled-run`                |
+| `put-poster-printing-by-poster-printing-id`          | PUT `/poster-printing/{poster_printing_id}`          |
 
 ## PaperMentor (review a zip, check references)
 

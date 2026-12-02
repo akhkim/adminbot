@@ -59,6 +59,13 @@ import {
 } from "./adminbot/controllers/mailing-list.ts";
 import { loadAdminBotMemberRequests } from "./adminbot/controllers/member-requests.ts";
 import { saveAdminBotOwnSchedule } from "./adminbot/controllers/members.ts";
+import {
+  EMPTY_OUTREACH_STATE,
+  loadAdminBotOutreach,
+  saveAdminBotOutreachSummary,
+  sendAdminBotOutreach,
+  syncAdminBotAcceptanceSheet,
+} from "./adminbot/controllers/paper-outreach.ts";
 import { loadAdminBotPaperSlotOverview } from "./adminbot/controllers/paper-slots.ts";
 import { loadMyProjects } from "./adminbot/controllers/papers.ts";
 import {
@@ -104,7 +111,6 @@ import {
   loadAdminBotRegistrations,
 } from "./adminbot/data/registrations.ts";
 import { feedbackConfigForTab } from "./adminbot/feedback-tab.ts";
-import "./components/feedback-widget.ts";
 import { buildGlobalSearchRecords } from "./adminbot/global-search.ts";
 import { seedMemberSearch } from "./adminbot/member-search-seed.ts";
 import { agoLabel, alertText, nudgeAlerts } from "./adminbot/nudge-alerts.ts";
@@ -113,6 +119,7 @@ import { needsLabPapers, papersMissingFor } from "./adminbot/papers-required.ts"
 import { navigateToProject, ownPapers } from "./adminbot/projects/model.ts";
 import { renderProjectsNav, type ProjectsNavState } from "./adminbot/projects/nav.ts";
 import { openPaperForViewer } from "./adminbot/projects/open-paper.ts";
+import { ensureQuietPoll } from "./adminbot/quiet-poll.ts";
 import { needsLabRoster } from "./adminbot/roster-required.ts";
 import {
   adminPanelsHoldMembersFilter,
@@ -140,13 +147,10 @@ import {
   renderChangePasswordPopover,
   renderChangePasswordTrigger,
 } from "./adminbot/views/change-password.ts";
-import { renderGettingStarted } from "./adminbot/views/getting-started.ts";
 import { renderLanding } from "./adminbot/views/landing.ts";
 import { renderLoginGate, renderSessionRestorePending } from "./adminbot/views/login-gate.ts";
 import { findOwnMember } from "./adminbot/views/profile-fields.ts";
 import { isProfileBlocked, profileAccessState } from "./adminbot/views/profile-gate.ts";
-import "./adminbot/views/error-log.ts";
-import { renderAdminBotTabUsage } from "./adminbot/views/tab-usage.ts";
 import {
   createChatSessionsLoadOverrides,
   hasAbortableSessionRun,
@@ -167,8 +171,15 @@ import {
   switchChatSession,
 } from "./app-render.helpers.ts";
 import {
+  loadFeedbackWidget,
+  renderAdminBotTabUsage,
   renderChat,
   renderConfig,
+  renderApiUsagePage,
+  renderErrorLogPage,
+  renderGettingStarted,
+  renderGuestReimbursements,
+  renderOverview,
   renderQuickSettings,
   renderPaperMentorPage,
 } from "./app-render.lazy-pages.ts";
@@ -340,9 +351,7 @@ import {
 } from "./views/cron-quick-create.ts";
 import { renderExecApprovalPrompt } from "./views/exec-approval.ts";
 import { renderGatewayUrlConfirmation } from "./views/gateway-url-confirmation.ts";
-import { renderGuestReimbursements } from "./views/guest-reimbursements.ts";
 import { renderMcp } from "./views/mcp.ts";
-import { renderOverview } from "./views/overview.ts";
 
 function runUiTask<Args extends unknown[]>(
   task: (...args: Args) => Promise<unknown>,
@@ -653,6 +662,8 @@ const lazyGrantReport = createLazyView(
   notifyLazyViewHost,
   { tabs: ["adminbotGrantReport"] },
 );
+/** Hosts whose Mailing List tab has made its opening read, so it is made once, not per render. */
+const mailingListOpened = new WeakSet<object>();
 const lazyMailingList = createLazyView(
   () => import("./adminbot/views/mailing-list.ts"),
   notifyLazyViewHost,
@@ -798,6 +809,7 @@ function renderFeedbackWidget(state: AppViewState) {
   if (!config) {
     return nothing;
   }
+  loadFeedbackWidget();
   return html`
     <adminbot-feedback-widget
       feature-id=${config.featureId}
@@ -2620,7 +2632,9 @@ export function renderApp(state: AppViewState) {
   // The automatic device refresh, after the member's own record is in (it carries their map
   // visibility). On sign-in and on each arrival at the dashboard the browser's location prompt is
   // raised whenever location is not granted; where it is granted the reading is silent, one an hour.
-  if (hasMemberSession && findOwnMember(state)) {
+  // Never while viewing as somebody else: the device is the admin's, not the member's, and the
+  // service refuses the report (403) on every page of the view.
+  if (hasMemberSession && !state.memberImpersonatedBy && findOwnMember(state)) {
     startAdminBotPreciseLocationRefresh(state, () => requestHostUpdate?.());
     noteAdminBotTabForPreciseLocation(state.tab);
   }
@@ -2662,6 +2676,11 @@ export function renderApp(state: AppViewState) {
   // member's own drafts. Doing it here rather than at connect time is what makes a sign-in that
   // happens after first paint restore anything at all.
   const logisticsScope = adminBotLogisticsScope(state);
+  const hasPageHeader = !(state.tab === "config" || isChat || state.tab === "adminbotDeadlines");
+  const offlineAccess = html`<adminbot-offline-access
+    .scope=${logisticsScope}
+    .always=${isLogisticsTab(state.tab)}
+  ></adminbot-offline-access>`;
   const draftSession = loadStoredMemberSession();
   configureDraftSync(
     logisticsScope,
@@ -2727,6 +2746,19 @@ export function renderApp(state: AppViewState) {
   ) {
     state.adminBotTabUsageLoadedAt = Date.now();
     void loadAdminBotTabUsage(state).finally(() => requestHostUpdate?.());
+  }
+  // The venue picker is filled by the first read, so the tab makes it on open: an admin arrives to
+  // a list of venues to choose from, not to a button that has to be pressed before one exists.
+  if (
+    state.tab === "adminbotMailingList" &&
+    hasMemberSession &&
+    !mailingListOpened.has(state) &&
+    !state.adminBotMailingListLoading &&
+    state.adminBotMailingListPreview === null
+  ) {
+    mailingListOpened.add(state);
+    void loadAdminBotMailingList(state).finally(() => requestHostUpdate?.());
+    void loadAdminBotOutreach(state, state.adminBotMailingListVenue);
   }
   readAdminBotProfileOverview(state, hasMemberSession, requestHostUpdate);
   // The sidebar lists the member's active projects on every tab, so the list is read once a member
@@ -3274,10 +3306,9 @@ export function renderApp(state: AppViewState) {
           ? "content--logs"
           : ""} ${state.tab === "adminbotDeadlines" ? "content--deadlines" : ""}"
       >
-        <adminbot-offline-access
-          .scope=${logisticsScope}
-          .always=${isLogisticsTab(state.tab)}
-        ></adminbot-offline-access>
+        <!-- Offline access is a status, so it sits in the page header's meta slot below; only the
+             pages without a header draw it here. -->
+        ${hasPageHeader ? nothing : offlineAccess}
         <!-- Settings only. The text is git and install plumbing -- "Update skipped:
              not-git-install. Not a git checkout. Run openclaw update from the CLI" -- and it was
              rendering above every page, including a member's own profile. Nobody but the admin who
@@ -3292,7 +3323,7 @@ export function renderApp(state: AppViewState) {
              the deploy script on the host, not by a member clicking a red bar above their own
              profile -- and it was the loudest element on every page for something none of its
              readers can act on. The dismissal cache went with it. -->
-        ${state.tab === "config" || isChat || state.tab === "adminbotDeadlines"
+        ${!hasPageHeader
           ? nothing
           : html`<section
               class=${chatHeaderHidden
@@ -3306,6 +3337,7 @@ export function renderApp(state: AppViewState) {
                 <div class="page-sub">${subtitleForTab(state.tab)}</div>
               </div>
               <div class="page-meta">
+                ${offlineAccess}
                 <!-- role="alert" because this appears after the page has rendered: a failure
                      that arrives silently is a failure a screen-reader user never hears. -->
                 ${headerError
@@ -3379,9 +3411,8 @@ export function renderApp(state: AppViewState) {
         ${renderProfessorSurface(state, adminBotSurfaces)}
         ${renderCollaborateSurface(state, adminBotSurfaces)}
         ${renderEventsSurface(state, adminBotSurfaces)}
-        ${state.tab === "adminbotErrorLog"
-          ? html`<adminbot-error-log></adminbot-error-log>`
-          : nothing}
+        ${state.tab === "adminbotErrorLog" ? renderErrorLogPage() : nothing}
+        ${state.tab === "adminbotApiUsage" ? renderApiUsagePage() : nothing}
         ${state.tab === "adminbotTabUsage"
           ? renderAdminBotTabUsage({
               report: state.adminBotTabUsage,
@@ -3519,8 +3550,13 @@ export function renderApp(state: AppViewState) {
           : nothing}
         ${membersArrFilter ? nothing : renderAdminPanelsSurface(state, adminBotSurfaces)}
         ${state.tab === "adminbotRegistrations" && adminBotMode === "admin"
-          ? renderLazyView(lazyAdminBotRegistrations, (m) =>
-              m.renderAdminBotRegistrations({
+          ? renderLazyView(lazyAdminBotRegistrations, (m) => {
+              // No Refresh button: new requests arrive on a quiet poll while the page is open.
+              ensureQuietPoll(
+                () => state.tab === "adminbotRegistrations",
+                () => loadAdminBotRegistrations(state, true),
+              );
+              return m.renderAdminBotRegistrations({
                 registrations: state.registrations,
                 loading: state.registrationsLoading,
                 error: state.registrationsError,
@@ -3529,12 +3565,29 @@ export function renderApp(state: AppViewState) {
                 onDecide: (registrationId, decision) =>
                   void decideAdminBotRegistration(state, registrationId, decision),
                 onRefresh: () => void loadAdminBotRegistrations(state),
-              }),
-            )
+              });
+            })
           : nothing}
         ${state.tab === "adminbotBadges" && adminBotMode === "admin" && !rosterPendingForTab
-          ? renderLazyView(lazyAdminBotBadges, (m) =>
-              m.renderAdminBotBadges({
+          ? renderLazyView(lazyAdminBotBadges, (m) => {
+              // No Refresh button: reload quietly while the page is open and no editor is up.
+              ensureQuietPoll(
+                () =>
+                  state.tab === "adminbotBadges" &&
+                  !state.adminBotBadgeEditId &&
+                  !state.adminBotBadgeAssignRowId,
+                async () => {
+                  state.adminBotBadgeDefinitionsLoadedAt = null;
+                  state.adminBotBadgeNominationsLoadedAt = null;
+                  state.adminBotBadgeSuggestionsLoadedAt = null;
+                  await Promise.all([
+                    loadBadgeDefinitions(state),
+                    loadAdminBadgeNominations(state),
+                    loadBadgeSuggestions(state),
+                  ]);
+                },
+              );
+              return m.renderAdminBotBadges({
                 definitions: state.adminBotBadgeDefinitions,
                 definitionsLoading: state.adminBotBadgeDefinitionsLoading,
                 definitionsError: state.adminBotBadgeDefinitionsError,
@@ -3580,8 +3633,8 @@ export function renderApp(state: AppViewState) {
                 suggestionBusy: state.badgeSuggestionBusy,
                 onDecideSuggestion: (suggestionId, decision) =>
                   void decideBadgeSuggestion(state, suggestionId, decision),
-              }),
-            )
+              });
+            })
           : nothing}
         ${state.tab === "adminbotOnboarding" && adminBotMode === "admin"
           ? renderLazyView(lazyAdminBotOnboarding, (m) => m.renderAdminBotOnboarding(state))
@@ -3669,16 +3722,38 @@ export function renderApp(state: AppViewState) {
                   // Cleared with the range it described. A preview left on screen next to two new
                   // dates is the one way this screen could mislead about what would be sent.
                   state.adminBotMailingListPreview = null;
+                  state.adminBotOutreach = EMPTY_OUTREACH_STATE;
                 },
                 onVenueChange: (venue) => {
                   state.adminBotMailingListVenue = venue;
                   // Same rule as the range: the preview described the old composition, so leaving
                   // it up beside a new one is the way this screen could lie about what it sends.
                   state.adminBotMailingListPreview = null;
+                  state.adminBotOutreach = EMPTY_OUTREACH_STATE;
+                  // Choosing a venue is the whole question, and both reads only read, so it is
+                  // answered at once rather than waiting for a second press on Preview.
+                  if (venue) {
+                    void loadAdminBotMailingList(state);
+                    void loadAdminBotOutreach(state, venue);
+                  }
                 },
                 onEmailChange: (email) => (state.adminBotMailingListEmail = email),
-                onPreview: () => void loadAdminBotMailingList(state),
+                // One press reads both: the digest for the composition, and the outlet drafts for
+                // the same venue. By date there is no venue, and the outreach read still returns
+                // the acceptance-tab rows.
+                onPreview: () => {
+                  void loadAdminBotMailingList(state);
+                  void loadAdminBotOutreach(state, state.adminBotMailingListVenue);
+                },
                 onSend: () => void sendAdminBotMailingList(state),
+                outreach: {
+                  ...state.adminBotOutreach,
+                  onSend: (outlet) => void sendAdminBotOutreach(state, outlet),
+                  onSaveSummary: (paperId, summary) =>
+                    void saveAdminBotOutreachSummary(state, paperId, summary),
+                  onCheckSheet: () => void syncAdminBotAcceptanceSheet(state, false),
+                  onAddToSheet: () => void syncAdminBotAcceptanceSheet(state, true),
+                },
               }),
             )
           : nothing}
@@ -3707,6 +3782,17 @@ export function renderApp(state: AppViewState) {
                 onTabChange: (tab) => {
                   state.adminBotPapersTab = tab;
                 },
+                ...(() => {
+                  const session = loadStoredMemberSession();
+                  return session
+                    ? {
+                        posters: {
+                          baseUrl: resolveAdminBotBaseUrl(state.settings),
+                          sessionToken: session.sessionToken,
+                        },
+                      }
+                    : {};
+                })(),
                 // Signed-in only: the route behind this returns the lab's own papers. A visitor
                 // gets the conference half with no tab bar at all -- see ConferencePapersProps.
                 lab: {

@@ -9,6 +9,7 @@
 import "../paper-visibility.ts";
 import { html, nothing } from "lit";
 import { t } from "../../../i18n/index.ts";
+import { renderSkeleton } from "../../loading/skeleton.ts";
 import type { AdminBotPaperRecord } from "../controllers/admin.ts";
 import { clearHiddenPapers, partitionHiddenPapers, readHiddenPapers } from "../hidden-papers.ts";
 import { partitionByCompletion } from "../paper-completion.ts";
@@ -179,7 +180,28 @@ function renderCards(
       ${renderOtherPapers(state, props, others)}`;
   }
   if (state.myProjects === null) {
-    return html`<p class="projects__empty">Loading your projects…</p>`;
+    return renderSkeleton({
+      count: 5,
+      label: "Loading your projects…",
+      testId: "projects-loading",
+    });
+  }
+  // "No papers on file" is a claim about the paper list, so it waits for that list. With no active
+  // project and the papers not read yet, an author of four papers was told they had none.
+  const papersRead = Boolean(
+    state.adminBotData?.papersLoadedAt || state.adminBotData?.ownPapersLoadedAt,
+  );
+  if (projects.length === 0 && others.length === 0 && hiddenCount === 0 && !papersRead) {
+    if (state.adminBotError) {
+      return html`<p class="my-work__error-line" role="alert" data-testid="projects-papers-error">
+        Could not load your papers. Reload the page to try again.
+      </p>`;
+    }
+    return renderSkeleton({
+      count: 5,
+      label: "Loading your projects…",
+      testId: "projects-loading",
+    });
   }
   const rerender = () => props.onRerender?.();
   const listed = windowLists(projects, others);
@@ -190,7 +212,7 @@ function renderCards(
           : others.length === 0
             ? // A member who has never filed a paper, or was never added to one, lands here: say
               // where papers come from rather than only that there are none.
-              "No papers on file for you yet. Add one with Add a project, or ask the paper's lead to list you as an author and it appears here."
+              "No papers yet. Add a project, or ask the paper's lead to list you as an author."
             : "No active projects right now. Your other papers are below."}
       </p>`
     : html`<div class="projects__cards">
@@ -282,12 +304,14 @@ export function renderProjectsOverview(state: OverviewState, props: PaperWorkspa
     <header class="projects__head">
       ${renderModeSwitch(mode, visible.length, rerender)} ${renderAddButton(state, props)}
       ${renderListSearch(visible.length, rerender)}
-      <adminbot-paper-visibility
-        class="projects__hide"
-        .papers=${visible}
-        .memberId=${props.memberId}
-        @visibility-changed=${rerender}
-      ></adminbot-paper-visibility>
+      ${visible.length
+        ? html`<adminbot-paper-visibility
+            class="projects__hide"
+            .papers=${visible}
+            .memberId=${props.memberId}
+            @visibility-changed=${rerender}
+          ></adminbot-paper-visibility>`
+        : nothing}
     </header>
     ${state.myWorkProjectDraft !== null ? renderAddForm(state, props) : nothing}
     ${renderDecisionBanners(visible, props, members)} ${renderBlockerBoard(state, visible)}
@@ -318,6 +342,5 @@ export function renderProjectsOverview(state: OverviewState, props: PaperWorkspa
           </button>
         </p>`
       : nothing}
-    <p class="my-work__notice">${t("myWork.items.syncNotice")}</p>
   </section>`;
 }

@@ -71,8 +71,35 @@ describe("the card list", () => {
 
   it("says it is still reading rather than claiming there is nothing", () => {
     const { container } = drawOverview({ projects: null });
-    expect(container.textContent).toContain("Loading your projects");
+    expect(
+      container.querySelector('[data-testid="projects-loading"]')?.getAttribute("aria-label"),
+    ).toContain("Loading your projects");
     expect(container.textContent).not.toContain("No active projects");
+  });
+
+  it("does not say there are no papers before the paper list has been read", () => {
+    const { container } = drawOverview({ papers: [], projects: [] });
+    expect(container.querySelector('[data-testid="my-work-empty"]')).toBeNull();
+    expect(container.querySelector('[data-testid="projects-loading"]')).not.toBeNull();
+  });
+
+  it("says the papers could not be read rather than that there are none", () => {
+    const state = makeState({ papers: [], projects: [] });
+    (state as { adminBotError?: string | null }).adminBotError = "AdminBot is not reachable.";
+    const { container } = drawOverview({ state });
+    expect(container.querySelector('[data-testid="my-work-empty"]')).toBeNull();
+    expect(container.querySelector('[data-testid="projects-papers-error"]')?.textContent).toContain(
+      "Could not load your papers",
+    );
+  });
+
+  it("says there are no papers once the list has been read and is empty", () => {
+    const state = makeState({ papers: [], projects: [] });
+    (state.adminBotData as { papersLoadedAt?: number }).papersLoadedAt = 1;
+    const { container } = drawOverview({ state });
+    expect(container.querySelector('[data-testid="my-work-empty"]')?.textContent).toContain(
+      "No papers yet",
+    );
   });
 
   it("says why the list failed and asks again on request", () => {
@@ -470,6 +497,12 @@ describe("hiding a paper from your own list", () => {
   it("offers the search-and-hide panel over the reader's own papers", () => {
     const { container } = drawOverview({ papers: twoPapers() });
     expect(container.querySelector("adminbot-paper-visibility")).not.toBeNull();
+  });
+
+  it("leaves out the hide control and the sync footnote when there are no papers", () => {
+    const { container } = drawOverview({ papers: [] });
+    expect(container.querySelector("adminbot-paper-visibility")).toBeNull();
+    expect(container.querySelector(".my-work__notice")).toBeNull();
   });
 });
 

@@ -123,9 +123,26 @@ for invalid in [[], [['name']], [['id', 'id']], [['id'], ['p', 'extra']]]:
         raise AssertionError('Invalid export accepted')
 print('PASS: full export preservation, sparse rows, header validation, exact tab names')
 
+# PeopleList order: active members first, then joined month (earliest first); undated rows end
+# their group by record age, never by name.
+assert [exporter.normalized_join_date(v) for v in ('Jan-25', '25-Sep', 'Sept 2024', 'June 2025', '2025', '206-09', '')] == \
+    ['2025-01', '2025-09', '2024-09', '2025-06', '2025', '', '']
+people = [
+    {'id': 'f', 'name': 'Zed', 'created_at': '2026-07-02', 'member_type': 'full'},
+    {'id': 'e', 'name': 'Amy', 'created_at': '2026-09-01'},
+    {'id': 'g', 'name': 'Bo', 'created_at': '2026-07-20', 'member_type': 'full', 'status': 'alumni'},
+    {'id': 'd', 'name': 'Ann', 'joined_month': '2026-01', 'member_type': 'coauthor-major'},
+    {'id': 'c', 'name': 'Al', 'joined_month': 'Jan-25', 'member_type': 'full, alumni'},
+    {'id': 'b', 'name': 'Cy', 'joined_month': '2025-01', 'member_type': 'acquaintance'},
+    {'id': 'a', 'name': 'Di', 'joined_month': 'Sept 2024', 'member_type': 'full'},
+]
+assert [exporter.people_active(r) for r in people] == [1, 0, 0, 1, 0, 0, 1]
+assert [r['id'] for r in sorted(people, key=exporter.people_sort_key)] == list('adfcbge')
+print('PASS: PeopleList sorts active first, then joined month, undated rows by record age')
+
 # Direct database export must include new members and aggregate only explicit IDs.
 c.execute('INSERT INTO adminbot_lab_members VALUES (?,?)', ('new', json.dumps({
-    'id': 'new', 'name': 'New person', 'joined_month': '2026-09',
+    'id': 'new', 'name': 'New person', 'joined_month': '2026-09', 'annotation_languages': 'English, Hindi',
     'avatar_url': 'data:image/png;base64,' + 'x' * 50000,
     'onboarding': {'steps': [{'id': 'a'}, {'id': 'b'}], 'completed': [{'id': 'a'}],
                    'remaining': [{'id': 'b'}], 'current_step': {'id': 'b'}}})))
@@ -150,12 +167,14 @@ columns = direct['data'][0]['values'][0]
 rows = [dict(zip(columns, row)) for row in direct['data'][0]['values'][1:]]
 new = next(row for row in rows if row['id'] == 'new')
 assert len(columns) == len(set(columns)) == len(exporter.PEOPLE_COLUMNS)
-# 1:1 folders are private Drive links; the link-shared sheet must never carry them.
-assert not any("one_on_one" in c for c in columns)
-assert not {"preferred_name", "birthday", "slack_active"} & set(columns)
+# The 1:1 Drive folder is exported on request (2026-11-26); the folders keep their own Drive sharing.
+assert "one_on_one_folder_url" in columns
+assert {"preferred_name", "birthday"} <= set(columns) and "slack_active" not in columns
 assert columns[:len(exporter.PEOPLE_PRIORITY)] == list(exporter.PEOPLE_PRIORITY)
 assert len(rows) == 2
 assert new['join_date'] == '2026-09' and new['join_date_basis'] == 'joined_month'
+assert new['annotation_languages'] == 'English, Hindi'
+assert exporter.people_section('annotation_languages') == 'Research'
 assert new['onboarding_completed_count'] == '1' and new['onboarding_current_step'] == 'b'
 assert new['papers_authored_count'] == '1' and new['papers_submitted_count'] == '1'
 assert new['active_sessions'] == '1'
@@ -170,7 +189,7 @@ print('PASS: direct database roster, all approved columns, explicit-ID aggregate
 refresh_spec = importlib.util.spec_from_file_location('refresh', Path(__file__).with_name('adminbot-sheet-refresh.py'))
 refresh = importlib.util.module_from_spec(refresh_spec)
 refresh_spec.loader.exec_module(refresh)
-properties = {title: {'sheetId': sid, 'gridProperties': {'rowCount': 1000, 'columnCount': 131}}
+properties = {title: {'sheetId': sid, 'gridProperties': {'rowCount': 1000, 'columnCount': 400}}
               for title, sid in [('PeopleList', 1), ('PaperList', 2)]}
 requests = refresh.refresh_requests(direct, properties)
 clears = [r['repeatCell'] for r in requests if r.get('repeatCell', {}).get('fields', '').startswith('userEnteredValue')]
@@ -180,6 +199,10 @@ people_width = len(next(i for i in direct['data'] if 'PeopleList' in i['range'])
 assert [c['range'] for c in stale_headers] == [{'sheetId': 1, 'startRowIndex': 0, 'endRowIndex': 1, 'startColumnIndex': people_width}]
 clears = [c for c in clears if c not in stale_headers]
 assert len(clears) == 2
+# A tab exactly as wide as the export has no stale headers; a range starting past the grid is rejected by Sheets.
+exact = {**properties, 'PeopleList': {'sheetId': 1, 'gridProperties': {'rowCount': 1000, 'columnCount': people_width}}}
+assert not [r for r in refresh.refresh_requests(direct, exact)
+            if r.get('repeatCell', {}).get('range', {}).get('startColumnIndex') == people_width]
 assert {r['range']['sheetId'] for r in clears} == {1, 2}
 assert len([r for r in requests if 'addTable' in r]) == 2
 assert [r['range']['startRowIndex'] for r in clears] == [1, 0]
@@ -816,3 +839,174 @@ assert values[1][values[0].index('recommendation_letter_window')] == 'No matchin
 missing = exporter.full_people_values(sqlite3.connect(':memory:'), [member], [], '2026-10-28T12:00:00Z')
 assert missing[1][missing[0].index('recommendation_letter_window')] == 'Unknown — requests unavailable'
 print('PASS: letter window calendar boundaries, future requests, unknown versus absent, settled states, privacy and read-only export')
+
+letters_spec = importlib.util.spec_from_file_location('letters', Path(__file__).with_name('adminbot-letter-export.py'))
+letters = importlib.util.module_from_spec(letters_spec)
+letters_spec.loader.exec_module(letters)
+lc = sqlite3.connect(':memory:')
+lc.execute('CREATE TABLE adminbot_logistics_requests(id TEXT, member_id TEXT, submitted_at TEXT, updated_at TEXT, payload_json TEXT)')
+def letter_request(rid, name, schools, status='submitted', kind='recommendation_letters', **extra):
+    lc.execute('INSERT INTO adminbot_logistics_requests VALUES (?,?,?,?,?)', (rid, 'm-' + rid, '', '', json.dumps(
+        {'id': rid, 'kind': kind, 'status': status, 'member_name': name, 'schools': schools, **extra})))
+letter_request('late', 'Bea', [{'school': 'Far U', 'letter_deadline': '2026-12-15', 'deadline_timezone': 'AoE', 'letter_status': 'requested'}])
+letter_request('soon', 'Ann', [
+    {'school': 'Uni A', 'program': 'PhD', 'letter_deadline': '2026-11-01', 'letter_deadline_time': '17:00',
+     'deadline_timezone': 'Europe/Zurich', 'letter_status': 'requested', 'program_link': 'https://a.example/phd?token=x'},
+    {'school': 'Uni B', 'application_deadline': '2026-11-20', 'letter_status': 'Submitted', 'notes': '=HYPERLINK("x")'},
+    {'school': 'Uni C', 'letter_deadline': '2026-11-10', 'deadline_timezone': 'Mars/Base', 'program_link': 'https://c.example'},
+    {'school': 'MATS', 'program': 'Winter', 'letter_deadline': '2026-10-30'}],
+    cv_overleaf_url='https://www.overleaf.com/project/abc', drive_folder_url='http://insecure.example',
+    facts=[{'project': 'Proj X', 'contribution': 'Led the evals'}])
+letter_request('mats', 'Max', [{'school': 'MATS', 'letter_deadline': '2026-11-02'}])
+letter_request('gone', 'Wes', [{'school': 'Uni W', 'letter_deadline': '2026-11-02'}], status='withdrawn')
+letter_request('meet', 'Mia', [{'school': 'Uni M', 'letter_deadline': '2026-11-02'}], kind='book_meeting')
+sheet = letters.letter_sheet(lc, '2026-10-29T12:00:00Z')
+V, C = sheet['values'], letters.COLUMNS
+col = lambda row, name: row[C.index(name)]
+assert V[0] == list(C) and all(len(row) == letters.WIDTH for row in V)
+assert [r[0] for r in V[1:]] == ['Ann', 'Ann', 'Ann', 'Bea']  # MATS-only, withdrawn, other kinds dropped; earliest student first
+assert [col(r, 'School · program') for r in V[1:4]] == ['Uni A · PhD', 'Uni C', 'Uni B']  # open by date, done last; MATS row gone
+assert sheet['firsts'] == [1, 4] and sheet['done'] == [3]
+assert col(V[1], 'Letter due') == 'Sun 1 Nov, 17:00 Europe/Zurich' and col(V[1], 'Left') == '🟠 3 d left'
+assert col(V[1], 'Program') == '' and (1, C.index('Program')) not in sheet['links']  # token-bearing link never exported
+assert col(V[2], 'Check') == 'Unknown time zone "Mars/Base": AoE assumed\nLetter status not set'
+assert col(V[3], 'Left') == '✅ Done' and col(V[3], 'What the program looks for') == '=HYPERLINK("x")'
+assert col(V[3], 'Check') == 'No letter date: application date used\nTime zone not set: AoE assumed'
+assert col(V[1], 'CV') == 'Open' and col(V[1], 'Drive') == '⚠ none' and sheet['links'][(1, C.index('CV'))].startswith('https://www.overleaf')
+assert col(V[1], 'What to highlight') == '• Proj X: Led the evals' and col(V[2], 'What to highlight') == ''
+assert col(V[4], 'What to highlight') == '⚠ No facts yet: ask the student'
+assert sheet['counts'] == {'students': 2, 'open_letters': 3, 'due_7_days': 1}
+assert letters.countdown(letters.exporter.parse_time('2026-10-28T00:00:00Z'), False, letters.exporter.parse_time('2026-10-29T12:00:00Z')) == '⛔ 1 d overdue'
+reqs = letters.sheet_requests(77, {'rowCount': 10, 'columnCount': 20}, sheet)
+cells = next(r['updateCells'] for r in reqs if 'updateCells' in r)
+assert [[c['userEnteredValue']['stringValue'] for c in row['values']] for row in cells['rows']] == V  # RAW strings only
+assert not any(c.get('dataValidation') for row in cells['rows'] for c in row['values'])
+assert reqs[-1]['updateDimensionProperties']['range']['startIndex'] == letters.WIDTH  # old wider layout's columns hidden
+setup, _ = refresh.letter_tab_requests([], 5, 'bot@x.com', {'bot@x.com', 'pi@x.com'})
+assert setup[1]['addProtectedRange']['protectedRange']['editors']['users'] == ['bot@x.com', 'pi@x.com']
+tab = {'properties': {'title': letters.TITLE, 'sheetId': 5, 'gridProperties': {}}, 'protectedRanges': [
+    {'range': {'sheetId': 5}, 'editors': {'users': ['bot@x.com', 'stranger@x.com']}}]}
+try:
+    refresh.letter_tab_requests([tab], 5, 'bot@x.com', {'bot@x.com', 'pi@x.com'})
+    raise AssertionError('unapproved editor accepted')
+except ValueError:
+    pass
+ok = {'range': {'sheetId': 5}, 'editors': {'users': ['bot@x.com']}}
+tabs = [{'properties': {'title': 'People', 'sheetId': 1, 'index': 0}}, {'properties': {'title': 'Other', 'sheetId': 9, 'index': 1}},
+        {'properties': {'title': 'Papers', 'sheetId': 2, 'index': 2}},
+        {'properties': {'title': letters.TITLE, 'sheetId': 5, 'index': 4, 'gridProperties': {}}, 'protectedRanges': [ok]}]
+move, _ = refresh.letter_tab_requests(tabs, 5, 'bot@x.com', {'bot@x.com'}, {1, 2})
+assert move == [{'updateSheetProperties': {'properties': {'sheetId': 5, 'index': 3}, 'fields': 'index'}}]  # right after Papers
+tabs[3]['properties']['index'] = 3
+assert refresh.letter_tab_requests(tabs, 5, 'bot@x.com', {'bot@x.com'}, {1, 2})[0] == []
+assert refresh.letter_tab_requests(tabs[:3], 5, 'bot@x.com', {'bot@x.com'}, {1, 2})[0][0]['addSheet']['properties']['index'] == 3
+jacob = letters.student_block({'id': 'j', 'member_name': 'J', 'schools': [{'school': 'Fellows', 'application_deadline': '2026-08-28',
+    'letter_status': 'requested'}]}, letters.exporter.parse_time('2026-10-29T12:00:00Z'))
+assert jacob is None  # application closed with no letter date: dropped
+print('PASS: rec-letter list grouped by student, earliest deadline first, MATS/withdrawn excluded, safe links, protected tab')
+
+# Follow order comes from the private config, never the public code: Ann's letters sit right below Bea's on request.
+assert letters.FOLLOWS == {}
+students = lambda s: list(dict.fromkeys(row[0] for row in s['values'][1:]))  # one entry per student block
+assert students(letters.letter_sheet(lc, '2026-10-29T12:00:00Z')) == ['Ann', 'Bea']
+assert students(letters.letter_sheet(lc, '2026-10-29T12:00:00Z', {'ann': 'bea'})) == ['Bea', 'Ann']
+print('PASS: rec-letter follow order is read from the private destination config')
+
+# Peer-reviewed acceptances tab: built from the same snapshot as PaperList, newest year first, one conference together.
+acceptances = refresh.acceptances
+ac = sqlite3.connect(':memory:')
+ac.executescript('CREATE TABLE adminbot_lab_members (id TEXT, payload_json TEXT); CREATE TABLE adminbot_papers (id TEXT, payload_json TEXT);')
+accepted_papers = [
+    {'id': 'a1', 'title': 'Zeta main', 'authors': ['Ada', 'Grace'], 'venue_decision': 'accept', 'accepted_venue': 'EMNLP',
+     'accepted_year': 2026, 'artifacts': {'arxiv_url': 'https://arxiv.org/abs/2601.00001', 'google_drive_pdf_url': 'https://drive.google.com/file/d/x/view'}},
+    {'id': 'a2', 'title': 'Alpha findings', 'authors': ['Ada'], 'venue_decision': 'accept', 'accepted_venue': 'EMNLP',
+     'accepted_year': 2026, 'artifacts': {'publication_track': 'findings', 'google_drive_pdf_url': 'https://drive.google.com/file/d/y/view'}},
+    {'id': 'a3', 'title': 'Beta demo', 'venue_decision': 'accept', 'accepted_venue': 'EMNLP 2026 System Demonstrations', 'accepted_year': 2026},
+    {'id': 'a4', 'title': 'Gamma workshop', 'venue_decision': 'accept', 'accepted_venue': 'REALM workshop @EMNLP 2026', 'accepted_year': 2026},
+    {'id': 'a5', 'title': 'Old ACL', 'venue_decision': 'accept', 'accepted_venue': 'ACL', 'accepted_year': 2025,
+     'artifacts': {'arxiv_url': 'https://arxiv.org/abs/2501.00001?token=leak'}},
+    {'id': 'a6', 'title': '=HYPERLINK("x")', 'venue_decision': 'accept', 'accepted_venue': 'IASEAI 2026', 'accepted_year': 2026},
+    {'id': 'a7', 'title': 'Aardvark ICLR', 'venue_decision': 'accept', 'accepted_venue': 'ICLR', 'accepted_year': 2026},
+    {'id': 'n1', 'title': 'Not accepted', 'venue': 'ICLR 2027', 'venue_decision': 'pending'},
+    {'id': 'n2', 'title': 'Rejected', 'venue': 'ACL 2026', 'venue_decision': 'reject'},
+]
+for p in accepted_papers:
+    ac.execute('INSERT INTO adminbot_papers VALUES (?,?)', (p['id'], json.dumps(p)))
+ac.commit()
+snap = exporter.snapshot(ac, NOW.isoformat())
+assert {r[exporter.PAPER_ID] for r in snap['accepted']} == {'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7'}
+tab = acceptances.acceptance_sheet(snap['accepted'])
+assert tab['values'][0] == ['year', 'paper title', 'conference', 'authors', 'paper_link']
+assert [row[:3] for row in tab['values'][1:]] == [
+    ['2026', 'Zeta main', 'EMNLP'], ['2026', 'Alpha findings', 'Findings of EMNLP'],
+    ['2026', 'Beta demo', 'EMNLP System Demonstrations'], ['2026', 'Gamma workshop', 'REALM workshop @EMNLP'],
+    ['2026', '=HYPERLINK("x")', 'IASEAI'], ['2026', 'Aardvark ICLR', 'ICLR'], ['2025', 'Old ACL', 'ACL']], tab['values']
+# A new year+conference starts a group (top border); EMNLP's four tracks are one group.
+assert tab['firsts'] == [1, 5, 6, 7], tab['firsts']
+# arXiv before the Drive PDF; an unsafe link is dropped, never exported.
+assert tab['values'][1][3:] == ['Ada, Grace', 'https://arxiv.org/abs/2601.00001']
+assert tab['values'][2][4] == 'https://drive.google.com/file/d/y/view' and tab['values'][7][4] == ''
+assert tab['counts'] == {'papers': 7, 'latest_year': '2026', 'without_link': 5}
+reqs = acceptances.sheet_requests(42, {'rowCount': 1000, 'columnCount': 26}, tab)
+cells = next(r['updateCells'] for r in reqs if 'updateCells' in r)
+assert cells['rows'][5]['values'][1]['userEnteredValue'] == {'stringValue': '=HYPERLINK("x")'}  # stays text
+assert cells['rows'][1]['values'][4]['userEnteredFormat']['textFormat']['link'] == {'uri': 'https://arxiv.org/abs/2601.00001'}
+assert 'borders' in cells['rows'][5]['values'][0]['userEnteredFormat'] and 'borders' not in cells['rows'][2]['values'][0]['userEnteredFormat']
+# A new year gets the heavy rule, a new conference within a year the light one.
+assert tab['year_firsts'] == [1, 7], tab['year_firsts']
+assert cells['rows'][7]['values'][0]['userEnteredFormat']['borders']['top']['style'] == 'SOLID_MEDIUM'
+assert cells['rows'][5]['values'][0]['userEnteredFormat']['borders']['top']['style'] == 'SOLID'
+assert cells['rows'][1]['values'][0]['userEnteredFormat']['horizontalAlignment'] == 'CENTER'
+# Authors are one clean line; rows grow to fit long author lists instead of clipping them.
+assert acceptances.authors_cell(['\nAda  Lovelace', 'Grace', '']) == 'Ada Lovelace, Grace'
+assert acceptances.wrapped_lines('short', 420, 6.4) == 1 and acceptances.wrapped_lines('word ' * 100, 420, 6.4) >= 7
+many = ['2026', 'T', 'EMNLP', ', '.join(f'Author Number{i}' for i in range(30)), '']
+assert acceptances.row_height(many) > 100 and acceptances.row_height(['2026', 'T', 'X', 'Ada', '']) == 42
+heights = [(r['updateDimensionProperties']['range']['startIndex'], r['updateDimensionProperties']['range']['endIndex'])
+           for r in reqs if r.get('updateDimensionProperties', {}).get('range', {}).get('dimension') == 'ROWS']
+assert heights[0] == (0, 1) and heights[1][0] == 1 and heights[-1][1] == len(tab['values'])
+assert acceptances.sheet_requests(42, {}, acceptances.acceptance_sheet([]))  # an empty list still writes the header
+# Adoption: an unprotected tab with only its header (or nothing) is taken over; typed rows stop the export.
+assert acceptances.adoptable([]) and acceptances.adoptable([['year', 'paper title', 'conference', 'authors', 'paper_link']])
+assert not acceptances.adoptable([['year', 'paper title', 'conference', 'authors', 'paper_link'], ['2026', 'Typed by a person']])
+assert not acceptances.adoptable([['Title', 'Venue']])
+unprotected = {'properties': {'title': acceptances.TITLE, 'sheetId': 7, 'gridProperties': {'rowCount': 1000}}}
+setup, grid, title, adopting = refresh.acceptance_tab_requests([unprotected], 7, 'bot@x.com', {'bot@x.com', 'pi@x.com'})
+assert adopting and title == acceptances.TITLE and grid == {'rowCount': 1000}
+assert setup[0]['addProtectedRange']['protectedRange']['editors']['users'] == ['bot@x.com', 'pi@x.com']
+renamed = dict(unprotected, properties=dict(unprotected['properties'], title='Acceptances'),
+               protectedRanges=[{'range': {'sheetId': 7}, 'editors': {'users': ['bot@x.com']}}])
+assert refresh.acceptance_tab_requests([renamed], 7, 'bot@x.com', {'bot@x.com'})[:4:2] == ([], 'Acceptances')
+for bad in ([{'range': {'sheetId': 7}, 'editors': {'users': ['bot@x.com', 'stranger@x.com']}}],
+            [{'range': {'sheetId': 7}, 'warningOnly': True}]):
+    try:
+        refresh.acceptance_tab_requests([dict(unprotected, protectedRanges=bad)], 7, 'bot@x.com', {'bot@x.com'})
+        raise AssertionError('changed protection accepted')
+    except ValueError:
+        pass
+created = refresh.acceptance_tab_requests([], 7, 'bot@x.com', {'bot@x.com'})[0]
+assert created[0]['addSheet']['properties']['title'] == acceptances.TITLE and 'addProtectedRange' in created[1]
+assert acceptances.venue_name('EMNLP 2026 Workshop NLP4PI ARR Commitment · Poster') == 'EMNLP Workshop NLP4PI'
+assert acceptances.conference_cell({'Conference': 'EMNLP', 'Track': 'Workshop',
+                                    'Accepted': 'EMNLP 2026 Workshop WiNLP ARR commitment'}) == 'EMNLP Workshop WiNLP'
+print('PASS: acceptances tab from the PaperList snapshot, newest year first, conference grouped, safe links, adopted then protected')
+
+# Subscription / financial support needs: one line per expense, rough totals per category and
+# currency, a missing amount counted rather than read as zero. Synthetic entries only.
+needs = exporter.financial_support_cells([
+    {'category': 'ai_subscription', 'amount': 200, 'currency': 'USD', 'description': 'Agent API credits',
+     'pi_permission': 'Yes, expense it'},
+    {'category': 'ai_subscription', 'amount': 40.5, 'currency': 'usd', 'description': 'Chat plan'},
+    {'category': 'travel', 'currency': 'CAD', 'description': 'Train to workshop'},
+    'not a row',
+])
+assert needs['financial_support_needs'].split('\n') == [
+    'AI agent / subscription · USD 200 · Agent API credits · PI: "Yes, expense it"',
+    'AI agent / subscription · USD 40.5 · Chat plan · PI permission not recorded',
+    'Travel · amount not given · Train to workshop · PI permission not recorded',
+]
+assert needs['financial_support_totals'] == 'AI agent / subscription: USD 240.5; 1 without an amount'
+assert exporter.financial_support_cells(None) == {'financial_support_needs': '', 'financial_support_totals': ''}
+assert exporter.people_section('financial_support_needs') == 'Funding' in refresh.PEOPLE_SECTION_COLOURS
+assert 'financial_support_needs' not in exporter.PEOPLE_SEARCH_FIELDS
+print('PASS: financial support needs export as readable lines with per-category totals, kept out of search')

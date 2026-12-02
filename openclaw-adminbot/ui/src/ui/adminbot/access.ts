@@ -124,6 +124,8 @@ const TAB_MINIMUM_ROLE: Record<Tab, AccessRole> = {
   adminbotTabUsage: "admin",
   // Everybody's errors, with the names of who hit them. The service gates the read as well.
   adminbotErrorLog: "admin",
+  // Every member's requests, and the automation runs. The service gates the reads as well.
+  adminbotApiUsage: "admin",
   // Everything on it is an admin read already -- the letter queue, the roster's adoption, everyone's
   // timelines. It is the same data with the "what is waiting on me" question asked of it.
   adminbotProfessor: "admin",
@@ -158,6 +160,13 @@ const TAB_MINIMUM_ROLE: Record<Tab, AccessRole> = {
   usage: "admin",
 };
 
+// Tabs switched off for now: drawn in nobody's sidebar, and reachable by path only for an admin.
+// The view, its routes, its workflow and its data all stay; deleting the entry turns the tab back
+// on exactly as it was. Meeting Request came off on 2026-12-01 -- the lab Guidebook says where to
+// ask for a meeting instead -- but admins keep the path, because the request queue lives on that
+// tab and the professor digest links pending meeting requests to /meeting-requests.
+export const HIDDEN_TABS: ReadonlySet<Tab> = new Set<Tab>(["adminbotMeetingRequests"]);
+
 export function minimumRoleForTab(tab: Tab): AccessRole {
   return TAB_MINIMUM_ROLE[tab];
 }
@@ -171,15 +180,19 @@ export function canAccessTab(
   if (tab === "adminbotPaperMentor" || tab === "events") {
     return role !== "anonymous" && (privilegeLevel === "member" || privilegeLevel === "admin");
   }
+  if (HIDDEN_TABS.has(tab)) {
+    return role === "admin";
+  }
   return rank(role) >= rank(TAB_MINIMUM_ROLE[tab]);
 }
 
+// The tabs to list in navigation. A hidden tab is never listed, even for a role that may open it.
 export function visibleTabsForRole(
   tabs: readonly Tab[],
   role: AccessRole,
   privilegeLevel: string | null = role,
 ): Tab[] {
-  return tabs.filter((tab) => canAccessTab(tab, role, privilegeLevel));
+  return tabs.filter((tab) => !HIDDEN_TABS.has(tab) && canAccessTab(tab, role, privilegeLevel));
 }
 
 /**

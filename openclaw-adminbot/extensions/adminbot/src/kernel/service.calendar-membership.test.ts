@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { calendarMembershipReader } from "../connectors/calendar-membership.js";
 import { createGogAdminBotExecutor } from "../connectors/gog.js";
 import { resolveGroupMeetingEventId } from "../contracts/group-meeting.js";
-import { hasLabCalendarAccess, isRestrictedCalendarEvent } from "./service.calendar-membership.js";
+import {
+  hasLabCalendarAccess,
+  ineligibleCalendarEmails,
+  isRestrictedCalendarEvent,
+} from "./service.calendar-membership.js";
 import { AdminBotMemoryStore, AdminBotService } from "./service.js";
 
 const CALENDAR = "lab@example.org";
@@ -186,13 +190,95 @@ describe("Sunday lab calendar membership", () => {
           approver_role: "admin",
         });
         const result = await service.execute(proposal.payload.id, { dry_run: false });
-        expect(result.ok).toBe(["full", "coauthor-major", "external-guest"].includes(member_type));
+        expect(result.ok).toBe(
+          ["full", "coauthor-major", "own-pace-advisee", "external-guest"].includes(member_type),
+        );
         expect(execute).toHaveBeenCalledTimes(result.ok ? 1 : 0);
       } finally {
         vi.unstubAllEnvs();
       }
     },
   );
+  // An alumnus the type rule leaves out, invited to the Monday meeting by an admin's standing
+  // calendar grant on their record. Without the grant the invite is refused; with it, it executes
+  // and the weekly sync leaves them on the event.
+  it.each([false, true])("honors an admin's calendar access override (%s)", async (override) => {
+    const alum = {
+      id: "alum",
+      name: "Alum",
+      email: "alum@example.org",
+      member_type: "alumni",
+      privilege_level: "member" as const,
+      ...(override
+        ? {
+            access_overrides: [
+              { service: "calendar", access: "view" as const, scope: "group_meeting" },
+            ],
+          }
+        : {}),
+    };
+    // The invite check, against a stub executor so only the policy decides.
+    vi.stubEnv("ADMINBOT_LAB_CALENDAR_ID", CALENDAR);
+    const execute = vi.fn(async () => ({ handled: true }));
+    const inviter = new AdminBotService(undefined, { executor: { execute } });
+    inviter.upsertLabMember(alum);
+    const proposal = inviter.createProposal({
+      type: "calendar.add_attendees",
+      summary: "Invite",
+      proposed_payload: {
+        calendar_id: CALENDAR,
+        event_id: resolveGroupMeetingEventId(),
+        attendees: ["alum@example.org"],
+      },
+    });
+    if (!proposal.ok) {
+      throw new Error(proposal.error.message);
+    }
+    inviter.approve(proposal.payload.id, {
+      payload_hash: proposal.payload.payload_hash,
+      approver_id: "admin",
+      approver_role: "admin",
+    });
+    expect((await inviter.execute(proposal.payload.id, { dry_run: false })).ok).toBe(override);
+    expect(execute).toHaveBeenCalledTimes(override ? 1 : 0);
+
+    // And the weekly sync leaves an overridden alumnus on the Monday event.
+    const { service, read, events } = lab();
+    service.upsertLabMember(alum);
+    events[0].attendees.push({ email: "alum@example.org" });
+    const result = await service.syncLabCalendarMembership(CALENDAR, read, SHARED);
+    expect(result.removed[0].emails).toEqual(
+      override ? ["minor@example.org"] : ["minor@example.org", "alum@example.org"],
+    );
+  });
+
+  it("does not count an override of access none", async () => {
+    vi.stubEnv("ADMINBOT_LAB_CALENDAR_ID", CALENDAR);
+    const service = new AdminBotService(undefined, {
+      executor: { execute: vi.fn(async () => ({ handled: true })) },
+    });
+    service.upsertLabMember({
+      id: "alum",
+      name: "Alum",
+      email: "alum@example.org",
+      member_type: "alumni",
+      access_overrides: [{ service: "calendar", access: "none" }],
+    });
+    const proposed = service.createProposal({
+      type: "calendar.grant_lab_calendar",
+      summary: "Grant",
+      proposed_payload: { email: "alum@example.org", member_id: "alum" },
+    });
+    if (!proposed.ok) {
+      throw new Error(proposed.error.message);
+    }
+    service.approve(proposed.payload.id, {
+      payload_hash: proposed.payload.payload_hash,
+      approver_role: "admin",
+      approver_id: "test",
+    });
+    expect((await service.execute(proposed.payload.id, { dry_run: false })).ok).toBe(false);
+  });
 });
 
 describe("calendar invitation batch filtering", () => {
@@ -475,7 +561,7 @@ describe("subscription authorization", () => {
         approver_id: "test",
       });
       const result = await service.execute(proposed.payload.id, { dry_run: false });
-      expect(result.ok).toBe(["full", "coauthor-major"].includes(member_type));
+      expect(result.ok).toBe(["full", "coauthor-major", "own-pace-advisee"].includes(member_type));
       expect(execute).toHaveBeenCalledTimes(result.ok ? 1 : 0);
     },
   );
@@ -525,3 +611,57 @@ it("recognizes Monday occurrences and split series without matching unrelated ev
   expect(isRestrictedCalendarEvent(`${id}_unrelated`)).toBe(false);
   expect(isRestrictedCalendarEvent("social")).toBe(false);
 });
+
+describe("professors on the lab calendar", () => {
+  const member = (id: string, member_type: string, role?: string) => ({
+    id,
+    name: id,
+    member_type,
+    email: `${id}@example.org`,
+    ...(role ? { role } : {}),
+  });
+
+  it("never removes a professor, whatever their Member Type", () => {
+    const ineligible = ineligibleCalendarEmails([
+      member("prof", "coauthor-minor", "Professor"),
+      member("prof-too", "external-prof", "Postdoc, Professor"),
+      member("student", "coauthor-minor", "PhD Student"),
+    ]);
+    expect(ineligible.has("prof@example.org")).toBe(false);
+    expect(ineligible.has("prof-too@example.org")).toBe(false);
+    // Everyone else the type rule leaves out is still removable.
+    expect(ineligible.has("student@example.org")).toBe(true);
+  });
+
+  it("keeps a professor's existing share but never grants one", async () => {
+    vi.stubEnv("ADMINBOT_LAB_CALENDAR_ID", CALENDAR);
+    try {
+      const store = new AdminBotMemoryStore();
+      const execute = vi.fn(async () => ({ handled: true }));
+      const service = new AdminBotService(store, { executor: { execute } });
+      for (const id of ["prof-on", "prof-off"]) {
+        service.upsertLabMember({
+          ...member(id, "coauthor-minor", "Professor"),
+          calendar_email: `${id}@gmail.com`,
+        });
+      }
+      service.upsertLabMember({ ...member("minor", "coauthor-minor", "PhD Student"), calendar_email: "minor@gmail.com" });
+      const result = await service.syncLabCalendarMembership(
+        CALENDAR,
+        async () => [],
+        async () => [
+          { id: "p", role: "reader", scope: { type: "user", value: "prof-on@example.org" } },
+          { id: "m", role: "reader", scope: { type: "user", value: "minor@example.org" } },
+        ],
+      );
+      expect(result.failed).toEqual([]);
+      // The professor who is on the calendar stays; the non-professor coauthor is taken off.
+      expect(result.revoked.map((row) => row.email)).toEqual(["minor@example.org"]);
+      // And the professor who is not on it is not added.
+      expect(result.granted).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+

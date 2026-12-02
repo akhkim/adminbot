@@ -61,6 +61,13 @@ export class AdminBotClient {
     return this.request("POST", "/nudges/slack-stop", params, signal);
   }
 
+  async applySlackFieldUpdate(
+    params: { slack_user_id: string; text: string },
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    return this.request("POST", "/field-updates/slack", params, signal);
+  }
+
   async runEmailAutomation(signal?: AbortSignal): Promise<unknown> {
     return this.request("POST", "/automation/email/run", {}, signal);
   }

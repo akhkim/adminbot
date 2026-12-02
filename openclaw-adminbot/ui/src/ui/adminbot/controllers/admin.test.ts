@@ -1367,7 +1367,12 @@ describe("reimbursement session privacy", () => {
       { filename: "form.pdf", media_type: "application/pdf", data_base64: "JVBERi0=" },
     ];
     const { host } = createHost({
-      adminbot_reimbursement_generate: { artifacts, submission_proof: "checked-package" },
+      adminbot_reimbursement_generate: {
+        artifacts,
+        submission_proof: "checked-package",
+        claimant_name: "Ada Example",
+        claimant_email: "ada@example.org",
+      },
     });
     host.adminBotReimbursement = {
       ...createEmptyAdminBotReimbursementState(),
@@ -1389,6 +1394,9 @@ describe("reimbursement session privacy", () => {
     expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toMatchObject({
       submission_proof: "checked-package",
       funder: "MPI-IS",
+      // The claimant the forms name goes back, so the service can match it to the member.
+      claimant_name: "Ada Example",
+      claimant_email: "ada@example.org",
     });
     expect(host.adminBotReimbursement.error).toContain("Generate and review");
     expect(host.adminBotReimbursement.submission).toBeUndefined();

@@ -109,6 +109,10 @@ import {
   resetNotificationPopups,
 } from "./adminbot/controllers/notifications.ts";
 import { createEmptyAdminBotMemberNudgeState } from "./adminbot/controllers/nudges.ts";
+import {
+  EMPTY_OUTREACH_STATE,
+  type AdminBotOutreachState,
+} from "./adminbot/controllers/paper-outreach.ts";
 import type { PreciseLocationState } from "./adminbot/controllers/precise-location.ts";
 import { EMPTY_PROFILE_OVERVIEW_PAGE } from "./adminbot/controllers/profile-overview.ts";
 import { createRecLetterEligibilityState } from "./adminbot/controllers/rec-letter-eligibility.ts";
@@ -136,7 +140,6 @@ import type { MemberMap } from "./adminbot/data/member-map.ts";
 import type { RegistrationsLoadError } from "./adminbot/data/registrations.ts";
 import { EMPTY_PAGED_LIST, type PagedListState } from "./adminbot/load-more.ts";
 import type { ProjectSummary } from "./adminbot/projects/model.ts";
-import { resetProjectsSessionState } from "./adminbot/projects/view.ts";
 import type {
   BlockerDraft,
   ProjectDetailsDraft,
@@ -343,6 +346,14 @@ function resolveLogisticsMode(): LogisticsMode {
   return new URLSearchParams(window.location.search).get("view") === "requests" ? "view" : "make";
 }
 
+// `?view=posters` opens Conference Papers on the poster print batches: the printer's handoff
+// message and the reminders link there.
+function resolvePapersTab(): ConferencePapersTab {
+  return new URLSearchParams(window.location.search).get("view") === "posters"
+    ? "posters"
+    : "conference";
+}
+
 export class OpenClawApp extends LitElement {
   readonly i18nController = new I18nController(this);
   clientInstanceId = generateUUID();
@@ -369,7 +380,7 @@ export class OpenClawApp extends LitElement {
   @state() memberPasswordConfirm = "";
   @state() loginMode: LoginMode = "signin";
   @state() passwordResetToken = "";
-  @state() cliLoginCode = "";
+  @state() cliLoginOpen = false;
   @state() passwordResetSent = false;
   @state() passwordResetDone = false;
   @state() loginShowMemberPassword = false;
@@ -518,6 +529,8 @@ export class OpenClawApp extends LitElement {
   // "" is the date range; anything else is a venue key from the last preview.
   @state() adminBotMailingListVenue = "";
   @state() adminBotMailingListVenues: PublicationDigestVenue[] = [];
+  // The research-outreach drafts and the acceptance-tab comparison, read with the preview above.
+  @state() adminBotOutreach: AdminBotOutreachState = EMPTY_OUTREACH_STATE;
   @state() memberImpersonatedBy: MemberImpersonator | null = null;
   @state() memberImpersonationBusy = false;
   @state() memberImpersonationError: string | null = null;
@@ -907,7 +920,7 @@ export class OpenClawApp extends LitElement {
   @state() adminBotVenuePapers: AdminBotVenuePapersState = createEmptyVenuePapersState();
   @state() adminBotLabPapers: AdminBotLabPapersState = createEmptyLabPapersState();
   /** Which half of Find Interesting Papers is open. */
-  @state() adminBotPapersTab: ConferencePapersTab = "conference";
+  @state() adminBotPapersTab: ConferencePapersTab = resolvePapersTab();
   @state() adminBotWorkshopNudges: WorkshopNudgeReviewState = createEmptyWorkshopNudgeReviewState();
   @state() adminBotVenueIndexJob: AdminBotCvDigestJobState = { status: "idle" };
   @state() adminBotChannelNamingJob: AdminBotCvDigestJobState = { status: "idle" };
@@ -1394,8 +1407,7 @@ export class OpenClawApp extends LitElement {
   }
 
   resetMemberViewSessionState() {
-    resetProjectsSessionState();
-    // Profile, Lab Sharing and the admin panels register their resets when they load.
+    // My Projects, Profile, Lab Sharing and the admin panels register their resets when they load.
     resetViewSessions();
   }
 

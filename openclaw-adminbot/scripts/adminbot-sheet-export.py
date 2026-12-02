@@ -271,13 +271,13 @@ def deadline_name(d):
     return d['name'] + (f' ({label})' if label and label.lower() != 'paper submission' else '')
 
 
-PEOPLE_COLUMNS = tuple('''id join_date join_date_basis membership_review member_type
+PEOPLE_COLUMNS = tuple('''id active_member join_date join_date_basis membership_review member_type
 test_onboard_batch receives_nudges email calendar_email slack_user_id merch_requests
 next_position personal_circumstances slack_messages_7d slack_activity_checked_at
 privilege_level collaborator_subgroup access_overrides notes role status research_branch
 research_topics elevator_pitch projects hours_per_week location current_city
 city_channel_invited_at city_channels_invited affiliation timezone personal_website
-openreview_id cv_url intake_form_url intake_form_unavailable
+openreview_id cv_url intake_form_url intake_form_unavailable one_on_one_folder_url
 linkedin_url linkedin_urn twitter_url github_url scholar_url reviewer_exempt joined_month
 graduated_month whatsapp correspondence_email dcs_username at_uoft compute_access
 vector_role lesswrong_url other_socials avatar_url slack_channels slack_location
@@ -297,8 +297,13 @@ tab_visits_count logistics_requests paper_weekly_updates conference_attendances 
 password_resets feedback_submitted active_sessions paper_slots_provided paper_slots_waived
 papers_authored_count papers_authored papers_submitted_count papers_submitted
 audit_events_as_actor update_events_as_actor update_events_as_subject calendar_group acl_anthology_url
-arr_reviewer_qualified arr_review_capacity map_visibility location_permission linkedin_followers
-twitter_followers recommendation_letter_window search'''.split())
+arr_reviewer_qualified arr_review_capacity annotation_languages map_visibility location_permission linkedin_followers
+twitter_followers recommendation_letter_window financial_support_needs
+financial_support_totals search
+preferred_name birthday alternate_emails alternate_slack_user_ids former_member_ids cli_role
+slack_deactivated_at last_seen_at last_login_region last_device_tz last_device_tz_at device_city
+device_region device_country device_located_at location_permission_at last_ip_observed_at
+last_ip_suspected_vpn'''.split())
 
 
 # PeopleList, left to right. Name is frozen first: it is what people scan and search for, on a phone
@@ -306,28 +311,32 @@ twitter_followers recommendation_letter_window search'''.split())
 # Each section gets its own header colour; columns no section lists sit behind one collapsed [+] group.
 PEOPLE_SECTIONS = (
     ('Contact', ('name', 'calendar_email', 'whatsapp', 'email', 'correspondence_email',
-                 'timezone', 'current_city')),
-    ('Lab', ('status', 'member_type', 'role', 'collaborator_subgroup', 'privilege_level', 'join_date',
+                 'timezone', 'current_city', 'preferred_name', 'alternate_emails', 'birthday')),
+    ('Lab', ('active_member', 'status', 'member_type', 'role', 'collaborator_subgroup', 'privilege_level', 'join_date',
              'affiliation', 'at_uoft', 'hours_per_week', 'membership_review', 'receives_nudges',
              'compute_access', 'calendar_group', 'next_position', 'graduated_month')),
     ('Research', ('research_branch', 'research_topics', 'elevator_pitch', 'projects', 'papers_authored_count',
-                  'papers_authored', 'arr_reviewer_qualified', 'arr_review_capacity', 'recommendation_letter_window')),
+                  'papers_authored', 'arr_reviewer_qualified', 'arr_review_capacity', 'annotation_languages',
+                  'recommendation_letter_window')),
     ('Links & socials', ('personal_website', 'linkedin_url', 'twitter_url', 'github_url', 'scholar_url',
                          'openreview_id', 'acl_anthology_url', 'lesswrong_url', 'other_socials', 'cv_url',
-                         'linkedin_followers', 'twitter_followers')),
+                         'linkedin_followers', 'twitter_followers', 'one_on_one_folder_url')),
     ('Location & availability', ('location', 'map_visibility', 'availability', 'availability_notes', 'time_off',
                                  'trips', 'milestones', 'last_login_at', 'slack_messages_7d')),
+    ('Funding', ('financial_support_needs', 'financial_support_totals')),
     ('Search', ('search',)),
 )
 PEOPLE_PRIORITY = tuple(field for _, fields in PEOPLE_SECTIONS for field in fields)
 PEOPLE_RECORDS_SECTION = 'AdminBot records'
 # Header text people read; any field not listed gets its name with underscores turned into spaces.
 PEOPLE_LABELS = {
+    'annotation_languages': 'Annotation languages',
     'recommendation_letter_window': 'Recommendation letters (last 6 months / upcoming)',
     'name': 'Name', 'calendar_email': 'Calendar email', 'whatsapp': 'WhatsApp',
-    'email': 'Email', 'correspondence_email': 'Correspondence email',
+    'email': 'Email', 'correspondence_email': 'Correspondence email', 'one_on_one_folder_url': '1:1 Drive folder',
+    'preferred_name': 'Preferred name', 'birthday': 'Birthday', 'alternate_emails': 'Other emails',
     'timezone': 'Time zone', 'current_city': 'City', 'member_type': 'Membership', 'collaborator_subgroup': 'Subgroup',
-    'privilege_level': 'Access level', 'join_date': 'Joined', 'at_uoft': 'At UofT', 'hours_per_week': 'Hours / week',
+    'privilege_level': 'Access level', 'active_member': 'Active (1/0)', 'join_date': 'Joined', 'at_uoft': 'At UofT', 'hours_per_week': 'Hours / week',
     'receives_nudges': 'Gets nudges', 'compute_access': 'Compute',
     'calendar_group': 'Calendar group', 'graduated_month': 'Graduated', 'research_topics': 'Research topics',
     'papers_authored_count': 'Papers', 'papers_authored': 'Paper titles', 'arr_reviewer_qualified': 'ARR reviewer',
@@ -336,6 +345,8 @@ PEOPLE_LABELS = {
     'acl_anthology_url': 'ACL Anthology', 'lesswrong_url': 'LessWrong', 'cv_url': 'CV',
     'linkedin_followers': 'LinkedIn followers', 'twitter_followers': 'X followers', 'last_login_at': 'Last login',
     'slack_messages_7d': 'Slack messages (7 days)', 'search': 'Search (all fields)', 'id': 'AdminBot ID',
+    'financial_support_needs': 'Subscription / financial support needs (unreimbursed)',
+    'financial_support_totals': 'Unreimbursed total by category',
     'slack_user_id': 'Slack user ID', 'dcs_username': 'DCS username', 'avatar_url': 'Avatar', 'intake_form_url': 'Intake form',
 }
 
@@ -1319,9 +1330,12 @@ def published_deadlines(connection):
 
 
 def normalized_join_date(value):
-    value = str(value or '').strip()
+    # "Sept" is how people write it and not a month strptime knows.
+    value = re.sub(r'(?i)\bsept\b', 'Sep', str(value or '').strip())
+    # A two-digit number beside a month name is the year: "25-Sep" is the sheet's own rendering of
+    # the "Sep-25" most rows carry, in a column that only ever held months.
     for pattern, precision in (('%Y-%m-%d', 'day'), ('%Y-%m', 'month'),
-                               ('%b-%y', 'month'), ('%B %Y', 'month'),
+                               ('%b-%y', 'month'), ('%y-%b', 'month'), ('%B %Y', 'month'),
                                ('%b %Y', 'month'), ('%Y', 'year')):
         try:
             date = datetime.datetime.strptime(value, pattern).date()
@@ -1341,10 +1355,35 @@ def normalized_join_date(value):
     return ''
 
 
+def people_inactive(record):
+    status = str(record.get('status') or '').casefold()
+    types = {token.strip() for token in str(record.get('member_type', '')).replace('_', '-').split(',')}
+    return status in ('inactive', 'alumni', 'removed') or 'alumni' in types
+
+
+# Member Type tokens that hold the active channels; mirrors ACTIVE_CHANNEL_TOKENS in
+# extensions/adminbot/src/workflows/members/active-channel-audit.ts.
+ACTIVE_MEMBER_TOKENS = ('full', 'own-pace-advisee', 'coauthor-major')
+
+
+def people_active(record):
+    """1 for an active member, else 0: a Member Type holding the active channels, not inactive."""
+    types = {token.strip().casefold() for token in str(record.get('member_type', '')).replace('_', '-').split(',')}
+    return int(bool(types & set(ACTIVE_MEMBER_TOKENS)) and not people_inactive(record))
+
+
 def people_sort_key(record):
+    """Active members first, then joined month, earliest (most senior) first.
+
+    The tab is read top-down to recommend people for positions: the active pool comes first, and
+    within it the senior members. A row with no readable join date ends its group -- a guess is
+    not written into anybody's Joined cell -- in the order its record was created, the nearest
+    thing to a join date the database holds, never in name order.
+    """
     value = normalized_join_date(record.get('join_date') or record.get('joined_month'))
     # Preserve source precision; this padding is used only for chronological sorting.
-    return (0 if value else 1, value + {4: '-00-00', 7: '-00'}.get(len(value), ''),
+    when = value + {4: '-00-00', 7: '-00'}.get(len(value), '') if value else str(record.get('created_at') or '')
+    return (-people_active(record), 0 if value else 1, when,
             str(record.get('name', '')).casefold(), record['id'])
 
 
@@ -1355,8 +1394,8 @@ def people_review_fields(record):
     if record.get('slack_user_id') and isinstance(channels, list) and all(isinstance(c, str) for c in channels):
         active = 'Recorded yes' if any(str(c).lstrip('#').casefold() == 'jinesis-active' for c in channels) else 'Recorded no'
     status = str(record.get('status') or '').casefold()
-    return {'slack_active': active, 'membership_review':
-            'Review inactive' if status in ('inactive', 'alumni', 'removed') or 'alumni' in {token.strip() for token in str(record.get('member_type', '')).replace('_', '-').split(',')} else
+    return {'slack_active': active, 'active_member': people_active(record), 'membership_review':
+            'Review inactive' if people_inactive(record) else
             'Status unknown' if not status else 'Recorded ' + status}
 
 
@@ -1371,6 +1410,41 @@ def people_search_text(record, papers):
             seen.add(part.casefold())
             terms.append(part)
     return ' | '.join(terms)[:SEARCH_LIMIT]
+
+
+FINANCIAL_SUPPORT_LABELS = {'ai_subscription': 'AI agent / subscription', 'travel': 'Travel', 'other': 'Other'}
+
+
+def financial_support_cells(entries):
+    """One line per registered expense, and rough totals per category and currency.
+
+    Members register these on My Profile so the PI can estimate spending before claims arrive. An
+    entry with no amount still shows in the list but adds nothing to a total, and the totals cell
+    says how many were left out, so a blank amount is never read as zero.
+    """
+    if not isinstance(entries, list):
+        return {'financial_support_needs': '', 'financial_support_totals': ''}
+    lines, totals, unpriced = [], {}, 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        category = FINANCIAL_SUPPORT_LABELS.get(entry.get('category'), 'Other')
+        currency = str(entry.get('currency') or '').upper()
+        amount = entry.get('amount')
+        priced = isinstance(amount, (int, float)) and not isinstance(amount, bool)
+        money = f"{currency or '?'} {amount:g}" if priced else 'amount not given'
+        line = f"{category} · {money} · {' '.join(str(entry.get('description') or '').split())}"
+        permission = ' '.join(str(entry.get('pi_permission') or '').split())
+        lines.append(line + (f' · PI: "{permission}"' if permission else ' · PI permission not recorded'))
+        if priced:
+            key = (category, currency or '?')
+            totals[key] = totals.get(key, 0) + amount
+        else:
+            unpriced += 1
+    summary = [f'{category}: {currency} {total:g}' for (category, currency), total in sorted(totals.items())]
+    if unpriced:
+        summary.append(f"{unpriced} without an amount")
+    return {'financial_support_needs': '\n'.join(lines), 'financial_support_totals': '; '.join(summary)}
 
 
 def recommendation_letter_windows(connection, timestamp):
@@ -1453,6 +1527,7 @@ def full_people_values(connection, members, papers, timestamp):
         record.update(papers_authored=authored, papers_authored_count=len(authored),
                       papers_submitted=submitted, papers_submitted_count=len(submitted))
         record['search'] = people_search_text(record, [p for p in papers if p['id'] in authored])
+        record.update(financial_support_cells(record.get('financial_support_needs')))
 
     # Missing tables stay unknown; zero is only used when the table exists.
     for table, key, output in [
@@ -1578,6 +1653,8 @@ def snapshot(connection, timestamp, people_values=None, full_people=False, link_
         now = parse_time(timestamp) or datetime.datetime.now(datetime.timezone.utc)
         paper_links = None
         link_problems, status_counts = {}, Counter()
+        # PaperList rows of accepted papers, for the acceptances tab (adminbot-acceptance-export.py).
+        accepted = []
         for table, tab, fields in (
             ('adminbot_lab_members', 'PeopleList', ordered_people_columns(PEOPLE)),
             ('adminbot_papers', 'PaperList', PAPERS),
@@ -1595,6 +1672,9 @@ def snapshot(connection, timestamp, people_values=None, full_people=False, link_
                     if row['_link_problems']:
                         link_problems[record['id']] = row['_link_problems']
                     status_counts[status_kind(row['PI review'])] += 1
+                    if row['Accepted']:
+                        accepted.append({k: row[k] for k in ('Paper', 'Conference', 'Track', 'Year', 'Accepted',
+                                                             'Authors', 'Review link', PAPER_ID)})
                     rows.append(row)
                 else:
                     rows.append([cell(record.get(field)) for field in fields])
@@ -1619,7 +1699,7 @@ def snapshot(connection, timestamp, people_values=None, full_people=False, link_
     # RAW is mandatory: a name/title beginning with '=' must remain text, not a formula.
     return {'valueInputOption': 'RAW', 'data': data, 'paperLinks': paper_links,
             'statusCounts': {value: status_counts[value] for value in PI_REVIEW_VALUES if status_counts[value]},
-            'linkProblems': link_problems}
+            'linkProblems': link_problems, 'accepted': accepted}
 
 
 def main():
@@ -1640,7 +1720,7 @@ def main():
         if args.people_export and args.full_people:
             parser.error('--people-export and --full-people are mutually exclusive')
         payload = snapshot(connection, datetime.datetime.now(datetime.timezone.utc).isoformat(), people_values, args.full_people)
-        for key in ('paperLinks', 'statusCounts', 'linkProblems'):
+        for key in ('paperLinks', 'statusCounts', 'linkProblems', 'accepted'):
             payload.pop(key)
     # Keep freeze requests separate from the values API payload.
     if args.people_sheet_id is not None or args.papers_sheet_id is not None:

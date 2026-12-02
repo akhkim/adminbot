@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import { run } from "./adminbot.mjs";
 import { aliases } from "./aliases.mjs";
-import { callOperation, document, operations } from "./client.mjs";
+import { callOperation, createAdminBotClient, document, operations, userAgent } from "./client.mjs";
 
 async function invoke(args, options = {}) {
   let out = "",
@@ -262,6 +262,49 @@ await test("--version prints the version, and a bare flag says where flags go", 
   const { error } = JSON.parse(stray.err);
   assert.match(error.message, /--verbose is not a top-level option/u);
   assert.equal(error.hint, "adminbot --help");
+});
+
+await test("successful production commands show a release notice once without changing JSON output", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "pilot-cli-update-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const env = {
+    ADMINBOT_TOKEN: "test",
+    ADMINBOT_UPDATE_STATE_FILE: join(folder, "update-check.json"),
+  };
+  let releaseCalls = 0;
+  const fetchImpl = async (request) => {
+    if (typeof request !== "string") {
+      return Response.json({ member: { id: "test" } });
+    }
+    releaseCalls += 1;
+    return Response.json([
+      {
+        tag_name: "adminbot-cli-v0.2.0",
+        html_url: "https://github.com/akhkim/adminbot/releases/tag/adminbot-cli-v0.2.0",
+        assets: [
+          {
+            name: "adminbot-cli-0.2.0.tgz",
+            browser_download_url:
+              "https://github.com/akhkim/adminbot/releases/download/adminbot-cli-v0.2.0/adminbot-cli-0.2.0.tgz",
+          },
+        ],
+      },
+    ]);
+  };
+  const first = await invoke(["whoami"], { env, fetchImpl });
+  assert.equal(first.code, 0, first.err);
+  assert.equal(JSON.parse(first.out).member.id, "test");
+  assert.match(first.err, /AdminBot CLI 0\.2\.0 is available/u);
+  const second = await invoke(["whoami"], { env, fetchImpl });
+  assert.equal(second.code, 0, second.err);
+  assert.equal(second.err, "");
+  assert.equal(releaseCalls, 1);
+  const manual = await invoke(["update", "check"], { env, fetchImpl });
+  assert.equal(manual.code, 0);
+  assert.match(
+    manual.out,
+    /Changes: https:\/\/github\.com\/akhkim\/adminbot\/releases\/tag\/adminbot-cli-v0\.2\.0/u,
+  );
 });
 
 await test("input errors come before sign-in, and logout without a login succeeds", async () => {
@@ -546,6 +589,28 @@ await test("gh-style shortcuts: login falls back to a private file, auth token p
   assert.equal(JSON.parse(after.err).error.hint, "adminbot login");
 });
 
+await test("auth token keeps a pilot token out of pipes and agent transcripts", async (t) => {
+  const pilot = `abt_p1_${"B".repeat(43)}_0badc0de`;
+  const dir = await mkdtemp(join(tmpdir(), "adminbot-cli-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const env = { ADMINBOT_TOKEN: pilot, ADMINBOT_CREDENTIALS_FILE: join(dir, "c.json") };
+  const piped = await invoke(["auth", "token", "--reveal"], { env });
+  assert.equal(piped.code, 3, piped.err);
+  assert.equal(piped.out, "");
+  assert.ok(!piped.err.includes(pilot));
+  let out = "";
+  const tty = await run(["auth", "token", "--reveal"], {
+    env,
+    stdin: Readable.from([]),
+    stdout: { isTTY: true, write: (value) => (out += String(value)) },
+    stderr: { write: () => {} },
+  });
+  assert.equal(tty, 0);
+  assert.equal(out, `${pilot}\n`);
+  const bad = await invoke(["auth", "token", "--nope"], { env });
+  assert.equal(JSON.parse(bad.err).error.code, "INVALID_ARGUMENTS");
+});
+
 await test("browser login slows down when asked and stops on denial", async (t) => {
   const { deviceLogin } = await import("./login.mjs");
   const { baseUrl } = await deviceService(t, [
@@ -592,6 +657,18 @@ await test("browser login keeps polling through a server error", async (t) => {
   assert.equal(result.api_token.id, approved.api_token.id);
 });
 
+await test("pilot login stops before browser approval on an older server", async () => {
+  const result = await invoke(["login", "--power-user", "--no-browser"], {
+    fetchImpl: async (request) => {
+      assert.equal((await request.json()).token_role, "power_user");
+      return new Response(JSON.stringify({ device_code: "sample", user_code: "BCDF-GHJK" }));
+    },
+  });
+  assert.equal(result.code, 3);
+  assert.match(result.err, /does not support restricted CLI sign-in/u);
+  assert.doesNotMatch(result.err, /BCDF-GHJK/u);
+});
+
 await test("browser login refuses unknown flags and redacts tokens from errors", async () => {
   const bad = await invoke(["auth", "login", "--password", FAKE_TOKEN]);
   assert.equal(bad.code, 2);
@@ -635,4 +712,118 @@ test("the skill's page index lists every operation", async () => {
   for (const operationId of Object.keys(operations)) {
     assert.ok(pages.includes(`\`${operationId}\``), operationId);
   }
+});
+
+await test("pilot permissions show commands and PaperMentor uploads the original ZIP bytes", async (t) => {
+  const env = { ADMINBOT_TOKEN: "synthetic", ADMINBOT_URL: "http://127.0.0.1:8765" };
+  const permissions = await invoke(["permissions"], {
+    env,
+    fetchImpl: async () =>
+      Response.json({ member: { privilege_level: "member" }, operations: ["get-my-projects"] }),
+  });
+  assert.equal(permissions.code, 0, permissions.err);
+  assert.equal(JSON.parse(permissions.out).operations[0].command, "adminbot call get-my-projects");
+  const folder = await mkdtemp(join(tmpdir(), "pilot-cli-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const file = join(folder, "paper.zip");
+  const bytes = Buffer.from([80, 75, 3, 4, 0, 255]);
+  await writeFile(file, bytes);
+  const upload = await invoke(
+    [
+      "call",
+      "post-papermentor-reviews",
+      "--file",
+      file,
+      "--consent",
+      "send-draft-to-model-provider",
+    ],
+    {
+      env,
+      fetchImpl: async (request) => {
+        assert.equal(request.headers.get("content-type"), "application/zip");
+        assert.deepEqual(Buffer.from(await request.arrayBuffer()), bytes);
+        return Response.json({ accepted: true }, { status: 202 });
+      },
+    },
+  );
+  assert.equal(upload.code, 0, upload.err);
+});
+
+await test("every request names the CLI and its version in the User-Agent", async () => {
+  const version = JSON.parse(
+    await readFile(new URL("./package.json", import.meta.url), "utf8"),
+  ).version;
+  assert.equal(userAgent, `adminbot-cli/${version}`);
+  let seen;
+  await callOperation("get-auth-session", {
+    token: "abt_sample",
+    fetchImpl: async (request) => {
+      seen = request.headers.get("user-agent");
+      return new Response("{}", { headers: { "Content-Type": "application/json" } });
+    },
+  });
+  assert.equal(seen, userAgent);
+});
+
+await test("an SDK caller's headers reach the server as openapi-fetch merges them, under the CLI User-Agent", async () => {
+  const sent = async (headers, callHeaders) => {
+    let seen;
+    const client = createAdminBotClient({
+      headers,
+      fetch: async (request) => {
+        seen = request.headers;
+        return new Response("{}", { headers: { "Content-Type": "application/json" } });
+      },
+    });
+    await client.GET("/auth/session", callHeaders ? { headers: callHeaders } : {});
+    return seen;
+  };
+  // Every form keeps the caller's auth, and none can replace the CLI User-Agent.
+  for (const headers of [
+    new Headers({ Authorization: "Bearer abt_sample", "User-Agent": "curl/8" }),
+    [
+      ["Authorization", "Bearer abt_sample"],
+      ["User-Agent", "curl/8"],
+    ],
+    { Authorization: "Bearer abt_sample", "User-Agent": "curl/8" },
+  ]) {
+    const seen = await sent(headers);
+    assert.equal(seen.get("authorization"), "Bearer abt_sample");
+    assert.equal(seen.get("user-agent"), userAgent);
+  }
+  // Nor can a header passed on a single call.
+  assert.equal((await sent({}, { "User-Agent": "curl/8" })).get("user-agent"), userAgent);
+  // undefined is skipped and null removes the header, never the strings "undefined" or "null".
+  const blanks = await sent(
+    { Authorization: "Bearer abt_sample", "X-Trace": undefined, "X-Empty": null },
+    { Authorization: null },
+  );
+  assert.equal(blanks.has("x-trace"), false);
+  assert.equal(blanks.has("x-empty"), false);
+  assert.equal(blanks.has("authorization"), false);
+  // The same goes for pairs: a null or undefined value is skipped, the other pairs are kept.
+  const blankPairs = await sent([
+    ["Authorization", "Bearer abt_sample"],
+    ["X-Empty", null],
+    ["X-Trace", undefined],
+  ]);
+  assert.equal(blankPairs.get("authorization"), "Bearer abt_sample");
+  assert.equal(blankPairs.has("x-empty"), false);
+  assert.equal(blankPairs.has("x-trace"), false);
+  // An array value, and a name repeated in pairs, send every value.
+  assert.equal(
+    (await sent({ Accept: ["application/json", "text/plain"] })).get("accept"),
+    "application/json, text/plain",
+  );
+  assert.equal(
+    (
+      await sent([
+        ["Accept", "application/json"],
+        ["Accept", "text/plain"],
+      ])
+    ).get("accept"),
+    "application/json, text/plain",
+  );
+  // No headers at all is fine too.
+  assert.equal((await sent(undefined)).get("user-agent"), userAgent);
 });

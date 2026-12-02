@@ -24,8 +24,35 @@ import {
 /** Milliseconds in a day, for the two DCS date windows. */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Three working weeks, the DCS deadline in R-DCS.2. Weekends make this 21 calendar days plus. */
-const DCS_DEADLINE_DAYS = 21;
+/**
+ * Three working weeks, the DCS deadline in R-DCS.2, as weekdays.
+ *
+ * Public holidays are not subtracted, so a trip ending before a long weekend is held to a deadline
+ * a day or two earlier than the office's own. That errs towards submitting early, never late.
+ */
+const DCS_DEADLINE_WORKING_DAYS = 15;
+
+/** Weekdays strictly after `from` up to and including `to`, in UTC. */
+function workingDaysSince(from: string | undefined, to: Date): number | undefined {
+  if (!from) {
+    return undefined;
+  }
+  const at = Date.parse(from);
+  if (!Number.isFinite(at)) {
+    return undefined;
+  }
+  const start = new Date(at);
+  const cursor = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+  const end = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate());
+  let count = 0;
+  for (let day = cursor + DAY_MS; day <= end; day += DAY_MS) {
+    const weekday = new Date(day).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) {
+      count += 1;
+    }
+  }
+  return count;
+}
 
 function days(from: string | undefined, to: Date): number | undefined {
   if (!from) {
@@ -82,6 +109,10 @@ const EVALUATORS: Record<string, (evidence: AdminBotReimbursementEvidence, now: 
           : fails("A fare is claimed with nothing showing the travel happened.")
         : undefined,
     "R1.4": (e) => {
+      // An empty list is not "nothing failed to reconcile"; it is nothing checked at all.
+      if (e.amounts.length === 0) {
+        return fails("No claimed amount has been traced to a document yet.");
+      }
       const unreconciled = e.amounts.filter((amount) => !amount.reconciled);
       return unreconciled.length === 0
         ? PASSES
@@ -197,12 +228,14 @@ const EVALUATORS: Record<string, (evidence: AdminBotReimbursementEvidence, now: 
         : undefined,
     "R3.3": (e) =>
       e.accommodation_shared
-        ? e.accommodation_payer_seniority_ok
+        ? e.shared_accommodation_on_senior_card
           ? PASSES
           : fails("Shared accommodation is not on the most senior occupant's card.")
         : undefined,
+    // Airfare only. When the model said "air or rail" but not which, the rule still applies: an
+    // unanswered `claims_airfare` must not read as "rail only".
     "R3.4": (e) =>
-      e.claims_air_or_rail
+      e.claims_airfare === true || (e.claims_air_or_rail === true && e.claims_airfare !== false)
         ? e.airfare_self_purchased
           ? PASSES
           : fails("Airfare was purchased for somebody other than the purchaser.")
@@ -219,19 +252,28 @@ const EVALUATORS: Record<string, (evidence: AdminBotReimbursementEvidence, now: 
         ? PASSES
         : fails("Not every form this claim requires has been produced."),
     "R-DCS.2": (e, now) => {
-      const elapsed = days(e.trip_end_date, now);
+      const elapsed = workingDaysSince(e.trip_end_date, now);
       if (elapsed === undefined) {
         return fails(
           "No trip end date is recorded, so the 3-working-week deadline cannot be checked.",
         );
       }
-      return elapsed <= DCS_DEADLINE_DAYS
+      return elapsed <= DCS_DEADLINE_WORKING_DAYS
         ? PASSES
         : fails(
-            `The trip ended ${Math.floor(elapsed)} days ago, past the 3-working-week deadline.`,
+            `The trip ended ${elapsed} working days ago, past the 3-working-week (15-day) deadline.`,
           );
     },
     "R-DCS.3": (e, now) => {
+      // Fail closed: a line with no readable date cannot be shown to be under two years old.
+      const undated = e.amounts.filter((amount) => days(amount.date, now) === undefined);
+      if (undated.length > 0) {
+        return fails(
+          `${undated.length} line(s) have no transaction date, so their age cannot be checked: ${undated
+            .map((amount) => amount.label)
+            .join(", ")}.`,
+        );
+      }
       const stale = e.amounts.filter((amount) => {
         const age = days(amount.date, now);
         return age !== undefined && age >= 730;
@@ -284,14 +326,36 @@ const EVALUATORS: Record<string, (evidence: AdminBotReimbursementEvidence, now: 
               "The claim is split with another funder with no declaration that it was not claimed twice.",
             )
         : undefined,
+    "R-DCS.9": (e) =>
+      e.card_statement_attached
+        ? fails("A personal card or bank statement is attached, which DCS does not routinely need.")
+        : undefined,
     "R-DCS.10": (e) =>
       e.institutional_email
         ? PASSES
-        : fails("The claim uses a personal email address rather than the institutional one."),
+        : fails("The forms do not use an institutional email address."),
     "R-DCS.11": (e) =>
       e.finance_contact_available
         ? PASSES
         : fails("The finance contact may be on leave; the submission would sit unprocessed."),
+    "R-DCS.12": (e) =>
+      e.lab_group_lodging_arranged && e.separate_lodging_claimed
+        ? fails("Separate lodging is claimed although the lab arranged group accommodation.")
+        : undefined,
+    "R-DCS.13": (e) =>
+      e.claims_local_transport
+        ? e.transport_locations_given
+          ? PASSES
+          : fails("A local transport line has no pickup and drop-off location.")
+        : undefined,
+    "R-DCS.14": (e) =>
+      e.payment_by_wire
+        ? e.wire_form_payee_bank_only
+          ? PASSES
+          : fails(
+              "Nobody has confirmed the wire form has only Payee and Bank filled and the account takes the currency.",
+            )
+        : undefined,
 
     "R-MPI.1": (e) =>
       e.private_address_matches_bank
@@ -361,7 +425,7 @@ function findingFor(rule: AdminBotReimbursementRule, detail: string): AdminBotRe
 /**
  * Walk the funder's rules and produce the §6 report.
  *
- * The funder gates everything, per R0.1 and R0.2: with none chosen there is no ruleset to apply,
+ * The funder gates everything, per R0.1: with none chosen there is no ruleset to apply,
  * so the answer is one blocker saying so rather than a guess at which office is paying. The two
  * rulesets genuinely contradict each other -- MPI IS requires a card statement, DCS says never to
  * ask for one -- so applying the wrong one is not a near miss.

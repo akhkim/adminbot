@@ -144,3 +144,66 @@ application details, letter text, attachments or inferred intent. It does not de
 or send reminders. Unrecorded future plans remain unknown. A published column requires the
 reviewed exporter to be installed and the existing authorized refresh job to succeed; a PR is
 not proof the live sheet changed.
+
+## Rec letters tab (November 19, 2026)
+
+The refresh also writes a third protected tab, `Rec letters` (sheet ID `730514001`), right after PeopleList
+and PaperList: one row per open recommendation letter, grouped by student, earliest letter deadline first
+(`scripts/adminbot-letter-export.py`). It is its own batch, so a failure there is logged and recorded in the
+status file without undoing the other two tabs. The tab was first built directly on Aurora and is now in the
+repository; the installed copies match `main`.
+
+An optional `letter_follows` object in the private destination config (`{"follower name": "leader name"}`,
+lower case) keeps one student's rows right below another's. Names stay in that on-host file, never in this
+public repository.
+
+## Peer-Reviewed PaperAcceptance tab (November 19, 2026)
+
+The refresh also owns the `Peer-Reviewed PaperAcceptance` tab (sheet ID `1274660812`; a different id can be
+set as `acceptance_sheet_id` in the destination config). It keeps the lab's header,
+`year | paper title | conference | authors | paper_link`, and lists every paper whose PaperList `Accepted` cell is
+filled, so the year, conference and track are exactly the ones PaperList shows, OpenReview decisions included
+(`scripts/adminbot-acceptance-export.py`, fed by `snapshot()['accepted']`).
+
+- **Order:** newest year first (papers with no year last); within a year by conference, then main, Findings,
+  demos, workshops, then title.
+- **Look:** a heavy navy rule where each year starts and a light rule between conferences within a year; years
+  centred, year and title bold. Each row is sized to its wrapped text (estimated from the column widths, since
+  Sheets does not auto-fit rows written by the API), so long author lists are never clipped. Authors are one line,
+  names separated by commas.
+- **Conference cell:** `EMNLP`, `Findings of EMNLP`, `EMNLP System Demonstrations`; a workshop or a venue with no
+  standard conference name is written as recorded, without its year or an `ARR Commitment` suffix (`REALM workshop @EMNLP`). A workshop at a
+  named conference sorts with that conference.
+- **paper_link:** the arXiv link, else the Drive PDF, after the same safe-link check as PaperList; blank when
+  neither is recorded. Every cell is written as text.
+
+It is its own batch, like the letters tab: a failure is logged as `FAIL acceptance export` and recorded under
+`acceptances` in the status file without undoing the other tabs. The tab was made by people first, so the first
+run adopts it: it adds the whole-tab protection, but only when the tab holds nothing beyond the header; typed rows
+stop this tab's export rather than being overwritten. Afterwards a changed protection stops it, as on the other
+tabs. The tab is found by sheet id, so renaming it is harmless.
+
+Leave `ADMINBOT_ACCEPTANCE_SHEET_URL` unset in the service environment: the Mailing list tab's "Add rows" would
+otherwise insert rows into a tab this export rewrites. **Copy rows** still works without it.
+
+The PI's OpenReview notification e-mails are not read by the export (see the OpenReview results job); the
+Aurora-only notifications reader was dropped when the installed copies were brought back to `main`.
+
+## Subscription / financial support needs (November 20, 2026)
+
+Members can register, on My Profile, costs they have paid and not been reimbursed for yet but plan
+to claim: an AI agent or subscription, travel, or other. Each entry has a category, a rough amount
+and currency (both optional), a description, and what the PI said when allowing it. The section
+has its own Save button; it is not part of the autosaving profile form. The service stores the list
+as `financial_support_needs` on the member record and serves it only to the member and admins, like
+`personal_circumstances`. It is a registration for budgeting, not a reimbursement claim.
+
+PeopleList shows it in a **Funding** section with two columns:
+
+- `financial_support_needs`: one line per entry, for example
+  `AI agent / subscription · USD 200 · Agent API credits · PI: "Yes, expense it"`. An entry without
+  a recorded permission says `PI permission not recorded`.
+- `financial_support_totals`: rough totals per category and currency. Entries without an amount
+  are counted (`1 without an amount`) rather than read as zero. Currencies are never converted.
+
+Neither column feeds the `search` cell.

@@ -6,6 +6,11 @@ import {
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
+import {
+  classifyMailSendFailure,
+  MailSendFailedError,
+  sendMailWithRetry,
+} from "../../connectors/mail-send-failure.js";
 import type {
   AdminBotAccountRegistration,
   AdminBotAuditEvent,
@@ -15,11 +20,6 @@ import type {
   AdminBotRegistrationKind,
   AdminBotRegistrationStatus,
 } from "../../contracts/actions.js";
-import {
-  classifyMailSendFailure,
-  MailSendFailedError,
-  sendMailWithRetry,
-} from "../../connectors/mail-send-failure.js";
 import { adminBotMemberRoles } from "../../contracts/actions.js";
 import {
   adminBotCalendarShareEmail,
@@ -121,6 +121,8 @@ export type AdminBotAuthSessionPayload = {
   session_token: string;
   expires_at: string;
   member: AdminBotLabMember;
+  /** Present only on the reply that starts a "view as" session. */
+  impersonated_by?: { id: string; name: string };
   gateway?: { url: string };
 };
 
@@ -152,7 +154,7 @@ export type AdminBotMemberPrincipal = {
    * not care; routes that must refuse a token (minting tokens, password or email changes,
    * impersonation) check this field. See docs/adminbot/api-tokens.md.
    */
-  apiToken?: { id: string; name: string };
+  apiToken?: { id: string; name: string; role?: "power_user" };
 };
 
 // `pending_approval` lets the login route render its distinct 403 body while every other
@@ -179,6 +181,8 @@ export type AdminBotRegistrationView = {
   created_at: string;
   member_id?: string;
   member_name?: string;
+  /** Claims only: where the roster record says the member lives. "" when the record has none. */
+  member_location?: string;
   profile?: Record<string, unknown>;
 };
 
@@ -1043,7 +1047,13 @@ export class AdminBotAuthService {
     if (!started) {
       throw new Error("impersonation session could not be saved");
     }
-    const { payload } = started;
+    // Named here as GET /auth/session names it. Without it the browser that just started the view
+    // cannot tell it is one until a reload: no banner, no way back, and its automatic reports go
+    // out as if the admin were the member.
+    const payload: AdminBotAuthSessionPayload = {
+      ...started.payload,
+      impersonated_by: { id: admin.member.id, name: admin.member.name },
+    };
     // Audited on the admin, like every other governance action, and carrying the subject -- so
     // "who was looking at my account, and when" is answerable from the trail alone.
     await this.audit("auth.impersonation_started", admin.member.id, {
@@ -1616,6 +1626,11 @@ export class AdminBotAuthService {
   ): Promise<AdminBotRegistrationView[]> {
     const registrations: AdminBotRegistrationView[] = [];
     for (const registration of await this.store.listAccountRegistrations(status)) {
+      // A claim names a roster record; the approver decides it on who that record says they are.
+      const claimed =
+        registration.kind === "claim" && registration.member_id
+          ? await this.store.getLabMember(registration.member_id)
+          : undefined;
       registrations.push({
         id: registration.id,
         kind: registration.kind,
@@ -1624,7 +1639,7 @@ export class AdminBotAuthService {
         created_at: registration.created_at,
         ...(registration.member_id ? { member_id: registration.member_id } : {}),
         ...(registration.kind === "claim" && registration.member_id
-          ? { member_name: (await this.store.getLabMember(registration.member_id))?.name }
+          ? { member_name: claimed?.name, member_location: claimed?.location?.trim() ?? "" }
           : {}),
         ...(registration.kind === "signup" && registration.profile_json
           ? { profile: JSON.parse(registration.profile_json) as Record<string, unknown> }

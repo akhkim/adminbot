@@ -64,7 +64,12 @@ describe("renderAdminBotRegistrations", () => {
     render(renderAdminBotRegistrations(baseProps({ loading: true })), container);
     await Promise.resolve();
 
-    expect(container.textContent).toContain("Loading member requests");
+    const placeholder = container.querySelector('[data-testid="registrations-loading"]');
+    expect(placeholder?.getAttribute("aria-busy")).toBe("true");
+    expect(placeholder?.getAttribute("aria-label")).toContain("Loading member requests");
+    // A placeholder in the page's own shape: no words on screen and no boxed card.
+    expect(container.textContent?.trim()).toBe("");
+    expect(container.querySelector(".card")).toBeNull();
     expect(container.querySelector("button")).toBeNull();
   });
 
@@ -105,6 +110,34 @@ describe("renderAdminBotRegistrations", () => {
     // List-valued profile fields render as a readable comma list, not "[object Object]".
     expect(fields).toContain("Research topics compilers, languages");
     expect(fields).toContain("Timezone America/New_York");
+  });
+
+  it("always shows resident location first, and says so when it was not given", async () => {
+    const fieldsOf = (registration: MemberRegistration) => {
+      const container = document.createElement("div");
+      render(renderAdminBotRegistrations(baseProps({ registrations: [registration] })), container);
+      return Array.from(container.querySelectorAll(".adminbot-registration__field")).map((field) =>
+        field.textContent?.replace(/\s+/gu, " ").trim(),
+      );
+    };
+
+    // A signup that answered, and one that left the optional field empty.
+    expect(
+      fieldsOf({
+        ...signupRegistration,
+        profile: { ...signupRegistration.profile, location: "Toronto, Canada" },
+      })[0],
+    ).toBe("Resident location Toronto, Canada");
+    expect(fieldsOf(signupRegistration)[0]).toBe("Resident location Not provided");
+    // A claim shows what the roster record holds.
+    expect(fieldsOf({ ...claimRegistration, member_location: "Zurich, Switzerland" })).toEqual([
+      "Resident location Zurich, Switzerland",
+    ]);
+    expect(fieldsOf({ ...claimRegistration, member_location: "" })).toEqual([
+      "Resident location Not provided",
+    ]);
+    // An older service sends no field: nothing is claimed about the record either way.
+    expect(fieldsOf(claimRegistration)).toEqual([]);
   });
 
   it("routes approve and reject to the right registration id", async () => {
@@ -174,7 +207,7 @@ describe("renderAdminBotRegistrations", () => {
     render(renderAdminBotRegistrations(baseProps({ error: "forbidden" })), container);
     await Promise.resolve();
 
-    expect(container.querySelector(".card-sub")?.textContent?.trim()).toBe(
+    expect(container.querySelector(".adminbot-registrations__status")?.textContent?.trim()).toBe(
       "Only admins and core members can review member requests.",
     );
     expect(container.querySelector("button")).toBeNull();

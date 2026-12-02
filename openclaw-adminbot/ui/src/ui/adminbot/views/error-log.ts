@@ -11,10 +11,12 @@ import { LitElement, html, nothing } from "lit";
 import { state } from "lit/decorators.js";
 import { t } from "../../../i18n/index.ts";
 import { formatRelativeTimestamp } from "../../format.ts";
+import { renderSkeleton } from "../../loading/skeleton.ts";
 import { loadSettings } from "../../storage.ts";
 import {
   authedJson,
   calendarFailure,
+  peekAuthedRead,
   loadStoredMemberSession,
   resolveAdminBotBaseUrl,
 } from "../auth/session.ts";
@@ -102,15 +104,19 @@ export class AdminBotErrorLog extends LitElement {
       this.error = t("errorLog.error.signIn");
       return;
     }
+    const path = `/ops/errors${this.showResolved ? "?resolved=1" : ""}`;
+    // Read before in this session: that list is drawn at once, and the request below -- which
+    // still goes out -- replaces it or reports why it cannot.
+    const seen = (
+      peekAuthedRead(session.baseUrl, path, session.token) as { groups?: unknown } | null
+    )?.groups;
+    if (Array.isArray(seen)) {
+      this.groups = seen as ErrorGroup[];
+    }
     this.loading = true;
     this.error = null;
     try {
-      const result = await authedJson(
-        session.baseUrl,
-        `/ops/errors${this.showResolved ? "?resolved=1" : ""}`,
-        "GET",
-        session.token,
-      );
+      const result = await authedJson(session.baseUrl, path, "GET", session.token);
       if ("unreachable" in result) {
         // The list already on screen stays: an unreachable service should not also blank it.
         this.error = t("errorLog.error.unreachable", { url: session.baseUrl });
@@ -219,10 +225,7 @@ export class AdminBotErrorLog extends LitElement {
     const groups = this.groups;
     return html`<section class="error-log" data-testid="error-log">
       <div class="error-log__head">
-        <div>
-          <h2 class="error-log__title">${t("errorLog.title")}</h2>
-          <p class="error-log__blurb">${t("errorLog.blurb")}</p>
-        </div>
+        <h2 class="error-log__title">${t("errorLog.title")}</h2>
         <div class="error-log__actions">
           <label class="error-log__toggle">
             <input
@@ -236,15 +239,6 @@ export class AdminBotErrorLog extends LitElement {
             />
             ${t("errorLog.showResolved")}
           </label>
-          <button
-            class="btn btn--sm btn--ghost"
-            type="button"
-            data-testid="error-log-refresh"
-            ?disabled=${this.loading}
-            @click=${() => void this.load()}
-          >
-            ${t("errorLog.refresh")}
-          </button>
         </div>
       </div>
 
@@ -254,7 +248,7 @@ export class AdminBotErrorLog extends LitElement {
           </p>`
         : nothing}
       ${this.loading && !groups
-        ? html`<p class="error-log__empty">${t("errorLog.loading")}</p>`
+        ? renderSkeleton({ count: 5, label: t("errorLog.loading"), testId: "error-log-loading" })
         : nothing}
       ${groups && !groups.length
         ? html`<p class="error-log__empty" data-testid="error-log-empty">
@@ -266,8 +260,6 @@ export class AdminBotErrorLog extends LitElement {
             ${groups.map((group) => this.renderGroup(group))}
           </ul>`
         : nothing}
-
-      <p class="error-log__caveat">${t("errorLog.caveat")}</p>
     </section>`;
   }
 }

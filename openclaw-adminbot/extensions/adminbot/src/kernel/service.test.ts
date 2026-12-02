@@ -1817,6 +1817,19 @@ describe("AdminBotService", () => {
 
     const updated = unwrap(service.updateOwnProfile("self-edit", { role: "Industry Researcher" }));
     expect(updated.role).toBe("Industry Researcher");
+
+    // Annotation languages are the member's own answer, over a closed list.
+    expect(
+      unwrap(service.updateOwnProfile("self-edit", { annotation_languages: "English, Hindi" }))
+        .annotation_languages,
+    ).toBe("English, Hindi");
+    expect(
+      service.updateOwnProfile("self-edit", { annotation_languages: "English, Elvish" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      unwrap(service.updateOwnProfile("self-edit", { annotation_languages: "" }))
+        .annotation_languages,
+    ).toBe("");
     expect(updated.privilege_level).toBe("member");
 
     for (const governed of [
@@ -2572,6 +2585,81 @@ describe("AdminBotService", () => {
     }
   });
 
+  it("lets a member register unreimbursed expenses, validates them, and hides them from others", () => {
+    const service = new AdminBotService();
+    unwrap(
+      service.upsertLabMember({
+        id: "spend",
+        name: "Spend",
+        privilege_level: "member",
+      }),
+    );
+    const needs = [
+      {
+        category: "ai_subscription" as const,
+        amount: 200,
+        currency: "USD",
+        description: "Agent API credits",
+        pi_permission: "Yes, expense it",
+      },
+      // No amount yet: a rough registration may not have a number.
+      { category: "travel" as const, description: "Train to the workshop" },
+    ];
+    const saved = unwrap(service.updateOwnProfile("spend", { financial_support_needs: needs }));
+    expect(saved.financial_support_needs).toEqual(needs);
+    // [] clears the list.
+    expect(
+      unwrap(service.updateOwnProfile("spend", { financial_support_needs: [] }))
+        .financial_support_needs,
+    ).toEqual([]);
+
+    const row = { category: "other", description: "Books" };
+    for (const bad of [
+      "not-a-list",
+      [{ ...row, category: "food" }],
+      [{ ...row, description: "  " }],
+      [{ ...row, amount: -5 }],
+      [{ ...row, amount: "200" }],
+      [{ ...row, currency: "dollars" }],
+      [{ ...row, pi_permission: "x".repeat(501) }],
+      Array.from({ length: 21 }, () => row),
+    ]) {
+      expect(
+        service.updateOwnProfile("spend", {
+          financial_support_needs: bad,
+        } as never),
+      ).toMatchObject({
+        ok: false,
+        status: 400,
+      });
+    }
+
+    const record = {
+      id: "spend",
+      name: "Spend",
+      financial_support_needs: needs,
+    };
+    expect(
+      "financial_support_needs" in
+        redactConfidentialMemberFields(record, {
+          memberId: "bob",
+          isAdmin: false,
+        }),
+    ).toBe(false);
+    expect(
+      redactConfidentialMemberFields(record, {
+        memberId: "spend",
+        isAdmin: false,
+      }),
+    ).toEqual(record);
+    expect(
+      redactConfidentialMemberFields(record, {
+        memberId: "bob",
+        isAdmin: true,
+      }),
+    ).toEqual(record);
+  });
+
   // A deadline stated to the minute has to say on whose clock. The same digits read in Toronto and
   // Anywhere-on-Earth are seventeen hours apart, and a time stored without its zone cannot be
   // corrected later because nobody knows which one was meant -- so the pair is all-or-nothing.
@@ -2614,7 +2702,10 @@ describe("AdminBotService", () => {
 
   it("accepts board-linked milestones, refreshes their copy and rejects unknown ids", () => {
     const service = new AdminBotService();
-    const deadline = DEADLINE_VENUES.find((entry) => entry.link)!;
+    // An exact-time row: a date-only row is labelled "(time unknown)", so the copy would differ.
+    const deadline = DEADLINE_VENUES.find(
+      (entry) => entry.link && entry.deadline_time_precision !== "date_only",
+    )!;
     unwrap(
       service.upsertLabMember({
         receives_nudges: true,
@@ -3844,6 +3935,66 @@ describe("AdminBotService", () => {
       const result = await nudge(service, "gone");
       expect(result.created).toEqual([]);
       expect(result.skipped).toEqual([{ member_id: "gone", reason: "member is alumni" }]);
+    });
+
+    // POST /nudges/send's admin_override: an admin naming an alumnus by hand reaches them, and the
+    // skip they bypass is still in force for everybody else (the sweeps never pass the option).
+    it("reaches an alumnus off the list only on an admin override", async () => {
+      const service = labWith({
+        id: "gone",
+        name: "Gone",
+        slack_user_id: "U1",
+        member_type: "alumni",
+        receives_nudges: false,
+      });
+      const send = (adminOverride?: boolean) =>
+        service.sendMemberNudge(
+          { channel: "slack", recipient_member_ids: ["gone"], message: "Ping." },
+          "admin-1",
+          adminOverride ? { allowAlumni: true, ignoreNudgeList: true } : {},
+        );
+      expect(unwrap(await send()).skipped).toEqual([
+        { member_id: "gone", reason: "member is alumni" },
+      ]);
+      const overridden = unwrap(await send(true));
+      expect(overridden.skipped).toEqual([]);
+      expect(overridden.created).toHaveLength(1);
+    });
+
+    it("keeps the head professor and an optional stop under an admin override", async () => {
+      const service = labWith({
+        id: "zhijing",
+        name: "Zhijing Jin",
+        slack_user_id: "U-ZJ",
+        receives_nudges: true,
+      });
+      unwrap(service.updateSettings({ head_professor_member_id: "zhijing" } as never));
+      const result = unwrap(
+        await service.sendMemberNudge(
+          { channel: "slack", recipient_member_ids: ["zhijing"], message: "Ping." },
+          "admin-1",
+          { allowAlumni: true, ignoreNudgeList: true },
+        ),
+      );
+      expect(result.skipped).toEqual([
+        { member_id: "zhijing", reason: "member is the head professor" },
+      ]);
+
+      const stopped = labWith({
+        id: "quiet",
+        name: "Quiet",
+        slack_user_id: "U2",
+        member_type: "alumni",
+        slack_stop_at: "2026-01-01T00:00:00.000Z",
+      });
+      const optional = unwrap(
+        await stopped.sendMemberNudge(
+          { channel: "slack", recipient_member_ids: ["quiet"], message: "Ping.", optional: true },
+          "admin-1",
+          { allowAlumni: true, ignoreNudgeList: true },
+        ),
+      );
+      expect(optional.skipped).toEqual([{ member_id: "quiet", reason: "member replied stop" }]);
     });
 
     // The roster records having left in two fields and the imported rows use `member_type`. A
@@ -5888,14 +6039,14 @@ describe("AdminBotService", () => {
     { member_type: "full", status: "alumni" as const, allowed: true },
     { member_type: "full, alumni", allowed: true },
     { member_type: "alumni, coauthor-major", allowed: true },
-    { member_type: "own-pace-advisee", allowed: false },
+    { member_type: "own-pace-advisee", allowed: true },
     { member_type: "coauthor-minor", allowed: false },
     { member_type: "alumni", allowed: false },
-    { collaborator_subgroup: "own_pace_advisee" as const, allowed: false },
+    { collaborator_subgroup: "own_pace_advisee" as const, allowed: true },
     { collaborator_subgroup: "coauthor_major" as const, allowed: true },
     { allowed: false },
   ])(
-    "limits active-channel invitations to full and coauthor-major: %j",
+    "limits active-channel invitations to full, coauthor-major and own-pace advisees: %j",
     async ({ allowed, ...fields }) => {
       const execute = vi.fn(async (_proposal: AdminBotStoredProposal) => ({ handled: true }));
       const store = new AdminBotMemoryStore();

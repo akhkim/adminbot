@@ -4,8 +4,9 @@ import { live } from "lit/directives/live.js";
 // Stays in the app document flow so the page owns one vertical scroll.
 import { t } from "../../../i18n/index.ts";
 import { icons } from "../../icons.ts";
-import type { UiSettings } from "../../storage.ts";
+import { renderSkeleton } from "../../loading/skeleton.ts";
 import "./deadlines.recommendation.ts";
+import type { UiSettings } from "../../storage.ts";
 import type { AccessRole } from "../access.ts";
 import { fetchConferenceRosters, type ConferenceRoster } from "../api/paper-admin.ts";
 import { resolveAdminBotBaseUrl, loadStoredMemberSession } from "../auth/session.ts";
@@ -87,6 +88,9 @@ import {
 } from "./deadlines.workshop-notifications.ts";
 
 const DEFAULT_DEADLINE_PROPOSAL_STORE = new AdminBotDeadlineProposalStore();
+// The last dataset each store answered with. A return visit paints it at once and refreshes
+// underneath, so only the very first visit waits on the network (and shows a skeleton meanwhile).
+const publishedVenuesByStore = new WeakMap<DeadlineProposalStore, DeadlineVenue[]>();
 
 export type DeadlineBoardEntry = {
   venue: DeadlineVenue;
@@ -211,9 +215,10 @@ export function mergeArrSubmissionDuplicates(
     if (bucket.length < 2) {
       continue;
     }
-    // A named venue beats a bare cycle. `archival_status` is the tell: the cycle cannot know
-    // whether the eventual venue archives, so it is recorded as unknown.
-    const survivor = bucket.find((entry) => entry.venue.archival_status !== "unknown") ?? bucket[0];
+    // A named venue beats a bare cycle, whose group is the cycle itself ("ARR October 2026").
+    // Both are archival now, so the archival status can no longer tell them apart.
+    const survivor =
+      bucket.find((entry) => !/^ARR\b/u.test(entry.venue.venue_group.trim())) ?? bucket[0];
     if (!survivor) {
       continue;
     }
@@ -1426,13 +1431,19 @@ class AdminbotDeadlinesView extends LitElement {
 
   private async loadPublishedDeadlines(): Promise<void> {
     this.datasetLoading = true;
+    const store = this.proposalStore;
+    const cached = publishedVenuesByStore.get(store);
+    if (!this.venues.length && cached) {
+      this.venues = cached;
+    }
     this.requestUpdate();
     try {
-      const venues = await this.proposalStore.listPublished();
+      const venues = await store.listPublished();
       if (!venues.length) {
         throw new Error("Empty deadline response");
       }
       this.venues = venues;
+      publishedVenuesByStore.set(store, venues);
       this.datasetFailure = "";
     } catch (error) {
       // The reason is carried, not swallowed. The board has no bundled copy to fall back on, so
@@ -1509,6 +1520,11 @@ class AdminbotDeadlinesView extends LitElement {
       note: String(data.get("note") ?? ""),
     };
     const editing = this.proposals.find((p) => p.id === this.editingProposalId);
+    // Only a brand-new venue shows the archival box; corrections and added stages keep the
+    // venue's existing status, so they send nothing.
+    if (!this.correctionTarget && !this.proposalVenue && !editing?.deadline.stage?.venueId) {
+      input.archival = data.get("archival") === "on";
+    }
     if (editing?.deadline.stage) {
       input.stage = editing.deadline.stage;
     } else if (this.correctionTarget && this.correctionStage) {
@@ -1932,6 +1948,21 @@ class AdminbotDeadlinesView extends LitElement {
               aria-invalid=${String(Boolean(this.proposalErrors.openReviewUrl))}
             />
             ${this.renderProposalFieldError("openReviewUrl")}
+          </label>
+          <label
+            class="deadline-proposal__wide deadline-proposal__check"
+            ?hidden=${Boolean(target)}
+          >
+            <input
+              name="archival"
+              type="checkbox"
+              data-testid="deadline-proposal-archival"
+              .checked=${value?.archival ?? true}
+            />
+            <span
+              >Archival (publishes proceedings)
+              <small>Untick for a non-archival workshop or venue.</small></span
+            >
           </label>
           <label class="deadline-proposal__wide">
             <span>Note for the administrator <small>optional</small></span>
@@ -2633,13 +2664,16 @@ class AdminbotDeadlinesView extends LitElement {
     const note =
       venue.stale || status === "source_unavailable"
         ? "Source not observed in the latest sweep."
-        : status.includes("disagree") || status.includes("conflict")
-          ? "Sources disagree. Showing the matched OpenReview deadline."
-          : status === "portal_unverified" || status === "openreview_final_submission"
-            ? "Announced date; the matching submission portal cutoff has not been verified."
-            : status === "administrator_approved"
-              ? "Date corrected after administrator review."
-              : "";
+        : status === "official_sources_disagree"
+          ? "Official sources list different dates. Showing the venue's own call."
+          : status.includes("disagree") || status.includes("conflict")
+            ? "Sources disagree. Showing the matched OpenReview deadline."
+            : this.accessRole === "admin" &&
+                (status === "portal_unverified" || status === "openreview_final_submission")
+              ? "Announced date; the matching submission portal cutoff has not been verified."
+              : status === "administrator_approved"
+                ? "Date corrected after administrator review."
+                : "";
     const scheduleNote = ["source_unavailable", "extraction_unavailable"].includes(
       venue.schedule_status ?? "",
     )
@@ -3439,7 +3473,7 @@ class AdminbotDeadlinesView extends LitElement {
               >
                 Retry
               </button>`
-          : html`<p role="status">Loading live deadlines…</p>`}
+          : renderSkeleton({ count: 8, label: "Loading live deadlines…" })}
       </section>`;
     }
     const all = buildDeadlineBoardEntries(this.venues);

@@ -80,8 +80,13 @@ import type { AdminBotPaperflowEvidenceRecord } from "../contracts/paperflow-sta
 import type { AdminBotRecLetterAttestation } from "../contracts/rec-letter-attestations.js";
 import type { AdminBotRecLetterFreezeIncident } from "../contracts/rec-letter-freezes.js";
 import type { ReferenceScan } from "../contracts/reference-scans.js";
+import type {
+  AdminBotScheduledMemberChange,
+  AdminBotScheduledMemberChangeStatus,
+} from "../contracts/scheduled-member-changes.js";
 import type { AdminBotTabVisit } from "../contracts/tab-visits.js";
 import { MemberRenameBlockedError } from "../kernel/member-rename.js";
+import { countNudgeLedgerWrite } from "../kernel/run-metrics.js";
 import type {
   AdminBotLabMemberSummary,
   AdminBotListPage,
@@ -95,6 +100,7 @@ import type { DiscoveredHelpRequest } from "../persistence/lab-sharing-discovery
 import { withApiTokenAttribution } from "../workflows/identity/api-token-context.js";
 import { meetingSeriesKey, meetsDurationFloor } from "../workflows/meetings/records.js";
 import { createCollaboratorChatRequestStore } from "./collaborator-chat-requests.js";
+import { createPosterPrintStore } from "./poster-printing.js";
 import { discoverMemoryHelpRequests } from "./lab-sharing-discovery-memory.js";
 
 /** Addresses are matched case-insensitively, as they are in the SQLite store. */
@@ -200,6 +206,10 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
   private readonly collaboratorChats = createCollaboratorChatRequestStore();
   collaboratorChatRequestStore() {
     return this.collaboratorChats;
+  }
+  private readonly posterPrints = createPosterPrintStore();
+  posterPrintStore() {
+    return this.posterPrints;
   }
   private readonly referenceScans = new Map<string, ReferenceScan>();
   getReferenceScan(submissionId: string, pdfHash: string): ReferenceScan | undefined {
@@ -337,6 +347,7 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
   private readonly cvChanges = new Map<string, AdminBotCvChangeEvent>();
   private readonly logisticsRequests = new Map<string, AdminBotLogisticsRequest>();
   private readonly recLetterFreezeIncidents = new Map<string, AdminBotRecLetterFreezeIncident>();
+  private readonly scheduledMemberChanges = new Map<string, AdminBotScheduledMemberChange>();
   private readonly recLetterAttestations = new Map<string, AdminBotRecLetterAttestation>();
   // Append-only, in insertion order. The sqlite store sorts on read; this one relies on the array
   // order being the insertion order, which is the same thing for a store that never updates a row.
@@ -1100,7 +1111,9 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
   }
 
   saveNudgeLedgerEntry(record: AdminBotNudgeLedgerRecord): void {
-    this.nudgeLedger.set(`${record.domain}|${record.subject_id}|${record.member_id}`, record);
+    const key = `${record.domain}|${record.subject_id}|${record.member_id}`;
+    countNudgeLedgerWrite(this.nudgeLedger.get(key)?.nudge_count, record);
+    this.nudgeLedger.set(key, record);
   }
 
   listNudgeLedger(domain?: string): AdminBotNudgeLedgerRecord[] {
@@ -1572,6 +1585,23 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
     return this.logisticsRequests.delete(requestId);
   }
 
+  saveScheduledMemberChange(change: AdminBotScheduledMemberChange): void {
+    this.scheduledMemberChanges.set(change.id, change);
+  }
+
+  /** Soonest due first, ties by entry time, matching the sqlite store's ORDER BY. */
+  listScheduledMemberChanges(
+    status?: AdminBotScheduledMemberChangeStatus,
+  ): AdminBotScheduledMemberChange[] {
+    return [...this.scheduledMemberChanges.values()]
+      .filter((change) => !status || change.status === status)
+      .toSorted(
+        (left, right) =>
+          left.due_on.localeCompare(right.due_on) ||
+          left.created_at.localeCompare(right.created_at),
+      );
+  }
+
   saveRecLetterFreezeIncident(incident: AdminBotRecLetterFreezeIncident): void {
     this.recLetterFreezeIncidents.set(incident.id, incident);
   }
@@ -1623,6 +1653,12 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
 
   listAuditEvents(): AdminBotAuditEvent[] {
     return [...this.auditEvents];
+  }
+
+  listAuditEventsSince(type: string, fromIso: string): AdminBotAuditEvent[] {
+    return this.auditEvents
+      .filter((event) => event.type === type && event.timestamp >= fromIso)
+      .toSorted((left, right) => left.timestamp.localeCompare(right.timestamp));
   }
 
   pruneAuditEventsBefore(cutoffIso: string): number {
@@ -1961,12 +1997,14 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
 
   listPaperWeeklyUpdates(params?: {
     paperId?: string;
+    memberId?: string;
     weekStart?: string;
   }): AdminBotPaperWeeklyUpdate[] {
     return [...this.paperWeeklyUpdates.values()]
       .filter(
         (update) =>
           (!params?.paperId || update.paper_id === params.paperId) &&
+          (params?.memberId === undefined || update.member_id === params.memberId) &&
           (!params?.weekStart || update.week_start === params.weekStart),
       )
       .toSorted(

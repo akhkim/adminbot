@@ -40,15 +40,21 @@ const PAGES = [
     "Members, roster and member map",
     "/members",
     "member (edits: admin)",
-    /^\/(lab\/members|members|member-map|lab_stats|lab\/location|nudges)/u,
+    /^\/(lab\/members|lab\/scheduled-member-changes|members|member-map|lab_stats|lab\/location|nudges)/u,
+  ],
+  [
+    "Member page: email replies and plain-language field updates",
+    "/members",
+    "admin",
+    /^\/(email\/threads|field-updates)/u,
   ],
   ["Badges", "/badges", "admin", /^\/badges/u],
-  ["Reimbursements", "/reimbursements", "anyone", /^\/reimbursements/u],
+  ["Reimbursements", "/reimbursements", "anyone", /^\/reimbursement(s|-claims|-library|-usage)/u],
   [
     "Settings, automation and ops",
     "/settings",
     "admin",
-    /^\/(settings|automation|ops|slack|ui\/tab-visits|ui\/errors)/u,
+    /^\/(settings|automation|ops|slack|usage|ui\/tab-visits|ui\/errors)/u,
   ],
   [
     "Notification drafts",
@@ -65,7 +71,7 @@ const PAGES = [
   ],
   ["Meetings", "/meetings", "member", /^\/(meetings|lab\/meetings|slides)/u],
   ["Workshop nudges", "/workshop-nudges", "admin", /^\/workshop-nudges/u],
-  ["Mailing list", "/mailing-list", "admin", /^\/papers\/mailing-list/u],
+  ["Mailing list", "/mailing-list", "admin", /^\/papers\/(mailing-list|outreach)/u],
   [
     "My work (your papers, weekly notes, checklist)",
     "/my-work",
@@ -81,6 +87,7 @@ const PAGES = [
     /^\/(papers|openreview|lab-papers|cv)/u,
   ],
   ["Conference papers", "/conference-papers", "anyone", /^\/(venue-papers|conferences)/u],
+  ["Poster printing (Conference papers)", "/conference-papers", "admin", /^\/poster-printing/u],
   // The PDF Reference Checker is part of the PaperMentor page.
   [
     "PaperMentor (review a zip, check references)",

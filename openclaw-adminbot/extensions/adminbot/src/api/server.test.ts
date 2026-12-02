@@ -912,6 +912,71 @@ describe("AdminBot mock service", () => {
     });
   });
 
+  it("lets an admin set a personal correspondence email on another member", async () => {
+    const { baseUrl } = await startService();
+    await seedMember(baseUrl, "email-admin", {
+      name: "Email Admin",
+      email: "email-admin@cs.toronto.edu",
+      privilege_level: "admin",
+    });
+    await seedMember(baseUrl, "email-alum", {
+      name: "Email Alum",
+      email: "email-alum@cs.toronto.edu",
+      correspondence_email: "alum@institute.example",
+      privilege_level: "member",
+    });
+    await approveClaim(baseUrl, "email-admin", "email-admin@cs.toronto.edu");
+    const token = await loginToken(baseUrl, "email-admin@cs.toronto.edu");
+    const saved = await fetch(`${baseUrl}/lab/members/email-alum`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ correspondence_email: "email.alum@gmail.com" }),
+    });
+    expect(saved.status).toBe(200);
+    await expect(saved.json()).resolves.toMatchObject({
+      correspondence_email: "email.alum@gmail.com",
+    });
+    // The override is the admin's save, not the service: a sweep or importer write is refused.
+    const swept = mockFor(baseUrl).service.upsertLabMember({
+      id: "email-alum",
+      name: "Email Alum",
+      correspondence_email: "email.alum2@gmail.com",
+    });
+    expect(swept.ok).toBe(false);
+  });
+
+  it("lets only an admin grant a member the lab calendar override", async () => {
+    const { baseUrl } = await startService();
+    await seedMember(baseUrl, "cal-admin", {
+      name: "Cal Admin",
+      email: "cal-admin@cs.toronto.edu",
+      privilege_level: "admin",
+    });
+    await approveClaim(baseUrl, "cal-admin", "cal-admin@cs.toronto.edu");
+    const adminSession = await loginToken(baseUrl, "cal-admin@cs.toronto.edu");
+    await seedMember(baseUrl, "cal-alum", {
+      name: "Cal Alum",
+      email: "cal-alum@cs.toronto.edu",
+      member_type: "alumni",
+      privilege_level: "member",
+    });
+    await approveClaim(baseUrl, "cal-alum", "cal-alum@cs.toronto.edu");
+    const memberSession = await loginToken(baseUrl, "cal-alum@cs.toronto.edu");
+    const grant = [{ service: "calendar", access: "view", scope: "group_meeting" }];
+    const put = (token: string) =>
+      fetch(`${baseUrl}/lab/members/cal-alum`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ access_overrides: grant }),
+      });
+    const self = await put(memberSession);
+    expect(self.status).toBeGreaterThanOrEqual(400);
+    expect(mockFor(baseUrl).store.getLabMember("cal-alum")?.access_overrides).toBeUndefined();
+    const admin = await put(adminSession);
+    expect(admin.status).toBe(200);
+    expect(mockFor(baseUrl).store.getLabMember("cal-alum")?.access_overrides).toEqual(grant);
+  });
+
   it("guards member self-profile edits", async () => {
     const { baseUrl } = await startService();
     await seedMember(baseUrl, "self", {
@@ -1769,6 +1834,36 @@ describe("AdminBot service-principal privilege scoping", () => {
     expect(body.created[0]?.status).toBe("executed");
     expect(body.created[0]?.approval_requirement.requires_approval).toBe(false);
     expect(body.skipped).toEqual([]);
+  });
+
+  it("reaches an alumnus from /nudges/send only when the admin sets admin_override", async () => {
+    const executor = { execute: async () => ({ handled: true }) };
+    const { baseUrl } = await startService({ executor });
+    const token = await adminToken(baseUrl, "boss", "boss@cs.toronto.edu");
+    seedMember(baseUrl, "alum", {
+      name: "Alum",
+      slack_user_id: "U1",
+      member_type: "alumni",
+      receives_nudges: false,
+    });
+    const send = (extra: Record<string, unknown>) =>
+      fetch(`${baseUrl}/nudges/send`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: "slack",
+          recipient_member_ids: ["alum"],
+          message: "A note from the lab.",
+          ...extra,
+        }),
+      }).then((res) => res.json() as Promise<{ created: unknown[]; skipped: unknown[] }>);
+    await expect(send({})).resolves.toMatchObject({
+      created: [],
+      skipped: [{ member_id: "alum", reason: "member is alumni" }],
+    });
+    const overridden = await send({ admin_override: true });
+    expect(overridden.created).toHaveLength(1);
+    expect(overridden.skipped).toEqual([]);
   });
 
   // What a member writes about their health or family is written for one reader, but /lab/members
@@ -3012,7 +3107,27 @@ describe("AdminBot device token issuance", () => {
 });
 
 describe("anonymous reimbursement access", () => {
-  it("only mails the unchanged package produced by the server's generation gate", async () => {
+  const claimantDraft = {
+    funder: "DCS",
+    claimant_name: "Claimant",
+    claimant_email: "claimant@cs.toronto.edu",
+    evidence: { form_signed: true },
+  };
+
+  /** converse with a stub that answers with `draft`, returning the server-signed copy. */
+  async function signedDraft(baseUrl: string): Promise<Record<string, unknown>> {
+    const response = await fetch(`${baseUrl}/reimbursements/converse`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ message: "Synthetic request", messages: [] }),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { draft: Record<string, unknown> };
+    expect(body.draft.draft_proof).toMatch(/^[a-f0-9]{64}$/u);
+    return body.draft;
+  }
+
+  it("queues only the unchanged package from the generation gate, and sends nothing unapproved", async () => {
     const executed: unknown[] = [];
     const artifacts = [
       {
@@ -3027,7 +3142,11 @@ describe("anonymous reimbursement access", () => {
       },
     ];
     const { baseUrl, mock } = await startService({
-      reimbursementWorkflow: { ...stubWorkflow, generate: async () => ({ artifacts }) },
+      reimbursementWorkflow: {
+        ...stubWorkflow,
+        converse: async () => ({ ...stubConverse(), draft: { ...claimantDraft } }),
+        generate: async () => ({ artifacts }),
+      } as typeof stubWorkflow,
       executor: {
         execute: async (proposal) => {
           executed.push(proposal);
@@ -3045,11 +3164,22 @@ describe("anonymous reimbursement access", () => {
     const generatedResponse = await fetch(`${baseUrl}/reimbursements/generate`, {
       method: "POST",
       headers: jsonHeaders(),
-      body: JSON.stringify({ draft: { funder: "DCS" } }),
+      body: JSON.stringify({ draft: await signedDraft(baseUrl) }),
     });
     expect(generatedResponse.status).toBe(200);
-    const generated = (await generatedResponse.json()) as { submission_proof: string };
-    const packageInput = { funder: "DCS", artifacts, submission_proof: generated.submission_proof };
+    const generated = (await generatedResponse.json()) as {
+      submission_proof: string;
+      claimant_name: string;
+      claimant_email: string;
+    };
+    const packageInput = {
+      funder: "DCS",
+      artifacts,
+      submission_proof: generated.submission_proof,
+      claimant_name: generated.claimant_name,
+      claimant_email: generated.claimant_email,
+      claimant_route: "external",
+    };
     const submit = (input: unknown) =>
       fetch(`${baseUrl}/reimbursements/submit`, {
         method: "POST",
@@ -3068,6 +3198,8 @@ describe("anonymous reimbursement access", () => {
         artifacts: [{ ...artifacts[0], data_base64: "bW9kaWZpZWQ=" }, artifacts[1]],
       },
       { ...packageInput, submission_proof: "f".repeat(64) },
+      // The proof binds the claimant too: swapping in another person's name breaks it.
+      { ...packageInput, claimant_name: "Someone Else", claimant_email: "else@example.org" },
     ]) {
       const response = await submit(input);
       expect(response.status).toBe(422);
@@ -3075,9 +3207,70 @@ describe("anonymous reimbursement access", () => {
         error: { message: expect.stringContaining("Generate and review") },
       });
     }
+    const accepted = await submit(packageInput);
+    expect(accepted.status).toBe(200);
+    await expect(accepted.json()).resolves.toMatchObject({
+      status: "pending_approval",
+      to: "finance@example.org",
+    });
+    // Queued for an admin, not mailed.
     expect(executed).toEqual([]);
-    expect((await submit(packageInput)).status).toBe(200);
-    expect(executed).toHaveLength(1);
+  });
+
+  it("refuses to generate from a draft the server did not sign, or one changed after signing", async () => {
+    const generated: unknown[] = [];
+    const { baseUrl } = await startService({
+      reimbursementWorkflow: {
+        ...stubWorkflow,
+        converse: async () => ({ ...stubConverse(), draft: { ...claimantDraft } }),
+        generate: async (input: unknown) => {
+          generated.push(input);
+          return { artifacts: [] };
+        },
+      } as typeof stubWorkflow,
+    });
+    const signed = await signedDraft(baseUrl);
+    const forged = { ...signed, evidence: { form_signed: true, personally_incurred: true } };
+    for (const draft of [{ ...claimantDraft }, forged]) {
+      const response = await fetch(`${baseUrl}/reimbursements/generate`, {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ draft }),
+      });
+      expect(response.status).toBe(422);
+    }
+    const mismatched = await fetch(`${baseUrl}/reimbursements/generate`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ draft: signed, funder: "MPI-IS" }),
+    });
+    expect(mismatched.status).toBe(422);
+    expect(generated).toEqual([]);
+  });
+
+  it("strips evidence from an unsigned draft before the model sees it", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const { baseUrl } = await startService({
+      reimbursementWorkflow: {
+        ...stubWorkflow,
+        converse: async (request: { draft?: Record<string, unknown> }) => {
+          seen.push(request.draft ?? {});
+          return stubConverse();
+        },
+      } as typeof stubWorkflow,
+    });
+    await fetch(`${baseUrl}/reimbursements/converse`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        message: "Synthetic request",
+        messages: [],
+        draft: { ...claimantDraft, draft_proof: "0".repeat(64) },
+      }),
+    });
+    expect(seen[0]).not.toHaveProperty("evidence");
+    expect(seen[0]).not.toHaveProperty("draft_proof");
+    expect(seen[0]?.claimant_name).toBe("Claimant");
   });
 
   it("refuses unchecked reimbursement attachments before any external execution", async () => {
@@ -3117,13 +3310,17 @@ describe("anonymous reimbursement access", () => {
     expect(res.status).toBe(413);
   });
 
-  const stubWorkflow = {
-    converse: async () => ({
+  function stubConverse() {
+    return {
       assistant_message: "ok",
-      draft: {},
+      draft: {} as Record<string, unknown>,
       missing_fields: [],
       ready: false,
-    }),
+    };
+  }
+
+  const stubWorkflow = {
+    converse: async () => stubConverse(),
     generate: async () => ({ artifacts: [] }),
   } as unknown as NonNullable<
     Parameters<typeof createAdminBotMockService>[0]
@@ -3132,14 +3329,19 @@ describe("anonymous reimbursement access", () => {
   it("allows converse and generate without any credentials", async () => {
     const { baseUrl } = await startService({ reimbursementWorkflow: stubWorkflow });
 
-    for (const route of ["/reimbursements/converse", "/reimbursements/generate"]) {
-      const res = await fetch(`${baseUrl}${route}`, {
-        method: "POST",
-        headers: jsonHeaders(),
-        body: JSON.stringify({ message: "Synthetic request", messages: [], draft: {} }),
-      });
-      expect(res.status).toBe(200);
-    }
+    const conversed = await fetch(`${baseUrl}/reimbursements/converse`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ message: "Synthetic request", messages: [], draft: {} }),
+    });
+    expect(conversed.status).toBe(200);
+    const { draft } = (await conversed.json()) as { draft: Record<string, unknown> };
+    const generated = await fetch(`${baseUrl}/reimbursements/generate`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ draft }),
+    });
+    expect(generated.status).toBe(200);
   });
 
   it("still rejects every other route without credentials", async () => {
@@ -3220,6 +3422,29 @@ describe("cross-origin refusals", () => {
       const refused = await fetch(`${baseUrl}/adminbot`, { headers: { Origin: origin } });
       expect(refused.headers.get("access-control-allow-origin"), origin).toBeNull();
     }
+  });
+
+  it("lets the browser remember the preflight answer instead of asking before every request", async () => {
+    const { baseUrl } = await startService({
+      allowedOrigins: ["https://admin.safe.eu"],
+    });
+
+    const preflight = await fetch(`${baseUrl}/my/projects`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://admin.safe.eu",
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "authorization",
+      },
+    });
+    expect(preflight.status).toBe(204);
+    expect(Number(preflight.headers.get("access-control-max-age"))).toBeGreaterThanOrEqual(7200);
+
+    const refused = await fetch(`${baseUrl}/my/projects`, {
+      method: "OPTIONS",
+      headers: { Origin: "https://elsewhere.example", "Access-Control-Request-Method": "GET" },
+    });
+    expect(refused.headers.get("access-control-max-age")).toBeNull();
   });
 
   it("names the refused origin and the configured list in the log", async () => {
@@ -4847,6 +5072,388 @@ describe("publication mailing list", () => {
     // very different statement from "we have no record of that venue".
     expect(missing.status).toBe(404);
     expect(sent).toEqual([]);
+  });
+});
+
+describe("research outreach", () => {
+  type Sent = { to: string; cc?: string[]; subject: string; body: string };
+  const HEADER = ["year", "paper title", "conference", "authors", "paper_link"];
+
+  async function labWithAcceptances(
+    options: {
+      sent?: Sent[];
+      sheet?: { rows: string[][]; appended: Array<Array<{ at: number; rows: string[][] }>> };
+      runner?: (params: Sent) => Promise<void>;
+    } = {},
+  ) {
+    const { sent = [], sheet } = options;
+    const { baseUrl } = await startService({
+      publicationMailingRunner:
+        options.runner ??
+        (async (params) => {
+          sent.push(params);
+        }),
+      outreachConfig: {
+        senior_authors: ["Grace Hopper"],
+        outlets: {
+          vector: { to: ["news@example.org"], cc: ["editor@example.org"] },
+          sri: { to: ["roundup@example.org"], cc: [] },
+          cls: { to: ["form-owner@example.org"], cc: [], form_url: "https://example.org/form" },
+        },
+      },
+      ...(sheet
+        ? {
+            acceptanceSheet: {
+              read: async () => [...sheet.rows],
+              // Applied as the Sheets API would: bottom of the tab first, rows pushed down.
+              insert: async (inserts: Array<{ at: number; rows: string[][] }>) => {
+                sheet.appended.push(inserts);
+                for (const insert of inserts) {
+                  sheet.rows.splice(insert.at, 0, ...insert.rows);
+                }
+              },
+            },
+          }
+        : {}),
+    });
+    seedMember(baseUrl, "root", {
+      name: "Root Admin",
+      email: "root@cs.toronto.edu",
+      privilege_level: "admin",
+    });
+    await approveClaim(baseUrl, "root", "root@cs.toronto.edu");
+    const token = await loginToken(baseUrl, "root@cs.toronto.edu");
+    await namePi(baseUrl, token, "root");
+    const mock = mockFor(baseUrl);
+    for (const [id, title, authors, venue, arxiv] of [
+      [
+        "with-pi",
+        "With The PI",
+        ["Ada", "Root Admin"],
+        "ICLR 2027",
+        "https://arxiv.org/abs/2610.00001",
+      ],
+      [
+        "with-senior",
+        "With A Senior",
+        ["Ada", "Grace Hopper"],
+        "ICLR 2027",
+        "https://arxiv.org/abs/2610.00002",
+      ],
+      ["elsewhere", "Elsewhere", ["Root Admin"], "ACL 2026", "https://arxiv.org/abs/2603.00003"],
+    ] as const) {
+      const result = mock.service.upsertPaper({
+        id,
+        title,
+        authors: [...authors],
+        venue,
+        venue_decision: "accept",
+        artifacts: { arxiv_url: arxiv },
+      } as never);
+      if (!result.ok) {
+        throw new Error(result.error.message);
+      }
+    }
+    return { baseUrl, token, sent };
+  }
+
+  const auth = (token: string) => jsonHeaders({ Authorization: `Bearer ${token}` });
+
+  it("previews a draft per outlet and the acceptance rows", async () => {
+    const { baseUrl, token } = await labWithAcceptances();
+    const res = await fetch(`${baseUrl}/papers/outreach?venue=iclr%202027`, {
+      headers: auth(token),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      venue: string;
+      paper_count: number;
+      acceptance_sheet_configured: boolean;
+      acceptance_rows: Array<{ title: string; year: string; conference: string }>;
+      drafts: Array<{ key: string; paper_ids: string[]; sendable: boolean; to: string[] }>;
+    };
+    expect(body.venue).toBe("ICLR 2027");
+    expect(body.paper_count).toBe(2);
+    expect(body.acceptance_sheet_configured).toBe(false);
+    // Every accepted paper, whatever venue is being looked at.
+    expect(
+      body.acceptance_rows.map((row) => `${row.year} ${row.conference}: ${row.title}`),
+    ).toEqual(["2027 ICLR: With A Senior", "2027 ICLR: With The PI", "2026 ACL: Elsewhere"]);
+    const byKey = new Map(body.drafts.map((draft) => [draft.key, draft]));
+    expect(byKey.get("vector")).toMatchObject({ paper_ids: ["with-pi"], sendable: true });
+    expect(byKey.get("mpi_record")).toMatchObject({
+      paper_ids: ["with-senior"],
+      to: [],
+      sendable: false,
+    });
+  });
+
+  it("lists venues and acceptance rows before a venue is chosen", async () => {
+    const { baseUrl, token } = await labWithAcceptances();
+    const res = await fetch(`${baseUrl}/papers/outreach`, { headers: auth(token) });
+    const body = (await res.json()) as { drafts: unknown[]; acceptance_rows: unknown[] };
+    expect(res.status).toBe(200);
+    expect(body.drafts).toEqual([]);
+    expect(body.acceptance_rows).toHaveLength(3);
+  });
+
+  it("mails an outlet's draft to the configured recipients, and audits it", async () => {
+    const { baseUrl, token, sent } = await labWithAcceptances();
+    const res = await fetch(`${baseUrl}/papers/outreach/send`, {
+      method: "POST",
+      headers: auth(token),
+      // An address in the request is ignored: the caller names an outlet, not a recipient.
+      body: JSON.stringify({ venue: "ICLR 2027", outlet: "vector", email: "anyone@example.net" }),
+    });
+    expect(res.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ to: "news@example.org", cc: ["editor@example.org"] });
+    expect(sent[0]?.body).toContain("With The PI");
+    expect(sent[0]?.body).not.toContain("With A Senior");
+    const audit = mockFor(baseUrl)
+      .service.listAuditEvents()
+      .filter((event) => event.type === "paper_outreach.sent");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.details).toMatchObject({
+      outlet: "vector",
+      venue: "ICLR 2027",
+      recipients: ["news@example.org"],
+      papers: ["with-pi"],
+    });
+  });
+
+  it("refuses what cannot be sent, and says why", async () => {
+    const { baseUrl, token, sent } = await labWithAcceptances();
+    const send = (body: Record<string, unknown>) =>
+      fetch(`${baseUrl}/papers/outreach/send`, {
+        method: "POST",
+        headers: auth(token),
+        body: JSON.stringify(body),
+      });
+    const message = async (res: Response) =>
+      ((await res.json()) as { error: { message: string } }).error.message;
+
+    const unwritten = await send({ venue: "ICLR 2027", outlet: "sri" });
+    expect(unwritten.status).toBe(409);
+    expect(await message(unwritten)).toMatch(/text left to write/u);
+
+    const unconfigured = await send({ venue: "ICLR 2027", outlet: "mpi_record" });
+    expect(unconfigured.status).toBe(409);
+    expect(await message(unconfigured)).toMatch(/no recipients/u);
+
+    // Recipients are configured for it, and it is still not mailed: a form is a person's to submit.
+    const form = await send({ venue: "ICLR 2027", outlet: "cls" });
+    expect(form.status).toBe(409);
+    expect(await message(form)).toMatch(/form/u);
+
+    expect((await send({ venue: "ICLR 2027", outlet: "nowhere" })).status).toBe(404);
+    expect((await send({ venue: "NoSuchConf 2031", outlet: "vector" })).status).toBe(404);
+    expect((await send({ outlet: "vector" })).status).toBe(400);
+    expect(sent).toEqual([]);
+  });
+
+  it("mails the arXiv-link nudge to the paper's own authors, and never an outline", async () => {
+    const { baseUrl, token, sent } = await labWithAcceptances();
+    seedMember(baseUrl, "alan", {
+      name: "Alan Turing",
+      email: "alan.login@example.org",
+      // The address the lab writes to wins over the one the member signs in with.
+      correspondence_email: "alan@example.org",
+      member_type: "full",
+    });
+    const seeded = mockFor(baseUrl).service.upsertPaper({
+      id: "no-arxiv",
+      title: "No ArXiv Yet",
+      authors: ["Alan Turing"],
+      venue: "ICLR 2027",
+      venue_decision: "accept",
+      first_author_member_id: "alan",
+      artifacts: { google_drive_pdf_url: "https://drive.example.org/pdf" },
+    } as never);
+    expect(seeded.ok).toBe(true);
+    const send = (outlet: string) =>
+      fetch(`${baseUrl}/papers/outreach/send`, {
+        method: "POST",
+        headers: auth(token),
+        // Naming an address changes nothing: the authors come from the roster.
+        body: JSON.stringify({ venue: "ICLR 2027", outlet, email: "anyone@example.net" }),
+      });
+
+    const nudge = await send("author_links");
+    expect(nudge.status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe("alan@example.org");
+    expect(sent[0]?.body).toContain("No ArXiv Yet");
+    // Papers that already have their arXiv link are nobody's to chase.
+    expect(sent[0]?.body).not.toContain("With The PI");
+
+    const outline = await send("featured_article");
+    expect(outline.status).toBe(409);
+    expect(((await outline.json()) as { error: { message: string } }).error.message).toMatch(
+      /outline for a person to write/u,
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it("keeps the shared service token out of sends and sheet writes", async () => {
+    const sheet = {
+      rows: [HEADER],
+      appended: [] as Array<Array<{ at: number; rows: string[][] }>>,
+    };
+    const { baseUrl, sent } = await labWithAcceptances({ sheet });
+    for (const [path, body] of [
+      ["/papers/outreach/send", { venue: "ICLR 2027", outlet: "vector" }],
+      ["/papers/outreach/acceptance-sheet", { dry_run: false }],
+    ] as const) {
+      const refused = await fetch(`${baseUrl}${path}`, {
+        method: "POST",
+        headers: serviceHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+      });
+      expect(refused.status).toBe(403);
+    }
+    expect(sent).toEqual([]);
+    expect(sheet.appended).toEqual([]);
+  });
+
+  it("saves a paper's summary, which is what makes the round-up sendable", async () => {
+    const { baseUrl, token } = await labWithAcceptances();
+    const drafts = async () => {
+      const res = await fetch(`${baseUrl}/papers/outreach?venue=ICLR%202027`, {
+        headers: auth(token),
+      });
+      return (await res.json()) as {
+        papers: Array<{ id: string; summary: string }>;
+        drafts: Array<{ key: string; needs_edit: boolean; sendable: boolean; body: string }>;
+      };
+    };
+    expect((await drafts()).drafts.find((draft) => draft.key === "sri")?.sendable).toBe(false);
+
+    const save = (body: Record<string, unknown>, headers = auth(token)) =>
+      fetch(`${baseUrl}/papers/outreach/summary`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+    // The shared service principal has no name to put on a sentence sent in the lab's name.
+    expect(
+      (
+        await save(
+          { paper_id: "with-pi", summary: "x" },
+          serviceHeaders({ "Content-Type": "application/json" }),
+        )
+      ).status,
+    ).toBe(403);
+    expect((await save({ paper_id: "nope", summary: "x" })).status).toBe(404);
+    expect((await save({ paper_id: "with-pi", summary: "x".repeat(401) })).status).toBe(400);
+    expect((await save({ paper_id: "with-pi", summary: " Judges  disagree. " })).status).toBe(200);
+
+    const after = await drafts();
+    expect(after.papers.find((paper) => paper.id === "with-pi")?.summary).toBe("Judges disagree.");
+    const roundup = after.drafts.find((draft) => draft.key === "sri");
+    expect(roundup?.body).toContain("— Judges disagree. https://arxiv.org/abs/2610.00001");
+    expect(roundup?.sendable).toBe(true);
+    // The rest of the record is untouched by the narrow write.
+    expect(mockFor(baseUrl).service.getPaper("with-pi")).toMatchObject({
+      ok: true,
+      payload: { title: "With The PI" },
+    });
+  });
+
+  it("audits a send that failed", async () => {
+    const { baseUrl, token } = await labWithAcceptances({
+      runner: async () => {
+        throw new Error("mailbox unavailable");
+      },
+    });
+    const res = await fetch(`${baseUrl}/papers/outreach/send`, {
+      method: "POST",
+      headers: auth(token),
+      body: JSON.stringify({ venue: "ICLR 2027", outlet: "vector" }),
+    });
+    expect(res.status).toBe(500);
+    expect(
+      mockFor(baseUrl)
+        .service.listAuditEvents()
+        .filter((event) => event.type === "paper_outreach.failed"),
+    ).toHaveLength(1);
+  });
+
+  it("checks the acceptance sheet without writing, then inserts only what is missing, in order", async () => {
+    const sheet = {
+      rows: [
+        HEADER,
+        ["2027", "with the pi", "ICLR", "typed by hand", ""],
+        ["2025", "Older Paper", "EMNLP", "Someone", ""],
+      ],
+      appended: [] as Array<Array<{ at: number; rows: string[][] }>>,
+    };
+    const { baseUrl, token } = await labWithAcceptances({ sheet });
+    const call = async (body?: Record<string, unknown>) => {
+      const res = await fetch(`${baseUrl}/papers/outreach/acceptance-sheet`, {
+        method: "POST",
+        headers: auth(token),
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      return {
+        status: res.status,
+        body: (await res.json()) as { added: number; missing: Array<{ title: string }> },
+      };
+    };
+
+    // No body is a check. Writing to a shared sheet has to be asked for.
+    const check = await call();
+    expect(check.status).toBe(200);
+    expect(check.body.missing.map((row) => row.title)).toEqual(["With A Senior", "Elsewhere"]);
+    expect(check.body.added).toBe(0);
+    expect(sheet.appended).toEqual([]);
+
+    const added = await call({ dry_run: false });
+    expect(added.body.added).toBe(2);
+    // One request, placed between the 2027 row and the 2025 one; the rows typed by hand are as
+    // they were.
+    expect(sheet.appended).toHaveLength(1);
+    expect(sheet.rows).toEqual([
+      HEADER,
+      ["2027", "with the pi", "ICLR", "typed by hand", ""],
+      ["2027", "With A Senior", "ICLR", "Ada, Grace Hopper", "https://arxiv.org/abs/2610.00002"],
+      ["2026", "Elsewhere", "ACL", "Root Admin", "https://arxiv.org/abs/2603.00003"],
+      ["2025", "Older Paper", "EMNLP", "Someone", ""],
+    ]);
+    expect(
+      mockFor(baseUrl)
+        .service.listAuditEvents()
+        .filter((event) => event.type === "acceptance_sheet.rows_added")[0]?.details,
+    ).toMatchObject({ added: 2, papers: ["with-senior", "elsewhere"], rows: [3, 4] });
+
+    // Pressed twice, it adds nothing the second time.
+    const again = await call({ dry_run: false });
+    expect(again.body.added).toBe(0);
+    expect(sheet.appended).toHaveLength(1);
+  });
+
+  it("will not append under a header that is not the acceptance header", async () => {
+    const sheet = {
+      rows: [["name", "email"]],
+      appended: [] as Array<Array<{ at: number; rows: string[][] }>>,
+    };
+    const { baseUrl, token } = await labWithAcceptances({ sheet });
+    const res = await fetch(`${baseUrl}/papers/outreach/acceptance-sheet`, {
+      method: "POST",
+      headers: auth(token),
+      body: JSON.stringify({ dry_run: false }),
+    });
+    expect(res.status).toBe(500);
+    expect(sheet.appended).toEqual([]);
+  });
+
+  it("answers 503 for the sheet when none is configured", async () => {
+    const { baseUrl, token } = await labWithAcceptances();
+    const res = await fetch(`${baseUrl}/papers/outreach/acceptance-sheet`, {
+      method: "POST",
+      headers: auth(token),
+    });
+    expect(res.status).toBe(503);
   });
 });
 

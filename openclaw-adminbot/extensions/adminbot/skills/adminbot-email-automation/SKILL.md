@@ -100,6 +100,13 @@ scripts/aurora-adminbot-host.sh --user <cs-user> sync-cron-jobs
    missing required claimant/trip facts as `needs_review`.
 5. Talk entries: generate one LaTex `\item \cvtalk{...}{...}{...}` line and
    email it to the first address in `ADMINBOT_CONTACT_EMAILS`.
+6. Problem reports ("this broke", a wrong event, an error message) from a
+   configured sender or a personal-calendar editor: copy the reporter's own
+   words, the thread link and the arrival time to every address in
+   `ADMINBOT_ERROR_REPORT_EMAILS` (default: the first `ADMINBOT_CONTACT_EMAILS`
+   address), and reply to the reporter that the maintainer has it. The alert
+   is built from the email, not drafted by the model. A problem report from
+   anybody else stays `needs_review`.
 
 ## Idempotency
 

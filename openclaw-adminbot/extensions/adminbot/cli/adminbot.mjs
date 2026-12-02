@@ -18,6 +18,12 @@ import {
 } from "./client.mjs";
 import { deviceLogin } from "./login.mjs";
 import { installSkill } from "./skill.mjs";
+import {
+  checkForCliUpdate,
+  cliUpdateNotice,
+  cliUpdateStateFile,
+  markCliUpdateNotified,
+} from "./updates.mjs";
 
 const commandIndex = new Map();
 for (const operation of Object.values(operations)) {
@@ -32,22 +38,27 @@ for (const [words, alias] of Object.entries(aliases)) {
 }
 const help = `AdminBot CLI — commands derived from OpenAPI (${Object.keys(operations).length} operations)
 
+adminbot permissions                         Show your role, scope and commands (pilot login)
 adminbot operations                          List API operations and generated commands
 adminbot schema [OPERATION_ID]                Show OpenAPI, or one operation's contract
 adminbot call OPERATION_ID [flags]            Call any documented operation
 adminbot <generated command> [IDs] [flags]    Same API with readable command names
 adminbot <command> --help                     Show generated parameters and flags
 adminbot skill install                        Install the agent skill for Claude Code and Codex
+adminbot update check                         Check for a newer CLI release
 
-Sign-in (one click in the browser, like gh and Modal):
-  adminbot login                              Approve once; the token lasts until revoked or unused 90 days
+Sign-in (type the code in the browser, like gh):
+  adminbot login                              Approve access in your browser
+  adminbot login --power-user                 Request an enrolled pilot credential
   adminbot login --no-browser                 Print the link instead of opening it (agents, SSH)
   adminbot login --insecure-storage           Keep the token in the credentials file, not the Keychain
   adminbot whoami                             Who you are signed in as (also: auth status)
-  adminbot auth token                         Print the token, e.g. ADMINBOT_TOKEN=$(adminbot auth token)
+  adminbot auth token [--reveal]              Print the token (pilot tokens: --reveal, terminal only)
   adminbot logout                             Revoke this machine's token
 
 Examples:
+  adminbot my projects
+  adminbot my notes PAPER_ID
   adminbot papers list
   adminbot work update PAPER_ID --note "Finished experiments"
   adminbot tasks update PAPER_ID fixes_merged --done
@@ -100,7 +111,9 @@ function operationHelp(operation, alias) {
       ([flag, field]) =>
         `  --${flag}  ${field.location}.${field.field}${field.required ? " (required)" : ""}${field.schema.enum ? `: ${field.schema.enum.join(", ")}` : ""}`,
     )
-    .join("\n")}\nUse --file PATH or --set FIELD=VALUE for nested fields.\n`;
+    .join(
+      "\n",
+    )}\n${operation.requestBody?.content["application/zip"] ? "Supply the ZIP archive with --file PATH. Use --consent send-draft-to-model-provider only after the author consents." : "Use --file PATH or --set FIELD=VALUE for nested fields."}\n`;
 }
 function unknownOperation(name) {
   const suggestions = suggest(name, Object.keys(operations));
@@ -162,7 +175,7 @@ function findCommand(argv) {
 }
 
 const LOGIN_USAGE =
-  "Usage: adminbot login [--name NAME] [--days 1-365] [--no-browser] [--insecure-storage] [--url ORIGIN] [--timeout MS]";
+  "Usage: adminbot login [--power-user] [--name NAME] [--days 1-365] [--no-browser] [--insecure-storage] [--url ORIGIN] [--timeout MS]";
 // gh-style shortcuts: `adminbot login` is `adminbot auth login`, and so on.
 const TOP_LEVEL = { login: "login", logout: "logout", whoami: "whoami" };
 
@@ -182,6 +195,10 @@ function deviceLoginArgs(argv) {
   const options = { browser: true, insecureStorage: false };
   for (let index = 0; index < args.length; index++) {
     const [flag, inline] = args[index].split(/[=](.*)/su);
+    if (flag === "--power-user" && inline === undefined) {
+      options.powerUser = true;
+      continue;
+    }
     if (flag === "--no-browser" && inline === undefined) {
       options.browser = false;
       continue;
@@ -320,6 +337,28 @@ export async function run(
       stdout.write(`adminbot ${version}\n`);
       return 0;
     }
+    if (argv[0] === "update") {
+      if (argv.length !== 2 || argv[1] !== "check") {
+        throw new ApiError("INVALID_ARGUMENTS", "Usage: adminbot update check");
+      }
+      const { version } = JSON.parse(
+        await readFile(new URL("package.json", import.meta.url), "utf8"),
+      );
+      const result = await checkForCliUpdate({
+        currentVersion: version,
+        fetchImpl,
+        stateFile: cliUpdateStateFile(env),
+        force: true,
+      });
+      stdout.write(
+        result.update
+          ? cliUpdateNotice(result.update)
+          : result.unavailable
+            ? "Could not check GitHub releases right now.\n"
+            : `AdminBot CLI ${version} is current.\n`,
+      );
+      return 0;
+    }
     if (argv[0] === "schema") {
       if (argv.length > 2) {
         throw new ApiError("INVALID_ARGUMENTS", "Usage: adminbot schema [OPERATION_ID]");
@@ -372,6 +411,7 @@ export async function run(
         credentials,
         name: browserLogin.name,
         days: browserLogin.days,
+        powerUser: browserLogin.powerUser,
         browser: browserLogin.browser,
         timeout: requestTimeout(browserLogin.timeout),
         env: browserLogin.insecureStorage ? { ...env, ADMINBOT_KEYCHAIN: "0" } : env,
@@ -383,21 +423,39 @@ export async function run(
     }
     if (argv[0] === "auth" && argv[1] === "token") {
       // Like `gh auth token`: for handing the saved login to another tool, never for a transcript.
-      const [flag, inline] = (argv[2] ?? "").split(/[=](.*)/su);
-      if (argv.length > 4 || (argv[2] && flag !== "--url")) {
-        throw new ApiError("INVALID_ARGUMENTS", "Usage: adminbot auth token [--url ORIGIN]");
+      const usage = "Usage: adminbot auth token [--url ORIGIN] [--reveal]";
+      let url;
+      let reveal = false;
+      for (let i = 2; i < argv.length; i += 1) {
+        const [flag, inline] = argv[i].split(/[=](.*)/su);
+        if (flag === "--reveal" && inline === undefined) {
+          reveal = true;
+        } else if (flag === "--url" && url === undefined) {
+          url = inline ?? argv[++i];
+          if (!url) {
+            throw new ApiError("INVALID_ARGUMENTS", usage);
+          }
+        } else {
+          throw new ApiError("INVALID_ARGUMENTS", usage);
+        }
       }
-      const origin = serviceOrigin(
-        (flag === "--url" ? (inline ?? argv[3]) : undefined) ??
-          env.ADMINBOT_URL ??
-          document.servers[0].url,
-      );
+      const origin = serviceOrigin(url ?? env.ADMINBOT_URL ?? document.servers[0].url);
       const saved = await sessionToken(credentials, origin, env.ADMINBOT_TOKEN, env);
       if (!saved) {
         throw new ApiError(
           "AUTH_REQUIRED",
           `Not signed in to ${origin}: no saved login and ADMINBOT_TOKEN is unset`,
           401,
+        );
+      }
+      // A pilot (member) token is printed only to a person at a terminal who asks for it. Agents
+      // run with stdout piped into their transcript, so this keeps the secret out of it; the CLI
+      // itself never needs the token printed to use it.
+      if (saved.startsWith("abt_p1_") && !(reveal && stdout.isTTY)) {
+        throw new ApiError(
+          "ACCESS_DENIED",
+          "Not printing a CLI pilot token. The adminbot command uses it for you. To see it yourself, run `adminbot auth token --reveal` in a terminal",
+          403,
         );
       }
       stdout.write(`${saved}\n`);
@@ -415,7 +473,16 @@ export async function run(
     const baseUrl = serviceOrigin(values.url ?? env.ADMINBOT_URL ?? document.servers[0].url);
     const timeout = requestTimeout(values.timeout);
     let body = parsed.body;
-    if (values.file) {
+    if (operation.requestBody?.content["application/zip"]) {
+      if (!values.file || values.file === "-") {
+        throw new ApiError("INPUT_REQUIRED", "Pass the ZIP file with --file PATH");
+      }
+      try {
+        body = await readFile(values.file);
+      } catch {
+        throw new ApiError("INVALID_INPUT", "Unable to read the ZIP file supplied with --file");
+      }
+    } else if (values.file) {
       try {
         body = JSON.parse(
           values.file === "-" ? await stdinText(stdin) : await readFile(values.file, "utf8"),
@@ -493,6 +560,24 @@ export async function run(
       timeout,
       fetchImpl,
     });
+    if (argv[0] === "permissions") {
+      if (!Array.isArray(result?.operations)) {
+        throw new ApiError(
+          "PILOT_LOGIN_REQUIRED",
+          "To inspect pilot permissions, run adminbot login --power-user first.",
+        );
+      }
+      result = {
+        ...result,
+        operations: result.operations.map((id) => ({
+          id,
+          command: `adminbot call ${id}`,
+          ...(operations[id]
+            ? { method: operations[id].method.toUpperCase(), path: operations[id].path }
+            : {}),
+        })),
+      };
+    }
     if (login) {
       if (typeof result?.session_token !== "string" || typeof result?.expires_at !== "string") {
         throw new ApiError(
@@ -531,6 +616,21 @@ export async function run(
       );
     } else {
       stdout.write(typeof result === "string" ? result : `${JSON.stringify(result, null, 2)}\n`);
+    }
+    if (baseUrl === "https://admin.safe.eu" && env.ADMINBOT_NO_UPDATE_CHECK !== "1") {
+      const { version } = JSON.parse(
+        await readFile(new URL("package.json", import.meta.url), "utf8"),
+      );
+      const stateFile = cliUpdateStateFile(env);
+      const updateCheck = await checkForCliUpdate({
+        currentVersion: version,
+        fetchImpl,
+        stateFile,
+      });
+      if (updateCheck.notify) {
+        stderr.write(cliUpdateNotice(updateCheck.update));
+        await markCliUpdateNotified(stateFile, updateCheck.update.version);
+      }
     }
     return 0;
   } catch (caught) {

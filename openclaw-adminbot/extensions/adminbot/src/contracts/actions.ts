@@ -39,6 +39,11 @@ export const adminBotActionTypes = [
   "calendar.cancel",
   "email.draft",
   "email.send",
+  // An answer inside an existing Gmail thread, sent from the view that shows the thread (the
+  // member page, an Email Review row). Its own type rather than `email.send` so the audit log says
+  // it was a reply, and so the connector can insist on the message it answers: the payload carries
+  // the Gmail message id and gog threads the mail with In-Reply-To and References.
+  "email.reply",
   // The onboarding guide for one person, sent through the same path the Onboarding tab uses.
   //
   // Its own type rather than `email.send` because sending it is not only sending: the path mints a
@@ -144,6 +149,17 @@ export const adminBotActionTypes = [
   // nobody overlaps), with the dates, location and event page. Its own type so "who did AdminBot
   // introduce to whom, and when" is one row per introduction in the audit log.
   "slack.conference_intro",
+  // A Slack DM about printing a conference poster: an author's reminder to answer the print
+  // question or link the file, or the printer's list of everything due for one conference site.
+  // Its own type rather than slack.send_message because it is auto-approved, and so that "what did
+  // the printer receive, and when" is answerable from the audit log on its own rows.
+  "poster_print.notify",
+  // One Slack message to the admins -- the head professor's DM, or the admin channel when one is
+  // configured -- saying that an OpenReview sync recorded acceptances at a venue and the outreach
+  // drafts for it are waiting on the Mailing List tab. Its own type so "when were the admins told a
+  // venue's outreach was ready" is one row per venue in the audit log, and because it only points
+  // at the drafts: nothing this type does reaches an outlet.
+  "slack.outreach_ready",
   "slack.collaborator_chat",
   // Writes each ICLR submission's AI-text score into one column of the lab's paper sheet
   // (ADMINBOT_ICLR_INTEGRITY_SHEET_ID). Its own type, rather than sheet.update_cells, because it is
@@ -964,6 +980,10 @@ export const adminBotConfidentialMemberFields = [
   // Where a member's one-on-one notes live. Same reason: written for two people, and the roster
   // should not be the thing that tells the other 198 where to look.
   "one_on_one_folder_url",
+  // Expenses a member has paid and plans to claim back, with what the PI said when allowing them.
+  // Written for the PI's budget review, not for the roster: what somebody spends, and on what, is
+  // between them and whoever reimburses it.
+  "financial_support_needs",
 ] as const;
 
 /**
@@ -980,7 +1000,8 @@ export const adminBotConfidentialMemberFields = [
  */
 export function adminBotMemberFieldVisibility(key: string): "lab" | "self" {
   return (adminBotConfidentialMemberFields as readonly string[]).includes(key) ||
-    (adminBotScheduleMemberFields as readonly string[]).includes(key)
+    (adminBotScheduleMemberFields as readonly string[]).includes(key) ||
+    (adminBotStaffOnlyMemberFields as readonly string[]).includes(key)
     ? "self"
     : "lab";
 }
@@ -1034,6 +1055,34 @@ export const adminBotInferredLocationMemberFields = [
   "device_located_at",
 ] as const;
 
+/**
+ * Record fields that are for the member and the admins, not for other members' sessions.
+ *
+ * None of these is something a member wrote for the lab to read: free-text admin `notes`, the
+ * other addresses and Slack accounts a merge folded in, the facts pulled from a CV scan, when
+ * somebody last signed in or used AdminBot, which machines they can reach, and the switches that
+ * govern their own access. The roster is read whole and a CLI token can page through all of it,
+ * so these are stripped from every other member's view. The AdminBot service keeps them: it is the
+ * one doing the work these fields exist for.
+ */
+export const adminBotStaffOnlyMemberFields = [
+  "notes",
+  "alternate_emails",
+  "alternate_slack_user_ids",
+  "former_member_ids",
+  "cv_snapshot",
+  "last_login_at",
+  "last_seen_at",
+  "compute_access",
+  "access_overrides",
+  "cli_role",
+  "receives_nudges",
+  "test_onboard_batch",
+  // The photo moderation verdict and the reviewer opt-out are about the person, for admins.
+  "profile_photo_review",
+  "reviewer_exempt",
+] as const;
+
 /** What a browser said about the location permission. See `AdminBotLabMember.location_permission`. */
 export const adminBotLocationPermissions = ["granted", "denied", "dismissed"] as const;
 export type AdminBotLocationPermission = (typeof adminBotLocationPermissions)[number];
@@ -1075,6 +1124,9 @@ export function redactConfidentialMemberFields<T extends { id?: string }>(
       delete copy[field];
     }
     for (const field of adminBotInferredLocationMemberFields) {
+      delete copy[field];
+    }
+    for (const field of adminBotStaffOnlyMemberFields) {
       delete copy[field];
     }
   }
@@ -1338,6 +1390,29 @@ export type AdminBotTimeOffRow = {
  * `timezone` is optional and derived from the city by the form. It is stored rather than re-derived
  * on read so a member who corrects the guess keeps their correction.
  */
+/** What an unreimbursed expense was for: the categories the PI estimates the lab budget by. */
+export const adminBotFinancialSupportCategories = ["ai_subscription", "travel", "other"] as const;
+export type AdminBotFinancialSupportCategory = (typeof adminBotFinancialSupportCategories)[number];
+export const ADMINBOT_MAX_FINANCIAL_SUPPORT_ROWS = 20;
+export const ADMINBOT_MAX_FINANCIAL_SUPPORT_TEXT = 500;
+
+/**
+ * One expense a member has paid (or is paying) and plans to claim back, registered roughly so the
+ * PI can estimate spending by category before the claims arrive. Not a reimbursement request:
+ * nothing is filed or paid from this row, and the amount is the member's own estimate.
+ */
+export type AdminBotMemberFinancialSupportNeed = {
+  category: AdminBotFinancialSupportCategory;
+  /** Rough total so far, in `currency`. Absent when the member cannot put a number on it yet. */
+  amount?: number;
+  /** ISO 4217 code, e.g. "USD", "CAD". */
+  currency?: string;
+  /** What it is: "Claude Max for agent runs, Sep-Nov", "Flights to EMNLP". */
+  description: string;
+  /** What the PI said when allowing it, in the member's words or quoted from Slack. */
+  pi_permission?: string;
+};
+
 export type AdminBotMemberTrip = {
   start: string;
   end: string;
@@ -1600,6 +1675,8 @@ export type AdminBotLabMemberInput = {
   // Only meaningful while `privilege_level` is "external_collaborator"; governance-owned like
   // `privilege_level`, so a member self-edit can never set it.
   collaborator_subgroup?: AdminBotExternalCollaboratorSubgroup;
+  /** Admin-managed CLI pilot enrollment, independent of the website privilege level. */
+  cli_role?: "power_user" | "default";
   access_overrides?: AdminBotAccessGrant[];
   notes?: string;
   role?: string;
@@ -1659,6 +1736,12 @@ export type AdminBotLabMemberInput = {
   /** Self-reported ARR eligibility; not verified or a reviewing assignment. */
   arr_reviewer_qualified?: boolean | null;
   arr_review_capacity?: number | null;
+  /**
+   * Languages the member is fluent enough to annotate data in, comma-joined from the closed
+   * ANNOTATION_LANGUAGE_OPTIONS list (contracts/member-profile-values.ts). Lab-visible: its point
+   * is that whoever is staffing an annotation job can find the people who read the language.
+   */
+  annotation_languages?: string;
   /**
    * The Google Drive folder holding this member's one-on-one notes.
    *
@@ -1895,6 +1978,12 @@ export type AdminBotLabMemberInput = {
   // and read by anything that needs a member's local time on a given date.
   trips?: AdminBotMemberTrip[];
   /**
+   * Expenses the member has not been reimbursed for yet but plans to claim (AI agent and
+   * subscription bills, travel, other). Self-editable; confidential on read
+   * (adminBotConfidentialMemberFields). See AdminBotMemberFinancialSupportNeed.
+   */
+  financial_support_needs?: AdminBotMemberFinancialSupportNeed[];
+  /**
    * Conference deadlines from the bundled snapshot that this member has taken off their own panel.
    *
    * By venue name rather than id: the snapshot is regenerated from OpenReview, and an id that
@@ -2030,6 +2119,11 @@ export type AdminBotSettingsInput = {
    */
   papers_acceptance_mpi_emails?: string[];
   /**
+   * Copied on every letter-deadline reminder to the head professor, e.g. the inbox she keeps for
+   * letter requests. Settings rather than a constant for the same reason as the desks above.
+   */
+  rec_letter_reminder_cc_emails?: string[];
+  /**
    * The other three partners, on an acceptance, one mail each.
    *
    * Separate fields rather than a list, so that a missing SRI address cannot silently shorten the
@@ -2126,6 +2220,11 @@ export type AdminBotSettings = {
    */
   papers_acceptance_mpi_emails?: string[];
   /**
+   * Copied on every letter-deadline reminder to the head professor, e.g. the inbox she keeps for
+   * letter requests. Settings rather than a constant for the same reason as the desks above.
+   */
+  rec_letter_reminder_cc_emails?: string[];
+  /**
    * The other three partners, on an acceptance, one mail each.
    *
    * Separate fields rather than a list, so that a missing SRI address cannot silently shorten the
@@ -2174,6 +2273,8 @@ export type AdminBotPaperArtifactLinks = {
   publication_track?: string;
   conference?: string;
   topic?: string;
+  /** One sentence for the institute newsletters that ask for one. Blank clears it. */
+  outreach_summary?: string;
   brainstorming_doc_url?: string;
   overleaf_view_url?: string;
   overleaf_edit_url?: string;
@@ -2504,6 +2605,18 @@ export type AdminBotMemberNudgeRequest = {
   optional?: boolean;
 };
 
+/**
+ * The body of POST /nudges/send: an admin's hand-written nudge.
+ *
+ * `admin_override` is an option of this route alone, not of AdminBotMemberNudgeRequest, so no sweep
+ * that builds a request can carry it. Set, it reaches named recipients the loop would otherwise
+ * skip as alumni or as off the nudge list. The head-professor skip and an optional nudge's "replied
+ * stop" still apply.
+ */
+export type AdminBotAdminNudgeSendRequest = AdminBotMemberNudgeRequest & {
+  admin_override?: boolean;
+};
+
 export type AdminBotMemberNudgeSkip = {
   member_id: string;
   reason: string;
@@ -2760,6 +2873,11 @@ export type AdminBotAuditEvent = {
     // A paper record brought in line with the PI's OpenReview submissions, field by field.
     | "paper.openreview_synced"
     | "paper_slot.updated"
+    // Poster print batches (contracts/poster-printing.ts): an author's answer, an admin's batch
+    // settings, and the printer marking a batch printed.
+    | "poster_print.request_saved"
+    | "poster_print.batch_saved"
+    | "poster_print.printed"
     | "paper_slot.waived"
     | "paper_slots.nudged"
     | "paperflow_stages.nudged"
@@ -2912,6 +3030,10 @@ export type AdminBotAuditEvent = {
     | "logistics_request.signed_document_sent"
     | "logistics_request.files_cleared"
     | "rec_letter_freeze.recorded"
+    | "scheduled_member_change.created"
+    | "scheduled_member_change.done"
+    | "scheduled_member_change.cancelled"
+    | "scheduled_member_change.failed"
     | "rec_letter_freeze.deleted"
     | "rec_letter_attestation.recorded"
     | "rec_letter_attestation.deleted"
@@ -2940,6 +3062,7 @@ export type AdminBotAuditEvent = {
     | "auth.api_token.revoked_all"
     | "auth.api_token.new_ip"
     | "auth.api_token.cli_login_started"
+    | "auth.api_token.cli_login_approved"
     | "auth.api_token.cli_login_denied"
     // Where members are. An observation is a fact about a person's whereabouts, and the answer to
     // the prompt is the only thing that turns one into a profile change, so both are recorded.
@@ -2977,7 +3100,16 @@ export type AdminBotAuditEvent = {
     // The publication digest going out to an address an admin typed. Recorded because it leaves
     // the lab: the recipient and the range are the whole of what was disclosed and to whom.
     | "publication_digest.sent"
-    | "publication_digest.failed";
+    | "publication_digest.failed"
+    | "paper_outreach.sent"
+    | "paper_outreach.failed"
+    | "acceptance_sheet.rows_added"
+    | "acceptance_sheet.failed"
+    // The admins told that a venue's acceptances are in and its outreach drafts are waiting, or the
+    // reason they could not be (no recipient configured, the Slack send refused). One row per
+    // venue: `details` carries the venue, the paper ids and where the note went.
+    | "outreach_ready.notified"
+    | "outreach_ready.skipped";
   timestamp: string;
   actor?: string;
   details?: Record<string, unknown>;
@@ -3549,6 +3681,10 @@ export type AdminBotLogisticsRequestInput = {
   kind: AdminBotLogisticsRequestKind;
   /** Document signature. */
   documents?: AdminBotLogisticsAttachment[];
+  /** The document as a link, when it was asked for through the signature form and never uploaded. */
+  document_url?: string;
+  /** yyyy-mm-dd the signature is needed by, as typed on the signature form. End of that day, AoE. */
+  signature_deadline?: string;
   description?: string;
   attachments?: AdminBotLogisticsAttachment[];
   /** Recommendation letters. */
