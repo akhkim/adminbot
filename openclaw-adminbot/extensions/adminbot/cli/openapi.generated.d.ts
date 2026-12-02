@@ -5038,6 +5038,247 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/reimbursement-claims": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-claims */
+    get: operations["get-reimbursement-claims"];
+    put?: never;
+    /** POST /reimbursement-claims */
+    post: operations["post-reimbursement-claims"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-claims/{reimbursement_claims_id} */
+    get: operations["get-reimbursement-claims-by-reimbursement-claims-id"];
+    /** PUT /reimbursement-claims/{reimbursement_claims_id} */
+    put: operations["put-reimbursement-claims-by-reimbursement-claims-id"];
+    post?: never;
+    /** DELETE /reimbursement-claims/{reimbursement_claims_id} */
+    delete: operations["delete-reimbursement-claims-by-reimbursement-claims-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/decision */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-decision"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/draft-opened": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/draft-opened */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-draft-opened"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/submit */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-submit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-library */
+    get: operations["get-reimbursement-library"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/config": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /reimbursement-library/config */
+    put: operations["put-reimbursement-library-config"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/examples": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-library/examples */
+    post: operations["post-reimbursement-library-examples"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/examples/{examples_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /reimbursement-library/examples/{examples_id} */
+    delete: operations["delete-reimbursement-library-examples-by-examples-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/examples/{examples_id}/file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-library/examples/{examples_id}/file */
+    get: operations["get-reimbursement-library-examples-by-examples-id-file"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/return-reasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-library/return-reasons */
+    post: operations["post-reimbursement-library-return-reasons"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/return-reasons/{return_reasons_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /reimbursement-library/return-reasons/{return_reasons_id} */
+    delete: operations["delete-reimbursement-library-return-reasons-by-return-reasons-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-usage */
+    get: operations["get-reimbursement-usage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/reimbursements/converse": {
     parameters: {
       query?: never;
@@ -10516,15 +10757,415 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
-    AdminBotReimbursementConversationResult: {
-      assistant_message: string;
-      draft: {
+    ReimbursementStepsOverview: {
+      claims: components["schemas"]["ReimbursementClaimSummary"][];
+      queue?: components["schemas"]["ReimbursementQueueEntry"][];
+      finance_email_set: boolean;
+      admin: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimSummary: {
+      id: string;
+      title: string;
+      /** @enum {string} */
+      current_step:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      confirmed_steps: number;
+      updated_at: string;
+      finished_at?: string;
+      /** @enum {string} */
+      submission?: "pending" | "approved" | "returned";
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementQueueEntry: {
+      id: string;
+      title: string;
+      member_id: string;
+      claimant_name: string;
+      /** @enum {string} */
+      funder?: "DCS" | "MPI-IS";
+      /** @enum {string} */
+      claimant_route?: "external" | "internal";
+      submitted_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimView: {
+      claim: components["schemas"]["ReimbursementClaim"];
+      evaluations: components["schemas"]["ReimbursementStepEvaluation"][];
+      examples: components["schemas"]["ReimbursementApprovedExample"][];
+      draft: components["schemas"]["ReimbursementEmailDraftView"];
+      justifications: ({
+        /** @enum {string} */
+        step:
+          | "registration"
+          | "documents"
+          | "review"
+          | "trip"
+          | "funder"
+          | "claimant"
+          | "flights"
+          | "hotel"
+          | "transport"
+          | "meals";
+        check: string;
+        rule_id?: string;
+        text: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaim: {
+      id: string;
+      member_id: string;
+      created_at: string;
+      updated_at: string;
+      /** @enum {string} */
+      funder?: "DCS" | "MPI-IS";
+      /** @enum {string} */
+      claimant_route?: "external" | "internal";
+      fields: {
         [key: string]: unknown;
       };
-      missing_fields: string[];
-      ready: boolean;
-      receipt_names: string[];
-      check: components["schemas"]["AdminBotReimbursementCheck"];
+      answers: {
+        [key: string]: unknown;
+      };
+      expenses: components["schemas"]["ReimbursementClaimExpense"][];
+      acknowledged: {
+        [key: string]: boolean;
+      };
+      justifications: {
+        [key: string]: string;
+      };
+      confirmed: (
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals"
+      )[];
+      /** @enum {string} */
+      current_step:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      finished_at?: string;
+      submission?: components["schemas"]["ReimbursementSubmission"];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimExpense: {
+      id: string;
+      /** @enum {string} */
+      category: "registration" | "flights" | "hotel" | "transport" | "meals";
+      date: string;
+      description: string;
+      amount: number;
+      currency: string;
+      receipt_name: string;
+      receipt_shows_amount_and_date?: boolean;
+      receipt_missing?: boolean;
+      pickup?: string;
+      dropoff?: string;
+      hotel?: {
+        facts: components["schemas"]["HotelReceiptFacts"];
+        text?: string;
+      } & {
+        [key: string]: unknown;
+      };
+    } & {
+      [key: string]: unknown;
+    };
+    HotelReceiptFacts: {
+      issued_by_hotel?: boolean;
+      final_folio?: boolean;
+      guest_name?: boolean;
+      stay_dates?: boolean;
+      nightly_rates_itemized?: boolean;
+      taxes_shown?: boolean;
+      paid_in_full?: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementSubmission: {
+      /** @enum {string} */
+      status: "pending" | "approved" | "returned";
+      submitted_at: string;
+      decided_at?: string;
+      decided_by?: string;
+      note?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementStepEvaluation: {
+      /** @enum {string} */
+      step:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      items: components["schemas"]["ReimbursementStepItem"][];
+      can_confirm: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementStepItem: {
+      key: string;
+      /** @enum {string} */
+      kind: "returned" | "field" | "question" | "rule" | "receipt";
+      rule_id?: string;
+      /** @enum {string} */
+      severity: "blocker" | "warn";
+      title: string;
+      detail: string;
+      remedy: string;
+      unrecoverable?: boolean;
+      /** @enum {string} */
+      answer?:
+        | "grant_restricted"
+        | "grant_category_open"
+        | "form_signed"
+        | "claims_airfare"
+        | "travel_occurred_evidence"
+        | "business_purpose_per_item"
+        | "attendees_per_receipt"
+        | "claims_per_diem"
+        | "per_diem_not_covered_elsewhere"
+        | "unclaimed_sections_cleared"
+        | "personally_incurred"
+        | "evidence_by_link"
+        | "links_verified_logged_out"
+        | "receipts_ordered"
+        | "mixed_personal_business"
+        | "business_portion_quote_at_booking"
+        | "quote_and_invoice_comparable"
+        | "has_legs_away_from_home"
+        | "purpose_per_leg"
+        | "trip_extends_beyond_event"
+        | "no_personal_day_claims"
+        | "approver_notified_before_booking"
+        | "premium_cabin"
+        | "premium_pre_authorised"
+        | "booked_14_days_ahead"
+        | "accommodation_booked_for_others"
+        | "accommodation_shared"
+        | "accommodation_payer_seniority_ok"
+        | "shared_accommodation_on_senior_card"
+        | "airfare_self_purchased"
+        | "claims_group_meal"
+        | "group_meal_paid_by_senior"
+        | "dcs_forms_complete"
+        | "old_transaction_justification"
+        | "payment_address_confirmed"
+        | "registration_confirmation_and_payment"
+        | "missing_receipt_form_signed"
+        | "split_funding"
+        | "split_funding_declared"
+        | "institutional_email"
+        | "finance_contact_available"
+        | "lab_group_lodging_arranged"
+        | "payment_by_wire"
+        | "wire_form_payee_bank_only"
+        | "private_address_matches_bank"
+        | "reason_for_refund_stated"
+        | "all_amounts_in_eur"
+        | "has_non_eur_amounts"
+        | "oanda_conversions_attached"
+        | "card_statement_attached"
+        | "receipts_attached_as_files"
+        | "totals_within_cap"
+        | "director_email_forwarded"
+        | "supervisor_justification_attached"
+        | "guest_signature_and_date"
+        | "director_approved_before_trip";
+      /** @enum {string} */
+      field?:
+        | "purpose"
+        | "funder"
+        | "claimant_name"
+        | "claimant_email"
+        | "claimant_address"
+        | "claimant_title"
+        | "trip_title"
+        | "trip_dates"
+        | "trip_location"
+        | "currency"
+        | "trip_end_date"
+        | "non_reimbursable_items"
+        | "director_cap_amount"
+        | "concur_report_reference"
+        | "claimant_route";
+      expense_id?: string;
+      justifiable: boolean;
+      acknowledgeable: boolean;
+      acknowledged?: boolean;
+      passes: boolean;
+      justification?: string;
+      resolved: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementApprovedExample: {
+      id: string;
+      /** @enum {string} */
+      category: "registration" | "flights" | "hotel" | "transport" | "meals";
+      title: string;
+      note?: string;
+      filename: string;
+      /** @enum {string} */
+      content_type: "application/pdf" | "image/png" | "image/jpeg";
+      size_bytes: number;
+      uploaded_by: string;
+      uploaded_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementEmailDraftView: {
+      to: string;
+      subject: string;
+      summary: string;
+      body: string;
+      shortened: boolean;
+      gmail_url: string;
+      mailto_url: string;
+      attachments: string[];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimPatch: {
+      funder?: null | "DCS" | "MPI-IS";
+      claimant_route?: null | "external" | "internal";
+      fields?: {
+        [key: string]: unknown;
+      };
+      answers?: {
+        [key: string]: unknown;
+      };
+      expenses?: components["schemas"]["ReimbursementClaimExpense"][];
+      acknowledged?: {
+        [key: string]: boolean;
+      };
+      justifications?: {
+        [key: string]: string;
+      };
+      /** @enum {string} */
+      current_step?:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementConfirmResult: {
+      confirmed: boolean;
+      view: components["schemas"]["ReimbursementClaimView"];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementLibrary: {
+      examples: components["schemas"]["ReimbursementApprovedExample"][];
+      return_reasons: components["schemas"]["ReimbursementReturnReason"][];
+      config: components["schemas"]["ReimbursementStepsConfig"];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementReturnReason: {
+      id: string;
+      /** @enum {string} */
+      category: "registration" | "flights" | "hotel" | "transport" | "meals";
+      reason: string;
+      recorded_by: string;
+      recorded_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementStepsConfig: {
+      finance_email: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementUsageReport: {
+      members: components["schemas"]["ReimbursementUsageRow"][];
+      funnel: ({
+        /** @enum {string} */
+        step:
+          | "registration"
+          | "documents"
+          | "review"
+          | "trip"
+          | "funder"
+          | "claimant"
+          | "flights"
+          | "hotel"
+          | "transport"
+          | "meals";
+        claims: number;
+      } & {
+        [key: string]: unknown;
+      })[];
+      claims_started: number;
+      claims_finished: number;
+      drafts_opened: number;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementUsageRow: {
+      member_id: string;
+      member_name: string;
+      claims_started: number;
+      claims_finished: number;
+      drafts_opened: number;
+      /** @enum {string} */
+      furthest_step?:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      last_seen_at: string;
     } & {
       [key: string]: unknown;
     };
@@ -30568,6 +31209,686 @@ export interface operations {
       };
     };
   };
+  "get-reimbursement-claims": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementStepsOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-claims-by-reimbursement-claims-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-reimbursement-claims-by-reimbursement-claims-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          funder?: null | "DCS" | "MPI-IS";
+          claimant_route?: null | "external" | "internal";
+          fields?: {
+            [key: string]: unknown;
+          };
+          answers?: {
+            [key: string]: unknown;
+          };
+          expenses?: components["schemas"]["ReimbursementClaimExpense"][];
+          acknowledged?: {
+            [key: string]: boolean;
+          };
+          justifications?: {
+            [key: string]: string;
+          };
+          /** @enum {string} */
+          current_step?:
+            | "registration"
+            | "documents"
+            | "review"
+            | "trip"
+            | "funder"
+            | "claimant"
+            | "flights"
+            | "hotel"
+            | "transport"
+            | "meals";
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-reimbursement-claims-by-reimbursement-claims-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            deleted: true;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          decision: "approve" | "return";
+          note?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-draft-opened": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            recorded: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+        steps_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementConfirmResult"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-library": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementLibrary"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-reimbursement-library-config": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          finance_email: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementStepsConfig"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-library-examples": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          category: string;
+          title: string;
+          note?: string;
+          filename: string;
+          content_type: string;
+          data: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementApprovedExample"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-reimbursement-library-examples-by-examples-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        examples_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            deleted: true;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-library-examples-by-examples-id-file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        examples_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-library-return-reasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          category: string;
+          reason: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementReturnReason"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-reimbursement-library-return-reasons-by-return-reasons-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        return_reasons_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            deleted: true;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementUsageReport"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-reimbursements-converse": {
     parameters: {
       query?: never;
@@ -30583,9 +31904,6 @@ export interface operations {
           funder?: "DCS" | "MPI-IS";
           receipts?: components["schemas"]["AdminBotReimbursementReceipt"][];
           messages?: components["schemas"]["AdminBotReimbursementMessage"][];
-          draft?: {
-            [key: string]: unknown;
-          };
         } & {
           [key: string]: unknown;
         };
@@ -30598,7 +31916,18 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AdminBotReimbursementConversationResult"];
+          "application/json": {
+            draft: {
+              [key: string]: unknown;
+            };
+            assistant_message: string;
+            missing_fields: string[];
+            ready: boolean;
+            receipt_names: string[];
+            check: components["schemas"]["AdminBotReimbursementCheck"];
+          } & {
+            [key: string]: unknown;
+          };
         };
       };
       /** @description Server response */
@@ -30662,6 +31991,8 @@ export interface operations {
         };
         content: {
           "application/json": {
+            claimant_name?: string;
+            claimant_email?: string;
             submission_proof?: string;
             artifacts: components["schemas"]["AdminBotReimbursementArtifact"][];
           } & {
@@ -30729,7 +32060,11 @@ export interface operations {
         "application/json": {
           funder?: unknown;
           artifacts?: unknown[];
+          claimant_name?: string;
+          claimant_email?: string;
           submission_proof?: string;
+          /** @enum {string} */
+          claimant_route?: "external" | "internal";
           trip_title?: string;
         } & {
           [key: string]: unknown;
@@ -30777,13 +32112,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            proposal_id: string;
-            to: string;
-            reply_to: string;
-          } & {
-            [key: string]: unknown;
-          };
+          "application/json":
+            | ({
+                /** @constant */
+                status: "pending_approval";
+                proposal_id: string;
+                to: string;
+                reply_to: string;
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "use_concur";
+                instructions: string;
+              } & {
+                [key: string]: unknown;
+              });
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */

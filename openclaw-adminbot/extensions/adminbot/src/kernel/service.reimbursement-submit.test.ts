@@ -1,5 +1,5 @@
-// Mailing a cleared package to the funder's office: who it goes to, who answers it, and the two
-// ways it refuses.
+// Queuing a cleared package for the funder's office: who it goes to, who answers it, that an admin
+// approves it before anything is sent, and the ways it refuses.
 import { describe, expect, it } from "vitest";
 import { createGogAdminBotExecutor } from "../connectors/gog.js";
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
@@ -15,6 +15,10 @@ function unwrap<T>(
 }
 
 const ARTIFACTS = [{ filename: "MPI_IS_Reimbursement_Ada.pdf", data_base64: "JVBERi0=" }];
+const ADA = { claimantName: "Ada Lovelace", claimantEmail: "ada@cs.toronto.edu" };
+const EXTERNAL = { ...ADA, claimantRoute: "external" as const };
+
+type Submitted = { status: string; proposal_id: string; to: string; reply_to: string };
 
 function seeded(settings: Record<string, string> = {}) {
   const executed: AdminBotStoredProposal[] = [];
@@ -42,8 +46,21 @@ function seeded(settings: Record<string, string> = {}) {
   return { service, executed };
 }
 
+/** Approve as an admin and run it, the path every reimbursement mail now takes. */
+async function approveAndRun(service: AdminBotService, proposalId: string) {
+  const proposal = service.getProposal(proposalId)!;
+  unwrap(
+    service.approve(proposalId, {
+      payload_hash: proposal.payload_hash,
+      approver_id: "admin",
+      approver_role: "admin",
+    }),
+  );
+  unwrap(await service.execute(proposalId, { dry_run: false }));
+}
+
 describe("submitReimbursement", () => {
-  it("mails the funder's office with the forms attached", async () => {
+  it("queues the mail for an admin and sends it only once approved", async () => {
     const { service, executed } = seeded({ reimbursement_mpi_email: "secretariat@tue.mpg.de" });
     const result = unwrap(
       await service.submitReimbursement({
@@ -51,9 +68,14 @@ describe("submitReimbursement", () => {
         memberId: "ada",
         artifacts: ARTIFACTS,
         tripTitle: "EMNLP 2026",
+        ...ADA,
       }),
-    );
+    ) as Submitted;
     expect(result.to).toBe("secretariat@tue.mpg.de");
+    expect(result.status).toBe("pending_approval");
+    // Nothing leaves before an admin approves it.
+    expect(executed).toHaveLength(0);
+    await approveAndRun(service, result.proposal_id);
     expect(executed).toHaveLength(1);
     const payload = executed[0]?.proposed_payload as Record<string, unknown>;
     expect(payload.to).toBe("secretariat@tue.mpg.de");
@@ -64,8 +86,14 @@ describe("submitReimbursement", () => {
   it("sets reply-to to the correspondence address, not the bot", async () => {
     const { service, executed } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
     const result = unwrap(
-      await service.submitReimbursement({ funder: "DCS", memberId: "ada", artifacts: ARTIFACTS }),
-    );
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        ...EXTERNAL,
+      }),
+    ) as Submitted;
+    await approveAndRun(service, result.proposal_id);
     // A reply landing in a bot mailbox is a question nobody answers.
     expect(result.reply_to).toBe("ada.personal@example.org");
     const payload = executed[0]!.proposed_payload as Record<string, unknown>;
@@ -83,9 +111,15 @@ describe("submitReimbursement", () => {
   it("copies the account address when no correspondence address is set", async () => {
     const { service, executed } = seeded({ reimbursement_dcs_email: "finance@example.org" });
     unwrap(service.upsertLabMember({ id: "ada", correspondence_email: "" } as never));
-    unwrap(
-      await service.submitReimbursement({ funder: "DCS", memberId: "ada", artifacts: ARTIFACTS }),
-    );
+    const result = unwrap(
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        ...EXTERNAL,
+      }),
+    ) as Submitted;
+    await approveAndRun(service, result.proposal_id);
     const payload = executed[0]?.proposed_payload as Record<string, unknown>;
     expect(payload.cc).toEqual(["ada@cs.toronto.edu"]);
     expect(payload.reply_to).toBe("ada@cs.toronto.edu");
@@ -97,15 +131,21 @@ describe("submitReimbursement", () => {
       reimbursement_mpi_email: "secretariat@tue.mpg.de",
     });
     const dcs = unwrap(
-      await service.submitReimbursement({ funder: "DCS", memberId: "ada", artifacts: ARTIFACTS }),
-    );
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        ...EXTERNAL,
+      }),
+    ) as Submitted;
     const mpi = unwrap(
       await service.submitReimbursement({
         funder: "MPI-IS",
         memberId: "ada",
         artifacts: ARTIFACTS,
+        ...ADA,
       }),
-    );
+    ) as Submitted;
     expect(dcs.to).toBe("gizelda@cs.toronto.edu");
     expect(mpi.to).toBe("secretariat@tue.mpg.de");
   });
@@ -116,6 +156,7 @@ describe("submitReimbursement", () => {
       funder: "MPI-IS",
       memberId: "ada",
       artifacts: ARTIFACTS,
+      ...ADA,
     });
     expect(result).toMatchObject({ ok: false, status: 400 });
     expect(String((result as { error: { message: string } }).error.message)).toContain(
@@ -128,19 +169,105 @@ describe("submitReimbursement", () => {
   it("refuses with nothing to attach", async () => {
     const { service } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
     expect(
-      await service.submitReimbursement({ funder: "DCS", memberId: "ada", artifacts: [] }),
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: [],
+        ...EXTERNAL,
+      }),
     ).toMatchObject({ ok: false, status: 400 });
   });
 
   it("goes through the proposal machinery, so the send is audited", async () => {
     const { service } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
     const result = unwrap(
-      await service.submitReimbursement({ funder: "DCS", memberId: "ada", artifacts: ARTIFACTS }),
-    );
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        ...EXTERNAL,
+      }),
+    ) as Submitted;
     expect(result.proposal_id).toMatch(/^act_/u);
     const audit = service
       .listAuditEvents()
       .filter((event) => event.action_id === result.proposal_id);
     expect(audit.length).toBeGreaterThan(0);
+  });
+
+  it("refuses a package that names somebody else", async () => {
+    const { service, executed } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
+    const result = await service.submitReimbursement({
+      funder: "DCS",
+      memberId: "ada",
+      artifacts: ARTIFACTS,
+      claimantName: "Charles Babbage",
+      claimantEmail: "charles@example.org",
+      claimantRoute: "external",
+    });
+    expect(result).toMatchObject({ ok: false, status: 403 });
+    expect(unwrap(service.listPending()).proposals).toEqual([]);
+    expect(executed).toEqual([]);
+  });
+
+  it("accepts the member's correspondence address or their own name", async () => {
+    const { service } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
+    for (const claimant of [
+      { claimantName: "", claimantEmail: "ADA.personal@example.org" },
+      { claimantName: "ada  lovelace", claimantEmail: "ada.other@example.net" },
+    ]) {
+      const result = await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        tripTitle: claimant.claimantEmail,
+        claimantRoute: "external",
+        ...claimant,
+      });
+      expect(result.ok).toBe(true);
+    }
+  });
+
+  it("sends a DCS internal claimant to Concur and mails nothing", async () => {
+    const { service, executed } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
+    const result = unwrap(
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        ...ADA,
+        claimantRoute: "internal",
+      }),
+    );
+    expect(result.status).toBe("use_concur");
+    expect(JSON.stringify(result)).toContain("Concur");
+    expect(unwrap(service.listPending()).proposals).toEqual([]);
+    expect(executed).toEqual([]);
+  });
+
+  it("asks a DCS claimant for their route rather than guessing it from the email domain", async () => {
+    const { service } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
+    expect(
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        ...ADA,
+      }),
+    ).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("will not run without an admin's approval", async () => {
+    const { service, executed } = seeded({ reimbursement_dcs_email: "gizelda@cs.toronto.edu" });
+    const result = unwrap(
+      await service.submitReimbursement({
+        funder: "DCS",
+        memberId: "ada",
+        artifacts: ARTIFACTS,
+        ...EXTERNAL,
+      }),
+    ) as Submitted;
+    expect((await service.execute(result.proposal_id, { dry_run: false })).ok).toBe(false);
+    expect(executed).toEqual([]);
   });
 });

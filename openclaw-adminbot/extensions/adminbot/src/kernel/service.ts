@@ -203,6 +203,7 @@ import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
 import {
   findDuplicateMembers,
   absorbedIdentity,
+  memberOwnEmails,
   planMemberMerge,
   type MemberDuplicatePair,
   type MemberMergeConflict,
@@ -300,6 +301,7 @@ import {
   type AdminBotPaperMentorRun,
   type AdminBotPaperMentorRunInput,
 } from "../contracts/papermentor.js";
+import { normalizePersonName } from "../contracts/person-names.js";
 import { missingMandatoryProfileFields } from "../contracts/profile-completion.js";
 import type { RecLetterAttestationStore } from "../contracts/rec-letter-attestations.js";
 import type { RecLetterFreezeIncidentStore } from "../contracts/rec-letter-freezes.js";
@@ -310,6 +312,7 @@ import { paperTargetsVenue } from "../contracts/venue-targets.js";
 import type { createCollaboratorChatRequestStore } from "../persistence/collaborator-chat-requests.js";
 import type { DiscoveredHelpRequest } from "../persistence/lab-sharing-discovery.js";
 import type { AdminBotPosterPrintStore } from "../persistence/poster-printing.js";
+import type { ReimbursementStepsStore } from "../persistence/reimbursement-steps.js";
 import type { CalendarEventsReader } from "../workflows/calendar/events.js";
 import { resolveLabCalendar } from "../workflows/calendar/lab-calendar.js";
 import { memberAddresses } from "../workflows/calendar/standing-meetings.js";
@@ -672,6 +675,7 @@ import {
   sweepRecLetterOverdueConfirmations,
   undoLetterConfirmation,
 } from "./service.rec-letter-overdue.js";
+import { ReimbursementStepsService } from "./service.reimbursement-steps.js";
 import { ScheduledMemberChangeService } from "./service.scheduled-member-changes.js";
 import { runSlackRosterSync, type SlackRosterSyncOptions } from "./service.slack-roster-sync.js";
 import {
@@ -733,6 +737,7 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   ): DiscoveredHelpRequest[];
   collaboratorChatRequestStore?(): ReturnType<typeof createCollaboratorChatRequestStore>;
   posterPrintStore?(): AdminBotPosterPrintStore;
+  reimbursementStepsStore?(): ReimbursementStepsStore;
   saveProposal(proposal: AdminBotStoredProposal): void;
   getProposal(actionId: string): AdminBotStoredProposal | undefined;
   updateProposal(proposal: AdminBotStoredProposal): void;
@@ -1515,15 +1520,12 @@ const DEFAULT_ACTION_POLICIES = {
   // A placeholder/test account the Slack roster sync wants gone. T3 so it can never ride the auto
   // tier: the sync only proposes, and an admin approving it is the only way a record is deleted.
   "lab_member.remove": approvalPolicy("T3", ["admin"]),
-  // Auto (T1), on the same reasoning as `slack.invite_to_channel`: nothing about where this goes
-  // came from a caller. The recipient is the funder's office address from settings, the
-  // attachments are the forms the service just generated, and the send only happens once every
-  // blocker in that funder's ruleset has cleared -- which is a stricter gate than an approval
-  // click, because it is checked rather than remembered.
-  //
-  // Auto-approved still means somebody has to run it: the proposal and its audit row exist either
-  // way, so a submission that failed to send is visible and re-runnable rather than lost.
-  "reimbursement.submit": autoPolicy("T1"),
+  // An admin approves every package before it reaches the finance office. The recipient comes
+  // from settings and the forms from the service, but what the forms *say* rests on the model's
+  // reading of receipts the member uploaded, and AdminBot's check is not finance approval. A mail
+  // to the department under a member's name is outward and not undoable, so it waits, like every
+  // other outward mail here (`calendar.send_invite`, `slack.send_message`).
+  "reimbursement.submit": approvalPolicy("T3", ["admin"]),
   "social_media.post_publicly": approvalPolicy("T4", ["admin"], 2),
   "paper_publish.prepare": autoPolicy("T1"),
   "paper.overleaf_edit": approvalPolicy("T4", ["admin"], 2),
@@ -10064,6 +10066,14 @@ export class AdminBotService {
     };
   }
 
+  /** The step-by-step reimbursement prep (kernel/service.reimbursement-steps.ts). */
+  reimbursementSteps() {
+    return new ReimbursementStepsService({
+      store: this.store,
+      now: () => this.options.now?.() ?? new Date(),
+    });
+  }
+
   /** Poster print batches per conference site (kernel/service.poster-printing.ts). */
   posterPrinting() {
     return new PosterPrintingService({
@@ -10231,10 +10241,18 @@ export class AdminBotService {
   }
 
   /**
-   * Mail a cleared reimbursement package to the funder's office.
+   * Queue a cleared reimbursement package for an admin to approve and mail to the funder's office.
    *
-   * The HTTP caller verifies the server-issued proof of the generated package before calling
-   * this method. Artifacts alone do not establish that the ruleset cleared.
+   * The HTTP caller verifies the server-issued proof of the generated package, which also binds
+   * the claimant named in the forms, before calling this method. Artifacts alone do not establish
+   * that the ruleset cleared.
+   *
+   * Three checks happen here, and each fails closed:
+   * - the claimant in the forms must be the signed-in member, so nobody files a claim in
+   *   somebody else's name;
+   * - DCS internal claimants (UofT employees and students on payroll) file in Concur, per the
+   *   lab's UofT reimbursement guide, so nothing is mailed for them -- they get the Concur steps;
+   * - the mail itself is a proposal an admin approves, never an immediate send.
    *
    * Reply-to is the member's correspondence address, not the bot's. A finance office that reads
    * this and has a question has to be able to answer the person whose claim it is; a reply landing
@@ -10247,13 +10265,42 @@ export class AdminBotService {
     artifacts: Array<{ filename: string; data_base64: string }>;
     /** For the subject line: what the claim is about. */
     tripTitle?: string;
-  }): Promise<AdminBotServiceResponse<{ proposal_id: string; to: string; reply_to: string }>> {
+    /** The claimant named in the generated forms, as bound by the submission proof. */
+    claimantName: string;
+    claimantEmail: string;
+    /**
+     * DCS only. Internal claimants file in Concur; external claimants send the package. The email
+     * domain does not decide this (the guide says so), so the claimant states it.
+     */
+    claimantRoute?: "internal" | "external";
+  }): Promise<AdminBotServiceResponse<AdminBotReimbursementSubmitResult>> {
     const member = this.store.getLabMember(params.memberId);
     if (!member) {
       return serviceError(404, `unknown member ${params.memberId}`);
     }
     if (params.artifacts.length === 0) {
       return serviceError(400, "a reimbursement submission needs at least one form attached");
+    }
+    if (!reimbursementClaimantIsMember(member, params.claimantName, params.claimantEmail)) {
+      return serviceError(
+        403,
+        "This package names a different claimant. Only the person claiming can submit it.",
+      );
+    }
+    if (params.funder === "DCS") {
+      if (!params.claimantRoute) {
+        return serviceError(
+          400,
+          "Say whether you are an internal (UofT payroll, files in Concur) or external claimant.",
+        );
+      }
+      if (params.claimantRoute === "internal") {
+        return {
+          ok: true,
+          status: 200,
+          payload: { status: "use_concur", instructions: DCS_INTERNAL_CONCUR_STEPS },
+        };
+      }
     }
     const settings = this.resolveSettings();
     const to =
@@ -10306,14 +10353,15 @@ export class AdminBotService {
     if (!proposed.ok) {
       return proposed;
     }
-    const executed = await this.execute(proposed.payload.id, { dry_run: false });
-    if (!executed.ok) {
-      return executed;
-    }
     return {
       ok: true,
       status: 200,
-      payload: { proposal_id: proposed.payload.id, to, reply_to: replyTo },
+      payload: {
+        status: "pending_approval",
+        proposal_id: proposed.payload.id,
+        to,
+        reply_to: replyTo,
+      },
     };
   }
 
@@ -19943,6 +19991,61 @@ function isActiveRosterMember(member: AdminBotLabMember): boolean {
 
 /** See bulkMemberWriteSeconds. Distinct members written in one second before it reads as a sync. */
 const BULK_MEMBER_WRITE_THRESHOLD = 5;
+
+export type AdminBotReimbursementSubmitResult =
+  | { status: "pending_approval"; proposal_id: string; to: string; reply_to: string }
+  | { status: "use_concur"; instructions: string };
+
+/**
+ * What an internal DCS claimant does instead of mailing a package, from the lab's UofT
+ * reimbursement guide: the claim goes through Concur, and the finance contact is told the report
+ * reference so it can be found.
+ */
+const DCS_INTERNAL_CONCUR_STEPS = [
+  "Internal claimants (UofT employees and students on UofT payroll) file in Concur, not by email.",
+  "1. Create an expense report in Concur and attach the generated forms and every receipt.",
+  "2. Submit the report in Concur.",
+  "3. Email the DCS finance contact the Concur report reference so they can find it.",
+  "If you are unsure whether you are internal or external, ask the DCS finance contact before filing.",
+  "AdminBot's check is not finance approval.",
+].join("\n");
+
+/**
+ * Whether the claimant named in generated forms is the signed-in member.
+ *
+ * An address match is decisive: any address on the record (login, calendar, correspondence, or one
+ * remembered from a merge) is issued to this person. A name match also counts, after the same
+ * normalization the roster uses, because claimants often put a personal address on the form; the
+ * admin who approves the proposal is the second look for the rare shared name.
+ */
+export function reimbursementClaimantIsMember(
+  member: {
+    name: string;
+    preferred_name?: string;
+    email?: string;
+    calendar_email?: string;
+    correspondence_email?: string;
+    alternate_emails?: string[];
+  },
+  claimantName: string,
+  claimantEmail: string,
+): boolean {
+  const email = claimantEmail.trim().toLowerCase();
+  const emails = [
+    ...memberOwnEmails({ id: "", ...member }),
+    ...(member.alternate_emails ?? []).map((entry) => entry.trim().toLowerCase()),
+  ];
+  if (email && emails.includes(email)) {
+    return true;
+  }
+  const name = normalizePersonName(claimantName);
+  return (
+    name.length > 0 &&
+    [member.name, member.preferred_name].some(
+      (candidate) => candidate !== undefined && normalizePersonName(candidate) === name,
+    )
+  );
+}
 
 /**
  * The covering note.

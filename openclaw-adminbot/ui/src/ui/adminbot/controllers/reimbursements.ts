@@ -10,6 +10,7 @@ import {
   ADMINBOT_SERVICE_UNREACHABLE_MESSAGE,
   type AdminBotHost,
   type AdminBotReimbursementArtifact,
+  type AdminBotReimbursementClaimantRoute,
   type AdminBotReimbursementState,
   formatAdminBotToolError,
   invokeAdminBotTool,
@@ -37,7 +38,18 @@ type ReimbursementConversationResult = {
 type ReimbursementGenerationResult = {
   artifacts: AdminBotReimbursementArtifact[];
   submission_proof?: string;
+  claimant_name?: string;
+  claimant_email?: string;
 };
+
+function generatedClaimant(
+  result: ReimbursementGenerationResult,
+): AdminBotReimbursementState["claimant"] {
+  return {
+    claimant_name: typeof result.claimant_name === "string" ? result.claimant_name : "",
+    claimant_email: typeof result.claimant_email === "string" ? result.claimant_email : "",
+  };
+}
 
 export async function sendAdminBotReimbursementMessage(
   host: AdminBotHost,
@@ -120,6 +132,7 @@ export async function generateAdminBotReimbursement(host: AdminBotHost): Promise
       busy: false,
       artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
       submissionProof: result.submission_proof,
+      claimant: generatedClaimant(result),
     };
   } catch (err) {
     if (host.adminBotReimbursement !== requestState) {
@@ -134,13 +147,17 @@ export async function generateAdminBotReimbursement(host: AdminBotHost): Promise
 }
 
 /**
- * Mail the generated package to the funder's office.
+ * Hand the generated package to AdminBot.
  *
  * The member's own session, always: the service resolves both the recipient (from settings, by
  * funder) and the reply-to (from that member's record), so nothing about where this goes or who
- * answers it comes from the browser.
+ * answers it comes from the browser. The service queues the email for an admin to approve; for a
+ * DCS claim it also needs to know whether the claimant is internal (Concur) or external (email).
  */
-export async function submitAdminBotReimbursement(host: AdminBotHost): Promise<void> {
+export async function submitAdminBotReimbursement(
+  host: AdminBotHost,
+  route?: AdminBotReimbursementClaimantRoute,
+): Promise<void> {
   const state = host.adminBotReimbursement;
   if (!state.funder || !state.artifacts.length || state.busy) {
     return;
@@ -160,6 +177,8 @@ export async function submitAdminBotReimbursement(host: AdminBotHost): Promise<v
       {
         funder: state.funder,
         submission_proof: state.submissionProof,
+        ...state.claimant,
+        ...(route ? { claimant_route: route } : {}),
         artifacts: state.artifacts.map((artifact) => ({
           filename: artifact.filename,
           data_base64: artifact.data_base64,
@@ -192,7 +211,10 @@ export async function submitAdminBotReimbursement(host: AdminBotHost): Promise<v
     host.adminBotReimbursement = {
       ...host.adminBotReimbursement,
       busy: false,
-      submission: { to: result.value.to, reply_to: result.value.reply_to },
+      submission:
+        result.value.status === "use_concur"
+          ? { status: "use_concur", instructions: result.value.instructions }
+          : { status: "pending_approval", to: result.value.to, reply_to: result.value.reply_to },
     };
   } catch (err) {
     if (host.adminBotReimbursement !== requestState) {
@@ -338,6 +360,7 @@ export async function generateGuestReimbursement(host: GuestReimbursementHost): 
       busy: false,
       artifacts: Array.isArray(result.artifacts) ? result.artifacts : [],
       submissionProof: result.submission_proof,
+      claimant: generatedClaimant(result),
     };
   } catch (err) {
     host.adminBotReimbursement = {
