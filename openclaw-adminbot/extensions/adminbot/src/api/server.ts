@@ -8,7 +8,6 @@ import {
   createOpenReviewForumProbe,
   createOpenReviewNotesReader,
 } from "../connectors/openreview-notes.js";
-import { paperMentorReviewRequesterFromEnv } from "../connectors/papermentor-review.js";
 import { paperMentorUploadReviewerFromEnv } from "../connectors/papermentor-uploads.js";
 import {
   createGptZeroBibliographyScanner,
@@ -274,8 +273,6 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   // functions of the environment, and the composition root has nothing to add to either.
   const venuePapersReader = options.venuePapersReader ?? createOpenReviewNotesReader();
   const acceptanceSheet = options.acceptanceSheet ?? createAcceptanceSheet();
-  const paperMentorReviewRequester =
-    options.paperMentorReviewRequester ?? paperMentorReviewRequesterFromEnv();
   const paperMentorUploadReviewer =
     options.paperMentorUploadReviewer ??
     paperMentorUploadReviewerFromEnv(process.env, {
@@ -586,7 +583,6 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     outreachConfig:
       options.outreachConfig ?? parseOutreachConfig(process.env.ADMINBOT_OUTREACH_CONFIG),
     ...(acceptanceSheet ? { acceptanceSheet } : {}),
-    ...(paperMentorReviewRequester ? { paperMentorReviewRequester } : {}),
     ...(paperMentorUploadReviewer ? { paperMentorUploadReviewer } : {}),
     ...(venuePapersReader ? { venuePapersReader } : {}),
     embedder,
