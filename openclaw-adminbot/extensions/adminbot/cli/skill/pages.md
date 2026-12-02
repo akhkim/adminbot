@@ -332,6 +332,7 @@ Website: `/meetings` · Who: member
 
 | Operation ID                                         | Route                                                |
 | ---------------------------------------------------- | ---------------------------------------------------- |
+| `delete-meeting-checkins-by-meeting-checkins-id`     | DELETE `/meeting-checkins/{meeting_checkins_id}`     |
 | `delete-meeting-checkins-exceptions`                 | DELETE `/meeting-checkins/exceptions`                |
 | `delete-meetings-by-meetings-id`                     | DELETE `/meetings/{meetings_id}`                     |
 | `get-lab-meetings`                                   | GET `/lab/meetings`                                  |

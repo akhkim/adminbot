@@ -4,7 +4,10 @@ import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { AdminBotMeetingCheckinLink } from "../contracts/meeting-checkins.js";
+import {
+  ADMINBOT_CHECKIN_DAILY_CAP,
+  type AdminBotMeetingCheckinLink,
+} from "../contracts/meeting-checkins.js";
 import { withCompleteProfile } from "../contracts/profile-completion.test-helpers.js";
 import type { AdminBotMeetingCheckinOverview } from "../kernel/service.meeting-checkins.js";
 import type { CalendarEventsReader } from "../workflows/calendar/events.js";
@@ -48,7 +51,7 @@ const MEMBERS = [
 ] as const;
 
 async function startLab(
-  options: { calendarEventsReader?: CalendarEventsReader } = {},
+  options: { calendarEventsReader?: CalendarEventsReader; trustProxyHeaders?: boolean } = {},
 ): Promise<Lab> {
   const clock = { at: MEETING_START };
   const sensitiveInfoPath = path.join(
@@ -85,7 +88,13 @@ async function startLab(
   const tokens: Record<string, string> = {};
   for (const [id, name, privilege] of MEMBERS) {
     const seeded = mock.service.upsertLabMember(
-      withCompleteProfile({ id, name, email: `${id}@cs.toronto.edu`, privilege_level: privilege }),
+      withCompleteProfile({
+        id,
+        name,
+        email: `${id}@cs.toronto.edu`,
+        privilege_level: privilege,
+        member_type: "full",
+      }),
     );
     if (!seeded.ok) {
       throw new Error(seeded.error.message);
@@ -181,7 +190,7 @@ describe("meeting check-in link", () => {
     expect(posted.headers.get("cache-control")).toBe("no-store");
     const confirmed = await posted.text();
     expect(confirmed).toContain("Checked in on time at 09:30");
-    expect(confirmed).toContain(`content="2;url=${ZOOM}"`);
+    expect(confirmed).toContain(`content="3;url=${ZOOM}"`);
     expect(confirmed).toContain(`href="${ZOOM}"`);
     expect(confirmed).not.toContain("couldn't match");
 
@@ -200,7 +209,10 @@ describe("meeting check-in link", () => {
     const again = await checkIn(lab, link.id, "Ada Lovelace");
     expect(again.status).toBe(200);
     const repeat = await again.text();
-    expect(repeat).toContain("You&#39;re already checked in (on time at 09:30)");
+    expect(repeat).toContain("You&#39;re already checked in");
+    // Typing somebody's name proves nothing, so it does not say when they arrived.
+    expect(repeat).not.toContain("09:30");
+    expect(repeat).not.toContain("on time");
     expect(repeat).toContain(`url=${ZOOM}`);
     expect((await overview(lab)).checkins).toHaveLength(1);
   });
@@ -269,7 +281,7 @@ describe("meeting check-in link", () => {
     expect(unknown.status).toBe(200);
     const unknownPage = await unknown.text();
     expect(unknownPage).toContain("Checked in on time at 09:30");
-    expect(unknownPage).toContain("couldn&#39;t match it to a lab member");
+    expect(unknownPage).toContain("couldn&#39;t match that to a lab member");
     expect(unknownPage).toContain("Checked in by name");
     expect(unknownPage).toContain(`content="6;url=${ZOOM}"`);
     const before = await overview(lab);
@@ -339,7 +351,7 @@ describe("meeting check-in link", () => {
     const cookie = `adminbot_session=${lab.tokens.ada}`;
 
     const page = await (await fetch(`${lab.baseUrl}/m/${link.id}`, { headers: { cookie } })).text();
-    expect(page).toContain("Signed in to AdminBot as <strong>Ada Lovelace</strong>");
+    expect(page).toContain("Welcome back, Ada Lovelace");
     expect(page).toContain('name="as" value="account"');
     expect(page).not.toContain('id="name"');
     // "Not you?" shows the ordinary field.
@@ -357,6 +369,14 @@ describe("meeting check-in link", () => {
     expect(await tapped.text()).toContain("Checked in with your AdminBot account");
     expect(tapped.headers.get("set-cookie")).toBeNull();
 
+    // Their own repeat, unlike a typed one, says how they were counted.
+    const again = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", cookie },
+      body: "as=account",
+    });
+    expect(await again.text()).toContain("You were on time at 09:30.");
+
     // A stale session does not silently check in as nobody.
     const stale = await fetch(`${lab.baseUrl}/m/${link.id}`, {
       method: "POST",
@@ -372,7 +392,9 @@ describe("meeting check-in link", () => {
     // A minute on, so the day's list has one order (ties fall back to random ids).
     lab.clock.at = MEETING_START + minutes(1);
     const byEmail = await checkIn(lab, link.id, "Zhijing@CS.Toronto.edu");
-    expect(await byEmail.text()).toContain("Checked in by email");
+    const byEmailPage = await byEmail.text();
+    expect(byEmailPage).toContain("Checked in by email");
+    expect(byEmailPage).not.toContain("Zhijing Jin");
     const bad = await checkIn(lab, link.id, "nobody@");
     expect(bad.status).toBe(400);
 
@@ -383,7 +405,7 @@ describe("meeting check-in link", () => {
     ]);
   });
 
-  it("remembers a typed name on this device, and welcomes it back", async () => {
+  it("remembers what was typed on this device, and repeats it back without looking it up", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
     const posted = await fetch(`${lab.baseUrl}/m/${link.id}`, {
@@ -402,7 +424,8 @@ describe("meeting check-in link", () => {
         headers: { cookie: "adminbot_checkin=ada%40cs.toronto.edu" },
       })
     ).text();
-    expect(back).toContain("Welcome back, <strong>Ada Lovelace</strong>");
+    expect(back).toContain("Welcome back, ada@cs.toronto.edu");
+    expect(back).not.toContain("Ada Lovelace");
     expect(back).toContain('type="hidden" name="name" value="ada@cs.toronto.edu"');
 
     // Unticked, nothing is stored.
@@ -437,7 +460,7 @@ describe("meeting check-in link", () => {
     );
     lab.clock.at = MEETING_START;
     const open = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
-    expect(open).toContain("check-in opens 09:25 · on time until 09:32");
+    expect(open).toContain("Check-in open · on time until 09:32");
     expect(open).toContain("Every other Monday and Thursday");
     lab.clock.at = MEETING_START + minutes(3);
     expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain(
@@ -453,19 +476,121 @@ describe("meeting check-in link", () => {
     expect(offWeek).toContain("Monday 14 Dec");
   });
 
-  it("suggests lab members' names only, and only for a known link", async () => {
+  it("suggests only people expected at the meeting, and only while check-in is open", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
-    const names = await fetch(`${lab.baseUrl}/m/${link.id}/names?q=lov`);
-    expect(names.status).toBe(200);
-    const body = (await names.json()) as { names: string[] };
-    expect(body).toEqual({ names: ["Ada Lovelace"] });
-    expect(JSON.stringify(body)).not.toContain("@");
-    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}/names?q=a`)).json()).toEqual({
-      names: [],
-    });
+    const suggest = async (q: string): Promise<string[]> => {
+      const response = await fetch(`${lab.baseUrl}/m/${link.id}/names?q=${q}`);
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { names: string[] }).names;
+    };
+    const add = (id: string, fields: Record<string, unknown>) => {
+      const seeded = lab.mock.service.upsertLabMember(
+        withCompleteProfile({
+          id,
+          name: `Lovell ${id}`,
+          email: `${id}@example.org`,
+          privilege_level: "member",
+          ...fields,
+        }),
+      );
+      expect(seeded.ok ? "" : seeded.error.message).toBe("");
+    };
+    const never: Record<string, Record<string, unknown>> = {
+      interviewee: { member_type: "interviewee" },
+      relative: { member_type: "benefit-direct-relative" },
+      partner: { member_type: "benefit-partner" },
+      acquaintance: { member_type: "acquaintance" },
+      mailing: { member_type: "mailing-list" },
+      professor: { member_type: "external-prof" },
+      minor: { member_type: "coauthor-minor" },
+      alum: { member_type: "alumni, coauthor-major" },
+      external: { member_type: "full", status: "external" },
+      untyped: { member_type: undefined, privilege_level: "external_collaborator" },
+    };
+    for (const [id, fields] of Object.entries(never)) {
+      add(id, fields);
+    }
+    add("guest", { member_type: undefined });
+    add("major", { member_type: "coauthor-major" });
+
+    expect(await suggest("lov")).toEqual(["Ada Lovelace"]);
+    expect(await suggest("a")).toEqual([]);
+    expect(await suggest("cs.toronto")).toEqual([]);
+
+    // Coming before makes a portal account expected at this meeting. It never does the others.
+    for (const id of [...Object.keys(never), "guest", "major"]) {
+      expect((await checkIn(lab, link.id, `${id}@example.org`)).status).toBe(200);
+    }
+    expect((await overview(lab)).checkins.filter((row) => row.member_id)).toHaveLength(12);
+    expect((await suggest("lov")).toSorted()).toEqual([
+      "Ada Lovelace",
+      "Lovell guest",
+      "Lovell major",
+    ]);
+
+    lab.clock.at = MEETING_START - minutes(11);
+    expect(await suggest("lov")).toEqual([]);
+    lab.clock.at = MEETING_START + minutes(24 * 60);
+    expect(await suggest("lov")).toEqual([]);
+
     expect((await fetch(`${lab.baseUrl}/m/NoSuchLink/names?q=ada`)).status).toBe(404);
     expect((await fetch(`${lab.baseUrl}/m/NoSuchLink`)).status).toBe(404);
+  });
+
+  it("says a check-in was not recorded once the day's list is full", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const checkins = lab.mock.service.meetingCheckins();
+    for (let n = 0; n < ADMINBOT_CHECKIN_DAILY_CAP; n++) {
+      checkins.checkIn(link.id, { typed: `Visitor ${n}` });
+    }
+    const full = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
+    expect(full).toContain("Your check-in was not recorded");
+    expect(full).toContain(`href="${ZOOM}"`);
+    // It has to be read, so it does not forward by itself.
+    expect(full).not.toContain('http-equiv="refresh"');
+    expect((await overview(lab)).checkins).toHaveLength(ADMINBOT_CHECKIN_DAILY_CAP);
+    // Somebody already on the list is still told so.
+    expect(await (await checkIn(lab, link.id, "Visitor 3")).text()).toContain("already checked in");
+  });
+
+  it("lets an admin remove a check-in, and takes it out of the meeting's record", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const saved = lab.mock.service.upsertMeeting({
+      id: "zoom-monday",
+      topic: TOPIC,
+      started_at: "2026-11-30T14:31:00.000Z",
+      duration_minutes: 60,
+      recording: { share_url: "https://utoronto.zoom.us/rec/share/monday" },
+      attendees: [],
+      source: "manual",
+    });
+    expect(saved.ok ? "" : saved.error.message).toBe("");
+    await checkIn(lab, link.id, "Ada Lovelace");
+    await checkIn(lab, link.id, "Junk Name");
+    const attendees = () => {
+      const record = lab.mock.service.getListedMeeting("zoom-monday");
+      return record.ok ? record.payload.attendees.map((entry) => entry.display_name) : [];
+    };
+    expect(attendees()).toContain("Junk Name");
+    const junk = (await overview(lab)).unmatched[0];
+    const remove = (id: string | undefined, member: string) =>
+      fetch(`${lab.baseUrl}/meeting-checkins/${id}`, {
+        method: "DELETE",
+        headers: as(lab, member),
+      });
+
+    expect((await remove(junk?.id, "ada")).status).toBe(403);
+    expect((await remove("no-such-row", "zhijing")).status).toBe(404);
+    const removed = await remove(junk?.id, "zhijing");
+    expect(removed.status).toBe(200);
+    const day = (await removed.json()) as AdminBotMeetingCheckinOverview;
+    expect(day.checkins.map((row) => row.member_id)).toEqual(["ada"]);
+    expect(attendees()).toHaveLength(1);
+    expect(attendees()).not.toContain("Junk Name");
+    expect((await remove(junk?.id, "zhijing")).status).toBe(404);
   });
 
   it("refuses an empty name and rate-limits one address", async () => {
@@ -477,7 +602,7 @@ describe("meeting check-in link", () => {
 
     // The mock does not trust X-Forwarded-For, so every request here is one address.
     let limited: Response | undefined;
-    for (let attempt = 0; attempt < 25 && !limited; attempt++) {
+    for (let attempt = 0; attempt < 70 && !limited; attempt++) {
       const response = await checkIn(lab, link.id, `Visitor ${attempt}`);
       if (response.status === 429) {
         limited = response;
@@ -485,6 +610,27 @@ describe("meeting check-in link", () => {
     }
     expect(limited?.status).toBe(429);
     expect(Number(limited?.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await limited?.text()).toContain("Too many check-ins from this network");
+  });
+
+  it("limits each visitor by CF-Connecting-IP behind the tunnel", async () => {
+    const lab = await startLab({ trustProxyHeaders: true });
+    const link = await createLink(lab);
+    const from = (ip: string, name: string) =>
+      fetch(`${lab.baseUrl}/m/${link.id}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "CF-Connecting-IP": ip,
+        },
+        body: new URLSearchParams({ name }).toString(),
+      });
+    let status = 200;
+    for (let attempt = 0; attempt < 70 && status === 200; attempt++) {
+      status = (await from("203.0.113.7", `Visitor ${attempt}`)).status;
+    }
+    expect(status).toBe(429);
+    expect((await from("203.0.113.8", "Ada Lovelace")).status).toBe(200);
   });
 
   it("drafts a link for every series, creates them in one go, and summarizes attendance", async () => {

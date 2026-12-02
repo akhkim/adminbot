@@ -1890,7 +1890,7 @@ and to admins in the Members table.
 Behind a reverse proxy (the Aurora Cloudflare tunnel, Render, Fly, etc.) the
 caller's real IP only reaches AdminBot in a header, since the proxy terminates
 the actual connection -- set `ADMINBOT_TRUST_PROXY=1` in that environment
-(Aurora deploys append it when it is missing) so `remoteIp()` reads it,
+(Aurora deploys and the AWS `render-env.sh` append it when it is missing) so `remoteIp()` reads it,
 otherwise every login resolves to the proxy's own (private, unroutable)
 address and nothing ever gets recorded. With it set, `remoteIp()` takes
 `CF-Connecting-IP` when present, which Cloudflare writes and overwrites, and
@@ -1899,6 +1899,14 @@ proxy appended. It never takes the left-most entry, which the client wrote. Leav
 for any deployment where the app might be reached directly: trusting the
 header there would let a caller spoof both this and IP-based rate limiting by
 hand-writing it.
+
+The public meeting check-in page (`/m/<id>`) limits by the same address: 60
+check-ins and 600 name lookups per 10 minutes. People on one campus network
+usually share one public address, so the limit has to fit a whole meeting
+arriving at once. If a larger meeting is turned away with "Too many check-ins
+from this network", raise `POSTS_PER_WINDOW` in
+`extensions/adminbot/src/api/server.meeting-checkin.ts`. Without
+`ADMINBOT_TRUST_PROXY=1` behind a tunnel, every visitor shares that one limit.
 
 Names are gated on read, not the map itself: the brainstorming doc describes
 this as a public website function, and publishing 144 people's names and

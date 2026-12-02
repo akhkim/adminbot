@@ -432,6 +432,20 @@ export const meetingsRoutes: readonly Route[] = [
       );
     }),
   ),
+  del(
+    /^\/meeting-checkins\/([^/]+)$/u,
+    adminSessionOnly(({ res, ctx, principal, params }) => {
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .deleteCheckin(
+            decodeURIComponent(params[1]),
+            principal.kind === "member" ? principal.member.id : "service",
+          ),
+      );
+    }),
+  ),
 ];
 
 /**

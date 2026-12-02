@@ -1265,6 +1265,11 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
     return row ? structuredClone(row.checkin) : undefined;
   }
 
+  deleteMeetingCheckin(id: string): boolean {
+    const entry = [...this.meetingCheckins.entries()].find(([, row]) => row.checkin.id === id);
+    return entry ? this.meetingCheckins.delete(entry[0]) : false;
+  }
+
   mapMeetingCheckin(id: string, memberId: string): boolean {
     const entry = [...this.meetingCheckins.entries()].find(([, row]) => row.checkin.id === id);
     if (!entry) {

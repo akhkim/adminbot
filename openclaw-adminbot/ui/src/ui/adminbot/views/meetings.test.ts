@@ -682,6 +682,30 @@ describe("meeting check-in link (admin)", () => {
     onSaveLink: vi.fn(),
     onException: vi.fn(),
     onMap,
+    onDelete: vi.fn(),
+  });
+
+  it("removes a check-in only after the admin confirms", () => {
+    const entry = checkins();
+    const view = renderView({
+      viewerIsAdmin: true,
+      members: [{ id: "m-ada", name: "Ada Lovelace" }],
+      checkins: entry,
+    });
+    const remove = view.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="meetings-checkin-remove"]',
+    )[1];
+    expect(remove?.getAttribute("aria-label")).toBe("Remove AL (iPad)'s check-in");
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal("confirm", confirm);
+    try {
+      remove?.click();
+      expect(entry.onDelete).not.toHaveBeenCalled();
+      remove?.click();
+      expect(entry.onDelete).toHaveBeenCalledWith(WEEKLY.topic, "c2");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("shows the link with a copy button, who checked in, and a match control for strangers", async () => {

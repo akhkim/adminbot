@@ -302,3 +302,7 @@ export function mapMeetingCheckin(db: DatabaseSync, id: string, memberId: string
   );
   return true;
 }
+
+export function deleteMeetingCheckin(db: DatabaseSync, id: string): boolean {
+  return db.prepare("DELETE FROM adminbot_meeting_checkins WHERE id = ?").run(id).changes > 0;
+}

@@ -1,8 +1,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import type {
-  AdminBotAuditEvent,
-  AdminBotLabMember,
-  AdminBotMeetingRecord,
+import {
+  adminBotHasPortalAccess,
+  adminBotIsAlumniMember,
+  adminBotIsFullMemberType,
+  type AdminBotAuditEvent,
+  type AdminBotLabMember,
+  type AdminBotMeetingRecord,
 } from "../contracts/actions.js";
 import {
   adminBotDefaultGroupMeeting,
@@ -233,20 +236,32 @@ export type AdminBotMeetingCheckinSyncResult = {
 };
 
 /**
- * What a check-in answers. `recorded` is false outside the meeting day (or past the day's cap):
- * the visitor is only forwarded. Otherwise it says how the check-in counted -- for a repeat, the
- * first check-in of the day -- and whether the name matched a lab member.
+ * What a check-in answers. `recorded` is false outside the meeting's window ("closed") or past the
+ * day's cap ("full"). Otherwise it says how the check-in counted and whether it matched a lab
+ * member. A repeat carries the first check-in's time and status only for the signed-in member
+ * whose it is; anybody else typing that name learns just that it is already in.
  */
 export type MeetingCheckinResult =
-  | { zoom_join_url: string; recorded: false }
+  | { zoom_join_url: string; recorded: false; reason: "closed" | "full" }
   | {
       zoom_join_url: string;
       recorded: true;
-      duplicate: boolean;
+      duplicate: false;
       matched: boolean;
+      /** What was typed, or the signed-in member's name. */
       display_name: string;
       status: AdminBotMeetingCheckinStatus;
       checked_in_at: string;
+      via: AdminBotMeetingCheckinVia;
+    }
+  | {
+      zoom_join_url: string;
+      recorded: true;
+      duplicate: true;
+      matched: boolean;
+      display_name: string;
+      status?: AdminBotMeetingCheckinStatus;
+      checked_in_at?: string;
       via: AdminBotMeetingCheckinVia;
     };
 
@@ -283,21 +298,13 @@ export class MeetingCheckinService {
   }
 
   /**
-   * The member a remembered "name or email" stands for, for the page's welcome-back line. Null
-   * when it no longer matches anybody (a renamed member types it again).
-   */
-  memberForTyped(typed: string): AdminBotLabMember | undefined {
-    const value = cleanName(typed);
-    const members = this.store.listLabMembers();
-    return value.includes("@")
-      ? memberForEmail(value, members)
-      : memberForCheckinName(value, members);
-  }
-
-  /**
    * Somebody checking in. Always hands back the Zoom address for a known link -- the point of the
    * page is to get people into the meeting -- and says whether a check-in was recorded: before the
    * window opens, on a day that is not a meeting day, or past the day's cap, nothing is.
+   *
+   * A typed identity proves nothing, so the answer repeats what was typed and never what the lab
+   * knows: no roster name for an email, and no time or status of an earlier check-in. Only the
+   * signed-in member gets those about themselves.
    *
    * Three ways to say who you are. Signed in to AdminBot, the session is the member (the route
    * resolves it; nothing here reads a cookie). An email matches a member's AdminBot, calendar or
@@ -343,15 +350,21 @@ export class MeetingCheckinService {
     const now = this.now();
     const window = checkinWindow(now, link);
     if (window.state !== "open") {
-      return ok({ zoom_join_url: zoomForWindow(window, link), recorded: false });
+      return ok({ zoom_join_url: zoomForWindow(window, link), recorded: false, reason: "closed" });
     }
     // A meeting moved to another Zoom room for that one day forwards there.
     const zoomJoinUrl = window.zoom_join_url ?? link.zoom_join_url;
     const day = this.store.listMeetingCheckins(link.id, window.occurrence_date);
-    if (day.length >= ADMINBOT_CHECKIN_DAILY_CAP) {
-      return ok({ zoom_join_url: zoomJoinUrl, recorded: false });
+    const key = normalizeName(typed);
+    const earlier = day.find((row) =>
+      member
+        ? row.member_id === member.id
+        : !row.member_id && normalizeName(row.display_name) === key,
+    );
+    if (!earlier && day.length >= ADMINBOT_CHECKIN_DAILY_CAP) {
+      return ok({ zoom_join_url: zoomJoinUrl, recorded: false, reason: "full" });
     }
-    const personKey = member?.id ?? `${via === "email" ? "email" : "name"}:${normalizeName(typed)}`;
+    const personKey = member?.id ?? `${via === "email" ? "email" : "name"}:${key}`;
     const checkin: AdminBotMeetingCheckin = {
       id: `chk_${randomUUID()}`,
       link_id: link.id,
@@ -369,37 +382,61 @@ export class MeetingCheckinService {
         recorded: true,
         duplicate: false,
         matched: Boolean(member),
-        display_name: member?.name ?? typed,
+        display_name: typed,
         status: checkin.status,
         checked_in_at: checkin.checked_in_at,
         via,
       });
     }
-    // Already checked in today: answer with the first check-in, which is the one that counts.
-    const key = normalizeName(typed);
-    const earlier = day.find((row) =>
-      member
-        ? row.member_id === member.id
-        : !row.member_id && normalizeName(row.display_name) === key,
-    );
+    // Already checked in today; the first check-in is the one that counts.
     return ok({
       zoom_join_url: zoomJoinUrl,
       recorded: true,
       duplicate: true,
-      matched: Boolean(member ?? earlier?.member_id),
-      display_name: member?.name ?? earlier?.display_name ?? typed,
-      status: earlier?.status ?? checkin.status,
-      checked_in_at: earlier?.checked_in_at ?? checkin.checked_in_at,
-      via: earlier?.via ?? via,
+      matched: Boolean(member),
+      display_name: typed,
+      ...(via === "account" && earlier
+        ? { status: earlier.status, checked_in_at: earlier.checked_in_at }
+        : {}),
+      via,
     });
   }
 
-  /** Lab members' names matching a partial one. Names only; nothing for an unknown link. */
+  /**
+   * Names for the page's autocomplete, matching a partial one. The page is public, so this answers
+   * only while check-in is open, and only with people expected at this meeting.
+   */
   nameSuggestions(token: string, query: string): AdminBotServiceResponse<{ names: string[] }> {
-    if (!this.linkForToken(token)) {
+    const link = this.linkForToken(token);
+    if (!link) {
       return fail(404, "This check-in link does not exist.");
     }
-    return ok({ names: checkinNameSuggestions(query, this.store.listLabMembers()) });
+    if (this.windowNow(link).state !== "open") {
+      return ok({ names: [] });
+    }
+    return ok({ names: checkinNameSuggestions(query, this.expectedMembers(link)) });
+  }
+
+  /**
+   * Who a meeting's page may suggest: current full members, and portal accounts an earlier check-in
+   * on this link was matched to. Never alumni, externals, or anyone else (interviewees, relatives,
+   * acquaintances, outside professors, mailing-list rows), even if they came before: that somebody
+   * is one of those is not for a public page to say. They can still type their name.
+   */
+  private expectedMembers(link: AdminBotMeetingCheckinLink): AdminBotLabMember[] {
+    const since = shiftDate(zonedClock(this.now(), link.timezone).date, -7 * ATTENDANCE_WEEKS_MAX);
+    const came = new Set(
+      this.store.listMeetingCheckinsSince(link.id, since).map((row) => row.member_id),
+    );
+    return this.store
+      .listLabMembers()
+      .filter(
+        (member) =>
+          member.status !== "external" &&
+          !adminBotIsAlumniMember(member) &&
+          (adminBotIsFullMemberType(member.member_type) ||
+            (came.has(member.id) && mayBeSuggestedAfterComing(member))),
+      );
   }
 
   /** Admin: a series' link and one day's check-ins. */
@@ -869,6 +906,35 @@ export class MeetingCheckinService {
     return this.overview(link.topic, checkin.occurrence_date);
   }
 
+  /** An admin removing a row that should not be there: a typo, a joke, a script. */
+  deleteCheckin(
+    checkinId: string,
+    actor: string,
+  ): AdminBotServiceResponse<AdminBotMeetingCheckinOverview> {
+    const checkin = this.store.getMeetingCheckin(checkinId);
+    if (!checkin) {
+      return fail(404, "Unknown check-in.");
+    }
+    const link = this.store.getMeetingCheckinLink(checkin.link_id);
+    if (!link) {
+      return fail(404, "Unknown check-in link.");
+    }
+    this.store.deleteMeetingCheckin(checkin.id);
+    this.foldIntoDay(link, checkin.occurrence_date);
+    this.audit({
+      type: "meeting_checkin.deleted",
+      actor,
+      details: {
+        checkin_id: checkin.id,
+        link_id: link.id,
+        occurrence_date: checkin.occurrence_date,
+        display_name: checkin.display_name,
+        ...(checkin.member_id ? { member_id: checkin.member_id } : {}),
+      },
+    });
+    return this.overview(link.topic, checkin.occurrence_date);
+  }
+
   /**
    * A meeting record with its day's check-ins folded in, before it is saved. Called by the
    * service's upsertMeeting, which is how check-ins made before the record existed reach it.
@@ -1213,4 +1279,15 @@ export function upcomingMeetings(
     });
   }
   return found;
+}
+
+/**
+ * Whether somebody who is not a full member may be suggested once they have come. Only a type that
+ * says "portal account" counts. Half the roster has no type at all, so a blank one passes for the
+ * lab's own people, but not for an outside collaborator, who may be an interviewee or a relative.
+ */
+function mayBeSuggestedAfterComing(member: AdminBotLabMember): boolean {
+  return member.member_type?.trim()
+    ? adminBotHasPortalAccess(member.member_type) === true
+    : member.privilege_level !== "external_collaborator";
 }

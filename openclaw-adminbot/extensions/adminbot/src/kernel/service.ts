@@ -967,6 +967,7 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[];
   /** Attribute a check-in to a member; a duplicate of that member's own row is dropped. */
   mapMeetingCheckin(id: string, memberId: string): boolean;
+  deleteMeetingCheckin(id: string): boolean;
   hasAttachedMeetingArtifact(fileId: string): boolean;
   recordMeetingArtifact(record: AdminBotMeetingArtifactRecord): void;
   /**

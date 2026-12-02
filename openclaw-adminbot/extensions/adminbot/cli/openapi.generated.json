@@ -17983,6 +17983,9 @@
                               "meeting.attendance_updated",
                               "meeting_checkin.link_saved",
                               "meeting_checkin.mapped",
+                              "meeting_checkin.deleted",
+                              "meeting_checkin.exception_set",
+                              "meeting_checkin.exception_cleared",
                               "meeting_attendance.nudged",
                               "meeting.deleted",
                               "slack.channel_naming_checked",
@@ -18215,6 +18218,52 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/{meeting_checkins_id}": {
+      "delete": {
+        "operationId": "delete-meeting-checkins-by-meeting-checkins-id",
+        "summary": "DELETE /meeting-checkins/{meeting_checkins_id}",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "meeting_checkins_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
             }
           }
         ],
@@ -39445,6 +39494,7 @@
               "meeting.attendance_updated",
               "meeting_checkin.link_saved",
               "meeting_checkin.mapped",
+              "meeting_checkin.deleted",
               "meeting_checkin.exception_set",
               "meeting_checkin.exception_cleared",
               "meeting_attendance.nudged",

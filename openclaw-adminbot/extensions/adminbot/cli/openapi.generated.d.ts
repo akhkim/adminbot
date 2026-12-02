@@ -2729,6 +2729,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/meeting-checkins/{meeting_checkins_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /meeting-checkins/{meeting_checkins_id} */
+    delete: operations["delete-meeting-checkins-by-meeting-checkins-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/meeting-checkins/{meeting_checkins_id}/member": {
     parameters: {
       query?: never;
@@ -6425,6 +6442,7 @@ export interface components {
         | "meeting.attendance_updated"
         | "meeting_checkin.link_saved"
         | "meeting_checkin.mapped"
+        | "meeting_checkin.deleted"
         | "meeting_checkin.exception_set"
         | "meeting_checkin.exception_cleared"
         | "meeting_attendance.nudged"
@@ -22789,6 +22807,9 @@ export interface operations {
                 | "meeting.attendance_updated"
                 | "meeting_checkin.link_saved"
                 | "meeting_checkin.mapped"
+                | "meeting_checkin.deleted"
+                | "meeting_checkin.exception_set"
+                | "meeting_checkin.exception_cleared"
                 | "meeting_attendance.nudged"
                 | "meeting.deleted"
                 | "slack.channel_naming_checked"
@@ -22925,6 +22946,39 @@ export interface operations {
       };
       header?: never;
       path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-meeting-checkins-by-meeting-checkins-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meeting_checkins_id: string;
+      };
       cookie?: never;
     };
     requestBody?: never;

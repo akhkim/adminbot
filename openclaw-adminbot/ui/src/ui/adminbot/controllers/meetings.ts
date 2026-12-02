@@ -17,6 +17,7 @@ import {
   fetchMeetingCheckinSeries,
   fetchMeetingCheckins,
   clearMeetingCheckinException,
+  deleteMeetingCheckin,
   mapMeetingCheckin,
   saveMeetingCheckinLink,
   setMeetingCheckinException,
@@ -508,14 +509,38 @@ export async function mapAdminBotMeetingCheckin(
   checkinId: string,
   memberId: string,
 ): Promise<void> {
+  if (memberId) {
+    await changeCheckin(host, topic, "Could not map that name.", (token, baseUrl) =>
+      mapMeetingCheckin(checkinId, memberId, token, baseUrl),
+    );
+  }
+}
+
+/** Remove a junk or mistaken check-in; the reply is the day's refreshed list. */
+export async function deleteAdminBotMeetingCheckin(
+  host: AdminBotHost,
+  topic: string,
+  checkinId: string,
+): Promise<void> {
+  await changeCheckin(host, topic, "Could not remove that check-in.", (token, baseUrl) =>
+    deleteMeetingCheckin(checkinId, token, baseUrl),
+  );
+}
+
+async function changeCheckin(
+  host: AdminBotHost,
+  topic: string,
+  fallback: string,
+  call: (sessionToken: string, baseUrl: string) => ReturnType<typeof mapMeetingCheckin>,
+): Promise<void> {
   const stored = loadStoredMemberSession();
-  if (!stored || !memberId) {
+  if (!stored) {
     return;
   }
   const held = host.adminBotMeetingCheckins?.[topic];
   setCheckins(host, topic, { ...held, busy: true, error: undefined });
   const baseUrl = resolveAdminBotBaseUrl(host.settings);
-  const result = await mapMeetingCheckin(checkinId, memberId, stored.sessionToken, baseUrl);
+  const result = await call(stored.sessionToken, baseUrl);
   if (!sameSession(stored.sessionToken)) {
     return;
   }
@@ -524,7 +549,7 @@ export async function mapAdminBotMeetingCheckin(
     topic,
     result.ok
       ? { overview: result.value }
-      : { ...held, error: failureText(result, "Could not map that name.", baseUrl) },
+      : { ...held, error: failureText(result, fallback, baseUrl) },
   );
 }
 

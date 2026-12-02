@@ -553,6 +553,20 @@ export function mapMeetingCheckin(
   );
 }
 
+/** Remove a check-in that should not be there; answers the day's refreshed overview. */
+export function deleteMeetingCheckin(
+  checkinId: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins/${encodeURIComponent(checkinId)}`,
+    "DELETE",
+    sessionToken,
+  );
+}
+
 /** Move one meeting (day, time, Zoom room) or cancel it; answers the series' refreshed overview. */
 export function setMeetingCheckinException(
   input: MeetingCheckinExceptionInput,

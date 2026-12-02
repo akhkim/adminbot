@@ -11,6 +11,7 @@ import {
   loadAdminBotMeetingCheckinBoard,
   loadAdminBotMeetingCheckins,
   loadAdminBotMeetingRoster,
+  deleteAdminBotMeetingCheckin,
   mapAdminBotMeetingCheckin,
   saveAdminBotMeetingCheckinLink,
   setAdminBotMeetingCheckinException,
@@ -82,6 +83,11 @@ export function renderMeetingsSurface(state: AppViewState, scope: AdminBotSurfac
                     occurrenceDate,
                     input,
                   ).finally(() => requestHostUpdate?.());
+                },
+                onDelete: (topic: string, checkinId: string) => {
+                  void deleteAdminBotMeetingCheckin(state, topic, checkinId).finally(() =>
+                    requestHostUpdate?.(),
+                  );
                 },
                 onMap: (topic: string, checkinId: string, memberId: string) => {
                   void mapAdminBotMeetingCheckin(state, topic, checkinId, memberId).finally(() =>

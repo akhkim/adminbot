@@ -5,6 +5,9 @@
 # reads them. Each parameter /adminbot/<NAME> becomes NAME=<value> in the 0600 env file, replacing
 # an existing line or appending one; keys not in Parameter Store are left alone, so the template's
 # non-secret settings survive. Values travel over a pipe, never argv, and are never printed.
+#
+# ADMINBOT_TRUST_PROXY=1 is added when neither sets it: the service listens on loopback behind
+# cloudflared, and without it every visitor has the tunnel's address and shares one rate limit.
 set -euo pipefail
 export PATH=$HOME/.local/bin:$PATH
 
@@ -106,6 +109,7 @@ aws ssm get-parameters-by-path --region "$REGION" --path "$PREFIX" --recursive -
     });
     if (out.at(-1) === "") out.pop();
     for (const [key, value] of updates) if (!seen.has(key)) out.push(`${key}=${value}`);
+    if (!out.some((line) => line.startsWith("ADMINBOT_TRUST_PROXY="))) out.push("ADMINBOT_TRUST_PROXY=1");
     const tmp = `${file}.tmp`;
     fs.writeFileSync(tmp, `${out.join("\n")}\n`, { mode: 0o600 });
     fs.renameSync(tmp, file);

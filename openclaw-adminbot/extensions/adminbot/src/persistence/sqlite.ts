@@ -143,6 +143,7 @@ import {
   saveLocationShare,
 } from "./location-shares.js";
 import {
+  deleteMeetingCheckin,
   ensureMeetingCheckinSchema,
   getMeetingCheckin,
   getMeetingCheckinLink,
@@ -2892,6 +2893,9 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   }
   getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined {
     return getMeetingCheckin(this.db, id);
+  }
+  deleteMeetingCheckin(id: string): boolean {
+    return deleteMeetingCheckin(this.db, id);
   }
   mapMeetingCheckin(id: string, memberId: string): boolean {
     return mapMeetingCheckin(this.db, id, memberId);

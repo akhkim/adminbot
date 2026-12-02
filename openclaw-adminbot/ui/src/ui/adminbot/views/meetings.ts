@@ -100,6 +100,8 @@ export type AdminBotMeetingsProps = {
     onLoad: (topic: string) => void;
     onSaveLink: (input: MeetingCheckinLinkInput) => void;
     onMap: (topic: string, checkinId: string, memberId: string) => void;
+    /** Remove a check-in: the page is public, so a junk name can land on the list. */
+    onDelete: (topic: string, checkinId: string) => void;
     /** Move or cancel one meeting; without `input`, put it back on its usual day and time. */
     onException: (topic: string, occurrenceDate: string, input?: MeetingCheckinShift) => void;
   };
@@ -880,8 +882,9 @@ function renderCheckinRow(
   const matched = checkin.member_id
     ? props.members.find((entry) => entry.id === checkin.member_id)
     : undefined;
+  const name = matched?.name ?? checkin.display_name;
   return html`<li class="meetings__checkin-row" data-testid="meetings-checkin-row">
-    <span class="meetings__checkin-name">${matched?.name ?? checkin.display_name}</span>
+    <span class="meetings__checkin-name">${name}</span>
     <span class="muted">${time} · ${status}</span>
     ${checkin.member_id
       ? nothing
@@ -910,6 +913,20 @@ function renderCheckinRow(
             ${t("adminbotMeetings.checkin.map")}
           </button>
         </form>`}
+    <button
+      class="meetings__checkin-remove"
+      type="button"
+      data-testid="meetings-checkin-remove"
+      aria-label=${t("adminbotMeetings.checkin.removeLabel", { name })}
+      ?disabled=${busy}
+      @click=${() => {
+        if (window.confirm(t("adminbotMeetings.checkin.removeConfirm", { name }))) {
+          checkins.onDelete(topic, checkin.id);
+        }
+      }}
+    >
+      ${t("adminbotMeetings.checkin.remove")}
+    </button>
   </li>`;
 }
 

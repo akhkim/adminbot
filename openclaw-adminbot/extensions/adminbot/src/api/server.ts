@@ -109,9 +109,9 @@ import {
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
+import { MEETING_CHECKIN_PREFIX } from "./meeting-checkin-page.js";
 import {
   createMeetingCheckinLimiter,
-  MEETING_CHECKIN_PREFIX,
   serveMeetingCheckin,
 } from "./server.meeting-checkin.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";

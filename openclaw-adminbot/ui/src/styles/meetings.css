@@ -245,6 +245,32 @@
   margin-left: auto;
 }
 
+/* Quiet until the row is pointed at or tabbed into; always there on touch, which has no hover. */
+.meetings__checkin-remove {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--control-ui-text-sm);
+  cursor: pointer;
+}
+
+.meetings__checkin-map + .meetings__checkin-remove {
+  margin-left: 0;
+}
+
+.meetings__checkin-remove:hover {
+  color: var(--danger);
+}
+
+@media (hover: hover) {
+  .meetings__checkin-row:not(:hover, :focus-within) .meetings__checkin-remove {
+    opacity: 0;
+  }
+}
+
 .meetings__checkin-edit {
   margin-top: var(--space-3);
 }
