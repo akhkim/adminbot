@@ -148,9 +148,11 @@ def people_style_requests(properties, values, fields):
             'fields': 'userEnteredFormat.textFormat.fontSize,userEnteredFormat.textFormat.foregroundColor'}})
     link_style = {'underline': True, 'foregroundColor': {'red': .12, 'green': .34, 'blue': .67}}
     for index, field in enumerate(fields):
+        folder_column = field == 'one_on_one_folder_url'
         requests.append({'updateDimensionProperties': {'range': {'sheetId': sid, 'dimension': 'COLUMNS',
-            'startIndex': index, 'endIndex': index + 1}, 'properties': {'pixelSize': PEOPLE_WIDTHS.get(field, 140)},
-            'fields': 'pixelSize'}})
+            'startIndex': index, 'endIndex': index + 1}, 'properties': {
+                'pixelSize': PEOPLE_WIDTHS.get(field, 140), **({'hiddenByUser': False} if folder_column else {})},
+            'fields': 'pixelSize,hiddenByUser' if folder_column else 'pixelSize'}})
         if field in PEOPLE_URLS + PEOPLE_EMAILS + ('openreview_id', 'whatsapp'):
             # Every row is rewritten, so a link never stays on a cell after its person moved rows.
             targets = [whatsapp_link(str(row[index])) if field == 'whatsapp' else people_link(field, str(row[index]))
