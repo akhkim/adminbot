@@ -1827,6 +1827,25 @@ describe("book meeting", () => {
 });
 
 describe("recommendation letter Guidebook guidance", () => {
+  it.each(["not_yet", "frozen"] as const)(
+    "opens letter eligibility for %s by default",
+    (status) => {
+      const { container } = drawLetters({
+        lettersEligibility: {
+          value: { member_id: "m-alpha", status } as RecLetterAdvisoryProps["value"],
+          loading: false,
+          error: null,
+        },
+      });
+      const fold = container.querySelector<HTMLDetailsElement>(
+        "[data-testid='logistics-eligibility-fold']",
+      );
+      expect(fold?.open).toBe(true);
+      fold!.open = false;
+      expect(fold?.open).toBe(false);
+    },
+  );
+
   it("requires email confirmation again when resubmitting or discarding", () => {
     const drawn = drawLetters({ editing: true });
     const confirmation = drawn.container.querySelector<HTMLInputElement>(
@@ -1852,9 +1871,8 @@ describe("recommendation letter Guidebook guidance", () => {
         "[data-testid='logistics-letters-guide']",
       )!;
       expect(guide).not.toBeNull();
-      // Folded away by default: the checklist is for the first request, not every one after it.
       expect(guide.tagName).toBe("DETAILS");
-      expect((guide as HTMLDetailsElement).open).toBe(false);
+      expect((guide as HTMLDetailsElement).open).toBe(true);
       expect(guide.textContent).toContain("grad_app_[yourname]");
       expect(guide.textContent).toContain("earliest deadline");
       expect(guide.textContent).toContain("Statement of Purpose");
