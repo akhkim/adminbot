@@ -143,6 +143,7 @@ print('PASS: PeopleList sorts active first, then joined month, undated rows by r
 # Direct database export must include new members and aggregate only explicit IDs.
 c.execute('INSERT INTO adminbot_lab_members VALUES (?,?)', ('new', json.dumps({
     'id': 'new', 'name': 'New person', 'joined_month': '2026-09', 'annotation_languages': 'English, Hindi',
+    'one_on_one_folder_url': 'https://drive.google.com/drive/folders/synthetic-folder-id-123456789',
     'avatar_url': 'data:image/png;base64,' + 'x' * 50000,
     'onboarding': {'steps': [{'id': 'a'}, {'id': 'b'}], 'completed': [{'id': 'a'}],
                    'remaining': [{'id': 'b'}], 'current_step': {'id': 'b'}}})))
@@ -227,6 +228,13 @@ written = [c['columnName'] for c in people_table['columnProperties']]
 assert written[0] == 'Name' and written[people_headers.index('whatsapp')] == 'WhatsApp'
 assert len(written) == len(set(written)) == len(people_headers)
 assert refresh.sheet_values('PeopleList', direct['data'][0]['values'])[0] == written
+folder_index = people_headers.index('one_on_one_folder_url')
+display_rows = refresh.sheet_values('PeopleList', direct['data'][0]['values'])
+assert display_rows[1][folder_index] == 'Open folder'
+assert direct['data'][0]['values'][1][folder_index] == 'https://drive.google.com/drive/folders/synthetic-folder-id-123456789'
+folder_links = [r['updateCells'] for r in requests if r.get('updateCells', {}).get('range', {}).get('startColumnIndex') == folder_index
+                and r['updateCells'].get('fields') == 'textFormatRuns']
+assert folder_links[0]['rows'][0]['values'][0]['textFormatRuns'][0]['format']['link']['uri'] == direct['data'][0]['values'][1][folder_index]
 assert direct['data'][0]['values'][0] == people_headers  # the batch keeps field names
 assert refresh.whatsapp_link('+1 (416) 555-0100') == 'https://wa.me/14165550100'
 assert refresh.whatsapp_link('ask me') is None and refresh.whatsapp_link('4165550100') is None
