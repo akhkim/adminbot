@@ -169,6 +169,7 @@ new = next(row for row in rows if row['id'] == 'new')
 assert len(columns) == len(set(columns)) == len(exporter.PEOPLE_COLUMNS)
 # The 1:1 Drive folder is exported on request (2026-11-26); the folders keep their own Drive sharing.
 assert "one_on_one_folder_url" in columns
+assert columns[:2] == ['name', 'one_on_one_folder_url']
 assert {"preferred_name", "birthday"} <= set(columns) and "slack_active" not in columns
 assert columns[:len(exporter.PEOPLE_PRIORITY)] == list(exporter.PEOPLE_PRIORITY)
 assert len(rows) == 2
