@@ -640,6 +640,41 @@ describe("meeting check-in link", () => {
     expect((await from("203.0.113.8", "Another Visitor")).status).toBe(200);
   });
 
+  it("signs in and checks in through the HTTPS tunnel host", async () => {
+    const lab = await startLab({ trustProxyHeaders: true });
+    const link = await createLink(lab);
+    const tunnelHeaders = {
+      // Node fetch fixes Host to the URL authority, so emulate the public host with the
+      // forwarded header. The origin helper also accepts the Host cloudflared preserves.
+      "X-Forwarded-Host": "admin.example.org",
+      "X-Forwarded-Proto": "https",
+      "CF-Connecting-IP": "203.0.113.7",
+      Origin: "https://admin.example.org",
+    };
+    const login = await fetch(`${lab.baseUrl}/auth/login`, {
+      method: "POST",
+      headers: { ...tunnelHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "ada@cs.toronto.edu", password: PASSWORD }),
+    });
+    expect(login.status).toBe(200);
+    const cookie = login.headers.get("set-cookie");
+    expect(cookie).toContain("; Secure");
+    expect(cookie).toContain("HttpOnly; SameSite=Lax");
+
+    const response = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: {
+        ...tunnelHeaders,
+        "Content-Type": "application/x-www-form-urlencoded",
+        Cookie: cookie!.split(";")[0]!,
+      },
+      body: "as=account",
+    });
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Checked in with your AdminBot account");
+    expect((await overview(lab)).checkins[0]?.member_id).toBe("ada");
+  });
+
   it("drafts a link for every series, creates them in one go, and summarizes attendance", async () => {
     const lab = await startLab();
     const record = (id: string, topic: string, startedAt: string) => {

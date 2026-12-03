@@ -46445,6 +46445,9 @@
               "email",
               "account"
             ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/AdminBotMeetingCheckinLocation"
           }
         },
         "required": [
@@ -46454,6 +46457,26 @@
           "display_name",
           "status",
           "checked_in_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinLocation": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "accuracy_m": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "accuracy_m"
         ],
         "additionalProperties": true
       },

@@ -8591,6 +8591,14 @@ export interface components {
       checked_in_at: string;
       /** @enum {string} */
       via?: "name" | "email" | "account";
+      location?: components["schemas"]["AdminBotMeetingCheckinLocation"];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinLocation: {
+      latitude: number;
+      longitude: number;
+      accuracy_m: number;
     } & {
       [key: string]: unknown;
     };
