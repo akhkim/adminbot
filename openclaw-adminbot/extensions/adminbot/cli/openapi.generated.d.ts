@@ -22519,6 +22519,19 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Server response */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            names: unknown[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
       429: {
         headers: {
           [name: string]: unknown;

@@ -17596,6 +17596,28 @@
         ],
         "security": [],
         "responses": {
+          "401": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "names": {
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    }
+                  },
+                  "required": [
+                    "names"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "429": {
             "description": "Server response",
             "content": {

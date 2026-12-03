@@ -3,8 +3,8 @@
 // Anybody holding the link may open it, so it is answered before the normal auth gate and before
 // the CORS gate -- a form posted from this very page carries this service's own Origin, which is
 // not necessarily one of the Control UI origins the gate admits. Nothing here is readable
-// cross-site: a POST answers with a confirmation page (no CORS headers), and a name lookup returns
-// only expected members while check-in is open. Only a valid session can credit a roster member.
+// cross-site: a POST answers with a confirmation page (no CORS headers), and name lookups require
+// a member session. Only a valid session can credit a roster member.
 //
 // What somebody typed is shown back as typed, never as the roster has it, and a repeat check-in does
 // not say when the first one was. Typed identities never credit a roster member.
@@ -257,8 +257,13 @@ export async function serveMeetingCheckin(
       sendJson(res, 429, { error: { message: "Too many lookups." } });
       return true;
     }
-    const result = checkins.nameSuggestions(token, url.searchParams.get("q") ?? "");
     res.setHeader("Cache-Control", "no-store");
+    // A meeting URL is easy to forward. Do not let its holder enumerate the member roster.
+    if (!(await whoIs(req))) {
+      sendJson(res, 401, { names: [] });
+      return true;
+    }
+    const result = checkins.nameSuggestions(token, url.searchParams.get("q") ?? "");
     sendJson(res, result.ok ? 200 : result.status, result.ok ? result.payload : { names: [] });
     return true;
   }

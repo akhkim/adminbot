@@ -524,11 +524,16 @@ describe("meeting check-in link", () => {
     expect(offWeek).toContain("Monday 14 Dec");
   });
 
-  it("suggests expected members only while check-in is open", async () => {
+  it("suggests expected members only to a signed-in member while check-in is open", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
+    const anonymous = await fetch(`${lab.baseUrl}/m/${link.id}/names?q=lov`);
+    expect(anonymous.status).toBe(401);
+    expect(await anonymous.json()).toEqual({ names: [] });
     const suggest = async (q: string): Promise<string[]> => {
-      const response = await fetch(`${lab.baseUrl}/m/${link.id}/names?q=${q}`);
+      const response = await fetch(`${lab.baseUrl}/m/${link.id}/names?q=${q}`, {
+        headers: { Cookie: `adminbot_session=${lab.tokens.ada}` },
+      });
       expect(response.status).toBe(200);
       return ((await response.json()) as { names: string[] }).names;
     };
@@ -541,7 +546,13 @@ describe("meeting check-in link", () => {
     lab.clock.at = MEETING_START + minutes(24 * 60);
     expect(await suggest("lov")).toEqual([]);
 
-    expect((await fetch(`${lab.baseUrl}/m/NoSuchLink/names?q=ada`)).status).toBe(404);
+    expect(
+      (
+        await fetch(`${lab.baseUrl}/m/NoSuchLink/names?q=ada`, {
+          headers: { Cookie: `adminbot_session=${lab.tokens.ada}` },
+        })
+      ).status,
+    ).toBe(404);
     expect((await fetch(`${lab.baseUrl}/m/NoSuchLink`)).status).toBe(404);
   });
 
