@@ -69,7 +69,7 @@ const PAGES = [
     "member (queues: admin)",
     /^\/logistics/u,
   ],
-  ["Meetings", "/meetings", "member", /^\/(meetings|lab\/meetings|slides)/u],
+  ["Meetings", "/meetings", "member", /^\/(meetings|meeting-checkins|lab\/meetings|slides|m\/)/u],
   ["Workshop nudges", "/workshop-nudges", "admin", /^\/workshop-nudges/u],
   ["Mailing list", "/mailing-list", "admin", /^\/papers\/(mailing-list|outreach)/u],
   [

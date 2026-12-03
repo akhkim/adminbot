@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { CheckinCalendarReader } from "../connectors/calendar-checkin.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
@@ -197,6 +198,11 @@ import type { LabHelpInterest } from "../contracts/lab-sharing-interest.js";
 import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
+import type {
+  AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinCalendarReport,
+  AdminBotMeetingCheckinLink,
+} from "../contracts/meeting-checkins.js";
 import {
   findDuplicateMembers,
   absorbedIdentity,
@@ -587,6 +593,11 @@ import {
   type AdminBotTalkMaterialsView,
 } from "../workflows/papers/talk-materials.js";
 import { PaperTableSnapshot, type PaperRowReader } from "./paper-table-snapshot.js";
+import {
+  currentPracticeActor,
+  PRACTICE_NOT_SENT_REASON,
+  practicePayloadPreview,
+} from "./practice-mode.js";
 import { cleanRunMetrics } from "./run-metrics.js";
 import {
   enforceActiveChannels,
@@ -617,11 +628,6 @@ import {
 import { reconcileCameraReadyCalendar } from "./service.camera-ready.js";
 import { beginCollaboratorChatExecution } from "./service.collaborator-chats.js";
 import {
-  currentPracticeActor,
-  PRACTICE_NOT_SENT_REASON,
-  practicePayloadPreview,
-} from "./practice-mode.js";
-import {
   recommendationDirectory,
   previewRecommendation,
   sendRecommendation,
@@ -630,6 +636,8 @@ import { LabSharingInvites } from "./service.lab-sharing-invites.js";
 import { LabSharingService } from "./service.lab-sharing.js";
 import { LabTravelService } from "./service.lab-travel.js";
 import { inviteLocalLunches } from "./service.local-lunches.js";
+import { checkinNoteWriteError, syncCheckinCalendar } from "./service.meeting-checkin-calendar.js";
+import { MeetingCheckinService } from "./service.meeting-checkins.js";
 import { type IntroRunResult, MeetupService } from "./service.meetups.js";
 import {
   paperImpactSlotWrite,
@@ -948,6 +956,21 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   deleteMeeting(meetingId: string): boolean;
   /** Changes on every meeting write, like paperVersion. */
   meetingVersion?(): string;
+  /** Meeting check-in links and check-ins. See persistence/meeting-checkins.ts. */
+  saveMeetingCheckinLink(link: AdminBotMeetingCheckinLink): void;
+  getMeetingCheckinLink(id: string): AdminBotMeetingCheckinLink | undefined;
+  getMeetingCheckinLinkBySeries(seriesKey: string): AdminBotMeetingCheckinLink | undefined;
+  /** False when `personKey` already checked in on that link that day. */
+  insertMeetingCheckin(checkin: AdminBotMeetingCheckin, personKey: string): boolean;
+  /** One day's check-ins, earliest first. */
+  listMeetingCheckins(linkId: string, occurrenceDate: string): AdminBotMeetingCheckin[];
+  getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined;
+  listMeetingCheckinLinks(): AdminBotMeetingCheckinLink[];
+  /** Every check-in on a link from `fromDate` (YYYY-MM-DD) on, oldest first. */
+  listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[];
+  /** Attribute a check-in to a member; a duplicate of that member's own row is dropped. */
+  mapMeetingCheckin(id: string, memberId: string): boolean;
+  deleteMeetingCheckin(id: string): boolean;
   hasAttachedMeetingArtifact(fileId: string): boolean;
   recordMeetingArtifact(record: AdminBotMeetingArtifactRecord): void;
   /**
@@ -1461,6 +1484,9 @@ const DEFAULT_ACTION_POLICIES = {
   // an admin says yes before that happens. The admin-driven onboarding paths approve it on the
   // click that started them; the weekly sweep leaves it in Pending Actions.
   "calendar.revoke_lab_calendar": approvalPolicy("T3", ["admin"]),
+  // Every guest reads it, so the tier of any other calendar write. The hourly check-in pass approves
+  // its own under a standing policy (service.meeting-checkin-calendar.ts).
+  "calendar.set_checkin_note": approvalPolicy("T3", ["admin"]),
   "calendar.grant_lab_calendar": approvalPolicy("T3", ["admin"]),
   "calendar.reschedule": approvalPolicy("T3", ["admin"]),
   "calendar.cancel": approvalPolicy("T3", ["admin"]),
@@ -3373,7 +3399,11 @@ export class AdminBotService {
       return { ok: true, status: 200, payload: result };
     }
     const membershipError = proposal.type.startsWith("calendar.")
-      ? calendarMembershipWriteError(proposal, this.store.listLabMembers(), resolveLabCalendar().id)
+      ? (calendarMembershipWriteError(
+          proposal,
+          this.store.listLabMembers(),
+          resolveLabCalendar().id,
+        ) ?? checkinNoteWriteError(proposal, this.store, resolveLabCalendar().id))
       : undefined;
     if (membershipError) {
       return this.executionFailure(proposal, membershipError.status, membershipError.message);
@@ -3985,7 +4015,9 @@ export class AdminBotService {
         member_id: memberId,
         enabled: next.enabled,
         allow_self_toggle: next.allow_self_toggle,
-        ...(before ? { was: { enabled: before.enabled, allow_self_toggle: before.allow_self_toggle } } : {}),
+        ...(before
+          ? { was: { enabled: before.enabled, allow_self_toggle: before.allow_self_toggle } }
+          : {}),
       },
     });
     return next;
@@ -4000,16 +4032,18 @@ export class AdminBotService {
   practiceLog(memberId: string, limit = 200): AdminBotAuditEvent[] {
     // By type, which the stores answer from an index, rather than a scan of the whole log.
     const since = new Date(0).toISOString();
-    return [
-      ...this.store.listAuditEventsSince("practice.blocked", since),
-      ...this.store.listAuditEventsSince("execution.practice", since),
-    ]
-      .filter((event) => event.actor === memberId)
-      // The stores list oldest first; reversing before the stable sort keeps rows written in the
-      // same millisecond newest first too.
-      .reverse()
-      .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
-      .slice(0, limit);
+    return (
+      [
+        ...this.store.listAuditEventsSince("practice.blocked", since),
+        ...this.store.listAuditEventsSince("execution.practice", since),
+      ]
+        .filter((event) => event.actor === memberId)
+        // The stores list oldest first; reversing before the stable sort keeps rows written in the
+        // same millisecond newest first too.
+        .reverse()
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+        .slice(0, limit)
+    );
   }
 
   /** The member the settings name as the lab's PI, or undefined when none is set. */
@@ -7539,6 +7573,49 @@ export class AdminBotService {
     return new LabSharingService(this.store, (member, paper) =>
       this.memberOwnsPaper(member, paper),
     );
+  }
+
+  /** The meeting check-in link (kernel/service.meeting-checkins.ts). */
+  meetingCheckins() {
+    return new MeetingCheckinService(
+      this.store,
+      (event) => this.recordAudit(event),
+      this.options.now,
+      () => this.resolveSettings().meeting_minimum_minutes ?? 0,
+    );
+  }
+
+  private checkinCalendarSync: Promise<AdminBotMeetingCheckinCalendarReport> | undefined;
+  private checkinCalendarReport: AdminBotMeetingCheckinCalendarReport | undefined;
+
+  /** One pass over the lab calendar's check-in links; a second caller joins the one running. */
+  syncMeetingCheckinCalendar(
+    read: CheckinCalendarReader,
+    probe: (url: string) => Promise<boolean>,
+  ): Promise<AdminBotMeetingCheckinCalendarReport> {
+    this.checkinCalendarSync ??= syncCheckinCalendar({
+      service: this,
+      store: this.store,
+      audit: (event) => this.recordAudit(event),
+      now: this.options.now ?? (() => new Date()),
+      calendarId: resolveLabCalendar().id,
+      read,
+      probe,
+      previous: this.checkinCalendarReport,
+    })
+      .then((report) => {
+        this.checkinCalendarReport = report;
+        return report;
+      })
+      .finally(() => {
+        this.checkinCalendarSync = undefined;
+      });
+    return this.checkinCalendarSync;
+  }
+
+  /** What the last pass found; undefined until the first one after a start. */
+  meetingCheckinCalendarReport(): AdminBotMeetingCheckinCalendarReport | undefined {
+    return this.checkinCalendarReport;
   }
 
   /** The member Travel tab: conference RSVPs, trips and the opt-in location sharing. */
@@ -11951,10 +12028,10 @@ export class AdminBotService {
     const startedAt = unchangedHistoricalDate
       ? input.started_at
       : normalizedMeetingStartedAt(input.started_at)!;
-    const stored = mergeMeeting(
-      existing,
-      { ...input, started_at: startedAt },
-      new Date().toISOString(),
+    // Check-ins made through the series' link while people were joining ride along with every
+    // write, so a record filed after the meeting picks up who checked in before it existed.
+    const stored = this.meetingCheckins().foldIntoRecord(
+      mergeMeeting(existing, { ...input, started_at: startedAt }, new Date().toISOString()),
     );
     this.store.saveMeeting(stored);
     this.recordAudit({

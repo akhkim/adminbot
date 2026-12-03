@@ -811,6 +811,9 @@ export type AdminBotHost = {
   adminBotMeetingNudgeError?: string | null;
   adminBotMeetingNudgeResult?: MeetingAttendanceNudgeResult | null;
   adminBotMeetingRosters?: MeetingRosters;
+  // Admin-only: each series' check-in link (`/m/<id>`) and its latest day's check-ins.
+  adminBotMeetingCheckins?: import("../api/meetings.ts").MeetingCheckinEntries;
+  adminBotMeetingCheckinBoard?: import("../api/meetings.ts").MeetingCheckinBoard;
   // Whole records read on open; the summary roster carries list cells only (member-detail.ts).
   adminBotMemberDetails?: import("./member-detail.ts").AdminBotMemberDetails;
   adminBotDuplicatePairs?: import("./member-detail.ts").AdminBotDuplicatePairs;

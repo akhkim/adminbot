@@ -45,6 +45,7 @@ Website: `-` · Who: you
 | `get-auth-session`                 | GET `/auth/session`                 |
 | `get-openapi.json`                 | GET `/openapi.json`                 |
 | `get-root`                         | GET `/`                             |
+| `post-auth-checkin-code`           | POST `/auth/checkin-code`           |
 | `post-auth-email`                  | POST `/auth/email`                  |
 | `post-auth-impersonate-stop`       | POST `/auth/impersonate/stop`       |
 | `post-auth-impersonate`            | POST `/auth/impersonate`            |
@@ -330,20 +331,33 @@ Website: `/signatures, /rec-letters, /meeting-requests` · Who: member (queues: 
 
 Website: `/meetings` · Who: member
 
-| Operation ID                             | Route                                    |
-| ---------------------------------------- | ---------------------------------------- |
-| `delete-meetings-by-meetings-id`         | DELETE `/meetings/{meetings_id}`         |
-| `get-lab-meetings`                       | GET `/lab/meetings`                      |
-| `get-meetings-attendance-nudges`         | GET `/meetings/attendance-nudges`        |
-| `get-meetings-by-meetings-id`            | GET `/meetings/{meetings_id}`            |
-| `get-meetings-series`                    | GET `/meetings/series`                   |
-| `get-meetings`                           | GET `/meetings`                          |
-| `get-slides-working-groups-preview`      | GET `/slides/working-groups/preview`     |
-| `post-meetings-attendance-nudges`        | POST `/meetings/attendance-nudges`       |
-| `post-meetings-invite-membership-run`    | POST `/meetings/invite-membership/run`   |
-| `post-meetings`                          | POST `/meetings`                         |
-| `post-slides-working-groups-apply`       | POST `/slides/working-groups/apply`      |
-| `put-meetings-by-meetings-id-attendance` | PUT `/meetings/{meetings_id}/attendance` |
+| Operation ID                                         | Route                                                |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| `delete-meeting-checkins-by-meeting-checkins-id`     | DELETE `/meeting-checkins/{meeting_checkins_id}`     |
+| `delete-meeting-checkins-exceptions`                 | DELETE `/meeting-checkins/exceptions`                |
+| `delete-meetings-by-meetings-id`                     | DELETE `/meetings/{meetings_id}`                     |
+| `get-lab-meetings`                                   | GET `/lab/meetings`                                  |
+| `get-m-by-m-id-names`                                | GET `/m/{m_id}/names`                                |
+| `get-m-by-m-id`                                      | GET `/m/{m_id}`                                      |
+| `get-meeting-checkins-attendance`                    | GET `/meeting-checkins/attendance`                   |
+| `get-meeting-checkins-series`                        | GET `/meeting-checkins/series`                       |
+| `get-meeting-checkins`                               | GET `/meeting-checkins`                              |
+| `get-meetings-attendance-nudges`                     | GET `/meetings/attendance-nudges`                    |
+| `get-meetings-by-meetings-id`                        | GET `/meetings/{meetings_id}`                        |
+| `get-meetings-series`                                | GET `/meetings/series`                               |
+| `get-meetings`                                       | GET `/meetings`                                      |
+| `get-slides-working-groups-preview`                  | GET `/slides/working-groups/preview`                 |
+| `post-m-by-m-id`                                     | POST `/m/{m_id}`                                     |
+| `post-meeting-checkins-links-all`                    | POST `/meeting-checkins/links/all`                   |
+| `post-meeting-checkins-links`                        | POST `/meeting-checkins/links`                       |
+| `post-meeting-checkins-sync`                         | POST `/meeting-checkins/sync`                        |
+| `post-meetings-attendance-nudges`                    | POST `/meetings/attendance-nudges`                   |
+| `post-meetings-invite-membership-run`                | POST `/meetings/invite-membership/run`               |
+| `post-meetings`                                      | POST `/meetings`                                     |
+| `post-slides-working-groups-apply`                   | POST `/slides/working-groups/apply`                  |
+| `put-meeting-checkins-by-meeting-checkins-id-member` | PUT `/meeting-checkins/{meeting_checkins_id}/member` |
+| `put-meeting-checkins-exceptions`                    | PUT `/meeting-checkins/exceptions`                   |
+| `put-meetings-by-meetings-id-attendance`             | PUT `/meetings/{meetings_id}/attendance`             |
 
 ## Workshop nudges
 

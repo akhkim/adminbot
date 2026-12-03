@@ -35,6 +35,9 @@ export const adminBotActionTypes = [
   // skipping it or granting access with nobody having said yes.
   "calendar.grant_lab_calendar",
   "calendar.revoke_lab_calendar",
+  // Keeps a lab meeting's check-in link at the top of its invite. Its own type because it may only
+  // ever touch the description: no guest, time or place changes, and nobody is emailed.
+  "calendar.set_checkin_note",
   "calendar.reschedule",
   "calendar.cancel",
   "email.draft",
@@ -3095,6 +3098,16 @@ export type AdminBotAuditEvent = {
     | "meeting.recorded"
     | "meeting.updated"
     | "meeting.attendance_updated"
+    // The series' check-in link created or changed, and an admin saying who an unmatched name is.
+    // A check-in itself is not audited: it is a public write whose own row is the record.
+    | "meeting_checkin.link_saved"
+    | "meeting_checkin.mapped"
+    | "meeting_checkin.deleted"
+    // One meeting moved or cancelled (by an admin, or applied from the lab calendar), and undone.
+    | "meeting_checkin.exception_set"
+    | "meeting_checkin.exception_cleared"
+    | "meeting_checkin.calendar_synced"
+    | "meeting_checkin.calendar_unavailable"
     // One row per member per streak of missed meetings. Keyed on the meetings themselves rather
     // than on the day it ran, so a cron, a retry and an admin's button collapse into one message.
     | "meeting_attendance.nudged"
@@ -3339,9 +3352,14 @@ export type AdminBotLocationDrift = {
  * `video_snapshot` is a name the local vision model read off a gallery-view frame of the
  * recording. It sits above the transcript (it sees the people who never unmuted) and below the
  * participant report (it reads a rendered label, not an account, and a tile can be mislabeled).
+ *
+ * `checkin` is a name typed into the meeting's check-in link (contracts/meeting-checkins.ts). It
+ * sits above the vision model and below the participant report: a person said they were joining,
+ * but nothing says they stayed.
  */
 export type AdminBotMeetingAttendanceSource =
   | "participant_report"
+  | "checkin"
   | "video_snapshot"
   | "transcript"
   | "manual";

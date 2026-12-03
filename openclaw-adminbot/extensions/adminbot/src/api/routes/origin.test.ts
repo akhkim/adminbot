@@ -1,6 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import { describe, expect, it } from "vitest";
-import { remoteIp } from "./origin.js";
+import { isSameRequestOrigin, remoteIp } from "./origin.js";
 
 // Documentation-range addresses only (RFC 5737).
 function request(headers: Record<string, string | string[]>, peer = "127.0.0.1"): IncomingMessage {
@@ -33,5 +33,21 @@ describe("remoteIp", () => {
 
   it("falls back to the socket peer when the trusted headers are empty", () => {
     expect(remoteIp(request({ "x-forwarded-for": " , " }), true)).toBe("127.0.0.1");
+  });
+});
+
+describe("isSameRequestOrigin", () => {
+  it("accepts the public Host and HTTPS scheme supplied through a trusted tunnel", () => {
+    const origin = "https://admin.example.org";
+    const viaHost = request({ host: "admin.example.org", "x-forwarded-proto": "https" });
+    const viaForwardedHost = request({
+      host: "127.0.0.1:3000",
+      "x-forwarded-host": "admin.example.org",
+      "x-forwarded-proto": "https",
+    });
+    expect(isSameRequestOrigin(viaHost, origin, true)).toBe(true);
+    expect(isSameRequestOrigin(viaForwardedHost, origin, true)).toBe(true);
+    expect(isSameRequestOrigin(viaForwardedHost, origin, false)).toBe(false);
+    expect(isSameRequestOrigin(viaHost, "https://other.example.org", true)).toBe(false);
   });
 });

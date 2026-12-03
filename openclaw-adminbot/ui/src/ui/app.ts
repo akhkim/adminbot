@@ -380,6 +380,7 @@ export class OpenClawApp extends LitElement {
   @state() memberPasswordConfirm = "";
   @state() loginMode: LoginMode = "signin";
   @state() passwordResetToken = "";
+  @state() checkinReturn: import("./adminbot/auth/checkin-return.ts").CheckinReturn | null = null;
   @state() cliLoginOpen = false;
   @state() passwordResetSent = false;
   @state() passwordResetDone = false;

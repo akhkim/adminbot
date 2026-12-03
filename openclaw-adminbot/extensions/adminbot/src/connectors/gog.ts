@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import type { AdminBotDriveProbe } from "../contracts/drive-links.js";
 import type { AdminBotActionExecutor } from "../kernel/service.js";
+import { checkinCalendarReader, setCheckinNote } from "./calendar-checkin.js";
 import {
   calendarMembershipReader,
   removeFilteredCalendarAttendees,
@@ -319,6 +320,10 @@ export function createGogCalendarMembershipReader(env?: NodeJS.ProcessEnv) {
   return calendarMembershipReader(createGogCapture(env));
 }
 
+export function createGogCheckinCalendarReader(env?: NodeJS.ProcessEnv) {
+  return checkinCalendarReader(createGogCapture(env));
+}
+
 export function createGogAdminBotExecutor(
   options: GogAdminBotExecutorOptions = {},
 ): AdminBotActionExecutor {
@@ -353,6 +358,10 @@ export function createGogAdminBotExecutor(
           args[args.indexOf("--add-attendee") + 1] = missing.join(",");
           await run(args);
         }
+        return { handled: true };
+      }
+      if (proposal.type === "calendar.set_checkin_note") {
+        await setCheckinNote(requirePayload(proposal), capture, run);
         return { handled: true };
       }
       if (proposal.type === "calendar.revoke_lab_calendar") {

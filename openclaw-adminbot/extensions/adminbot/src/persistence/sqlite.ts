@@ -54,6 +54,10 @@ import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
 import type {
+  AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinLink,
+} from "../contracts/meeting-checkins.js";
+import type {
   AdminBotMemberRequest,
   AdminBotMemberRequestStatus,
 } from "../contracts/member-requests.js";
@@ -138,6 +142,19 @@ import {
   listLocationShares,
   saveLocationShare,
 } from "./location-shares.js";
+import {
+  deleteMeetingCheckin,
+  ensureMeetingCheckinSchema,
+  getMeetingCheckin,
+  getMeetingCheckinLink,
+  getMeetingCheckinLinkBySeries,
+  insertMeetingCheckin,
+  listMeetingCheckinLinks,
+  listMeetingCheckins,
+  listMeetingCheckinsSince,
+  mapMeetingCheckin,
+  saveMeetingCheckinLink,
+} from "./meeting-checkins.js";
 import { createMemberDraftStore } from "./member-drafts.js";
 import {
   ensureOpenReviewCitationCheckSchema,
@@ -1024,6 +1041,7 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
     ensureLabSharingSchema(this.db);
     ensureDirectorStatusSchema(this.db);
     ensureLocationShareSchema(this.db);
+    ensureMeetingCheckinSchema(this.db);
     ensureReferenceScanSchema(this.db);
     ensureOpenReviewCitationCheckSchema(this.db);
     ensurePaperAiTextCheckSchema(this.db);
@@ -2851,6 +2869,36 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   }
   deleteLocationShare(memberId: string): boolean {
     return deleteLocationShare(this.db, memberId);
+  }
+  saveMeetingCheckinLink(link: AdminBotMeetingCheckinLink): void {
+    saveMeetingCheckinLink(this.db, link);
+  }
+  getMeetingCheckinLink(id: string): AdminBotMeetingCheckinLink | undefined {
+    return getMeetingCheckinLink(this.db, id);
+  }
+  getMeetingCheckinLinkBySeries(seriesKey: string): AdminBotMeetingCheckinLink | undefined {
+    return getMeetingCheckinLinkBySeries(this.db, seriesKey);
+  }
+  insertMeetingCheckin(checkin: AdminBotMeetingCheckin, personKey: string): boolean {
+    return insertMeetingCheckin(this.db, checkin, personKey);
+  }
+  listMeetingCheckins(linkId: string, occurrenceDate: string): AdminBotMeetingCheckin[] {
+    return listMeetingCheckins(this.db, linkId, occurrenceDate);
+  }
+  listMeetingCheckinLinks(): AdminBotMeetingCheckinLink[] {
+    return listMeetingCheckinLinks(this.db);
+  }
+  listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[] {
+    return listMeetingCheckinsSince(this.db, linkId, fromDate);
+  }
+  getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined {
+    return getMeetingCheckin(this.db, id);
+  }
+  deleteMeetingCheckin(id: string): boolean {
+    return deleteMeetingCheckin(this.db, id);
+  }
+  mapMeetingCheckin(id: string, memberId: string): boolean {
+    return mapMeetingCheckin(this.db, id, memberId);
   }
   saveHelpRequest(request: LabHelpRequest): void {
     saveHelpRequest(this.db, request);
