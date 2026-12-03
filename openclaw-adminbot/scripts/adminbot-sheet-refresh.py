@@ -105,7 +105,7 @@ def column_group_requests(properties, start, end):
     ]
 
 
-def people_style_requests(properties, values, fields):
+def people_style_requests(properties, values, fields, source_values):
     """Sectioned, readable PeopleList: coloured section headers, clickable contacts, one [+] group for the rest.
 
     values carries the header labels; fields is the same columns as database field names.
@@ -156,7 +156,7 @@ def people_style_requests(properties, values, fields):
         if field in PEOPLE_URLS + PEOPLE_EMAILS + ('openreview_id', 'whatsapp'):
             # Every row is rewritten, so a link never stays on a cell after its person moved rows.
             targets = [whatsapp_link(str(row[index])) if field == 'whatsapp' else people_link(field, str(row[index]))
-                       for row in values[1:]]
+                       for row in source_values[1:]]
             requests.append({'updateCells': {'range': {**area, 'startRowIndex': 1, 'startColumnIndex': index,
                                                        'endColumnIndex': index + 1},
                 'rows': [{'values': [{'textFormatRuns': [{'startIndex': 0, 'format': {**link_style, 'link': {'uri': url}}}]
@@ -283,10 +283,13 @@ def write_link_problems(path, problems, timestamp):
 
 
 def sheet_values(title, values):
-    """The cells as written: PeopleList shows header labels in place of database field names."""
+    """The cells as written: PeopleList labels headers and keeps folder URLs behind short link text."""
     if title != 'PeopleList':
         return values
-    return [[exporter.people_label(field) for field in values[0]], *values[1:]]
+    folder = values[0].index('one_on_one_folder_url')
+    return [[exporter.people_label(field) for field in values[0]],
+            *[[('Open folder' if index == folder and str(value).strip() else value)
+               for index, value in enumerate(row)] for row in values[1:]]]
 
 
 def refresh_requests(batch, properties):
@@ -398,7 +401,7 @@ def refresh_requests(batch, properties):
             if grid['columnCount'] > len(headers):
                 requests.append({'repeatCell': {'range': {'sheetId': sid, 'startRowIndex': 0, 'endRowIndex': 1,
                     'startColumnIndex': len(headers)}, 'cell': {}, 'fields': 'userEnteredValue,userEnteredFormat,note'}})
-            requests.extend(people_style_requests(p, values, field_names))
+            requests.extend(people_style_requests(p, values, field_names, item['values']))
         if title == 'PaperList':
             requests.extend(paper_style_requests(p, values, batch['paperLinks'], batch.get('statusCounts')))
     return requests
