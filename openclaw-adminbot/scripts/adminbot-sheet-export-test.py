@@ -169,6 +169,7 @@ new = next(row for row in rows if row['id'] == 'new')
 assert len(columns) == len(set(columns)) == len(exporter.PEOPLE_COLUMNS)
 # The 1:1 Drive folder is exported on request (2026-11-26); the folders keep their own Drive sharing.
 assert "one_on_one_folder_url" in columns
+assert columns[:2] == ['name', 'one_on_one_folder_url']
 assert {"preferred_name", "birthday"} <= set(columns) and "slack_active" not in columns
 assert columns[:len(exporter.PEOPLE_PRIORITY)] == list(exporter.PEOPLE_PRIORITY)
 assert len(rows) == 2
@@ -192,6 +193,9 @@ refresh_spec.loader.exec_module(refresh)
 properties = {title: {'sheetId': sid, 'gridProperties': {'rowCount': 1000, 'columnCount': 400}}
               for title, sid in [('PeopleList', 1), ('PaperList', 2)]}
 requests = refresh.refresh_requests(direct, properties)
+assert any(r.get('updateDimensionProperties', {}).get('range', {}).get('startIndex') == 1
+           and r['updateDimensionProperties']['properties'].get('hiddenByUser') is False
+           for r in requests)
 clears = [r['repeatCell'] for r in requests if r.get('repeatCell', {}).get('fields', '').startswith('userEnteredValue')]
 # Stale headers right of a narrower PeopleList are blanked, nothing inside the table.
 stale_headers = [c for c in clears if c['range'].get('endRowIndex') == 1]
