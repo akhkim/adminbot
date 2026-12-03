@@ -68,6 +68,9 @@ export function createGogMailThreadReader(
       "--max",
       String(MAX_MESSAGES),
       "--full",
+      // gog leaves to/cc out of its JSON without this, and replyCounterparty needs them to know
+      // whom AdminBot last wrote to.
+      "--include-recipients",
       "--results-only",
     ];
     return groupThreads(parseMessages(await capture(args), own));
@@ -153,15 +156,20 @@ export function groupThreads(messages: readonly MailMessage[]): MailThread[] {
 
 /**
  * Who a reply to this thread goes to: the other side of its last message. When AdminBot wrote
- * last, that is who it wrote to; otherwise it is who wrote. A Reply-To header is not consulted:
- * the sender sets it, and it is how a reply gets steered somewhere the admin did not mean.
+ * last, that is who it wrote to; otherwise it is who wrote. When AdminBot's last message carries
+ * no recipient (a gog that predates --include-recipients), it falls back to the latest outside
+ * writer. A Reply-To header is not consulted: the sender sets it, and it is how a reply gets
+ * steered somewhere the admin did not mean.
  */
 export function replyCounterparty(thread: MailThread): string | undefined {
   const last = thread.messages.at(-1);
   if (!last) {
     return undefined;
   }
-  return last.from_us ? last.to[0] : last.from || undefined;
+  if (!last.from_us) {
+    return last.from || undefined;
+  }
+  return last.to[0] ?? thread.messages.findLast((m) => !m.from_us && m.from)?.from;
 }
 
 function header(row: Record<string, unknown>, name: string): unknown {
