@@ -3,6 +3,7 @@ import type {
   AdminBotMemberOnboarding,
   AdminBotMemberOnboardingStep,
 } from "../../contracts/actions.js";
+import { labCalendarAddUrl } from "../calendar/lab-calendar.js";
 
 // Links that name this deployment's workspace -- the lab calendar, the PI's LinkedIn, the lab's X
 // account -- come from the environment rather than from the tracked checklist. Unset, the entry is
@@ -35,20 +36,39 @@ function buildOnboardingStepDefinitions(): Array<Omit<AdminBotMemberOnboardingSt
   return [
     {
       id: "calendar_invite",
-      label: "Lab calendar access",
+      label: "Add the lab calendar",
       category: "Getting started",
-      required: true,
+      // Optional because the checklist is the same for everyone and calendar access is not: only
+      // full members and major coauthors hold it (`belongsOnSurface`), and a required step is one
+      // the onboarding follow-up messages people about.
+      required: false,
       // Conditional on the same variable as the link below, and for a reason this lab has already
       // paid for: the claim used to be unconditional while the link was not, so a deployment with
       // no lab calendar configured told 155 members they had been added to a calendar that had
       // never heard of them, with no link to notice the absence by. A step that admits access is
       // still coming is worth far more than one that confidently states a falsehood.
       detail: process.env[LAB_EMAIL_ENV]?.trim()
-        ? "You've been added as a view-only guest on the Jinesis Lab calendar " +
-          "(America/Toronto timezone) automatically — no action needed."
+        ? "Full members and major coauthors get view-only access automatically, with no email " +
+          "from Google. The calendar shows up in yours only after you add it."
         : "Lab calendar access is not set up on this deployment yet. Ask an admin to grant it; " +
           "there is nothing for you to do here.",
-      links: optionalLink("Open the lab calendar", LAB_EMAIL_ENV, labCalendarEmbedUrl),
+      ...(process.env[LAB_EMAIL_ENV]?.trim()
+        ? {
+            bullets: [
+              {
+                text:
+                  "Sign in to Google with the calendar email on your AdminBot profile, or the " +
+                  "Gmail there if you left it blank. The calendar is shared with that account only.",
+              },
+              { text: "Open the link below and choose Add when Google asks." },
+              { text: "If Google says you have no access, check that email, then ask an admin." },
+            ],
+          }
+        : {}),
+      links: [
+        ...optionalLink("Add to my Google Calendar", LAB_EMAIL_ENV, labCalendarAddUrl),
+        ...optionalLink("Open the lab calendar", LAB_EMAIL_ENV, labCalendarEmbedUrl),
+      ],
     },
     {
       // Information, not a task. The old "Set up your Google Drive project folder" step was
@@ -255,13 +275,15 @@ function buildOnboardingStepDefinitions(): Array<Omit<AdminBotMemberOnboardingSt
   ];
 }
 
-// The calendar invite is granted automatically at approval time (see auth.ts
-// `approveRegistration`), so it starts pre-completed; every other step starts "remaining" with the
-// first required one promoted to "current".
+// Every step starts "remaining", with the first required one promoted to "current". The calendar
+// step used to start complete because access is granted automatically, but access does not put the
+// calendar in front of anyone (see `labCalendarAddUrl`): the one thing the member had to do was on a
+// step folded away as done. It starts complete only where there is no calendar to add. Members whose
+// stored checklist already says complete keep that.
 export function buildOnboardingSteps(): AdminBotMemberOnboardingStep[] {
   let promotedCurrent = false;
   return buildOnboardingStepDefinitions().map((definition) => {
-    if (definition.id === "calendar_invite") {
+    if (definition.id === "calendar_invite" && !process.env[LAB_EMAIL_ENV]?.trim()) {
       return { ...definition, status: "complete" };
     }
     if (!promotedCurrent && definition.required) {

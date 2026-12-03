@@ -30,6 +30,17 @@ export function labCalendarEmbedUrl(id: string, timezone: string): string {
   return `https://calendar.google.com/calendar/embed?${params.toString()}`;
 }
 
+/**
+ * The link that puts the calendar in the reader's own Google Calendar.
+ *
+ * Access alone does not: Google stopped adding a shared calendar to the recipient's list, so
+ * someone with a reader grant still sees nothing until they open this and confirm. It acts on
+ * whichever Google account is signed in, which has to be the one the calendar was shared with.
+ */
+export function labCalendarAddUrl(id: string): string {
+  return `https://calendar.google.com/calendar/r?${new URLSearchParams({ cid: id }).toString()}`;
+}
+
 export function resolveLabCalendar(env: NodeJS.ProcessEnv = process.env): AdminBotLabCalendar {
   const id = env[ADMINBOT_LAB_CALENDAR_ID_ENV]?.trim() || DEFAULT_LAB_CALENDAR_ID;
   const configuredTimezone =
