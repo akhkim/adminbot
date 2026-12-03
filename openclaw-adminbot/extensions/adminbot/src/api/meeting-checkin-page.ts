@@ -11,6 +11,7 @@ import type {
 import {
   ADMINBOT_CHECKIN_DAILY_CAP,
   ADMINBOT_CHECKIN_NAME_MAX,
+  ADMINBOT_CHECKIN_PAGE_MARK,
 } from "../contracts/meeting-checkins.js";
 import type { MeetingCheckinResult } from "../kernel/service.meeting-checkins.js";
 
@@ -140,7 +141,7 @@ function documentShell(
   options: { head?: string; signIn?: string } = {},
 ): string {
   const signIn = options.signIn
-    ? `<a class="signin" href="/adminbot?next=${encodeURIComponent(options.signIn)}">Sign in</a>`
+    ? `<a class="signin" href="${escapeHtml(options.signIn)}?signin=1">Sign in</a>`
     : "";
   return `<!doctype html>
 <html lang="en">
@@ -148,6 +149,7 @@ function documentShell(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+${ADMINBOT_CHECKIN_PAGE_MARK}
 ${options.head ?? ""}<title>${escapeHtml(title)}</title>
 ${themeScript(nonce)}
 <style nonce="${nonce}">${PAGE_STYLE}</style>
@@ -200,7 +202,7 @@ function suggestionScript(nonce: string, action: string): string {
         row.className = "name";
         row.textContent = name;
         row.addEventListener("click", () => {
-          window.location.assign("/adminbot?next=" + encodeURIComponent(${JSON.stringify(action)}));
+          window.location.assign(${JSON.stringify(`${action}?signin=1`)});
         });
         return row;
       }));
@@ -233,9 +235,11 @@ function locationScript(nonce: string): string {
     let submitting = false;
     let sent = false;
     form.addEventListener("submit", (event) => {
-      if (submitting) return;
       event.preventDefault();
+      if (submitting) return;
       submitting = true;
+      const button = form.querySelector("button.primary");
+      if (button) button.textContent = "Checking you in…";
       const send = (position) => {
         if (sent) return;
         sent = true;
@@ -247,11 +251,18 @@ function locationScript(nonce: string): string {
         form.submit();
       };
       if (!navigator.geolocation) { send(); return; }
+      // The browser's own timeout starts only once its permission question is answered, so a
+      // question left unanswered would hold up the check-in for good.
+      setTimeout(() => send(), 8000);
       try {
         navigator.geolocation.getCurrentPosition(send, () => send(), {
           enableHighAccuracy: false, maximumAge: 0, timeout: 5000,
         });
       } catch { send(); }
+    });
+    // Back from Zoom to a page the browser kept: start over instead of a button that does nothing.
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) window.location.reload();
     });
   })();
 </script>`;
@@ -287,7 +298,7 @@ export function renderMeetingCheckinPage(
     ${locationFields()}
     <button class="primary" type="submit">Check in and join</button>
   </form>
-  <p class="aside">Lab member? <a href="/adminbot?next=${encodeURIComponent(action)}">Sign in to AdminBot</a> for attendance credit. Guests can check in above for admin review.</p>
+  <p class="aside">Lab member? <a href="${escapeHtml(action)}?signin=1">Sign in to AdminBot</a> for attendance credit. Guests can check in above for admin review.</p>
   <p class="detail">Your browser may ask to share your location when you check in. Sharing is optional.</p>
 ${suggestionScript(options.nonce, action)}`;
   } else {

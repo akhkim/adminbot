@@ -333,7 +333,12 @@ export const meetingsRoutes: readonly Route[] = [
   get(
     "/meeting-checkins/series",
     adminSessionOnly(({ res, ctx }) => {
-      sendServiceResult(res, ctx.service.meetingCheckins().setup());
+      const setup = ctx.service.meetingCheckins().setup();
+      const calendar = ctx.service.meetingCheckinCalendarReport();
+      sendServiceResult(
+        res,
+        setup.ok && calendar ? { ...setup, payload: { ...setup.payload, calendar } } : setup,
+      );
     }),
   ),
   post(
@@ -407,12 +412,25 @@ export const meetingsRoutes: readonly Route[] = [
       } else {
         calendar = "unavailable";
       }
+      // First, so the links below are already what the calendar says. Its own report says when the
+      // calendar could not be read.
+      const followed = ctx.readCheckinCalendar
+        ? await ctx.service.syncMeetingCheckinCalendar(
+            ctx.readCheckinCalendar,
+            ctx.probeCheckinPage ?? (async () => false),
+          )
+        : undefined;
       const result = ctx.service
         .meetingCheckins()
         .syncFromCalendar(events, principal.kind === "member" ? principal.member.id : "service");
       sendServiceResult(
         res,
-        result.ok ? { ...result, payload: { ...result.payload, calendar } } : result,
+        result.ok
+          ? {
+              ...result,
+              payload: { ...result.payload, calendar, ...(followed ? { followed } : {}) },
+            }
+          : result,
       );
     }),
   ),

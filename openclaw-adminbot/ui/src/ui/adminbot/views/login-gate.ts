@@ -824,7 +824,10 @@ function resolveLoginGateHeading(state: AppViewState): { title: string; sub: str
       sub: t("login.member.reset.confirmIntro"),
     };
   }
-  return { title: "AdminBot", sub: t("login.subtitle") };
+  return {
+    title: "AdminBot",
+    sub: t(state.checkinReturn ? "login.checkinSubtitle" : "login.subtitle"),
+  };
 }
 
 export function renderLoginGate(state: AppViewState) {

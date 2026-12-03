@@ -3,9 +3,11 @@
 import { rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CheckinCalendarReader } from "../connectors/calendar-checkin.js";
 import {
   ADMINBOT_CHECKIN_DAILY_CAP,
+  ADMINBOT_CHECKIN_PAGE_MARK,
   type AdminBotMeetingCheckinLink,
 } from "../contracts/meeting-checkins.js";
 import { withCompleteProfile } from "../contracts/profile-completion.test-helpers.js";
@@ -25,6 +27,7 @@ const minutes = (n: number) => n * 60 * 1000;
 const running: { mock: ReturnType<typeof createAdminBotMockService>; cleanup: string }[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   while (running.length > 0) {
     const entry = running.pop();
     if (!entry) {
@@ -51,7 +54,11 @@ const MEMBERS = [
 ] as const;
 
 async function startLab(
-  options: { calendarEventsReader?: CalendarEventsReader; trustProxyHeaders?: boolean } = {},
+  options: {
+    calendarEventsReader?: CalendarEventsReader;
+    readCheckinCalendar?: CheckinCalendarReader;
+    trustProxyHeaders?: boolean;
+  } = {},
 ): Promise<Lab> {
   const clock = { at: MEETING_START };
   const sensitiveInfoPath = path.join(
@@ -201,9 +208,8 @@ describe("meeting check-in link", () => {
     const html = await page.text();
     expect(html).toContain(TOPIC);
     expect(html).not.toContain("zoom.us");
-    expect(html).toContain(`/adminbot?next=%2Fm%2F${link.id}`);
+    expect(html).toContain(`href="/m/${link.id}?signin=1"`);
     expect(html).toContain("navigator.geolocation.getCurrentPosition");
-    expect((await fetch(`${lab.baseUrl}/adminbot?next=%2Fm%2F${link.id}`)).status).toBe(200);
 
     const posted = await checkIn(lab, link.id, "  ada   lovelace ");
     expect(posted.status).toBe(200);
@@ -358,7 +364,7 @@ describe("meeting check-in link", () => {
     });
     expect(saved.ok).toBe(true);
     const record = lab.mock.service.getListedMeeting("zoom-filed-later");
-    const attendees = record.ok ? record.payload.attendees : [];
+    const attendees = (record.ok && record.payload.attendees) || [];
     // A participant report outranks a check-in; a check-in outranks what the vision model saw.
     expect(attendees.find((line) => line.member_id === "ada")?.source).toBe("participant_report");
     expect(attendees.find((line) => line.member_id === "zhijing")?.source).toBe("checkin");
@@ -379,6 +385,16 @@ describe("meeting check-in link", () => {
       await fetch(`${lab.baseUrl}/m/${link.id}?as=other`, { headers: { cookie } })
     ).text();
     expect(other).toContain('id="name"');
+
+    // Browsers post the form with "Origin: null" from a no-referrer page, which is refused below.
+    const fromBrowser = await fetch(`${lab.baseUrl}/m/${link.id}`, { headers: { cookie } });
+    expect(fromBrowser.headers.get("referrer-policy")).toBe("same-origin");
+    const opaque = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", cookie, Origin: "null" },
+      body: "as=account",
+    });
+    expect(opaque.status).toBe(403);
 
     const tapped = await fetch(`${lab.baseUrl}/m/${link.id}`, {
       method: "POST",
@@ -590,7 +606,7 @@ describe("meeting check-in link", () => {
     await checkIn(lab, link.id, "Junk Name");
     const attendees = () => {
       const record = lab.mock.service.getListedMeeting("zoom-monday");
-      return record.ok ? record.payload.attendees.map((entry) => entry.display_name) : [];
+      return record.ok ? record.payload.attendees?.map((entry) => entry.display_name) : [];
     };
     expect(attendees()).toContain("Junk Name");
     const junk = (await overview(lab)).unmatched[0];
@@ -1011,12 +1027,12 @@ describe("meeting check-in link", () => {
     );
     expect(result.flags.some((flag) => flag.date === "2026-12-14")).toBe(false);
     // Notes name days the way the admin page does, not as ISO dates.
-    expect(result.flags.find((flag) => flag.kind === "missing_event")?.message).toContain(
-      "on Mon 21 Dec.",
-    );
-    expect(result.flags.find((flag) => flag.kind === "unscheduled_event")?.message).toContain(
-      "on Thu 17 Dec at",
-    );
+    expect(result.flags.find((flag) => flag.kind === "missing_event")).toMatchObject({
+      message: expect.stringContaining("on Mon 21 Dec."),
+    });
+    expect(result.flags.find((flag) => flag.kind === "unscheduled_event")).toMatchObject({
+      message: expect.stringContaining("on Thu 17 Dec at"),
+    });
     // The one-off Thursday is offered as the move for the week with no event.
     expect(result.flags.find((flag) => flag.kind === "unscheduled_event")?.occurrence_date).toBe(
       "2026-12-21",
@@ -1046,5 +1062,219 @@ describe("meeting check-in link", () => {
         source: "admin",
       }),
     ]);
+  });
+
+  it("follows the lab calendar, and refuses a schedule edit the calendar would undo", async () => {
+    const readCheckinCalendar: CheckinCalendarReader = async () => [
+      {
+        id: "wedmeet",
+        status: "confirmed",
+        summary: "Wednesday Seminar",
+        location: ZOOM,
+        organized_here: true,
+        recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=WE"],
+        start: "2026-11-04T14:00:00-05:00",
+        timezone: "America/Toronto",
+        conference_urls: [],
+      },
+    ];
+    const lab = await startLab({ readCheckinCalendar });
+    const sync = (member: string) =>
+      fetch(`${lab.baseUrl}/meeting-checkins/sync`, { method: "POST", headers: as(lab, member) });
+    expect((await sync("ada")).status).toBe(403);
+    const synced = (await (await sync("zhijing")).json()) as { followed: unknown };
+    expect(synced.followed).toMatchObject({
+      calendar: "read",
+      created: 1,
+      invites: { state: "off", written: 0 },
+    });
+
+    const series = `${lab.baseUrl}/meeting-checkins/series`;
+    expect((await fetch(series, { headers: as(lab, "ada") })).status).toBe(403);
+    const board = (await (await fetch(series, { headers: as(lab, "zhijing") })).json()) as {
+      series: { topic: string; link: AdminBotMeetingCheckinLink | null }[];
+      calendar: unknown;
+    };
+    expect(board.calendar).toEqual(synced.followed);
+    const link = board.series.find((row) => row.topic === "Wednesday Seminar")?.link;
+    expect(link).toMatchObject({ weekdays: [3], time: "14:00", calendar: { following: true } });
+
+    // What the public check asks for before any invite is written.
+    const page = await fetch(`${lab.baseUrl}/m/${link?.id}`);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain(ADMINBOT_CHECKIN_PAGE_MARK);
+
+    const save = (change: Record<string, unknown>) =>
+      fetch(`${lab.baseUrl}/meeting-checkins/links`, {
+        method: "POST",
+        headers: as(lab, "zhijing"),
+        body: JSON.stringify({
+          topic: "Wednesday Seminar",
+          zoom_join_url: ZOOM,
+          weekday: 3,
+          time: "14:00",
+          timezone: "America/Toronto",
+          ...change,
+        }),
+      });
+    expect((await save({ time: "15:00" })).status).toBe(409);
+    expect((await save({ zoom_join_url: "https://utoronto.zoom.us/j/9999999999" })).status).toBe(
+      409,
+    );
+    const widened = await save({ window_before_min: 20 });
+    expect(widened.status).toBe(200);
+    expect(await widened.json()).toMatchObject({
+      id: link?.id,
+      window_before_min: 20,
+      calendar: { following: true },
+    });
+  });
+});
+
+// The Control UI is another site, so its sign-in reaches the check-in page through a one-time code.
+describe("signing in to a meeting through the Control UI", () => {
+  const PORTAL = "https://portal.example.test";
+
+  /** A browser's cookies for the check-in page, kept from one response to the next. */
+  function browser(lab: Lab) {
+    const jar = new Map<string, string>();
+    return {
+      jar,
+      async get(pathAndQuery: string) {
+        const response = await fetch(`${lab.baseUrl}${pathAndQuery}`, {
+          redirect: "manual",
+          headers: { Cookie: [...jar].map(([name, value]) => `${name}=${value}`).join("; ") },
+        });
+        for (const cookie of response.headers.getSetCookie()) {
+          const [, name, value] = /^([^=]+)=([^;]*)/u.exec(cookie) ?? [];
+          if (value) {
+            jar.set(name, value);
+          } else {
+            jar.delete(name);
+          }
+        }
+        return response;
+      },
+      cookies: () => [...jar].map(([name, value]) => `${name}=${value}`).join("; "),
+    };
+  }
+
+  function askForCode(lab: Lab, meeting: string, state: string, token = lab.tokens.ada) {
+    return fetch(`${lab.baseUrl}/auth/checkin-code`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ meeting, state }),
+    });
+  }
+
+  async function begin(lab: Lab, visitor: ReturnType<typeof browser>, meeting: string) {
+    const left = await visitor.get(`/m/${meeting}?signin=1`);
+    expect(left.status).toBe(302);
+    const portal = new URL(left.headers.get("location") ?? "");
+    expect(portal.origin).toBe(PORTAL);
+    expect(portal.searchParams.get("checkin")).toBe(meeting);
+    return portal.searchParams.get("checkinState") ?? "";
+  }
+
+  async function codePath(lab: Lab, meeting: string, state: string): Promise<string> {
+    const response = await askForCode(lab, meeting, state);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    return ((await response.json()) as { path: string }).path;
+  }
+
+  async function start() {
+    vi.stubEnv("ADMINBOT_CONTROL_UI_URL", PORTAL);
+    const lab = await startLab();
+    return { lab, link: await createLink(lab), visitor: browser(lab) };
+  }
+
+  it("comes back signed in, checks in with one tap, and ends with the portal's session", async () => {
+    const { lab, link, visitor } = await start();
+    const state = await begin(lab, visitor, link.id);
+    const back = await visitor.get(await codePath(lab, link.id, state));
+    expect(back.status).toBe(302);
+    expect(back.headers.get("location")).toBe(`/m/${link.id}`);
+    expect(back.headers.get("referrer-policy")).toBe("no-referrer");
+    const session = back.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith("adminbot_checkin_session="));
+    expect(session).toContain("HttpOnly");
+    expect(session).toContain("SameSite=Lax");
+    expect(session).toMatch(/Path=\/m\/(?:;|$)/u);
+
+    expect(await (await visitor.get(`/m/${link.id}`)).text()).toContain("Ada Lovelace");
+    const posted = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Origin: lab.baseUrl,
+        Cookie: visitor.cookies(),
+      },
+      body: "as=account",
+    });
+    expect(await posted.text()).toContain("Checked in on time");
+    expect((await overview(lab)).checkins[0]).toMatchObject({ member_id: "ada" });
+
+    // The cookie is for check-in pages: nothing else on the service accepts it.
+    const elsewhere = await fetch(`${lab.baseUrl}/auth/session`, {
+      headers: { Cookie: visitor.cookies() },
+    });
+    expect(elsewhere.status).toBe(401);
+
+    await fetch(`${lab.baseUrl}/auth/logout`, { method: "POST", headers: as(lab, "ada") });
+    expect(await (await visitor.get(`/m/${link.id}`)).text()).not.toContain("Ada Lovelace");
+  });
+
+  it("uses a code once, and only in the browser and for the meeting that asked", async () => {
+    const { lab, link, visitor } = await start();
+    const failed = `/m/${link.id}?signin=failed`;
+
+    const replayed = await codePath(lab, link.id, await begin(lab, visitor, link.id));
+    expect((await visitor.get(replayed)).headers.get("location")).toBe(`/m/${link.id}`);
+    expect((await visitor.get(replayed)).headers.get("location")).toBe(failed);
+
+    // Somebody else's link, opened by a visitor who never pressed Sign in or pressed it themselves.
+    const stranger = browser(lab);
+    const planted = await codePath(lab, link.id, await begin(lab, visitor, link.id));
+    expect((await stranger.get(planted)).headers.get("location")).toBe(failed);
+    expect(stranger.jar.size).toBe(0);
+    const plantedAgain = await codePath(lab, link.id, await begin(lab, visitor, link.id));
+    await begin(lab, stranger, link.id);
+    expect((await stranger.get(plantedAgain)).headers.get("location")).toBe(failed);
+
+    const late = await codePath(lab, link.id, await begin(lab, visitor, link.id));
+    lab.clock.at += 61 * 1000;
+    expect((await visitor.get(late)).headers.get("location")).toBe(failed);
+    visitor.jar.clear();
+    expect(await (await visitor.get(failed)).text()).toContain("bring your AdminBot sign-in here");
+  });
+
+  it("gives a code only to a member's own session, for a real meeting", async () => {
+    const { lab, link, visitor } = await start();
+    const state = await begin(lab, visitor, link.id);
+    expect((await askForCode(lab, link.id, state, "nonsense")).status).toBe(401);
+    expect((await askForCode(lab, link.id, state, SERVICE_TOKEN)).status).toBe(401);
+    expect((await askForCode(lab, "zzzzzzzzzz", state)).status).toBe(404);
+    expect((await askForCode(lab, link.id, "short")).status).toBe(400);
+
+    const viewing = await fetch(`${lab.baseUrl}/auth/impersonate`, {
+      method: "POST",
+      headers: as(lab, "zhijing"),
+      body: JSON.stringify({ member_id: "ada" }),
+    });
+    expect(viewing.status).toBe(200);
+    const { session_token } = (await viewing.json()) as { session_token: string };
+    expect((await askForCode(lab, link.id, state, session_token)).status).toBe(403);
+  });
+
+  it("signs in on this host when there is no separate Control UI", async () => {
+    const { lab, link, visitor } = await start();
+    vi.stubEnv("ADMINBOT_CONTROL_UI_URL", lab.baseUrl);
+    const left = await visitor.get(`/m/${link.id}?signin=1`);
+    expect(left.headers.get("location")).toBe(
+      `/adminbot?next=${encodeURIComponent(`/m/${link.id}`)}`,
+    );
+    expect((await visitor.get(left.headers.get("location") ?? "")).status).toBe(200);
   });
 });

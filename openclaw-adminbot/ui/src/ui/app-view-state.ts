@@ -96,6 +96,7 @@ export type AppViewState = {
   memberPasswordConfirm: string;
   loginMode: import("./adminbot/auth/flow.ts").LoginMode;
   passwordResetToken: string;
+  checkinReturn?: import("./adminbot/auth/checkin-return.ts").CheckinReturn | null;
   cliLoginOpen: boolean;
   passwordResetSent: boolean;
   passwordResetDone: boolean;

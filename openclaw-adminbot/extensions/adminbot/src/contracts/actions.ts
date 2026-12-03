@@ -35,6 +35,9 @@ export const adminBotActionTypes = [
   // skipping it or granting access with nobody having said yes.
   "calendar.grant_lab_calendar",
   "calendar.revoke_lab_calendar",
+  // Keeps a lab meeting's check-in link at the top of its invite. Its own type because it may only
+  // ever touch the description: no guest, time or place changes, and nobody is emailed.
+  "calendar.set_checkin_note",
   "calendar.reschedule",
   "calendar.cancel",
   "email.draft",
@@ -3103,6 +3106,8 @@ export type AdminBotAuditEvent = {
     // One meeting moved or cancelled (by an admin, or applied from the lab calendar), and undone.
     | "meeting_checkin.exception_set"
     | "meeting_checkin.exception_cleared"
+    | "meeting_checkin.calendar_synced"
+    | "meeting_checkin.calendar_unavailable"
     // One row per member per streak of missed meetings. Keyed on the meetings themselves rather
     // than on the day it ran, so a cron, a retry and an admin's button collapse into one message.
     | "meeting_attendance.nudged"

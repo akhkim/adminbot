@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type {
   AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinCalendar,
   AdminBotMeetingCheckinException,
   AdminBotMeetingCheckinLink,
   AdminBotMeetingCheckinScheduleEra,
@@ -51,6 +52,8 @@ export function ensureMeetingCheckinSchema(db: DatabaseSync): void {
     // One-off moves and cancellations, and the schedules before a permanent change (JSON).
     exceptions: "TEXT",
     history: "TEXT",
+    // The lab calendar series the link follows (JSON), absent for a link kept by hand.
+    calendar: "TEXT",
   });
   addMissingColumns(db, "adminbot_meeting_checkins", { via: "TEXT", location: "TEXT" });
 }
@@ -71,8 +74,8 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
     `INSERT INTO adminbot_meeting_checkin_links
       (id, series_key, topic, zoom_join_url, weekday, time, timezone, window_before_min,
        window_after_min, created_by, created_at, updated_at, weekdays, every_weeks, anchor_date,
-       exceptions, history)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       exceptions, history, calendar)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        series_key = excluded.series_key,
        topic = excluded.topic,
@@ -87,7 +90,8 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
        every_weeks = excluded.every_weeks,
        anchor_date = excluded.anchor_date,
        exceptions = excluded.exceptions,
-       history = excluded.history`,
+       history = excluded.history,
+       calendar = excluded.calendar`,
   ).run(
     link.id,
     link.series_key,
@@ -106,7 +110,20 @@ export function saveMeetingCheckinLink(db: DatabaseSync, link: AdminBotMeetingCh
     link.anchor_date ?? null,
     link.exceptions?.length ? JSON.stringify(link.exceptions) : null,
     link.history?.length ? JSON.stringify(link.history) : null,
+    link.calendar ? JSON.stringify(link.calendar) : null,
   );
+}
+
+function calendarFromRow(value: unknown): AdminBotMeetingCheckinCalendar | undefined {
+  if (typeof value !== "string" || !value) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(value) as AdminBotMeetingCheckinCalendar | null;
+    return typeof parsed?.series_id === "string" ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** A JSON array column, or undefined when it is empty or unreadable. */
@@ -157,11 +174,13 @@ function linkFromRow(row: Record<string, unknown>): AdminBotMeetingCheckinLink {
       : {}),
   };
   const exceptions = arrayFromRow(row.exceptions) as AdminBotMeetingCheckinException[] | undefined;
+  const calendar = calendarFromRow(row.calendar);
   const history = arrayFromRow(row.history) as AdminBotMeetingCheckinScheduleEra[] | undefined;
   return {
     ...link,
     ...(exceptions ? { exceptions } : {}),
     ...(history ? { history } : {}),
+    ...(calendar ? { calendar } : {}),
   };
 }
 

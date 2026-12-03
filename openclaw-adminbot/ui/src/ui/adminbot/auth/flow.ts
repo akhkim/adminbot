@@ -51,6 +51,7 @@ import { localTimezone } from "../data/timezones.ts";
 import { EMPTY_PAGED_LIST } from "../load-more.ts";
 import { EMPTY_TRIP_DRAFT } from "../views/time-availability.trip-editor.ts";
 import type { MilestoneDraft, TimeAvailabilityDraft } from "../views/time-availability.ts";
+import { type CheckinReturn, returnToCheckin } from "./checkin-return.ts";
 import { forgetSessionReads } from "./read-cache.ts";
 // Control UI module orchestrates member auth against the app view state.
 //
@@ -116,6 +117,8 @@ export type MemberAuthHost = {
   // Set from the ?passwordReset= link; the raw token is never persisted, so a reload of the
   // dashboard without the query parameter drops back to the normal gate.
   passwordResetToken: string;
+  // The meeting whose check-in page sent the visitor here to sign in.
+  checkinReturn?: CheckinReturn | null;
   // Shown after a reset request so the member sees an acknowledgement without it implying the
   // address exists (the service answers the same either way).
   passwordResetSent: boolean;
@@ -857,6 +860,10 @@ async function applyMemberSession(host: MemberAuthHost, session: MemberSession) 
   host.adminBotOnboardingAcknowledged = host.memberId
     ? hasAcknowledgedOnboardingChecklist(host.memberId)
     : true;
+  // They came to sign in to a meeting, not to use the dashboard.
+  if (await returnToCheckin(host)) {
+    return;
+  }
   clearSignedOutView(host);
   await connectAsMember(host, session, session.session_token);
 }

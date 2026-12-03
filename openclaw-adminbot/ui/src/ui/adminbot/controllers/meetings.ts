@@ -589,6 +589,7 @@ export async function loadAdminBotMeetingCheckinBoard(host: AdminBotHost): Promi
   setBoard(host, {
     ...held,
     series: series.ok ? series.value.series : held?.series,
+    calendar: series.ok ? series.value.calendar : held?.calendar,
     attendance: attendance.ok ? attendance.value : held?.attendance,
     error: failed ? failureText(failed, "Could not load check-in links.", baseUrl) : undefined,
   });
@@ -699,6 +700,10 @@ export async function syncAdminBotMeetingCheckins(host: AdminBotHost): Promise<v
     return;
   }
   setBoard(host, { ...latest, syncing: false, sync: result.value });
+  if (result.value.followed) {
+    // The check may have made or changed links, which the rows above it show.
+    await loadAdminBotMeetingCheckinBoard(host);
+  }
   // Series already shown re-read their upcoming meetings; the rest read when opened.
   const moved = new Set(result.value.applied.map((entry) => entry.topic));
   await Promise.all(

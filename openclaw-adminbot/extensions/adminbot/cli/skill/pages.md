@@ -45,6 +45,7 @@ Website: `-` · Who: you
 | `get-auth-session`                 | GET `/auth/session`                 |
 | `get-openapi.json`                 | GET `/openapi.json`                 |
 | `get-root`                         | GET `/`                             |
+| `post-auth-checkin-code`           | POST `/auth/checkin-code`           |
 | `post-auth-email`                  | POST `/auth/email`                  |
 | `post-auth-impersonate-stop`       | POST `/auth/impersonate/stop`       |
 | `post-auth-impersonate`            | POST `/auth/impersonate`            |

@@ -1709,6 +1709,9 @@ export const en: TranslationMap = {
       onTime: "on time",
       late: "late",
       unmatched: "not matched",
+      noLocation: "Location not shared",
+      locationNote:
+        "Locations are what each person's browser reported. They do not prove who was there.",
       mapTo: "Who is {name}?",
       map: "Match",
       remove: "Remove",
@@ -1767,6 +1770,15 @@ export const en: TranslationMap = {
       status: { on_time: "on time", late: "late", missed: "missed" },
       sync: "Check against the lab calendar",
       syncing: "Reading the calendar…",
+      followed: "Links follow the lab calendar by themselves. Last checked {when}.",
+      followedUnavailable:
+        "The lab calendar could not be read on {when}. Links keep their last schedule.",
+      calendar: {
+        off: "Follows the calendar",
+        current: "In the calendar invite",
+        waiting: "Not in the invite yet",
+        left: "No longer follows the calendar",
+      },
       syncUnavailable: "The lab calendar could not be read; only recordings were checked.",
       syncClean: "The calendar and recordings match every link.",
       syncApplied: "{topic}: {from} moved to {day}, {time} (from the calendar)",
@@ -3301,6 +3313,7 @@ export const en: TranslationMap = {
   },
   login: {
     subtitle: "Gateway Dashboard",
+    checkinSubtitle: "Sign in and we'll take you back to your meeting.",
     showPassword: "Show password",
     hidePassword: "Hide password",
     togglePasswordVisibility: "Toggle password visibility",

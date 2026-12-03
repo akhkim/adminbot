@@ -591,6 +591,198 @@
         }
       }
     },
+    "/auth/checkin-code": {
+      "post": {
+        "operationId": "post-auth-checkin-code",
+        "summary": "POST /auth/checkin-code",
+        "tags": [
+          "auth"
+        ],
+        "x-source": "src/api/routes/auth.ts",
+        "parameters": [
+          {
+            "name": "x-adminbot-device-tz",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-adminbot-device-tz-offset",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "meeting": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/claim": {
       "post": {
         "operationId": "post-auth-claim",
@@ -17507,6 +17699,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signin",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "security": [],
@@ -18008,6 +18214,8 @@
                               "meeting_checkin.deleted",
                               "meeting_checkin.exception_set",
                               "meeting_checkin.exception_cleared",
+                              "meeting_checkin.calendar_synced",
+                              "meeting_checkin.calendar_unavailable",
                               "meeting_attendance.nudged",
                               "meeting.deleted",
                               "slack.channel_naming_checked",
@@ -18617,19 +18825,42 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "series": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/AdminBotMeetingCheckinSetupRow"
-                      }
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminBotMeetingCheckinSetupRow"
+                          }
+                        }
+                      },
+                      "required": [
+                        "series"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "calendar": {
+                          "$ref": "#/components/schemas/AdminBotMeetingCheckinCalendarReport"
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminBotMeetingCheckinSetupRow"
+                          }
+                        }
+                      },
+                      "required": [
+                        "calendar",
+                        "series"
+                      ],
+                      "additionalProperties": true
                     }
-                  },
-                  "required": [
-                    "series"
-                  ],
-                  "additionalProperties": true
+                  ]
                 }
               }
             }
@@ -18666,6 +18897,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "followed": {
+                      "$ref": "#/components/schemas/AdminBotMeetingCheckinCalendarReport"
+                    },
                     "calendar": {
                       "type": "string",
                       "enum": [
@@ -19718,9 +19952,9 @@
                             "provider": {
                               "type": "string",
                               "enum": [
+                                "off",
                                 "mmdb",
-                                "ipinfo",
-                                "off"
+                                "ipinfo"
                               ]
                             },
                             "trust_proxy": {
@@ -23884,6 +24118,7 @@
                         "calendar.remove_attendees",
                         "calendar.grant_lab_calendar",
                         "calendar.revoke_lab_calendar",
+                        "calendar.set_checkin_note",
                         "calendar.reschedule",
                         "calendar.cancel",
                         "email.draft",
@@ -33391,6 +33626,7 @@
                       "calendar.remove_attendees",
                       "calendar.grant_lab_calendar",
                       "calendar.revoke_lab_calendar",
+                      "calendar.set_checkin_note",
                       "calendar.reschedule",
                       "calendar.cancel",
                       "email.draft",
@@ -39121,6 +39357,7 @@
               "calendar.remove_attendees",
               "calendar.grant_lab_calendar",
               "calendar.revoke_lab_calendar",
+              "calendar.set_checkin_note",
               "calendar.reschedule",
               "calendar.cancel",
               "email.draft",
@@ -39519,6 +39756,8 @@
               "meeting_checkin.deleted",
               "meeting_checkin.exception_set",
               "meeting_checkin.exception_cleared",
+              "meeting_checkin.calendar_synced",
+              "meeting_checkin.calendar_unavailable",
               "meeting_attendance.nudged",
               "meeting.deleted",
               "slack.channel_naming_checked",
@@ -46277,11 +46516,11 @@
             "anyOf": [
               {
                 "type": "number",
-                "const": 2
+                "const": 1
               },
               {
                 "type": "number",
-                "const": 1
+                "const": 2
               }
             ]
           },
@@ -46320,6 +46559,9 @@
             "items": {
               "$ref": "#/components/schemas/AdminBotMeetingCheckinScheduleEra"
             }
+          },
+          "calendar": {
+            "$ref": "#/components/schemas/AdminBotMeetingCheckinCalendar"
           }
         },
         "required": [
@@ -46404,11 +46646,11 @@
             "anyOf": [
               {
                 "type": "number",
-                "const": 2
+                "const": 1
               },
               {
                 "type": "number",
-                "const": 1
+                "const": 2
               }
             ]
           },
@@ -46429,6 +46671,38 @@
           "every_weeks",
           "time",
           "timezone"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinCalendar": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "last_date": {
+            "type": "string"
+          },
+          "invite": {
+            "type": "string",
+            "enum": [
+              "current",
+              "off",
+              "waiting"
+            ]
+          }
+        },
+        "required": [
+          "series_id",
+          "title",
+          "following",
+          "invite"
         ],
         "additionalProperties": true
       },
@@ -46762,11 +47036,11 @@
                 "anyOf": [
                   {
                     "type": "number",
-                    "const": 2
+                    "const": 1
                   },
                   {
                     "type": "number",
-                    "const": 1
+                    "const": 2
                   }
                 ]
               },
@@ -46800,6 +47074,80 @@
           "count",
           "link",
           "draft"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinCalendarReport": {
+        "type": "object",
+        "properties": {
+          "checked_at": {
+            "type": "string"
+          },
+          "calendar": {
+            "type": "string",
+            "enum": [
+              "read",
+              "unavailable"
+            ]
+          },
+          "created": {
+            "type": "number"
+          },
+          "updated": {
+            "type": "number"
+          },
+          "invites": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "waiting",
+                  "on"
+                ]
+              },
+              "written": {
+                "type": "number"
+              },
+              "failed": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "state",
+              "written",
+              "failed"
+            ],
+            "additionalProperties": true
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "topic",
+                "message"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "checked_at",
+          "calendar",
+          "created",
+          "updated",
+          "invites",
+          "problems"
         ],
         "additionalProperties": true
       },
@@ -47814,8 +48162,8 @@
           "step": {
             "type": "string",
             "enum": [
-              "slack",
               "meeting",
+              "slack",
               "lab_calendar",
               "group_meeting",
               "sheet",
@@ -53724,6 +54072,7 @@
               "calendar.remove_attendees",
               "calendar.grant_lab_calendar",
               "calendar.revoke_lab_calendar",
+              "calendar.set_checkin_note",
               "calendar.reschedule",
               "calendar.cancel",
               "email.draft",
@@ -53838,18 +54187,6 @@
               "rejected"
             ]
           },
-          "summary": {
-            "type": "string"
-          },
-          "payload_hash": {
-            "type": "string"
-          },
-          "created_at": {
-            "type": "string"
-          },
-          "updated_at": {
-            "type": "string"
-          },
           "type": {
             "type": "string",
             "enum": [
@@ -53865,6 +54202,7 @@
               "calendar.remove_attendees",
               "calendar.grant_lab_calendar",
               "calendar.revoke_lab_calendar",
+              "calendar.set_checkin_note",
               "calendar.reschedule",
               "calendar.cancel",
               "email.draft",
@@ -53909,6 +54247,18 @@
               "slides.sync_working_groups"
             ]
           },
+          "summary": {
+            "type": "string"
+          },
+          "payload_hash": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
           "risk_tier": {
             "type": "string",
             "enum": [
@@ -53944,11 +54294,11 @@
         "required": [
           "id",
           "status",
+          "type",
           "summary",
           "payload_hash",
           "created_at",
           "updated_at",
-          "type",
           "risk_tier",
           "approval_requirement",
           "approvals"

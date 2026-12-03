@@ -664,6 +664,7 @@ describe("meeting check-in link (admin)", () => {
               member_id: "m-ada",
               status: "on_time" as const,
               checked_in_at: "2026-11-30T14:27:00.000Z",
+              location: { latitude: 43.6596, longitude: -79.3977, accuracy_m: 20 },
             },
             {
               id: "c2",
@@ -742,6 +743,11 @@ describe("meeting check-in link (admin)", () => {
     expect(rows[0]?.textContent).not.toContain("ada@example.org");
     expect(rows[0]?.textContent).toContain("09:27 · on time");
     expect(rows[1]?.textContent).toContain("09:52 · late");
+    expect(rows[0]?.textContent).toContain("43.6596, -79.3977");
+    expect(rows[1]?.textContent).toContain("Location not shared");
+    expect(
+      view.querySelector('[data-testid="meetings-checkin-location-note"]')?.textContent,
+    ).toContain("do not prove who was there");
     // The checklist: on time, late, and the roster members nobody has seen yet.
     const text = (id: string) =>
       view.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/gu, " ").trim();
@@ -1118,6 +1124,87 @@ describe("meeting check-in link (admin)", () => {
     form.querySelector<HTMLInputElement>('input[name="effective_from"]')!.value = "";
     form.dispatchEvent(new Event("submit", { cancelable: true }));
     expect(base.onSaveLink.mock.calls[0]?.[0]).not.toHaveProperty("effective_from");
+  });
+
+  it("says which links follow the calendar, which invites carry them, and what needs a look", () => {
+    const row = (
+      topic: string,
+      calendar?: { following: boolean; invite: "off" | "current" | "waiting" },
+    ) => ({
+      series_key: topic.toLowerCase(),
+      topic,
+      count: 0,
+      link: {
+        id: "k3Xy9Qa",
+        topic,
+        zoom_join_url: "https://example.zoom.us/j/1111111111",
+        weekday: 1,
+        weekdays: [1],
+        every_weeks: 1 as const,
+        time: "09:30",
+        timezone: "America/Toronto",
+        window_before_min: 10,
+        window_after_min: 10,
+        ...(calendar ? { calendar: { series_id: topic, title: topic, ...calendar } } : {}),
+      },
+      draft: {
+        weekdays: [1],
+        time: "09:30",
+        timezone: "America/Toronto",
+        every_weeks: 1 as const,
+        zoom_from_recording: false,
+        from_group_meeting: false,
+      },
+    });
+    const board = (calendar: "read" | "unavailable") => ({
+      baseUrl: "https://adminbot.example.org",
+      onOpen: vi.fn(),
+      onCreateAll: vi.fn(),
+      onSync: vi.fn(),
+      onResolve: vi.fn(),
+      board: {
+        series: [
+          row("Monday Lab Meeting", { following: true, invite: "current" }),
+          row("Wednesday Seminar", { following: true, invite: "waiting" }),
+          row("Reading Group", { following: true, invite: "off" }),
+          row("Old Series", { following: false, invite: "off" }),
+          row("Kept By Hand"),
+        ],
+        calendar: {
+          checked_at: "2026-12-03T15:00:00.000Z",
+          calendar,
+          created: 0,
+          updated: 0,
+          invites: { state: "on" as const, written: 0, failed: 0 },
+          problems:
+            calendar === "read"
+              ? [{ topic: "Twins", message: "Another meeting is also called Twins." }]
+              : [],
+        },
+      },
+    });
+    const view = renderView({ viewerIsAdmin: true, checkinBoard: board("read") });
+    const rows = [...view.querySelectorAll('[data-testid="meetings-board-linked"]')];
+    expect(
+      rows.map((entry) => flat(entry.querySelector('[data-testid="meetings-board-calendar"]'))),
+    ).toEqual([
+      "In the calendar invite",
+      "Not in the invite yet",
+      "Follows the calendar",
+      "No longer follows the calendar",
+      "",
+    ]);
+    expect(flat(view.querySelector('[data-testid="meetings-sync-followed"]'))).toContain(
+      "Links follow the lab calendar by themselves. Last checked",
+    );
+    expect(flat(view.querySelector('[data-testid="meetings-sync-problems"]'))).toBe(
+      "Another meeting is also called Twins.",
+    );
+    const down = renderView({ viewerIsAdmin: true, checkinBoard: board("unavailable") });
+    expect(flat(down.querySelector('[data-testid="meetings-sync-followed"]'))).toContain(
+      "could not be read",
+    );
+    expect(down.querySelector('[data-testid="meetings-sync-problems"]')).toBeNull();
   });
 
   it("checks the lab calendar and offers one-click answers to what it flags", () => {

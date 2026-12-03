@@ -29,6 +29,7 @@ import {
 } from "../contracts/meeting-checkins.js";
 import type { AdminBotCalendarEvent } from "../workflows/calendar/events.js";
 import { normalizeName } from "../workflows/meetings/attendance.js";
+import { zoomRoomKey, zoomUrl } from "../workflows/meetings/checkin-note.js";
 import {
   addDays,
   checkinNameSuggestions,
@@ -62,7 +63,9 @@ import type { AdminBotServiceResponse, AdminBotServiceStore } from "./service.js
 const TOKEN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const TOKEN_PATTERN = /^[A-Za-z0-9]{6,16}$/u;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/u;
-const ZOOM_HOST = /(^|\.)(zoom\.us|zoom\.com|zoomgov\.com)$/iu;
+// Saving it here would only be undone by the next hourly check.
+const CALENDAR_DECIDES =
+  "This meeting follows the lab calendar. Change its day, time or Zoom link there and AdminBot picks it up.";
 const WINDOW_MAX_MIN = 120;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
@@ -78,7 +81,7 @@ function ok<T>(payload: T): AdminBotServiceResponse<T> {
 }
 
 /** Ten characters from an alphabet without look-alikes: short enough to read aloud. */
-function newToken(): string {
+export function newCheckinToken(): string {
   const bytes = randomBytes(10);
   return [...bytes].map((byte) => TOKEN_ALPHABET[byte % TOKEN_ALPHABET.length]).join("");
 }
@@ -657,14 +660,27 @@ export class MeetingCheckinService {
         return fail(400, "For every 2 weeks, give the date of one meeting as YYYY-MM-DD.");
       }
     }
+    const followsCalendar = existing?.calendar?.following === true;
+    if (followsCalendar && zoomRoomKey(zoom) !== zoomRoomKey(existing.zoom_join_url)) {
+      return fail(409, CALENDAR_DECIDES);
+    }
     const stamp = this.now().toISOString();
     // A permanent change: the schedule up to `effective_from` is kept, so meetings before it (and
     // the check-ins recorded against them) keep the weekday and time they had.
     let history = existing?.history;
+    let calendar = existing?.calendar;
     if (
       existing &&
       scheduleChanged(existing, { weekdays, everyWeeks, anchorDate, time, timezone })
     ) {
+      if (followsCalendar) {
+        return fail(409, CALENDAR_DECIDES);
+      }
+      if (calendar) {
+        // The end date belonged to the calendar's schedule, which this one replaces.
+        const { last_date: _ended, ...rest } = calendar;
+        calendar = rest;
+      }
       const today = zonedClock(this.now(), timezone).date;
       const from = input.effective_from === undefined ? today : textField(input.effective_from);
       if (!DATE_PATTERN.test(from) || Number.isNaN(Date.parse(from))) {
@@ -688,10 +704,10 @@ export class MeetingCheckinService {
       ];
     }
     const link: AdminBotMeetingCheckinLink = {
-      id: existing?.id ?? newToken(),
+      id: existing?.id ?? newCheckinToken(),
       series_key: seriesKey,
       topic,
-      zoom_join_url: zoom,
+      zoom_join_url: followsCalendar ? existing.zoom_join_url : zoom,
       weekday: weekdays[0],
       weekdays,
       every_weeks: everyWeeks,
@@ -705,6 +721,7 @@ export class MeetingCheckinService {
       updated_at: stamp,
       ...(existing?.exceptions?.length ? { exceptions: existing.exceptions } : {}),
       ...(history?.length ? { history } : {}),
+      ...(calendar ? { calendar } : {}),
     };
     this.store.saveMeetingCheckinLink(link);
     this.audit({
@@ -724,39 +741,63 @@ export class MeetingCheckinService {
     const heads = this.store.listMeetingHeads();
     const groupKey = meetingSeriesKey(resolveGroupMeetingTopic());
     const series = summarizeMeetingSeries(heads, this.minimumMinutes(), resolveGroupMeetingTopic());
+    const recorded = new Set(series.map((row) => row.key));
+    // A meeting on the calendar has its link before it is ever recorded.
+    const unrecorded = this.store
+      .listMeetingCheckinLinks()
+      .filter((link) => !recorded.has(link.series_key))
+      .map((link) => ({
+        series_key: link.series_key,
+        topic: link.topic,
+        count: 0,
+        link,
+        draft: {
+          weekdays: linkWeekdays(link),
+          time: link.time,
+          timezone: link.timezone,
+          every_weeks: link.every_weeks,
+          ...(link.anchor_date ? { anchor_date: link.anchor_date } : {}),
+          zoom_join_url: link.zoom_join_url,
+          zoom_from_recording: false,
+          from_group_meeting: link.series_key === groupKey,
+        },
+      }));
     return ok({
-      series: series.map((row) => {
-        const link = this.store.getMeetingCheckinLinkBySeries(row.key) ?? null;
-        const timezone = adminBotDefaultGroupMeeting.timezone;
-        const inferred = inferCheckinSchedule(
-          heads.filter((head) => meetingSeriesKey(head.topic) === row.key),
-          timezone,
-        );
-        const isGroup = row.key === groupKey;
-        const zoom = inferred?.zoom_meeting_id
-          ? `https://zoom.us/j/${inferred.zoom_meeting_id}`
-          : undefined;
-        return {
-          series_key: row.key,
-          topic: row.topic,
-          count: row.count,
-          link,
-          draft: {
-            weekdays: isGroup
-              ? [adminBotDefaultGroupMeeting.weekday]
-              : (inferred?.weekdays ?? [adminBotDefaultGroupMeeting.weekday]),
-            time: isGroup
-              ? adminBotDefaultGroupMeeting.time
-              : (inferred?.time ?? adminBotDefaultGroupMeeting.time),
+      series: [
+        ...series.map((row) => {
+          const link = this.store.getMeetingCheckinLinkBySeries(row.key) ?? null;
+          const timezone = adminBotDefaultGroupMeeting.timezone;
+          const inferred = inferCheckinSchedule(
+            heads.filter((head) => meetingSeriesKey(head.topic) === row.key),
             timezone,
-            every_weeks: isGroup ? 1 : (inferred?.every_weeks ?? 1),
-            ...(!isGroup && inferred?.anchor_date ? { anchor_date: inferred.anchor_date } : {}),
-            ...(zoom ? { zoom_join_url: zoom } : {}),
-            zoom_from_recording: Boolean(zoom),
-            from_group_meeting: isGroup,
-          },
-        };
-      }),
+          );
+          const isGroup = row.key === groupKey;
+          const zoom = inferred?.zoom_meeting_id
+            ? `https://zoom.us/j/${inferred.zoom_meeting_id}`
+            : undefined;
+          return {
+            series_key: row.key,
+            topic: row.topic,
+            count: row.count,
+            link,
+            draft: {
+              weekdays: isGroup
+                ? [adminBotDefaultGroupMeeting.weekday]
+                : (inferred?.weekdays ?? [adminBotDefaultGroupMeeting.weekday]),
+              time: isGroup
+                ? adminBotDefaultGroupMeeting.time
+                : (inferred?.time ?? adminBotDefaultGroupMeeting.time),
+              timezone,
+              every_weeks: isGroup ? 1 : (inferred?.every_weeks ?? 1),
+              ...(!isGroup && inferred?.anchor_date ? { anchor_date: inferred.anchor_date } : {}),
+              ...(zoom ? { zoom_join_url: zoom } : {}),
+              zoom_from_recording: Boolean(zoom),
+              from_group_meeting: isGroup,
+            },
+          };
+        }),
+        ...unrecorded,
+      ],
     });
   }
 
@@ -985,6 +1026,8 @@ export class MeetingCheckinService {
       const zoomId = /\/j\/(\d{9,12})/u.exec(link.zoom_join_url)?.[1];
       const mine = events.filter(
         (event) =>
+          // Read whole and kept up to date by service.meeting-checkin-calendar.ts.
+          !link.calendar?.following &&
           !event.all_day &&
           ((zoomId && `${event.location ?? ""} ${event.description ?? ""}`.includes(zoomId)) ||
             meetingSeriesKey(event.summary) === link.series_key),
@@ -1180,18 +1223,6 @@ export class MeetingCheckinService {
       }
     }
   }
-}
-
-/** An https Zoom address, normalised, or undefined. */
-function zoomUrl(raw: string): string | undefined {
-  let zoom: URL;
-  try {
-    zoom = new URL(raw);
-  } catch {
-    return undefined;
-  }
-  // Only Zoom: a public link that forwards anywhere an admin typed is an open redirect in waiting.
-  return zoom.protocol === "https:" && ZOOM_HOST.test(zoom.hostname) ? zoom.toString() : undefined;
 }
 
 /** The Zoom room a window's page offers: the moved meeting's own, else the series'. */

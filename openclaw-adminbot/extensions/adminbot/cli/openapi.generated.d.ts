@@ -172,6 +172,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/checkin-code": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /auth/checkin-code */
+    post: operations["post-auth-checkin-code"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/claim": {
     parameters: {
       query?: never;
@@ -6159,6 +6176,7 @@ export interface components {
         | "calendar.remove_attendees"
         | "calendar.grant_lab_calendar"
         | "calendar.revoke_lab_calendar"
+        | "calendar.set_checkin_note"
         | "calendar.reschedule"
         | "calendar.cancel"
         | "email.draft"
@@ -6445,6 +6463,8 @@ export interface components {
         | "meeting_checkin.deleted"
         | "meeting_checkin.exception_set"
         | "meeting_checkin.exception_cleared"
+        | "meeting_checkin.calendar_synced"
+        | "meeting_checkin.calendar_unavailable"
         | "meeting_attendance.nudged"
         | "meeting.deleted"
         | "slack.channel_naming_checked"
@@ -8541,7 +8561,7 @@ export interface components {
       zoom_join_url: string;
       weekday: number;
       weekdays: number[];
-      every_weeks: 2 | 1;
+      every_weeks: 1 | 2;
       anchor_date?: string;
       time: string;
       timezone: string;
@@ -8552,6 +8572,7 @@ export interface components {
       updated_at: string;
       exceptions?: components["schemas"]["AdminBotMeetingCheckinException"][];
       history?: components["schemas"]["AdminBotMeetingCheckinScheduleEra"][];
+      calendar?: components["schemas"]["AdminBotMeetingCheckinCalendar"];
     } & {
       [key: string]: unknown;
     };
@@ -8573,10 +8594,20 @@ export interface components {
       until: string;
       weekday: number;
       weekdays: number[];
-      every_weeks: 2 | 1;
+      every_weeks: 1 | 2;
       anchor_date?: string;
       time: string;
       timezone: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinCalendar: {
+      series_id: string;
+      title: string;
+      following: boolean;
+      last_date?: string;
+      /** @enum {string} */
+      invite: "current" | "off" | "waiting";
     } & {
       [key: string]: unknown;
     };
@@ -8673,7 +8704,7 @@ export interface components {
         weekdays: number[];
         time: string;
         timezone: string;
-        every_weeks: 2 | 1;
+        every_weeks: 1 | 2;
         anchor_date?: string;
         zoom_join_url?: string;
         zoom_from_recording: boolean;
@@ -8681,6 +8712,29 @@ export interface components {
       } & {
         [key: string]: unknown;
       };
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinCalendarReport: {
+      checked_at: string;
+      /** @enum {string} */
+      calendar: "read" | "unavailable";
+      created: number;
+      updated: number;
+      invites: {
+        /** @enum {string} */
+        state: "off" | "waiting" | "on";
+        written: number;
+        failed: number;
+      } & {
+        [key: string]: unknown;
+      };
+      problems: ({
+        topic: string;
+        message: string;
+      } & {
+        [key: string]: unknown;
+      })[];
     } & {
       [key: string]: unknown;
     };
@@ -9012,8 +9066,8 @@ export interface components {
     MemberTypeChangeStep: {
       /** @enum {string} */
       step:
-        | "slack"
         | "meeting"
+        | "slack"
         | "lab_calendar"
         | "group_meeting"
         | "sheet"
@@ -10951,6 +11005,7 @@ export interface components {
         | "calendar.remove_attendees"
         | "calendar.grant_lab_calendar"
         | "calendar.revoke_lab_calendar"
+        | "calendar.set_checkin_note"
         | "calendar.reschedule"
         | "calendar.cancel"
         | "email.draft"
@@ -11018,10 +11073,6 @@ export interface components {
       id: string;
       /** @enum {string} */
       status: "executed" | "pending" | "approved" | "rejected";
-      summary: string;
-      payload_hash: string;
-      created_at: string;
-      updated_at: string;
       /** @enum {string} */
       type:
         | "reference.scan"
@@ -11036,6 +11087,7 @@ export interface components {
         | "calendar.remove_attendees"
         | "calendar.grant_lab_calendar"
         | "calendar.revoke_lab_calendar"
+        | "calendar.set_checkin_note"
         | "calendar.reschedule"
         | "calendar.cancel"
         | "email.draft"
@@ -11078,6 +11130,10 @@ export interface components {
         | "sheet.update_cells"
         | "sheet.append_rows"
         | "slides.sync_working_groups";
+      summary: string;
+      payload_hash: string;
+      created_at: string;
+      updated_at: string;
       /** @enum {string} */
       risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
       approval_requirement: components["schemas"]["AdminBotApprovalRequirement"];
@@ -12739,6 +12795,121 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-auth-checkin-code": {
+    parameters: {
+      query?: never;
+      header?: {
+        "x-adminbot-device-tz"?: string;
+        "x-adminbot-device-tz-offset"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          meeting?: string;
+          state?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            path: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
       default: {
@@ -22445,6 +22616,8 @@ export interface operations {
     parameters: {
       query?: {
         as?: string;
+        code?: string;
+        signin?: string;
       };
       header?: never;
       path: {
@@ -22831,6 +23004,8 @@ export interface operations {
                 | "meeting_checkin.deleted"
                 | "meeting_checkin.exception_set"
                 | "meeting_checkin.exception_cleared"
+                | "meeting_checkin.calendar_synced"
+                | "meeting_checkin.calendar_unavailable"
                 | "meeting_attendance.nudged"
                 | "meeting.deleted"
                 | "slack.channel_naming_checked"
@@ -23254,11 +23429,18 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            series: components["schemas"]["AdminBotMeetingCheckinSetupRow"][];
-          } & {
-            [key: string]: unknown;
-          };
+          "application/json":
+            | ({
+                series: components["schemas"]["AdminBotMeetingCheckinSetupRow"][];
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                calendar: components["schemas"]["AdminBotMeetingCheckinCalendarReport"];
+                series: components["schemas"]["AdminBotMeetingCheckinSetupRow"][];
+              } & {
+                [key: string]: unknown;
+              });
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -23290,6 +23472,7 @@ export interface operations {
         };
         content: {
           "application/json": {
+            followed?: components["schemas"]["AdminBotMeetingCheckinCalendarReport"];
             /** @enum {string} */
             calendar: "read" | "unavailable";
             applied: ({
@@ -23897,7 +24080,7 @@ export interface operations {
                 ip_geolocation?: {
                   active: boolean;
                   /** @enum {string} */
-                  provider: "mmdb" | "ipinfo" | "off";
+                  provider: "off" | "mmdb" | "ipinfo";
                   trust_proxy: boolean;
                 } & {
                   [key: string]: unknown;
@@ -26327,6 +26510,7 @@ export interface operations {
               | "calendar.remove_attendees"
               | "calendar.grant_lab_calendar"
               | "calendar.revoke_lab_calendar"
+              | "calendar.set_checkin_note"
               | "calendar.reschedule"
               | "calendar.cancel"
               | "email.draft"
@@ -31913,6 +32097,7 @@ export interface operations {
             | "calendar.remove_attendees"
             | "calendar.grant_lab_calendar"
             | "calendar.revoke_lab_calendar"
+            | "calendar.set_checkin_note"
             | "calendar.reschedule"
             | "calendar.cancel"
             | "email.draft"

@@ -16,6 +16,7 @@
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AdminBotLabMember } from "../contracts/actions.js";
+import { buildCheckinSignInUrl, resolveAdminBotControlUiUrl } from "../contracts/control-ui.js";
 import { ADMINBOT_CHECKIN_NAME_MAX } from "../contracts/meeting-checkins.js";
 import type { AdminBotMeetingCheckinLocation } from "../contracts/meeting-checkins.js";
 import type { AdminBotService } from "../kernel/service.js";
@@ -31,8 +32,18 @@ import {
   renderMeetingCheckinUnknown,
   type CheckinViewer,
 } from "./meeting-checkin-page.js";
+import {
+  CHECKIN_SESSION_COOKIE,
+  CHECKIN_STATE_COOKIE,
+  CHECKIN_STATE_MAX_AGE_SECONDS,
+  createMeetingCheckinSignin,
+  isCheckinSecret,
+  newCheckinSecret,
+  type MeetingCheckinSignin,
+} from "./meeting-checkin-signin.js";
 import { isSameRequestOrigin } from "./routes/origin.js";
-import { sendJson } from "./server.http.js";
+import { cookieToken, SESSION_COOKIE_MAX_AGE_SECONDS } from "./routes/session.js";
+import { sendJson, sendRedirect } from "./server.http.js";
 
 const WINDOW_MS = 10 * 60 * 1000;
 // Per address, and a lab on campus Wi-Fi is one address (shared NAT): room for a full meeting to
@@ -94,7 +105,9 @@ function sendPage(res: ServerResponse, status: number, html: string, nonce: stri
   res.statusCode = status;
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Referrer-Policy", "no-referrer");
+  // Not "no-referrer": with that, browsers post the form with "Origin: null" and the same-origin
+  // check refuses a signed-in member. Zoom still never learns the check-in address.
+  res.setHeader("Referrer-Policy", "same-origin");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader(
     "Content-Security-Policy",
@@ -205,6 +218,60 @@ function rememberCookie(typed: string | null, secure: boolean): string {
   return `${CHECKIN_REMEMBER_COOKIE}=${value}; Max-Age=${age}; HttpOnly; SameSite=Lax; Path=${MEETING_CHECKIN_PREFIX}${secure ? "; Secure" : ""}`;
 }
 
+/** Only for this meeting's page, so signing in from two meetings at once does not collide. */
+function stateCookie(meeting: string, state: string | null, secure: boolean): string {
+  const age = state === null ? 0 : CHECKIN_STATE_MAX_AGE_SECONDS;
+  return `${CHECKIN_STATE_COOKIE}=${state ?? ""}; Max-Age=${age}; HttpOnly; SameSite=Lax; Path=${MEETING_CHECKIN_PREFIX}${meeting}${secure ? "; Secure" : ""}`;
+}
+
+/**
+ * The two ends of signing in through the Control UI (./meeting-checkin-signin.ts): leaving for it,
+ * and coming back with a code. Returns whether the request was either.
+ */
+function serveSignIn(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  meeting: string,
+  signin: MeetingCheckinSignin,
+  secure: boolean,
+  trustProxyHeaders: boolean,
+): boolean {
+  const page = `${MEETING_CHECKIN_PREFIX}${meeting}`;
+  if (url.searchParams.get("signin") === "1") {
+    res.setHeader("Referrer-Policy", "no-referrer");
+    const controlUi = resolveAdminBotControlUiUrl();
+    // No separate Control UI: the console on this host signs in and sets the cookie itself.
+    if (isSameRequestOrigin(req, controlUi, trustProxyHeaders)) {
+      sendRedirect(res, `/adminbot?next=${encodeURIComponent(page)}`);
+      return true;
+    }
+    const state = newCheckinSecret();
+    res.setHeader("Set-Cookie", stateCookie(meeting, state, secure));
+    sendRedirect(res, buildCheckinSignInUrl({ controlUiUrl: controlUi, meeting, state }));
+    return true;
+  }
+  const code = url.searchParams.get("code");
+  if (code === null) {
+    return false;
+  }
+  const session = isCheckinSecret(code)
+    ? signin.redeem({ code, meeting, state: cookieToken(req, CHECKIN_STATE_COOKIE) })
+    : undefined;
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Set-Cookie", [
+    stateCookie(meeting, null, secure),
+    ...(session
+      ? [
+          `${CHECKIN_SESSION_COOKIE}=${session}; Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}; HttpOnly; SameSite=Lax; Path=${MEETING_CHECKIN_PREFIX}${secure ? "; Secure" : ""}`,
+        ]
+      : []),
+  ]);
+  // Redirected either way, so the code leaves the address bar and history.
+  sendRedirect(res, session ? page : `${page}?signin=failed`);
+  return true;
+}
+
 /** Seconds from `now` until "HH:MM" today on the link's clock; negative once past. */
 function secondsUntil(now: Date, opensAt: string, timezone: string): number {
   const clock = zonedClock(now, timezone);
@@ -231,6 +298,7 @@ export async function serveMeetingCheckin(
   whoIs: MeetingCheckinWhoIs = async () => undefined,
   secure = false,
   trustProxyHeaders = false,
+  signin: MeetingCheckinSignin = createMeetingCheckinSignin(),
 ): Promise<boolean> {
   if (!url.pathname.startsWith(MEETING_CHECKIN_PREFIX)) {
     return false;
@@ -306,6 +374,9 @@ export async function serveMeetingCheckin(
   };
 
   if (!match[2] && (req.method === "GET" || head)) {
+    if (serveSignIn(req, res, url, link.id, signin, secure, trustProxyHeaders)) {
+      return true;
+    }
     // Before the window or off the meeting day: say so, with the Zoom button, rather than
     // forwarding silently -- somebody early should know check-in is not open yet.
     if (closedPage(200)) {
@@ -326,7 +397,11 @@ export async function serveMeetingCheckin(
           : { kind: "none" };
     }
     const nonce = randomBytes(16).toString("base64");
-    sendPage(res, 200, renderMeetingCheckinPage(link, window, { nonce, viewer }), nonce);
+    const error =
+      viewer.kind === "none" && url.searchParams.get("signin") === "failed"
+        ? "We couldn't bring your AdminBot sign-in here. Try Sign in again, or check in as a guest."
+        : undefined;
+    sendPage(res, 200, renderMeetingCheckinPage(link, window, { nonce, viewer, error }), nonce);
     return true;
   }
 

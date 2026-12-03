@@ -2,8 +2,10 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import {
   ensureMeetingCheckinSchema,
+  getMeetingCheckinLink,
   insertMeetingCheckin,
   listMeetingCheckins,
+  saveMeetingCheckinLink,
 } from "./meeting-checkins.js";
 
 describe("meeting check-in location storage", () => {
@@ -39,6 +41,59 @@ describe("meeting check-in location storage", () => {
         longitude: -79.3957,
         accuracy_m: 25,
       });
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("the calendar series a link follows", () => {
+  const link = {
+    id: "k3Xy9QaBcd",
+    series_key: "monday lab meeting",
+    topic: "Monday Lab Meeting",
+    zoom_join_url: "https://example.zoom.us/j/1111111111",
+    weekday: 1,
+    weekdays: [1],
+    every_weeks: 1 as const,
+    time: "09:30",
+    timezone: "America/Toronto",
+    window_before_min: 10,
+    window_after_min: 10,
+    created_by: "ada",
+    created_at: "2026-12-01T00:00:00.000Z",
+    updated_at: "2026-12-01T00:00:00.000Z",
+  };
+  const calendar = {
+    series_id: "monmeet",
+    title: "Monday Lab Meeting",
+    following: true,
+    invite: "current" as const,
+  };
+
+  it("is kept, changed and dropped with the link", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      ensureMeetingCheckinSchema(db);
+      saveMeetingCheckinLink(db, { ...link, calendar });
+      expect(getMeetingCheckinLink(db, link.id)?.calendar).toEqual(calendar);
+      saveMeetingCheckinLink(db, { ...link, calendar: { ...calendar, following: false } });
+      expect(getMeetingCheckinLink(db, link.id)?.calendar?.following).toBe(false);
+      saveMeetingCheckinLink(db, link);
+      expect(getMeetingCheckinLink(db, link.id)).not.toHaveProperty("calendar");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("leaves links from before the column as ones kept by hand", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      ensureMeetingCheckinSchema(db);
+      saveMeetingCheckinLink(db, link);
+      db.exec("ALTER TABLE adminbot_meeting_checkin_links DROP COLUMN calendar");
+      ensureMeetingCheckinSchema(db);
+      expect(getMeetingCheckinLink(db, link.id)).toEqual(link);
     } finally {
       db.close();
     }

@@ -82,6 +82,7 @@ export type CheckinSchedule = Pick<
   | "anchor_date"
   | "exceptions"
   | "history"
+  | "calendar"
 >;
 
 type ScheduleFields = Pick<
@@ -121,6 +122,9 @@ export function scheduleFor(date: string, link: CheckinSchedule): ScheduleFields
  * then in force, off weeks included. One-off moves and cancellations are not applied here.
  */
 export function isMeetingDay(date: string, weekday: number, link: CheckinSchedule): boolean {
+  if (link.calendar?.last_date && date > link.calendar.last_date) {
+    return false;
+  }
   const schedule = scheduleFor(date, link);
   if (!linkWeekdays(schedule).includes(weekday)) {
     return false;

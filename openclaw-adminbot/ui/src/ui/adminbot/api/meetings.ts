@@ -303,6 +303,24 @@ export type MeetingCheckinLink = {
     time: string;
     timezone: string;
   }>;
+  /** The lab calendar series this link follows; absent on a link kept by hand. */
+  calendar?: {
+    series_id: string;
+    title: string;
+    /** False when the calendar cannot decide the schedule any more. */
+    following: boolean;
+    invite: "off" | "current" | "waiting";
+  };
+};
+
+/** The last automatic check of the lab calendar. */
+export type MeetingCheckinCalendarReport = {
+  checked_at: string;
+  calendar: "read" | "unavailable";
+  created: number;
+  updated: number;
+  invites: { state: "off" | "on" | "waiting"; written: number; failed: number };
+  problems: { topic: string; message: string }[];
 };
 
 export type MeetingCheckinException = {
@@ -361,6 +379,7 @@ export type MeetingCheckinSyncResult = {
   }>;
   flags: MeetingCheckinSyncFlag[];
   calendar?: "read" | "unavailable";
+  followed?: MeetingCheckinCalendarReport;
 };
 
 export type MeetingCheckin = {
@@ -455,6 +474,8 @@ export type MeetingCheckinBoard = {
   loading?: boolean;
   busy?: boolean;
   series?: MeetingCheckinSetupRow[];
+  /** The last automatic calendar check; absent until the server has run one. */
+  calendar?: MeetingCheckinCalendarReport;
   attendance?: MeetingCheckinAttendance;
   lastCreate?: MeetingCheckinCreateAll;
   /** The last calendar check, and whether one is running. */
@@ -513,7 +534,9 @@ export function saveMeetingCheckinLink(
 export function fetchMeetingCheckinSeries(
   sessionToken: string,
   baseUrl: string,
-): Promise<AuthResult<{ series: MeetingCheckinSetupRow[] }>> {
+): Promise<
+  AuthResult<{ series: MeetingCheckinSetupRow[]; calendar?: MeetingCheckinCalendarReport }>
+> {
   return checkinCall(baseUrl, "/meeting-checkins/series", "GET", sessionToken);
 }
 

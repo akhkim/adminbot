@@ -849,7 +849,13 @@ function renderCheckinChecklist(
         </ul>`
       : html`<p class="muted meetings__checkin-none">${t("adminbotMeetings.checkin.nobody")}</p>`}
   </div>`;
-  return html`${head} ${movedLine} ${group("onTime", onTime)} ${group("late", late)}
+  // Said in the open rather than in a tooltip, which a phone never shows.
+  const locationNote = list.some((checkin) => checkin.location)
+    ? html`<p class="muted" data-testid="meetings-checkin-location-note">
+        ${t("adminbotMeetings.checkin.locationNote")}
+      </p>`
+    : nothing;
+  return html`${head} ${movedLine} ${locationNote} ${group("onTime", onTime)} ${group("late", late)}
     <div class="meetings__checkin-group" data-testid="meetings-checkin-missing">
       <h5 class="meetings__checkin-grouphead missing">
         ${t("adminbotMeetings.checkin.missingGroup", { count: String(missing.length) })}
@@ -887,11 +893,11 @@ function renderCheckinRow(
     <span class="meetings__checkin-name">${name}</span>
     <span class="muted">${time} · ${status}</span>
     ${checkin.location
-      ? html`<span class="muted" title="Browser-reported location; not verified presence">
+      ? html`<span class="muted">
           ${checkin.location.latitude.toFixed(4)}, ${checkin.location.longitude.toFixed(4)}
           (±${Math.round(checkin.location.accuracy_m)} m)
         </span>`
-      : html`<span class="muted">Location not shared</span>`}
+      : html`<span class="muted">${t("adminbotMeetings.checkin.noLocation")}</span>`}
     ${checkin.member_id
       ? nothing
       : html`<form
@@ -1168,6 +1174,19 @@ function renderCheckinSection(
   </section>`;
 }
 
+/** Whether the lab calendar keeps this link, and whether its invite carries it yet. */
+function renderCalendarState(calendar: MeetingCheckinLink["calendar"]) {
+  if (!calendar) {
+    return nothing;
+  }
+  const state = calendar.following ? calendar.invite : "left";
+  return html`<span
+    class="meetings__board-flag ${state === "left" || state === "waiting" ? "warn" : ""}"
+    data-testid="meetings-board-calendar"
+    >${t(`adminbotMeetings.board.calendar.${state}`)}</span
+  >`;
+}
+
 /** One series in the board: its link and schedule, or the draft "create all" would save. */
 function renderBoardSeriesRow(row: MeetingCheckinSetupRow, baseUrl: string) {
   if (row.link) {
@@ -1175,6 +1194,7 @@ function renderBoardSeriesRow(row: MeetingCheckinSetupRow, baseUrl: string) {
     return html`<li class="meetings__board-row" data-testid="meetings-board-linked">
       <span class="meetings__board-topic">${row.topic}</span>
       <span class="muted">${checkinScheduleLabel(row.link)} · ${row.link.time}</span>
+      ${renderCalendarState(row.link.calendar)}
       <button
         class="btn btn--sm meetings__board-action"
         type="button"
@@ -1350,7 +1370,32 @@ function renderCheckinBoard(board: NonNullable<AdminBotMeetingsProps["checkinBoa
 function renderCalendarSync(board: NonNullable<AdminBotMeetingsProps["checkinBoard"]>) {
   const state = board.board;
   const sync = state?.sync;
+  const followed = state?.calendar;
   return html`<div class="meetings__sync" data-testid="meetings-sync">
+    ${followed
+      ? html`<p class="muted" data-testid="meetings-sync-followed">
+            ${t(
+              followed.calendar === "read"
+                ? "adminbotMeetings.board.followed"
+                : "adminbotMeetings.board.followedUnavailable",
+              { when: formatStart(followed.checked_at) },
+            )}
+          </p>
+          ${followed.problems.length
+            ? html`<h5 class="meetings__checkin-grouphead late">
+                  ${t("adminbotMeetings.board.syncFlags", {
+                    count: String(followed.problems.length),
+                  })}
+                </h5>
+                <ul class="meetings__sync-list" data-testid="meetings-sync-problems">
+                  ${followed.problems.map(
+                    (problem) => html`<li class="meetings__sync-row">
+                      <span>${problem.message}</span>
+                    </li>`,
+                  )}
+                </ul>`
+            : nothing}`
+      : nothing}
     <div class="adminbot-form__actions">
       <button
         class="btn btn--sm"
@@ -1370,7 +1415,7 @@ function renderSyncResult(
   board: NonNullable<AdminBotMeetingsProps["checkinBoard"]>,
   sync: MeetingCheckinSyncResult,
 ) {
-  const clean = !sync.applied.length && !sync.flags.length;
+  const clean = !sync.applied.length && !sync.flags.length && !sync.followed?.problems.length;
   return html`<div role="status" data-testid="meetings-sync-result">
     ${sync.calendar === "unavailable"
       ? html`<p class="muted">${t("adminbotMeetings.board.syncUnavailable")}</p>`

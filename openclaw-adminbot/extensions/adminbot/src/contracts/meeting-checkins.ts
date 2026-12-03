@@ -48,6 +48,42 @@ export type AdminBotMeetingCheckinLink = {
    * its `until`; the link's own fields apply from the last `until` on. Absent when it never changed.
    */
   history?: AdminBotMeetingCheckinScheduleEra[];
+  /** The lab calendar series this link follows. Absent on a link an admin keeps by hand. */
+  calendar?: AdminBotMeetingCheckinCalendar;
+};
+
+/** How a link is tied to a recurring meeting on the lab calendar. */
+export type AdminBotMeetingCheckinCalendar = {
+  /** The series' id without the suffixes Google adds to its instances and splits. */
+  series_id: string;
+  /** The meeting's title on the calendar, which may differ from its recordings' topic. */
+  title: string;
+  /**
+   * False while the calendar cannot decide the schedule: the series is gone, or repeats in a way a
+   * link cannot follow. The link then keeps what it had and an admin may edit it by hand.
+   */
+  following: boolean;
+  /** The last meeting's day ("YYYY-MM-DD") when the calendar series ends; nothing happens after. */
+  last_date?: string;
+  /** Whether every upcoming invite was last seen carrying the check-in link. */
+  invite: "off" | "current" | "waiting";
+};
+
+/** What one automatic pass over the lab calendar found, for the admin's Meetings page. */
+export type AdminBotMeetingCheckinCalendarReport = {
+  checked_at: string;
+  calendar: "read" | "unavailable";
+  /** Links made and links changed in this pass. */
+  created: number;
+  updated: number;
+  invites: {
+    /** `waiting`: switched on, but the public address is not serving the check-in page. */
+    state: "off" | "on" | "waiting";
+    written: number;
+    failed: number;
+  };
+  /** What an admin should look at. Nothing is guessed or written for these. */
+  problems: { topic: string; message: string }[];
 };
 
 export type AdminBotMeetingCheckinCadence = 1 | 2;
@@ -245,6 +281,10 @@ export type AdminBotMeetingCheckinSetupRow = {
     from_group_meeting: boolean;
   };
 };
+
+/** In every check-in page, so AdminBot can tell its own page from a login or an error page. */
+export const ADMINBOT_CHECKIN_PAGE_MARK =
+  '<meta name="generator" content="AdminBot meeting check-in">';
 
 export const ADMINBOT_CHECKIN_WINDOW_BEFORE_MIN = 10;
 export const ADMINBOT_CHECKIN_WINDOW_AFTER_MIN = 5;
