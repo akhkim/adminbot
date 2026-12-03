@@ -69,6 +69,7 @@ import { parseOutreachConfig } from "../workflows/papers/paper-outreach.js";
 import { createLocalWorkshopMatcher } from "../workflows/papers/workshop-match-llm.js";
 import { createAcceptanceSheet } from "./acceptance-sheet.js";
 import { defaultCallSheet } from "./call-sheet-config.js";
+import { MEETING_CHECKIN_PREFIX } from "./meeting-checkin-page.js";
 import { memberSheetSource, resolveMemberSheetConfig } from "./member-sheet-config.js";
 import { createNotificationDraftHandler } from "./notification-drafts.js";
 import {
@@ -86,7 +87,6 @@ import {
 import { isBlockedByProfile, isOwnProfileCompletion } from "./profile-gate.js";
 import { isAnonymousRoute, createAnonymousRateLimiter } from "./routes/anonymous.js";
 import { handleAuthRoute } from "./routes/auth.js";
-import { practiceActorFor, refusePracticeWrite } from "./routes/practice.js";
 import type {
   AdminBotMemberSheetSource,
   AdminBotPrincipal,
@@ -98,6 +98,7 @@ import { recordServerRouteError } from "./routes/error-log.js";
 import { AUTHENTICATED_ROUTES } from "./routes/index.js";
 import { memberEnrollmentContext } from "./routes/onboarding.js";
 import { DEFAULT_ALLOWED_ORIGINS, applyCors, parseOrigins, remoteIp } from "./routes/origin.js";
+import { practiceActorFor, refusePracticeWrite } from "./routes/practice.js";
 import { createOpenReviewCitationWatch, createIclrIntegrityWatch } from "./routes/reviews.js";
 import { dispatchRoute } from "./routes/router.js";
 import {
@@ -109,11 +110,7 @@ import {
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
-import { MEETING_CHECKIN_PREFIX } from "./meeting-checkin-page.js";
-import {
-  createMeetingCheckinLimiter,
-  serveMeetingCheckin,
-} from "./server.meeting-checkin.js";
+import { createMeetingCheckinLimiter, serveMeetingCheckin } from "./server.meeting-checkin.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";
 import {
   handlePaperMentorAffiliations,
@@ -809,11 +806,12 @@ async function routeRequest(req: IncomingMessage, res: ServerResponse, ctx: Admi
         return principal?.kind === "member" ? principal.member : undefined;
       },
       requestIsSecure(req, ctx.trustProxyHeaders),
+      ctx.trustProxyHeaders,
     ))
   ) {
     return;
   }
-  if (!applyCors(req, res, ctx.allowedOrigins, ctx.refusedOrigins)) {
+  if (!applyCors(req, res, ctx.allowedOrigins, ctx.refusedOrigins, ctx.trustProxyHeaders)) {
     sendJson(res, 403, { error: { message: "origin is not allowed" } });
     return;
   }
@@ -937,14 +935,20 @@ async function handleAuthenticatedRoute(
   if (
     practiceActor &&
     !ownProfileCompletion &&
-    (await refusePracticeWrite({ req, res, url, ctx, actor: practiceActor, routes: AUTHENTICATED_ROUTES }))
+    (await refusePracticeWrite({
+      req,
+      res,
+      url,
+      ctx,
+      actor: practiceActor,
+      routes: AUTHENTICATED_ROUTES,
+    }))
   ) {
     return;
   }
   let handled: boolean;
   try {
-    const dispatch = () =>
-      dispatchRoute(AUTHENTICATED_ROUTES, { req, res, url, ctx, principal });
+    const dispatch = () => dispatchRoute(AUTHENTICATED_ROUTES, { req, res, url, ctx, principal });
     handled = await (practiceActor ? runWithPractice(practiceActor, dispatch) : dispatch());
   } catch (error) {
     // A handler that threw is about to become a 500 in createServer's catch. Note it in the error

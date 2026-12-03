@@ -20,6 +20,7 @@ import {
   type AdminBotMeetingCheckinAttendance,
   type AdminBotMeetingCheckinException,
   type AdminBotMeetingCheckinLink,
+  type AdminBotMeetingCheckinLocation,
   type AdminBotMeetingCheckinMemberSummary,
   type AdminBotMeetingCheckinSetupRow,
   type AdminBotMeetingCheckinStatus,
@@ -105,12 +106,15 @@ function shiftDate(date: string, days: number): string {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-/** The member an email belongs to: their AdminBot, calendar or correspondence address. */
-function memberForEmail(
-  email: string,
+/** A typed member identity must use its own authenticated session. */
+function typedMember(
+  typed: string,
   members: readonly AdminBotLabMember[],
 ): AdminBotLabMember | undefined {
-  const wanted = email.toLowerCase();
+  if (!typed.includes("@")) {
+    return memberForCheckinName(typed, members);
+  }
+  const wanted = typed.toLowerCase();
   return members.find((member) =>
     [member.email, member.calendar_email, member.correspondence_email].some(
       (address) => address?.trim().toLowerCase() === wanted,
@@ -266,7 +270,9 @@ export type MeetingCheckinResult =
     };
 
 /** Who is checking in: a signed-in member, or what they typed (a name or an email). */
-export type MeetingCheckinIdentity = { member: AdminBotLabMember } | { typed: unknown };
+export type MeetingCheckinIdentity =
+  | { member: AdminBotLabMember; location?: AdminBotMeetingCheckinLocation }
+  | { typed: unknown; location?: AdminBotMeetingCheckinLocation };
 
 export type MeetingCheckinCreateAll = {
   created: AdminBotMeetingCheckinLink[];
@@ -306,10 +312,9 @@ export class MeetingCheckinService {
    * knows: no roster name for an email, and no time or status of an earlier check-in. Only the
    * signed-in member gets those about themselves.
    *
-   * Three ways to say who you are. Signed in to AdminBot, the session is the member (the route
-   * resolves it; nothing here reads a cookie). An email matches a member's AdminBot, calendar or
-   * correspondence address. A name matches as on the Meetings roster. An email or name nobody
-   * has is still recorded, as unmatched, for an admin to map.
+   * A member is identified only by their AdminBot session (resolved by the route). A typed name
+   * or email cannot credit a roster member; a visitor who is not on the roster is recorded for
+   * admin review.
    */
   checkIn(
     token: string,
@@ -334,17 +339,17 @@ export class MeetingCheckinService {
       if (typed.length > ADMINBOT_CHECKIN_NAME_MAX) {
         return fail(400, `Keep it under ${ADMINBOT_CHECKIN_NAME_MAX} characters.`);
       }
-      const members = this.store.listLabMembers();
       if (typed.includes("@")) {
         if (!EMAIL_PATTERN.test(typed)) {
           return fail(400, "That email does not look complete.");
         }
         typed = typed.toLowerCase();
         via = "email";
-        member = memberForEmail(typed, members);
       } else {
         via = "name";
-        member = memberForCheckinName(typed, members);
+      }
+      if (typedMember(typed, this.store.listLabMembers())) {
+        return fail(403, "Lab members must sign in to AdminBot to check in.");
       }
     }
     const now = this.now();
@@ -374,6 +379,7 @@ export class MeetingCheckinService {
       status: window.status,
       checked_in_at: now.toISOString(),
       via,
+      ...(identity.location ? { location: identity.location } : {}),
     };
     if (this.store.insertMeetingCheckin(checkin, personKey)) {
       this.foldIntoDay(link, window.occurrence_date);
@@ -402,10 +408,7 @@ export class MeetingCheckinService {
     });
   }
 
-  /**
-   * Names for the page's autocomplete, matching a partial one. The page is public, so this answers
-   * only while check-in is open, and only with people expected at this meeting.
-   */
+  /** Names expected at this meeting, exposed only while check-in is open. */
   nameSuggestions(token: string, query: string): AdminBotServiceResponse<{ names: string[] }> {
     const link = this.linkForToken(token);
     if (!link) {
@@ -417,12 +420,7 @@ export class MeetingCheckinService {
     return ok({ names: checkinNameSuggestions(query, this.expectedMembers(link)) });
   }
 
-  /**
-   * Who a meeting's page may suggest: current full members, and portal accounts an earlier check-in
-   * on this link was matched to. Never alumni, externals, or anyone else (interviewees, relatives,
-   * acquaintances, outside professors, mailing-list rows), even if they came before: that somebody
-   * is one of those is not for a public page to say. They can still type their name.
-   */
+  /** Only current full members and portal accounts already checked in to this series appear. */
   private expectedMembers(link: AdminBotMeetingCheckinLink): AdminBotLabMember[] {
     const since = shiftDate(zonedClock(this.now(), link.timezone).date, -7 * ATTENDANCE_WEEKS_MAX);
     const came = new Set(
@@ -1281,11 +1279,6 @@ export function upcomingMeetings(
   return found;
 }
 
-/**
- * Whether somebody who is not a full member may be suggested once they have come. Only a type that
- * says "portal account" counts. Half the roster has no type at all, so a blank one passes for the
- * lab's own people, but not for an outside collaborator, who may be an interviewee or a relative.
- */
 function mayBeSuggestedAfterComing(member: AdminBotLabMember): boolean {
   return member.member_type?.trim()
     ? adminBotHasPortalAccess(member.member_type) === true

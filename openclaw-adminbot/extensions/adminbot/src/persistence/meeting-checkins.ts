@@ -52,7 +52,7 @@ export function ensureMeetingCheckinSchema(db: DatabaseSync): void {
     exceptions: "TEXT",
     history: "TEXT",
   });
-  addMissingColumns(db, "adminbot_meeting_checkins", { via: "TEXT" });
+  addMissingColumns(db, "adminbot_meeting_checkins", { via: "TEXT", location: "TEXT" });
 }
 
 function addMissingColumns(db: DatabaseSync, table: string, columns: Record<string, string>): void {
@@ -203,8 +203,8 @@ export function insertMeetingCheckin(
       .prepare(
         `INSERT INTO adminbot_meeting_checkins
           (id, link_id, occurrence_date, person_key, display_name, member_id, status,
-           checked_in_at, via)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           checked_in_at, via, location)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(link_id, occurrence_date, person_key) DO NOTHING`,
       )
       .run(
@@ -217,6 +217,7 @@ export function insertMeetingCheckin(
         checkin.status,
         checkin.checked_in_at,
         checkin.via ?? null,
+        checkin.location ? JSON.stringify(checkin.location) : null,
       ).changes > 0
   );
 }
@@ -231,6 +232,9 @@ function checkinFromRow(row: Record<string, unknown>): AdminBotMeetingCheckin {
     status: row.status === "late" ? "late" : "on_time",
     checked_in_at: String(row.checked_in_at),
     ...(row.via === "account" || row.via === "email" || row.via === "name" ? { via: row.via } : {}),
+    ...(typeof row.location === "string" && row.location
+      ? { location: JSON.parse(row.location) as AdminBotMeetingCheckin["location"] }
+      : {}),
   };
 }
 

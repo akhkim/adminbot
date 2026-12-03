@@ -372,6 +372,8 @@ export type MeetingCheckin = {
   checked_in_at: string;
   /** How they said who they were: AdminBot sign-in, an email, or a typed name. */
   via?: "account" | "email" | "name";
+  /** Optional browser-reported coordinates; not proof of physical presence. */
+  location?: { latitude: number; longitude: number; accuracy_m: number };
 };
 
 export type MeetingCheckinOverview = {

@@ -1,13 +1,13 @@
 // The public meeting check-in page: `/m/<token>` (contracts/meeting-checkins.ts).
 //
-// Anybody holding the link may use it, so it is answered before any session is read and before
+// Anybody holding the link may open it, so it is answered before the normal auth gate and before
 // the CORS gate -- a form posted from this very page carries this service's own Origin, which is
-// not one of the Control UI origins the gate admits. Nothing here is readable cross-site: a POST
-// answers with a confirmation page (no CORS headers), and the name lookup answers, for a known
-// token and only while check-in is open, the names of people expected at that meeting.
+// not necessarily one of the Control UI origins the gate admits. Nothing here is readable
+// cross-site: a POST answers with a confirmation page (no CORS headers), and a name lookup returns
+// only expected members while check-in is open. Only a valid session can credit a roster member.
 //
 // What somebody typed is shown back as typed, never as the roster has it, and a repeat check-in does
-// not say when the first one was: anyone can type anyone's name.
+// not say when the first one was. Typed identities never credit a roster member.
 //
 // While check-in is open the Zoom address is not in the form page: it appears on the confirmation
 // a check-in answers with (which then forwards there), so joining goes through the form. Before
@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AdminBotLabMember } from "../contracts/actions.js";
 import { ADMINBOT_CHECKIN_NAME_MAX } from "../contracts/meeting-checkins.js";
+import type { AdminBotMeetingCheckinLocation } from "../contracts/meeting-checkins.js";
 import type { AdminBotService } from "../kernel/service.js";
 import { zoomForWindow } from "../kernel/service.meeting-checkins.js";
 import { zonedClock } from "../workflows/meetings/checkin-window.js";
@@ -30,6 +31,7 @@ import {
   renderMeetingCheckinUnknown,
   type CheckinViewer,
 } from "./meeting-checkin-page.js";
+import { isSameRequestOrigin } from "./routes/origin.js";
 import { sendJson } from "./server.http.js";
 
 const WINDOW_MS = 10 * 60 * 1000;
@@ -107,7 +109,36 @@ function sendNotFound(res: ServerResponse): void {
   sendPage(res, 404, renderMeetingCheckinUnknown({ nonce }), nonce);
 }
 
-type CheckinForm = { name: string; remember: boolean; account: boolean };
+type CheckinForm = {
+  name: string;
+  remember: boolean;
+  account: boolean;
+  location?: AdminBotMeetingCheckinLocation;
+};
+
+function checkinLocation(raw: Record<string, unknown>): AdminBotMeetingCheckinLocation | undefined {
+  const latitude = Number(raw.latitude);
+  const longitude = Number(raw.longitude);
+  const accuracy = Number(raw.accuracy_m);
+  if (
+    raw.latitude === undefined ||
+    raw.latitude === "" ||
+    raw.longitude === undefined ||
+    raw.longitude === "" ||
+    raw.accuracy_m === undefined ||
+    raw.accuracy_m === "" ||
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    !Number.isFinite(accuracy) ||
+    Math.abs(latitude) > 90 ||
+    Math.abs(longitude) > 180 ||
+    accuracy < 0 ||
+    accuracy > 100_000
+  ) {
+    return undefined;
+  }
+  return { latitude, longitude, accuracy_m: accuracy };
+}
 
 async function readForm(req: IncomingMessage): Promise<CheckinForm | undefined> {
   const chunks: Buffer[] = [];
@@ -129,6 +160,7 @@ async function readForm(req: IncomingMessage): Promise<CheckinForm | undefined> 
         name: typeof parsed?.name === "string" ? parsed.name : "",
         remember: parsed?.remember === true,
         account: parsed?.as === "account",
+        ...(parsed ? { location: checkinLocation(parsed) } : {}),
       };
     } catch {
       return { name: "", remember: false, account: false };
@@ -139,6 +171,11 @@ async function readForm(req: IncomingMessage): Promise<CheckinForm | undefined> 
     name: form.get("name") ?? "",
     remember: form.get("remember") === "1",
     account: form.get("as") === "account",
+    location: checkinLocation({
+      latitude: form.get("latitude") ?? undefined,
+      longitude: form.get("longitude") ?? undefined,
+      accuracy_m: form.get("accuracy_m") ?? undefined,
+    }),
   };
 }
 
@@ -193,6 +230,7 @@ export async function serveMeetingCheckin(
   ip: string | undefined,
   whoIs: MeetingCheckinWhoIs = async () => undefined,
   secure = false,
+  trustProxyHeaders = false,
 ): Promise<boolean> {
   if (!url.pathname.startsWith(MEETING_CHECKIN_PREFIX)) {
     return false;
@@ -308,6 +346,16 @@ export async function serveMeetingCheckin(
       res.end("Too large.");
       return true;
     }
+    if (
+      form.account &&
+      typeof req.headers.origin === "string" &&
+      !isSameRequestOrigin(req, req.headers.origin, trustProxyHeaders)
+    ) {
+      res.statusCode = 403;
+      res.setHeader("Cache-Control", "no-store");
+      res.end("Open the meeting link directly to check in.");
+      return true;
+    }
     const member = form.account ? await whoIs(req) : undefined;
     if (form.account && !member) {
       const window = checkins.windowNow(link);
@@ -318,14 +366,17 @@ export async function serveMeetingCheckin(
           401,
           renderMeetingCheckinPage(link, window, {
             nonce,
-            error: "Your AdminBot sign-in has expired. Enter your name or email instead.",
+            error: "Your AdminBot sign-in has expired. Sign in again and reopen this link.",
           }),
           nonce,
         );
         return true;
       }
     }
-    const result = checkins.checkIn(token, member ? { member } : { typed: form.name });
+    const result = checkins.checkIn(
+      token,
+      member ? { member, location: form.location } : { typed: form.name, location: form.location },
+    );
     if (!result.ok) {
       const window = checkins.windowNow(link);
       if (window.state === "open") {

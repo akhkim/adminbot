@@ -886,6 +886,12 @@ function renderCheckinRow(
   return html`<li class="meetings__checkin-row" data-testid="meetings-checkin-row">
     <span class="meetings__checkin-name">${name}</span>
     <span class="muted">${time} · ${status}</span>
+    ${checkin.location
+      ? html`<span class="muted" title="Browser-reported location; not verified presence">
+          ${checkin.location.latitude.toFixed(4)}, ${checkin.location.longitude.toFixed(4)}
+          (±${Math.round(checkin.location.accuracy_m)} m)
+        </span>`
+      : html`<span class="muted">Location not shared</span>`}
     ${checkin.member_id
       ? nothing
       : html`<form

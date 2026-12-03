@@ -95,6 +95,13 @@ export type AdminBotMeetingCheckinStatus = "on_time" | "late";
  */
 export type AdminBotMeetingCheckinVia = "account" | "email" | "name";
 
+/** Coordinates voluntarily shared by the browser; useful context, not identity proof. */
+export type AdminBotMeetingCheckinLocation = {
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+};
+
 /** One person checking in to one day's meeting. */
 export type AdminBotMeetingCheckin = {
   id: string;
@@ -109,6 +116,7 @@ export type AdminBotMeetingCheckin = {
   checked_in_at: string;
   /** Absent on check-ins made before the page offered more than a name. */
   via?: AdminBotMeetingCheckinVia;
+  location?: AdminBotMeetingCheckinLocation;
 };
 
 /**

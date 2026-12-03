@@ -48,6 +48,12 @@ describe("renderAdminBotWebUi", () => {
     expect(html).toContain("response.status === 429");
   });
 
+  it("returns a signed-in member to a valid meeting check-in link", () => {
+    expect(html).toContain('searchParams.get("next")');
+    expect(html).toContain("window.location.replace(next)");
+    expect(html).toContain("if (returnToMeetingCheckin()) return;");
+  });
+
   it("keeps the session member only in a JS variable, never in web storage", () => {
     expect(html).toContain("let sessionMember = null");
     expect(html).not.toContain("localStorage");

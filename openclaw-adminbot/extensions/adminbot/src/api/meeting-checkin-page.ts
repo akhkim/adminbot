@@ -1,9 +1,8 @@
 // The meeting check-in page's HTML (server.meeting-checkin.ts serves it). No framework and no asset
 // requests: one document, styled inline, that works with scripts off.
 //
-// It wears AdminBot's own skin -- the tokens of ui/src/styles/base.css and the sign-in gate's layout,
-// both themes -- and follows BlueDot's attendance page: "Hey there! Who are you?", tap your name,
-// then a short countdown into the meeting.
+// It wears AdminBot's own skin -- the tokens of ui/src/styles/base.css and the sign-in gate's
+// layout, in both themes.
 import type {
   AdminBotMeetingCheckinLink,
   AdminBotMeetingCheckinNext,
@@ -141,7 +140,7 @@ function documentShell(
   options: { head?: string; signIn?: string } = {},
 ): string {
   const signIn = options.signIn
-    ? `<a class="signin" href="/?next=${encodeURIComponent(options.signIn)}">Sign in</a>`
+    ? `<a class="signin" href="/adminbot?next=${encodeURIComponent(options.signIn)}">Sign in</a>`
     : "";
   return `<!doctype html>
 <html lang="en">
@@ -186,11 +185,7 @@ function checkinPath(link: CheckinPageLink): string {
   return `${MEETING_CHECKIN_PREFIX}${encodeURIComponent(link.id)}`;
 }
 
-/**
- * Suggestions as rows to tap, like BlueDot's list of names, except that they appear only for what
- * is being typed: this page is public, so it never shows a list nobody asked for. A tap fills the
- * field and sends the form.
- */
+/** A roster suggestion starts sign-in; the authenticated account, not the tapped name, checks in. */
 function suggestionScript(nonce: string, action: string): string {
   return `<script nonce="${nonce}">
   (() => {
@@ -204,7 +199,9 @@ function suggestionScript(nonce: string, action: string): string {
         row.type = "button";
         row.className = "name";
         row.textContent = name;
-        row.addEventListener("click", () => { input.value = name; input.form.requestSubmit(); });
+        row.addEventListener("click", () => {
+          window.location.assign("/adminbot?next=" + encodeURIComponent(${JSON.stringify(action)}));
+        });
         return row;
       }));
     };
@@ -224,9 +221,44 @@ function suggestionScript(nonce: string, action: string): string {
 </script>`;
 }
 
+function locationFields(): string {
+  return `<input type="hidden" name="latitude"><input type="hidden" name="longitude"><input type="hidden" name="accuracy_m">`;
+}
+
+function locationScript(nonce: string): string {
+  return `<script nonce="${nonce}">
+  (() => {
+    const form = document.querySelector("form[data-location]");
+    if (!form) return;
+    let submitting = false;
+    let sent = false;
+    form.addEventListener("submit", (event) => {
+      if (submitting) return;
+      event.preventDefault();
+      submitting = true;
+      const send = (position) => {
+        if (sent) return;
+        sent = true;
+        if (position) {
+          form.elements.latitude.value = String(position.coords.latitude);
+          form.elements.longitude.value = String(position.coords.longitude);
+          form.elements.accuracy_m.value = String(position.coords.accuracy);
+        }
+        form.submit();
+      };
+      if (!navigator.geolocation) { send(); return; }
+      try {
+        navigator.geolocation.getCurrentPosition(send, () => send(), {
+          enableHighAccuracy: false, maximumAge: 0, timeout: 5000,
+        });
+      } catch { send(); }
+    });
+  })();
+</script>`;
+}
+
 /**
- * The check-in form, while the window is open. Signed in to AdminBot (or remembered on this
- * device), it is one button; otherwise one field that takes a name or an email.
+ * Signed-in members check in with their account. Visitors can submit a guest entry for review.
  */
 export function renderMeetingCheckinPage(
   link: CheckinPageLink,
@@ -245,15 +277,18 @@ export function renderMeetingCheckinPage(
       ? `\n    <p class="error" id="error" role="alert">${escapeHtml(options.error)}</p>`
       : "";
     who = `<h1>Hey there! Who are you?</h1>
-  <form method="post" action="${escapeHtml(action)}">
+  <form method="post" action="${escapeHtml(action)}" data-location>
     <label for="name">Your name or email</label>
     <input class="field" id="name" name="name" required maxlength="${ADMINBOT_CHECKIN_NAME_MAX}"
       autocomplete="off" autocapitalize="words" spellcheck="false"${options.error ? ' aria-invalid="true" aria-describedby="error"' : ""}
       value="${escapeHtml(options.name ?? "")}" autofocus>${error}
-    <div id="names" role="group" aria-label="Tap your name to check in" aria-live="polite" hidden></div>
+    <div id="names" role="group" aria-label="Tap your name to sign in" aria-live="polite" hidden></div>
     <label class="remember"><input type="checkbox" name="remember" value="1" checked> Remember me on this device</label>
+    ${locationFields()}
     <button class="primary" type="submit">Check in and join</button>
   </form>
+  <p class="aside">Lab member? <a href="/adminbot?next=${encodeURIComponent(action)}">Sign in to AdminBot</a> for attendance credit. Guests can check in above for admin review.</p>
+  <p class="detail">Your browser may ask to share your location when you check in. Sharing is optional.</p>
 ${suggestionScript(options.nonce, action)}`;
   } else {
     const [name, hidden] =
@@ -261,11 +296,13 @@ ${suggestionScript(options.nonce, action)}`;
         ? [viewer.name, `<input type="hidden" name="as" value="account">`]
         : [viewer.typed, `<input type="hidden" name="name" value="${escapeHtml(viewer.typed)}">`];
     who = `<h1>Welcome back, ${escapeHtml(name)}</h1>
-  <form method="post" action="${escapeHtml(action)}">
+  <form method="post" action="${escapeHtml(action)}" data-location>
     ${hidden}
+    ${locationFields()}
     <button class="primary" type="submit">Check in and join</button>
   </form>
-  <p class="aside"><a href="${escapeHtml(action)}?as=other">Not you?</a></p>`;
+  <p class="aside"><a href="${escapeHtml(action)}?as=other">Not you?</a></p>
+  <p class="detail">Your browser may ask to share your location when you check in. Sharing is optional.</p>`;
   }
   return documentShell(
     `Check in: ${link.topic}`,
@@ -273,6 +310,7 @@ ${suggestionScript(options.nonce, action)}`;
     `${meetingLines(link, { ...window, time: window.time ?? link.time })}
   ${live}
   ${who}
+  ${locationScript(options.nonce)}
 ${localTimeScript(options.nonce, link.timezone)}`,
     viewer.kind === "account" ? {} : { signIn: action },
   );
@@ -381,7 +419,7 @@ export function renderMeetingCheckinConfirmation(
   }
   if (!result.matched) {
     details.push(
-      "We couldn't match that to a lab member, so an admin will. Next time, try your lab email.",
+      "Guest check-in recorded for admin review. Lab members must sign in to AdminBot for attendance credit.",
     );
   }
   const wait = details.length ? CHECKIN_FORWARD_SECONDS.note : CHECKIN_FORWARD_SECONDS.plain;
@@ -516,7 +554,7 @@ const PAGE_STYLE = `
     background: transparent; color: var(--strong); font: inherit; font-weight: 500;
     text-align: left; cursor: pointer; }
   .name:last-child { border-bottom: 0; }
-  .name::after { content: "Join"; color: var(--accent); }
+  .name::after { content: "Sign in"; color: var(--accent); }
   .name:hover { background: var(--hover); }
   .remember { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-top: 16px;
     font-size: 12px; font-weight: 400; cursor: pointer; }
