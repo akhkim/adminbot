@@ -191,12 +191,38 @@ print('PASS: direct database roster, all approved columns, explicit-ID aggregate
 refresh_spec = importlib.util.spec_from_file_location('refresh', Path(__file__).with_name('adminbot-sheet-refresh.py'))
 refresh = importlib.util.module_from_spec(refresh_spec)
 refresh_spec.loader.exec_module(refresh)
+# The shared PeopleList drops the 1:1 folders (2026-12-04); only the private workbook gets every column.
+full = direct
+direct = refresh.shared_batch(full)
+assert 'one_on_one_folder_url' not in direct['data'][0]['values'][0]
+assert direct['data'][0]['values'][0] == refresh.people_headers()
+assert full['data'][0]['values'][0] == refresh.people_headers(private=True)
+assert len(direct['data'][0]['values']) == len(full['data'][0]['values'])
+assert direct['data'][1] is full['data'][1]
+assert 'synthetic-folder-id' not in json.dumps(direct)
 properties = {title: {'sheetId': sid, 'gridProperties': {'rowCount': 1000, 'columnCount': 400}}
               for title, sid in [('PeopleList', 1), ('PaperList', 2)]}
 requests = refresh.refresh_requests(direct, properties)
+assert 'synthetic-folder-id' not in json.dumps(requests)
+# A full PeopleList is refused for the shared workbook, and the private run takes PeopleList alone.
+for wrong in ({'data': full['data']}, {'data': direct['data'][1:]}):
+    try:
+        refresh.refresh_requests(wrong, properties)
+        raise AssertionError('shared refresh accepted a full or partial export')
+    except ValueError:
+        pass
+try:
+    refresh.refresh_requests(full, {'PeopleList': properties['PeopleList']}, private=True)
+    raise AssertionError('private refresh accepted PaperList')
+except ValueError:
+    pass
+private_requests = refresh.refresh_requests({'data': [full['data'][0]]}, {'PeopleList': properties['PeopleList']}, private=True)
 assert any(r.get('updateDimensionProperties', {}).get('range', {}).get('startIndex') == 1
            and r['updateDimensionProperties']['properties'].get('hiddenByUser') is False
-           for r in requests)
+           for r in private_requests)
+assert refresh.open_permissions([{'type': 'user'}, {'type': 'anyone', 'role': 'reader'}, {'type': 'domain'}]) == [
+    {'type': 'anyone', 'role': 'reader'}, {'type': 'domain'}]
+assert refresh.open_permissions([{'type': 'user'}, {'type': 'group'}]) == []
 clears = [r['repeatCell'] for r in requests if r.get('repeatCell', {}).get('fields', '').startswith('userEnteredValue')]
 # Stale headers right of a narrower PeopleList are blanked, nothing inside the table.
 stale_headers = [c for c in clears if c['range'].get('endRowIndex') == 1]
@@ -228,13 +254,14 @@ written = [c['columnName'] for c in people_table['columnProperties']]
 assert written[0] == 'Name' and written[people_headers.index('whatsapp')] == 'WhatsApp'
 assert len(written) == len(set(written)) == len(people_headers)
 assert refresh.sheet_values('PeopleList', direct['data'][0]['values'])[0] == written
-folder_index = people_headers.index('one_on_one_folder_url')
-display_rows = refresh.sheet_values('PeopleList', direct['data'][0]['values'])
+full_people = full['data'][0]['values']
+folder_index = full_people[0].index('one_on_one_folder_url')
+display_rows = refresh.sheet_values('PeopleList', full_people)
 assert display_rows[1][folder_index] == 'Open folder'
-assert direct['data'][0]['values'][1][folder_index] == 'https://drive.google.com/drive/folders/synthetic-folder-id-123456789'
-folder_links = [r['updateCells'] for r in requests if r.get('updateCells', {}).get('range', {}).get('startColumnIndex') == folder_index
+assert full_people[1][folder_index] == 'https://drive.google.com/drive/folders/synthetic-folder-id-123456789'
+folder_links = [r['updateCells'] for r in private_requests if r.get('updateCells', {}).get('range', {}).get('startColumnIndex') == folder_index
                 and r['updateCells'].get('fields') == 'textFormatRuns']
-assert folder_links[0]['rows'][0]['values'][0]['textFormatRuns'][0]['format']['link']['uri'] == direct['data'][0]['values'][1][folder_index]
+assert folder_links[0]['rows'][0]['values'][0]['textFormatRuns'][0]['format']['link']['uri'] == full_people[1][folder_index]
 assert direct['data'][0]['values'][0] == people_headers  # the batch keeps field names
 assert refresh.whatsapp_link('+1 (416) 555-0100') == 'https://wa.me/14165550100'
 assert refresh.whatsapp_link('ask me') is None and refresh.whatsapp_link('4165550100') is None
@@ -250,12 +277,13 @@ assert exporter.people_section('notes') == exporter.PEOPLE_RECORDS_SECTION
 assert 'New person' in new['search'] and 'new' in new['search'].split(' | ')
 groups = [r for r in requests if 'addDimensionGroup' in r]
 assert [g['addDimensionGroup']['range']['sheetId'] for g in groups] == [1, 2]
-assert groups[0]['addDimensionGroup']['range']['startIndex'] == len(exporter.PEOPLE_PRIORITY)
+shared_core = len([f for f in exporter.PEOPLE_PRIORITY if f not in refresh.PRIVATE_PEOPLE_FIELDS])
+assert groups[0]['addDimensionGroup']['range']['startIndex'] == shared_core
 assert groups[1]['addDimensionGroup']['range'] == {'sheetId': 2, 'dimension': 'COLUMNS',
     'startIndex': len(refresh.PAPER_CORE), 'endIndex': len(exporter.PAPERS)}
 assert sum('updateDimensionGroup' in r for r in requests) == 2
 existing = {**properties, 'PeopleList': {**properties['PeopleList'], 'columnGroups': [
-    {'range': {'sheetId': 1, 'dimension': 'COLUMNS', 'startIndex': len(exporter.PEOPLE_PRIORITY),
+    {'range': {'sheetId': 1, 'dimension': 'COLUMNS', 'startIndex': shared_core,
                'endIndex': len(people_headers)}, 'depth': 1, 'collapsed': False}]}}
 again = refresh.refresh_requests(direct, existing)
 assert sum('addDimensionGroup' in r for r in again) == 1  # people group kept, expanded state untouched
