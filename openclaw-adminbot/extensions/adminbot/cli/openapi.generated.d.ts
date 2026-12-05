@@ -6266,6 +6266,8 @@ export interface components {
         | "paper_outreach.failed"
         | "acceptance_sheet.rows_added"
         | "acceptance_sheet.failed"
+        | "location_sheet.synced"
+        | "location_sheet.sync_failed"
         | "outreach_ready.notified"
         | "outreach_ready.skipped"
         | "practice.blocked"
@@ -7693,6 +7695,7 @@ export interface components {
       /** @enum {string} */
       checkin_via?: "device" | "text" | "picker";
       suspected_vpn?: boolean;
+      ip?: string;
     } & {
       [key: string]: unknown;
     };
@@ -22346,6 +22349,8 @@ export interface operations {
                 | "paper_outreach.failed"
                 | "acceptance_sheet.rows_added"
                 | "acceptance_sheet.failed"
+                | "location_sheet.synced"
+                | "location_sheet.sync_failed"
                 | "outreach_ready.notified"
                 | "outreach_ready.skipped"
                 | "practice.blocked"
