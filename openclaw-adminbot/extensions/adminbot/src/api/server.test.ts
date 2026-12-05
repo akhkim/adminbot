@@ -4519,6 +4519,37 @@ describe("the member location timeline", () => {
     ).toBe(200);
   });
 
+  // The IP address on the travel-history subject's rows is for her own records only.
+  it("shows the member her own IP addresses and hides them from an admin", async () => {
+    const { baseUrl } = await startService();
+    const own = await memberToken(baseUrl, "ada", "Ada Attendee", "member", {
+      location: "Toronto",
+    });
+    const admin = await memberToken(baseUrl, "root", "Root Admin", "admin");
+    mockFor(baseUrl).store.appendMemberLocation({
+      id: "loc-ada-ip",
+      member_id: "ada",
+      observed_at: "2026-08-14T15:00:00.000Z",
+      source: "login_ip",
+      raw: "Zurich",
+      country: "Switzerland",
+      ip: "198.51.100.7",
+    });
+    const read = async (token: string) =>
+      (
+        (await (
+          await fetch(`${baseUrl}/lab/members/ada/locations`, {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+        ).json()) as { locations: Array<{ id: string; ip?: string }> }
+      ).locations.find((entry) => entry.id === "loc-ada-ip");
+
+    expect((await read(own))?.ip).toBe("198.51.100.7");
+    const seenByAdmin = await read(admin);
+    expect(seenByAdmin).toBeDefined();
+    expect(seenByAdmin).not.toHaveProperty("ip");
+  });
+
   it("asks the member about a sustained move, and nobody else", async () => {
     const { baseUrl } = await startService();
     const token = await memberToken(baseUrl, "ada", "Ada Attendee", "member", {
