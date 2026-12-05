@@ -184,6 +184,95 @@ export async function appendGogSheetRows(
   await run(args);
 }
 
+export type GogDrivePermission = {
+  type: string;
+  role: string;
+  emailAddress?: string;
+  domain?: string;
+};
+
+/**
+ * A file's Drive sharing, as drive.permissions.list returns it.
+ *
+ * Read-only and pinned to that one discovery method, the same way the calendar membership reader
+ * is. A caller uses this to refuse a write to a file that has been shared wider than it should be,
+ * so a malformed answer throws rather than reading as "shared with nobody".
+ */
+export async function readGogDrivePermissions(
+  fileId: string,
+  options: { env?: NodeJS.ProcessEnv; capture?: GogCapture } = {},
+): Promise<GogDrivePermission[]> {
+  const id = fileId.trim();
+  if (!/^[A-Za-z0-9_-]{10,200}$/u.test(id)) {
+    throw new Error("gog drive permissions requires a Drive file id");
+  }
+  const capture = options.capture ?? createGogCapture(options.env);
+  const args = rootArgs("api.call,api.drive.permissions.list", optionalAccount(options.env));
+  args.push(
+    "--readonly",
+    "api",
+    "call",
+    "drive",
+    "v3",
+    "drive.permissions.list",
+    "--params",
+    JSON.stringify({
+      fileId: id,
+      supportsAllDrives: true,
+      pageSize: 100,
+      fields: "nextPageToken,permissions(type,role,emailAddress,domain)",
+    }),
+  );
+  return parseGogDrivePermissions(await capture(args));
+}
+
+export function parseGogDrivePermissions(output: string): GogDrivePermission[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output.trim());
+  } catch {
+    throw new Error("gog drive permissions did not return JSON output");
+  }
+  // A second page would hold grants this read never saw, so the list cannot prove the file private.
+  if (JSON.stringify(parsed).includes('"nextPageToken"')) {
+    throw new Error("gog drive permissions returned more than one page; sharing could not be checked");
+  }
+  const found = findPermissions(parsed);
+  if (!found) {
+    throw new Error("gog drive permissions returned no permissions list");
+  }
+  return found.map((entry) => {
+    if (!entry || typeof entry !== "object") {
+      throw new Error("gog drive permissions returned a malformed permission");
+    }
+    const record = entry as Record<string, unknown>;
+    if (typeof record.type !== "string" || typeof record.role !== "string") {
+      throw new Error("gog drive permissions returned a permission without type or role");
+    }
+    return {
+      type: record.type,
+      role: record.role,
+      ...(typeof record.emailAddress === "string" ? { emailAddress: record.emailAddress } : {}),
+      ...(typeof record.domain === "string" ? { domain: record.domain } : {}),
+    };
+  });
+}
+
+function findPermissions(value: unknown): unknown[] | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (Array.isArray(record.permissions)) {
+    return record.permissions;
+  }
+  for (const entry of Object.values(record)) {
+    const found = findPermissions(entry);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 export type GogSheetTab = { title: string; gid: number };
 
 /**
