@@ -509,8 +509,8 @@ least-privileged tier. Set `privilege_level` explicitly to grant more.
 
 The **Membership** tab's Onboarding section reads the lab's own Google spreadsheet live over
 `GET /membership/sheet`. It needs no configuration: it defaults to spreadsheet
-`1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68`, gid `764749323`, which is the
-`Full Slack Member List` tab.
+`1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68`, gid `1516467851`, which is the
+`PeopleList` tab.
 
 Point it somewhere else with any of:
 

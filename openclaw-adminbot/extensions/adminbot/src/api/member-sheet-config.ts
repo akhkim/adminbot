@@ -21,9 +21,9 @@ import type { MemberSheetSource } from "./server.member-sheet.js";
  * so another lab, or a copy of the sheet to test edits against, is one variable away.
  */
 export const DEFAULT_MEMBER_SHEET_ID = "1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68";
-export const DEFAULT_MEMBER_SHEET_TAB = "Full Slack Member List";
-/** The "Full Slack Member List" tab of the sheet above, as of this writing. */
-export const DEFAULT_MEMBER_SHEET_GID = 764749323;
+export const DEFAULT_MEMBER_SHEET_TAB = "PeopleList";
+/** The current PeopleList tab of the lab's roster sheet. */
+export const DEFAULT_MEMBER_SHEET_GID = 1516467851;
 
 export type MemberSheetConfig = {
   spreadsheetId: string;
