@@ -802,6 +802,13 @@ export class StateStore {
     return claimed === 1;
   }
 
+  attempts(messageId: string): number {
+    const row = this.db
+      .prepare("SELECT attempts FROM adminbot_email_messages WHERE message_id = ?")
+      .get(messageId) as { attempts?: number } | undefined;
+    return row?.attempts ?? 0;
+  }
+
   finish(
     messageId: string,
     status: "completed" | "failed" | "needs_review",
@@ -1601,6 +1608,9 @@ async function recordPaperflowBcc(
   }
 }
 
+/** Failed passes after which a message is parked for review instead of retried again. */
+const EMAIL_MAX_ATTEMPTS = 24;
+
 async function processMessage(
   message: EmailMessage,
   classification: Classification,
@@ -1739,7 +1749,7 @@ async function processMessage(
       const request = await extractCalendarRequest(message, model, google);
       if (request.events.length === 0)
         throw new Error(
-          "calendar request is missing a parseable event title or date",
+          "calendar request is missing a parseable event title or date; queued for review",
         );
       const target = resolveCalendarTarget(
         message.from,
@@ -1764,7 +1774,7 @@ async function processMessage(
         );
       }
       const talk = await extractTalk(message, model);
-      if (!talk) throw new Error("talk email is missing title, venue, or date");
+      if (!talk) throw new Error("talk email is missing title, venue, or date; queued for review");
       const latex = formatTalkLatex(talk);
       const draft = await draftGuidedEmail(message, model, {
         purpose: "deliver_talk_entry",
@@ -1836,9 +1846,13 @@ async function processMessage(
     return true;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
+    // A message that has failed for about a day of hourly passes is not going to pass on its own,
+    // and left as failed it holds the scan watermark and keeps every run red. Hand it to a person.
     await state.finish(
       message.id,
-      reason.includes("manual review") || reason.includes("queued for review")
+      reason.includes("manual review") ||
+        reason.includes("queued for review") ||
+        (await state.attempts(message.id)) >= EMAIL_MAX_ATTEMPTS
         ? "needs_review"
         : "failed",
       reason,

@@ -5,15 +5,25 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { RETIRED_CRON_JOBS } from "../../extensions/adminbot/src/kernel/service.automation-health.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const manifest = JSON.parse(
   fs.readFileSync(path.join(repoRoot, "config/adminbot-cron.json"), "utf8"),
-) as { jobs: Array<{ name: string; description: string; cron: string; argv: string[] }> };
+) as {
+  jobs: Array<{ name: string; description: string; cron: string; argv: string[] }>;
+  retired: Array<{ name: string }>;
+};
 
 const CRON_FIELD_COUNT = 5;
 
 describe("config/adminbot-cron.json", () => {
+  it("keeps the health check's retired jobs in step with the manifest", () => {
+    expect([...RETIRED_CRON_JOBS].toSorted()).toEqual(
+      manifest.retired.map((job) => job.name).toSorted(),
+    );
+  });
+
   it("names a wrapper that exists for every job", () => {
     for (const job of manifest.jobs) {
       const script = job.argv.find((part) => part.startsWith("scripts/"));
