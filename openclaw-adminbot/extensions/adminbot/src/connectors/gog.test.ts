@@ -9,6 +9,7 @@ import { AdminBotService } from "../kernel/service.js";
 import { renderEmailBodyHtml } from "./email-html.js";
 import {
   createGogAdminBotExecutor,
+  createGogCaptureWith,
   createGogDriveProbe,
   appendGogSheetRows,
   buildIntegrityScoreArgs,
@@ -555,6 +556,18 @@ describe("appendGogSheetRows", () => {
 });
 
 describe("readGogSheetRows", () => {
+  it("allows a larger capture for wide roster reads without raising the default for other calls", async () => {
+    const exec = vi.fn(async (_command: string, _args: string[], _options: { maxBuffer: number }) => ({
+      stdout: JSON.stringify({ values: [["Name"], ["Ada"]] }),
+    }));
+    const args = ["--readonly", "sheets", "get", "sheet-1", "PeopleList!A:ZZ"];
+    await expect(createGogCaptureWith({ env: {}, exec, maxOutputBytes: 16 * 1024 * 1024 })(args))
+      .resolves.toContain("Ada");
+    expect(exec.mock.calls[0]?.[2]?.maxBuffer).toBe(16 * 1024 * 1024);
+    await createGogCaptureWith({ env: {}, exec })(args);
+    expect(exec.mock.calls[1]?.[2]?.maxBuffer).toBe(1024 * 1024);
+  });
+
   it("reads the applicant sheet through a read-only exact gog command", async () => {
     const capture = vi.fn(async () =>
       JSON.stringify({

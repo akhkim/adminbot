@@ -24,6 +24,8 @@ export const DEFAULT_MEMBER_SHEET_ID = "1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB6
 export const DEFAULT_MEMBER_SHEET_TAB = "PeopleList";
 /** The current PeopleList tab of the lab's roster sheet. */
 export const DEFAULT_MEMBER_SHEET_GID = 1516467851;
+/** PeopleList has over 250 rows and 160 populated columns, exceeding the normal 1 MiB gog capture. */
+const MEMBER_SHEET_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 export type MemberSheetConfig = {
   spreadsheetId: string;
@@ -118,7 +120,9 @@ export function memberSheetSource(
   deps: MemberSheetSourceDeps = {},
 ): MemberSheetSource {
   const readRows =
-    deps.readRows ?? ((spreadsheetId, range) => readGogSheetRows(spreadsheetId, { range }));
+    deps.readRows ??
+    ((spreadsheetId, range) =>
+      readGogSheetRows(spreadsheetId, { range, maxOutputBytes: MEMBER_SHEET_MAX_OUTPUT_BYTES }));
   const readTabs = deps.readTabs ?? ((spreadsheetId) => readGogSheetTabs(spreadsheetId));
   const gid = config.gid;
   return {
