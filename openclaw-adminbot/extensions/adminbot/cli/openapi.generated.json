@@ -17720,6 +17720,11 @@
                               "onboarding.guide_sent",
                               "onboarding_sweep.ran",
                               "members.disengagement_swept",
+                              "members.activeness_warned",
+                              "members.activeness_cleared",
+                              "members.activeness_paused",
+                              "members.activeness_restored",
+                              "members.activeness_review_requested",
                               "settings.updated",
                               "feedback.recorded",
                               "auth.login_succeeded",
@@ -19322,6 +19327,94 @@
               }
             }
           },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/activeness/restore": {
+      "post": {
+        "operationId": "post-members-activeness-restore",
+        "summary": "POST /members/activeness/restore",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/activeness/run": {
+      "post": {
+        "operationId": "post-members-activeness-run",
+        "summary": "POST /members/activeness/run",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "live": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
           "2XX": {
             "description": "Success; response shape is validated by the server"
           },
@@ -38700,6 +38793,11 @@
               "onboarding.guide_sent",
               "onboarding_sweep.ran",
               "members.disengagement_swept",
+              "members.activeness_warned",
+              "members.activeness_cleared",
+              "members.activeness_paused",
+              "members.activeness_restored",
+              "members.activeness_review_requested",
               "settings.updated",
               "feedback.recorded",
               "auth.login_succeeded",
@@ -55298,8 +55396,8 @@
             "type": "string",
             "enum": [
               "conference",
-              "trip",
               "live",
+              "trip",
               "home"
             ]
           },

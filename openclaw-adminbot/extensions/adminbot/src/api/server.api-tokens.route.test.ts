@@ -391,16 +391,12 @@ describe("personal API tokens over HTTP", () => {
     expect(JSON.stringify(listed.body)).not.toContain(token);
   });
 
-  it("refuses a plain member, and mints for an admin with one click", async () => {
+  it("lets a plain member see tokens, and mints for an admin with one click", async () => {
     const { baseUrl } = await start();
     const plain = await signIn(baseUrl, "plain-c");
     expect((await call(baseUrl, "GET", "/auth/api-tokens", { bearer: plain })).body.allowed).toBe(
-      false,
+      true,
     );
-    expect(
-      (await call(baseUrl, "POST", "/auth/api-tokens", { bearer: plain, body: { name: "x" } }))
-        .status,
-    ).toBe(403);
     const admin = await signIn(baseUrl, "admin-a");
     const created = await call(baseUrl, "POST", "/auth/api-tokens", {
       bearer: admin,

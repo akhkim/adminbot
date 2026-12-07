@@ -158,6 +158,8 @@ Website: `/members` · Who: member (edits: admin)
 | `post-lab-scheduled-member-changes`                                  | POST `/lab/scheduled-member-changes`                                 |
 | `post-member-map-refresh`                                            | POST `/member-map/refresh`                                           |
 | `post-members-active-channels-sync`                                  | POST `/members/active-channels/sync`                                 |
+| `post-members-activeness-restore`                                    | POST `/members/activeness/restore`                                   |
+| `post-members-activeness-run`                                        | POST `/members/activeness/run`                                       |
 | `post-members-calendar-membership-sync`                              | POST `/members/calendar-membership/sync`                             |
 | `post-members-city-channels-sync`                                    | POST `/members/city-channels/sync`                                   |
 | `post-members-directory-refresh-slack`                               | POST `/members/directory/refresh-slack`                              |
