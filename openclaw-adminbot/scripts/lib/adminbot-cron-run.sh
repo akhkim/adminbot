@@ -28,6 +28,18 @@ errlog="$(mktemp)"
 metrics="$(mktemp)"
 trap 'rm -f "$errlog" "$metrics"' EXIT
 
+# A deploy restarts the service, and a job that fires inside that window fails with "connection
+# refused" and stays red until its next run, which for a weekly job is a week. Wait for the port
+# first. This delays the start only; a job is never run twice, because many of them send messages.
+wait_for_service() {
+  local deadline=$((SECONDS + ${ADMINBOT_CRON_SERVICE_WAIT_SECONDS:-90}))
+  while ((SECONDS < deadline)); do
+    (exec 3<>"/dev/tcp/127.0.0.1/${ADMINBOT_PORT:-8765}") 2>/dev/null && return 0
+    sleep 3
+  done
+}
+wait_for_service
+
 now_ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
 started_ms="$(now_ms)"
 ADMINBOT_RUN_METRICS_FILE="$metrics" "$@" 2> >(tee "$errlog" >&2)

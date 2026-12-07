@@ -34,6 +34,7 @@ function heartbeatFor(stderr: string, code: number, extra = "") {
           ...process.env,
           PATH: `${dir}:${process.env.PATH}`,
           ADMINBOT_ENV_FILE: envFile,
+          ADMINBOT_CRON_SERVICE_WAIT_SECONDS: "0",
           TEST_SENT: sent,
         },
       },
