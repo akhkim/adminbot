@@ -55,6 +55,7 @@ export type GogSheetReadOptions = {
   env?: NodeJS.ProcessEnv;
   range?: string;
   capture?: GogCapture;
+  maxOutputBytes?: number;
 };
 
 // Unbounded A1 range over the first tab, which is where Google Forms writes linked responses.
@@ -127,7 +128,8 @@ export async function readGogSheetRows(
   if (!id) {
     throw new Error("gog sheets get requires a spreadsheet id");
   }
-  const capture = options.capture ?? createGogCapture(options.env);
+  const capture =
+    options.capture ?? createGogCaptureWith({ env: options.env, maxOutputBytes: options.maxOutputBytes });
   const args = rootArgs("sheets.get", optionalAccount(options.env));
   args.push("--readonly", "sheets", "get", id, options.range?.trim() || DEFAULT_SHEET_RANGE);
   return parseGogSheetRows(await capture(args));
@@ -1273,6 +1275,7 @@ export function createGogCaptureWith(options: {
   exec?: GogExec;
   sleep?: (ms: number) => Promise<void>;
   retries?: number;
+  maxOutputBytes?: number;
 }): GogCapture {
   const exec = options.exec ?? (execFile as unknown as GogExec);
   return (args) =>
@@ -1282,7 +1285,7 @@ export function createGogCaptureWith(options: {
           async () => {
             const result = await exec(GOG_EXECUTABLE, args, {
               env: options.env ?? process.env,
-              maxBuffer: GOG_MAX_OUTPUT_BYTES,
+              maxBuffer: options.maxOutputBytes ?? GOG_MAX_OUTPUT_BYTES,
               timeout: GOG_TIMEOUT_MS,
               windowsHide: true,
             });
