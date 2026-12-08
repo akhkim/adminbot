@@ -527,9 +527,11 @@ export function renderRecLetterAdvisory(props: RecLetterAdvisoryProps) {
                 : nothing}
             >
               ${hours.status === "insufficient_data"
-                ? t("logistics.eligibility.readiness.blankMonths", {
-                    months: formatMonthRuns(unknown),
-                  })
+                ? unknown.length
+                  ? t("logistics.eligibility.readiness.blankMonths", {
+                      months: formatMonthRuns(unknown),
+                    })
+                  : "No past months are on file."
                 : t("logistics.eligibility.readiness.workedMore")}
               ${addMonths}
             </span>`,

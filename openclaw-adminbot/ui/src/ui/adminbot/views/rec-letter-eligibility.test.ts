@@ -408,6 +408,25 @@ describe("data gaps, attestations and the attendance flag", () => {
     expect(text).not.toContain("attendance");
   });
 
+  it("does not show an unfilled template when the service has no month list", () => {
+    const empty = result({
+      status: "insufficient_data",
+      hours: {
+        ...result().hours,
+        status: "insufficient_data",
+        qualifying_months: 0,
+        months: [],
+        months_without_data: [],
+      },
+    });
+    const root = draw(
+      renderRecLetterAdvisory({ value: empty, loading: false, error: null }),
+    );
+    const text = byTestId(root, "rec-eligibility-hours-unknown")?.textContent;
+    expect(text).toContain("No past months are on file.");
+    expect(text).not.toContain("{months}");
+  });
+
   it("leaves attendance out of the member's 'Still to reach' while it is not counted", () => {
     const notYet = result({
       status: "not_yet",

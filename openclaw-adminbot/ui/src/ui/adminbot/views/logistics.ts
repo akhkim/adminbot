@@ -516,15 +516,7 @@ function renderRequestActions(props: RequestSaveProps) {
         class="btn btn--sm"
         type="button"
         ?disabled=${!props.hasContent || props.saving || props.submitting}
-        @click=${(event: Event) => {
-          const confirmation = (event.currentTarget as HTMLButtonElement)
-            .closest(".logistics-request")
-            ?.querySelector<HTMLInputElement>("[data-testid='logistics-email-confirmation']");
-          if (confirmation) {
-            confirmation.checked = false;
-          }
-          props.onDiscard();
-        }}
+        @click=${props.onDiscard}
       >
         ${t("logistics.request.discard")}
       </button>
@@ -544,16 +536,7 @@ function renderRequestActions(props: RequestSaveProps) {
         type="button"
         data-testid="logistics-submit"
         ?disabled=${props.submitting}
-        @click=${(event: Event) => {
-          const button = event.currentTarget as HTMLButtonElement;
-          const confirmation = button
-            .closest(".logistics-request")
-            ?.querySelector<HTMLInputElement>("[data-testid='logistics-email-confirmation']");
-          if (confirmation && !confirmation.reportValidity()) {
-            return;
-          }
-          props.onSubmit();
-        }}
+        @click=${props.onSubmit}
       >
         ${props.submitting
           ? t("logistics.request.submitting")
@@ -1385,19 +1368,10 @@ function renderLettersRequest(props: LettersProps) {
       </details>
       ${renderSchoolsSection(props)} ${renderFactsSection(props)} ${renderCvOverleafSection(props)}
       ${renderDriveFolderSection(props)}
-      <!-- Beside Submit, because it is the last thing to check before pressing it. Submit finds it
-           through .closest(".logistics-request"), and Discard clears it. -->
-      <label class="logistics-letters__confirm">
-        <input type="checkbox" required data-testid="logistics-email-confirmation" />
-        <span
-          >I confirm that I have sent all application-portal invitations for this request to
-          <strong>zjin.admin@cs.toronto.edu</strong>, not Zhijing's main email.<span
-            class="cron-required-marker"
-            aria-hidden="true"
-            >*</span
-          ></span
-        >
-      </label>
+      <p class="logistics-letters__confirm" data-testid="logistics-portal-email-guidance">
+        Send application-portal invitations to <strong>zjin.admin@cs.toronto.edu</strong>, not
+        Zhijing's main email. You can file this request before the invitations are sent.
+      </p>
       ${renderRequestActions(props)}
     </div>
   `;
