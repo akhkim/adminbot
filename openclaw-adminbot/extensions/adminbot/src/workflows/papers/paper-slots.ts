@@ -43,13 +43,6 @@ import {
   type AdminBotPaperSlotOwner,
   type AdminBotPaperSlotRecord,
 } from "../../contracts/paper-slots.js";
-import {
-  isPaperMentorReviewStale,
-  paperMentorFixesDetail,
-  paperMentorReviewDetail,
-  paperMentorReviewState,
-  type PaperMentorContext,
-} from "./papermentor-nudges.js";
 
 /** A paper this old is dormant: it is not late, it is resting, and nudging it trains people to ignore nudges. */
 const DORMANT_MONTHS = 24;
@@ -427,6 +420,10 @@ export type NudgeItem = {
   priority: number;
   /** Deadline-bearing and nudged past the limit -- the PI hears about this one too. */
   deadlineBearing: boolean;
+  /** This person was already nudged about this item, so the how-to line is not repeated. */
+  repeat?: boolean;
+  /** The detail is a refusal or review finding, not generic help, so it is kept on repeats. */
+  essentialDetail?: boolean;
   /** Only set for slot items, so the card can point at the field. */
   slot?: AdminBotPaperSlot;
   definition?: AdminBotPaperSlotDefinition;
@@ -465,6 +462,8 @@ const NUDGE_HOW: Partial<Record<AdminBotPaperSlot, string>> = {
   project_folder: "paste the Google Drive folder or doc where this paper lives",
   overleaf_share:
     "in Overleaf, Share → turn on link sharing → copy the “Anyone with this link can edit” link",
+  papermentor_review:
+    "download the project's source zip from Overleaf and upload it in AdminBot's PaperMentor tab",
   pdf_ready: "tick it once Overleaf compiles with no errors and this is the PDF you would submit",
   submission: "paste your paper's page on the venue's system (the OpenReview forum, CMT or HotCRP)",
   submission_id: "the ID the venue assigned you, shown on the submission page",
@@ -512,7 +511,6 @@ export function actionablePaperSlots(
   stored: AdminBotPaperSlotRecord[],
   now: Date,
   drafts: AdminBotSocialDraftRecord[] = [],
-  papermentor: PaperMentorContext = {},
 ): NudgeItem[] {
   if (isPaperDormant(paper, now) || isPaperClosed(paper)) {
     return [];
@@ -527,13 +525,6 @@ export function actionablePaperSlots(
   const settled = (slot: AdminBotPaperSlot) =>
     passed.has(slot) || isAdminBotPaperSlotSettled(rows.get(slot)?.status ?? "missing");
 
-  // What the reviewer has said about this paper, which two of the slots below speak for. A review
-  // that has gone stale re-opens its own slot -- and only while the paper is unsubmitted, because
-  // asking somebody to re-review a paper that is already with a venue is asking for work that
-  // cannot change anything. The stored row keeps saying the review happened: it did.
-  const reviewState = paperMentorReviewState(papermentor, now);
-  const reviewStale = isPaperMentorReviewStale(reviewState) && !settled("submission");
-
   const out: NudgeItem[] = [];
   for (const slot of adminBotPaperSlots) {
     const definition = adminBotPaperSlotRegistry[slot];
@@ -544,8 +535,7 @@ export function actionablePaperSlots(
     if (!record) {
       continue;
     }
-    const reopened = slot === "papermentor_review" && reviewStale;
-    if ((isAdminBotPaperSlotSettled(record.status) || passed.has(slot)) && !reopened) {
+    if (isAdminBotPaperSlotSettled(record.status) || passed.has(slot)) {
       continue;
     }
     // Both lists, not either: `chaseAfter` says when the lab starts asking, `upstream` says when
@@ -555,25 +545,17 @@ export function actionablePaperSlots(
     if (![...definition.upstream, ...(definition.chaseAfter ?? [])].every(settled)) {
       continue;
     }
-    // Four sources for the line under the label, in the order they matter: a value the service
-    // refused, what the reviewer said, the slides' second half, and what a valid answer looks like.
+    // Three sources for the line under the label, in the order they matter: a value the service
+    // refused, the slides' second half, and what a valid answer looks like.
     const invalid = record.status === "invalid" ? invalidSlotDetail(record) : undefined;
-    const detail =
-      invalid ??
-      (slot === "papermentor_review"
-        ? paperMentorReviewDetail(reviewState)
-        : slot === "fixes_merged"
-          ? paperMentorFixesDetail(papermentor.latest, now)
-          : slot === "slides"
-            ? SLIDES_DETAIL
-            : undefined) ??
-      NUDGE_HOW[slot];
+    const detail = invalid ?? (slot === "slides" ? SLIDES_DETAIL : undefined) ?? NUDGE_HOW[slot];
     out.push({
       domain: "paper_slot",
       subjectId: adminBotPaperSlotSubjectId(paper.id, slot),
       owner: definition.owner,
       label: definition.label,
       ...(detail ? { detail } : {}),
+      ...(detail && detail !== NUDGE_HOW[slot] ? { essentialDetail: true } : {}),
       priority: adminBotPaperSlotBranchPriority[definition.branch],
       deadlineBearing: definition.deadlineBearing,
       slot,
@@ -878,6 +860,10 @@ export function buildNudgeMessage(params: {
     done?: NudgeDoneItem[];
     /** This paper on the Control UI, from `paperNudgeUrl`. */
     url?: string;
+    /** Items cut from this paper's list to keep the message short; named, not listed. */
+    moreItems?: number;
+    /** Papers cut from the whole message, named once on the last group. */
+    morePapers?: number;
   }>;
   now: Date;
 }): string {
@@ -895,16 +881,23 @@ export function buildNudgeMessage(params: {
       } else {
         lines.push(url ? `*${group.title}* — <${url}|open it in AdminBot>` : `*${group.title}*`);
         if (group.done?.length) {
-          const done = group.done.map((item) =>
-            item.url ? `<${item.url}|${item.label}>` : item.label,
+          const shown = group.done
+            .slice(0, 4)
+            .map((item) => (item.url ? `<${item.url}|${item.label}>` : item.label));
+          const rest = group.done.length - shown.length;
+          lines.push(
+            `Thanks, already in: ${shown.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`,
           );
-          lines.push(`Already in: ${done.join(", ")}`);
         }
         lines.push("Still needs:");
       }
     }
     for (const item of group.items) {
-      lines.push(item.detail ? `• ${item.label} — ${item.detail}` : `• ${item.label}`);
+      const detail = item.repeat && !item.essentialDetail ? undefined : item.detail;
+      lines.push(detail ? `• ${item.label} — ${detail}` : `• ${item.label}`);
+    }
+    if (group.moreItems) {
+      lines.push(`…and ${group.moreItems} more on the page, after these.`);
     }
     const deadline = group.deadline ? Date.parse(group.deadline) : Number.NaN;
     if (Number.isFinite(deadline)) {
@@ -919,6 +912,10 @@ export function buildNudgeMessage(params: {
       );
     }
     lines.push("");
+  }
+  const morePapers = params.groups.reduce((sum, group) => sum + (group.morePapers ?? 0), 0);
+  if (morePapers > 0) {
+    lines.push(`${morePapers} other paper${morePapers === 1 ? "" : "s"} will come up next time.`);
   }
   lines.push(
     linked

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  HIDDEN_TABS,
   canAccessTab,
   defaultTabForRole,
   defaultTabForViewer,
@@ -122,7 +123,7 @@ describe("visibleTabsForRole", () => {
 
   it("adds the roster and the shared tools for a member", () => {
     // Sidebar order: the dashboard, then My Info, then the people group led by the roster, then
-    // the three requests, then the shared tools. `chat` is absent: it is retired, and no group
+    // the two requests, then the shared tools. `chat` is absent: it is retired, and no group
     // lists it.
     expect(visibleTabsForRole(ALL_TABS, "member")).toEqual([
       "dashboard",
@@ -139,7 +140,7 @@ describe("visibleTabsForRole", () => {
       "labSharing",
       "adminbotSignatures",
       "adminbotRecLetters",
-      "adminbotMeetingRequests",
+      // Meeting Request is hidden (HIDDEN_TABS): the Guidebook says where to ask instead.
       "adminbotReimbursements",
       "adminbotDeadlines",
       // Conference RSVPs, who is nearby and opt-in location sharing. Beside Deadlines: both are
@@ -174,8 +175,39 @@ describe("visibleTabsForRole", () => {
     }
   });
 
-  it("shows an admin everything", () => {
-    expect(visibleTabsForRole(ALL_TABS, "admin")).toEqual([...ALL_TABS]);
+  it("shows an admin everything that is not hidden", () => {
+    expect(visibleTabsForRole(ALL_TABS, "admin")).toEqual(
+      ALL_TABS.filter((tab) => !HIDDEN_TABS.has(tab)),
+    );
+  });
+});
+
+// Meeting Request is switched off: the lab Guidebook says where to ask for a meeting instead. The
+// view, routes and data stay, and the admin queue still lives on the tab, so admins keep the path.
+describe("the hidden Meeting Request tab", () => {
+  it("is hidden, and still in its sidebar group so it can be switched back on", () => {
+    expect(HIDDEN_TABS.has("adminbotMeetingRequests")).toBe(true);
+    expect(ALL_TABS).toContain("adminbotMeetingRequests");
+  });
+
+  it("is in nobody's sidebar", () => {
+    for (const role of ["anonymous", "member", "admin"] as const) {
+      expect(visibleTabsForRole(ALL_TABS, role)).not.toContain("adminbotMeetingRequests");
+      expect(visibleTabsForMember(ALL_TABS, role, [])).not.toContain("adminbotMeetingRequests");
+    }
+  });
+
+  it("still opens for an admin who follows a link to it", () => {
+    expect(canAccessTab("adminbotMeetingRequests", "admin")).toBe(true);
+    expect(resolveAccessibleTab("adminbotMeetingRequests", "admin")).toBe(
+      "adminbotMeetingRequests",
+    );
+  });
+
+  it("sends a member or a visitor with an old link to their default tab", () => {
+    expect(resolveAccessibleTab("adminbotMeetingRequests", "member")).toBe("dashboard");
+    expect(resolveAccessibleTab("adminbotMeetingRequests", "member", "trial")).toBe("dashboard");
+    expect(resolveAccessibleTab("adminbotMeetingRequests", "anonymous")).toBe("adminbotDeadlines");
   });
 });
 

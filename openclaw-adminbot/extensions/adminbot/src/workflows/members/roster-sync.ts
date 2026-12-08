@@ -96,7 +96,7 @@ export function parseRosterSheet(
     cells: readonly string[];
   }[],
 ): RosterSheetParse {
-  const typeAt = columnFor(header, [ROSTER_SHEET_MEMBER_TYPE_HEADER]);
+  const typeAt = columnFor(header, [ROSTER_SHEET_MEMBER_TYPE_HEADER, "Membership"]);
   if (typeAt < 0) {
     throw new Error(
       `the member sheet has no "${ROSTER_SHEET_MEMBER_TYPE_HEADER}" column (saw: ${header

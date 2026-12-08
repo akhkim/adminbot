@@ -2,13 +2,14 @@ import type {
   CalendarMembershipReader,
   CalendarAccessReader,
 } from "../../connectors/calendar-membership.js";
-import type { PaperMentorReviewRequester } from "../../connectors/papermentor-review.js";
+import type { MailThreadReader } from "../../connectors/gmail-threads.js";
 import type { PaperMentorUploadReviewer } from "../../connectors/papermentor-uploads.js";
 // What every route is handed: the principal the request resolved to, the service and its
 // connectors (AdminBotRouteContext), and the options createAdminBotMockService builds them from.
 //
 // Cut from server.ts. Types only, so any route module may import it without a cycle.
 import type { PdfReferenceChecker } from "../../connectors/reference-check.js";
+import type { SlackConversationReader } from "../../connectors/slack-conversations.js";
 import type { AdminBotDriveProbe } from "../../contracts/drive-links.js";
 import type { OpenReviewSubmissionReader } from "../../contracts/openreview-citation-checks.js";
 import type { AdminBotArtifactProbe } from "../../contracts/paper-artifact-links.js";
@@ -20,6 +21,7 @@ import { ReferenceScans } from "../../kernel/reference-scans.js";
 import type { ActiveChannelReader } from "../../kernel/service.active-channels.js";
 import { AdminBotService, type AdminBotServiceStore } from "../../kernel/service.js";
 import type { AdminBotActionExecutor, AdminBotServiceOptions } from "../../kernel/service.js";
+import type { ApiUsageLog } from "../../persistence/api-usage.js";
 import type { createCollaboratorChatRequestStore } from "../../persistence/collaborator-chat-requests.js";
 import type { ErrorLog } from "../../persistence/error-log.js";
 import type { FailedExternalRequestLedger } from "../../persistence/failed-requests.js";
@@ -27,6 +29,7 @@ import type { MemberDraftStore } from "../../persistence/member-drafts.js";
 import type { AdminBotPrivacyBroker } from "../../privacy/broker.js";
 import { createLocalChat } from "../../privacy/local-chat.js";
 import type { AdminBotSensitiveInfoDocument } from "../../privacy/sensitive-info-doc.js";
+import type { FieldUpdateParser } from "../../workflows/field-updates/parse.js";
 import type { AdminBotApiTokenService } from "../../workflows/identity/api-tokens.js";
 import {
   AdminBotAuthService,
@@ -95,8 +98,6 @@ export type AdminBotRouteContext = {
   outreachConfig: OutreachConfig;
   /** The lab's acceptance tab. Absent leaves /papers/outreach/acceptance-sheet answering 503. */
   acceptanceSheet?: AcceptanceSheet;
-  /** Asks the lab's Overleaf for a PaperMentor review. Absent leaves a live review pass answering 503. */
-  paperMentorReviewRequester?: PaperMentorReviewRequester;
   /** Reviews a zip a member uploads in the PaperMentor tab. Absent, the tab says it is not set up. */
   paperMentorUploadReviewer?: PaperMentorUploadReviewer;
   venuePapersReader?: import("../../connectors/openreview-notes.js").OpenReviewNotesReader;
@@ -117,6 +118,9 @@ export type AdminBotRouteContext = {
   readCalendarAccess?: CalendarAccessReader;
   readActiveChannels?: ActiveChannelReader;
   readSlackDirectory?: SlackDirectoryReader;
+  readMailThreads?: MailThreadReader;
+  readSlackConversation?: SlackConversationReader;
+  parseFieldUpdate?: FieldUpdateParser;
   slackPlaceholderUserIds?: ReadonlySet<string>;
   fetchSlackChannelNames?: () => Promise<string[]>;
   readCalendarEvents?: import("../../workflows/calendar/events.js").CalendarEventsReader;
@@ -179,6 +183,8 @@ export type AdminBotRouteContext = {
   failedRequestLedger: FailedExternalRequestLedger;
   /** Browser and route-handler errors, one row per problem. See contracts/error-log.ts. */
   errorLog: ErrorLog;
+  /** One row per authenticated request, admin-read. See contracts/api-usage.ts. */
+  apiUsage: ApiUsageLog;
 };
 
 /**
@@ -308,9 +314,6 @@ export type AdminBotMockServiceOptions = {
   // The acceptance tab, otherwise built from ADMINBOT_ACCEPTANCE_SHEET_URL. Injected so tests
   // never shell out to `gog` or touch a real spreadsheet.
   acceptanceSheet?: AcceptanceSheet;
-  // Asks the lab's Overleaf for PaperMentor reviews. Injected so tests never reach an Overleaf;
-  // otherwise built from ADMINBOT_PAPERMENTOR_SERVICE_TOKEN, and absent while that is unset.
-  paperMentorReviewRequester?: PaperMentorReviewRequester;
   // Runs papermentor-pdf on this host for the PaperMentor tab's uploads. Injected so tests never
   // spawn a review; otherwise built from ADMINBOT_PAPERMENTOR_PDF_DIR, and absent while that is unset.
   paperMentorUploadReviewer?: PaperMentorUploadReviewer;
@@ -410,6 +413,7 @@ export type AdminBotMockServiceOptions = {
   llmRouter?: LlmLoadRouter;
   failedRequestLedger?: FailedExternalRequestLedger;
   errorLog?: ErrorLog;
+  apiUsage?: ApiUsageLog;
   // Approves a pending gateway device pairing on behalf of a signed-in member. Injected from the
   // repo-root composition layer (start-adminbot.mjs) so the extension never imports core
   // device-pairing internals. `allowedScopes` is the ceiling derived from the member's privilege;
@@ -450,6 +454,12 @@ export type AdminBotMockServiceOptions = {
   readActiveChannels?: ActiveChannelReader;
   // The whole Slack workspace (users.list) for the daily roster sync; unset answers 503.
   readSlackDirectory?: SlackDirectoryReader;
+  // The mail AdminBot exchanged with a member (read-only gog search); unset answers 503.
+  readMailThreads?: MailThreadReader;
+  // AdminBot's DM with one member (read-only Slack Web API); unset answers 503.
+  readSlackConversation?: SlackConversationReader;
+  // Reads a plain-language field update. Unset uses the local model (field-updates/parse.ts).
+  parseFieldUpdate?: FieldUpdateParser;
   // Slack user IDs an admin has marked as placeholder/test accounts (ADMINBOT_SLACK_PLACEHOLDER_USER_IDS).
   slackPlaceholderUserIds?: ReadonlySet<string>;
   // Every open public channel name in the workspace, for the project form's "this channel already

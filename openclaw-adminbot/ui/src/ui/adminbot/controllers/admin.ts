@@ -96,6 +96,7 @@ export type AdminBotLabMember = {
   /** Owner-only, and absent from the summary and paged roster reads. */
   access?: AdminBotAccessGrant[];
   role?: string;
+  annotation_languages?: string;
   status?: AdminBotMemberStatus;
   research_branch?: string;
   research_topics?: string[];
@@ -650,9 +651,18 @@ export type AdminBotReimbursementState = {
   funder?: AdminBotReimbursementFunder;
   /** The pre-submission report, once a check has run. */
   check?: AdminBotReimbursementCheck;
-  /** Where the package went, once AdminBot mailed it. */
-  submission?: { to: string; reply_to: string };
+  /** Who the generated forms name; sent back on submit so the service can match it to the member. */
+  claimant?: { claimant_name: string; claimant_email: string };
+  /** What happened on submit: queued for an admin to approve, or (DCS internal) file in Concur. */
+  submission?: AdminBotReimbursementSubmission;
 };
+
+/** UofT routes a DCS claim by whether the claimant is internal (on payroll) or external. */
+export type AdminBotReimbursementClaimantRoute = "internal" | "external";
+
+export type AdminBotReimbursementSubmission =
+  | { status: "pending_approval"; to: string; reply_to: string }
+  | { status: "use_concur"; instructions: string };
 
 export type AdminBotDashboardData = {
   proposals: AdminBotActionProposal[];

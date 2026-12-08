@@ -3,7 +3,11 @@
 // whose request, who may answer one, and what a withdrawal leaves behind.
 import { describe, expect, it } from "vitest";
 import type { AdminBotLogisticsRequestInput } from "../contracts/actions.js";
-import { AdminBotService, AdminBotMemoryStore } from "./service.js";
+import {
+  ADMINBOT_REC_LETTER_CHANNEL_ID,
+  AdminBotService,
+  AdminBotMemoryStore,
+} from "./service.js";
 
 function unwrap<T>(
   result: { ok: true; payload: T } | { ok: false; error: { message: string } },
@@ -117,6 +121,45 @@ describe("submitLogisticsRequest", () => {
     expect(
       events.find((event) => event.type === "logistics_request.submitted")?.details,
     ).toMatchObject({ request_id: request.id, kind: "recommendation_letters" });
+  });
+});
+
+describe("rec-letter requesters join #help-rec-letter-request", () => {
+  function labWithSlack() {
+    const store = new AdminBotMemoryStore();
+    const service = new AdminBotService(store);
+    unwrap(
+      service.upsertLabMember({
+        id: "ada",
+        name: "Ada",
+        privilege_level: "member",
+        slack_user_id: "U0ADA12345",
+      }),
+    );
+    unwrap(service.upsertLabMember({ id: "grace", name: "Grace", privilege_level: "member" }));
+    return { store, service };
+  }
+
+  it("files one automatic invite for the requester, by channel id", () => {
+    const { store, service } = labWithSlack();
+    unwrap(service.submitLogisticsRequest("ada", LETTERS));
+    unwrap(service.submitLogisticsRequest("ada", LETTERS));
+    const invites = store.listProposalsByType("slack.invite_to_channel");
+    // A second request collapses onto the first invite.
+    expect(invites).toHaveLength(1);
+    expect(invites[0]?.proposed_payload).toEqual({
+      channel: ADMINBOT_REC_LETTER_CHANNEL_ID,
+      user_id: "U0ADA12345",
+    });
+    // Automatic: nobody has to approve it.
+    expect(invites[0]?.approval_requirement.requires_approval).toBe(false);
+  });
+
+  it("invites nobody for other requests, or for a member with no Slack account", () => {
+    const { store, service } = labWithSlack();
+    unwrap(service.submitLogisticsRequest("ada", SIGNATURE));
+    unwrap(service.submitLogisticsRequest("grace", LETTERS));
+    expect(store.listProposalsByType("slack.invite_to_channel")).toHaveLength(0);
   });
 });
 

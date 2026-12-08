@@ -19,6 +19,7 @@ import {
 } from "../src/api/server.js";
 import { createApps0PasswdReader } from "../src/connectors/apps0-passwd.js";
 import { createCompositeAdminBotExecutor } from "../src/connectors/composite.js";
+import { createGogMailThreadReader } from "../src/connectors/gmail-threads.js";
 import {
   createGogCalendarMembershipReader,
   createGogCalendarAccessReader,
@@ -38,6 +39,7 @@ import {
   createAdminBotSlackAdminExecutor,
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
+import { createSlackConversationReader } from "../src/connectors/slack-conversations.js";
 import {
   createSlackUserDirectoryReader,
   slackPlaceholderUserIds,
@@ -940,6 +942,10 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     readCalendarAccess: createGogCalendarAccessReader(),
     readActiveChannels: createActiveChannelReader(),
     readSlackDirectory: createSlackUserDirectoryReader(),
+    readMailThreads: createGogMailThreadReader(),
+    readSlackConversation: createSlackConversationReader({
+      token: () => adminBotSlackBotToken(process.env),
+    }),
     slackPlaceholderUserIds: slackPlaceholderUserIds(),
     fetchSlackChannelNames: () =>
       listSlackChannelNames(

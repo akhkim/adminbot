@@ -276,6 +276,27 @@ describe("buildNudgeEscalationMessage", () => {
     expect(message).toContain("• Slides not uploaded");
     expect(message).toContain("say so here");
   });
+
+  it("greets by preferred name and repeats what each reminder said was missing", () => {
+    const message = buildNudgeEscalationMessage({
+      memberName: "Xuanqiang Angelo Huang",
+      preferredName: "Angelo",
+      professorName: "Zhijing Jin",
+      outstanding: [
+        {
+          title: "Evidence still missing on your paper",
+          url: "https://admin.example/my-work",
+          body: "_Thesis_ still needs:\n• Overleaf share edit link\n\n<https://admin.example>",
+        },
+      ],
+      days: 5,
+    });
+    expect(message).toContain("Hi Angelo");
+    expect(message).toContain(
+      "• Evidence still missing on your paper — <https://admin.example/my-work|open it>\n    _Thesis_ still needs:\n    • Overleaf share edit link",
+    );
+    expect(message).not.toContain("    <https://admin.example>");
+  });
 });
 
 describe("which nudges are important enough to escalate", () => {

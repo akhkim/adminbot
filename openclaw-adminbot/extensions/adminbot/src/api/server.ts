@@ -8,7 +8,6 @@ import {
   createOpenReviewForumProbe,
   createOpenReviewNotesReader,
 } from "../connectors/openreview-notes.js";
-import { paperMentorReviewRequesterFromEnv } from "../connectors/papermentor-review.js";
 import { paperMentorUploadReviewerFromEnv } from "../connectors/papermentor-uploads.js";
 import {
   createGptZeroBibliographyScanner,
@@ -25,6 +24,7 @@ import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import { resolveAdminBotControlUiUrl } from "../contracts/control-ui.js";
 import { missingMandatoryProfileFields } from "../contracts/profile-completion.js";
 import { createLlmLoadRouter, parseLlmNodes } from "../kernel/llm-router.js";
+import { runWithPractice } from "../kernel/practice-mode.js";
 import { ReferenceScans } from "../kernel/reference-scans.js";
 import {
   AdminBotMemoryStore,
@@ -34,6 +34,7 @@ import {
   type AdminBotServiceOptions,
   type AdminBotServiceStore,
 } from "../kernel/service.js";
+import { createMemoryApiUsageLog } from "../persistence/api-usage.js";
 import { createCollaboratorChatRequestStore } from "../persistence/collaborator-chat-requests.js";
 import { createMemoryErrorLog } from "../persistence/error-log.js";
 import { createMemoryFailedRequestLedger } from "../persistence/failed-requests.js";
@@ -86,7 +87,7 @@ import {
   createPdfReferenceCheckHandler,
   type PdfReferenceCheckAudit,
 } from "./pdf-reference-check.js";
-import { isBlockedByProfile } from "./profile-gate.js";
+import { isBlockedByProfile, isOwnProfileCompletion } from "./profile-gate.js";
 import { isAnonymousRoute, createAnonymousRateLimiter } from "./routes/anonymous.js";
 import { handleAuthRoute } from "./routes/auth.js";
 import type {
@@ -101,6 +102,7 @@ import { AUTHENTICATED_ROUTES } from "./routes/index.js";
 import { readGroupMeetingInvite } from "./routes/meetings.js";
 import { memberEnrollmentContext } from "./routes/onboarding.js";
 import { DEFAULT_ALLOWED_ORIGINS, applyCors, parseOrigins, remoteIp } from "./routes/origin.js";
+import { practiceActorFor, refusePracticeWrite } from "./routes/practice.js";
 import { createOpenReviewCitationWatch, createIclrIntegrityWatch } from "./routes/reviews.js";
 import { dispatchRoute } from "./routes/router.js";
 import {
@@ -108,6 +110,7 @@ import {
   authorizePersonalTokenRequest,
   resolvePrincipal,
 } from "./routes/session.js";
+import { trackApiUsage } from "./routes/usage.js";
 import { previewCallSheetPush } from "./server.call-sheet.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";
@@ -265,6 +268,9 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   const errorLog =
     options.errorLog ??
     (store instanceof AdminBotSqliteStore ? store.errorLog() : createMemoryErrorLog());
+  const apiUsage =
+    options.apiUsage ??
+    (store instanceof AdminBotSqliteStore ? store.apiUsageLog() : createMemoryApiUsageLog());
   const llmRouter =
     options.llmRouter ??
     createLlmLoadRouter({
@@ -307,8 +313,6 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   // functions of the environment, and the composition root has nothing to add to either.
   const venuePapersReader = options.venuePapersReader ?? createOpenReviewNotesReader();
   const acceptanceSheet = options.acceptanceSheet ?? createAcceptanceSheet();
-  const paperMentorReviewRequester =
-    options.paperMentorReviewRequester ?? paperMentorReviewRequesterFromEnv();
   const paperMentorUploadReviewer =
     options.paperMentorUploadReviewer ??
     paperMentorUploadReviewerFromEnv(process.env, {
@@ -620,7 +624,6 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     outreachConfig:
       options.outreachConfig ?? parseOutreachConfig(process.env.ADMINBOT_OUTREACH_CONFIG),
     ...(acceptanceSheet ? { acceptanceSheet } : {}),
-    ...(paperMentorReviewRequester ? { paperMentorReviewRequester } : {}),
     ...(paperMentorUploadReviewer ? { paperMentorUploadReviewer } : {}),
     ...(venuePapersReader ? { venuePapersReader } : {}),
     embedder,
@@ -640,6 +643,11 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       : {}),
     ...(options.readActiveChannels ? { readActiveChannels: options.readActiveChannels } : {}),
     ...(options.readSlackDirectory ? { readSlackDirectory: options.readSlackDirectory } : {}),
+    ...(options.readMailThreads ? { readMailThreads: options.readMailThreads } : {}),
+    ...(options.readSlackConversation
+      ? { readSlackConversation: options.readSlackConversation }
+      : {}),
+    ...(options.parseFieldUpdate ? { parseFieldUpdate: options.parseFieldUpdate } : {}),
     ...(options.slackPlaceholderUserIds
       ? { slackPlaceholderUserIds: options.slackPlaceholderUserIds }
       : {}),
@@ -671,6 +679,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     llmRouter,
     failedRequestLedger,
     errorLog,
+    apiUsage,
   };
   // Needs the route context -- the member sheet, the Monday meeting reader -- so it is bound last.
   onboardingArms.enroll = (proposal) =>
@@ -780,7 +789,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   const server = createServer(async (req, res) => {
     try {
       try {
-        await routeRequest(req, res, ctx);
+        await trackApiUsage(req, res, apiUsage, () => routeRequest(req, res, ctx));
       } finally {
         // A write that failed part-way may still have reached the sheet.
         sheetPageReads.noteRequest(
@@ -801,9 +810,10 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         });
         return;
       }
-      sendJson(res, 500, {
-        error: { message: error instanceof Error ? error.message : "mock service failed" },
-      });
+      // The cause goes to the service log, not the caller: a raw message can carry a file path, a
+      // query or a record's contents, and a CLI token can provoke errors in bulk.
+      console.error("adminbot request failed", req.method, req.url?.split("?")[0], error);
+      sendJson(res, 500, { error: { message: "AdminBot hit an internal error" } });
     }
   });
   return {
@@ -844,6 +854,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       if (cvSweepTimer) {
         clearInterval(cvSweepTimer);
       }
+      apiUsage.flush();
       closeDurable();
     },
   };
@@ -987,9 +998,36 @@ async function handleAuthenticatedRoute(
       return;
     }
   }
+  // Practice mode: a practising account's writes stop here, before any handler, and are logged as
+  // "practice — not sent". What does run (reads, the passthrough list) runs under its practice
+  // actor so the execute chokepoint refuses any send as a second line of defence.
+  const practiceActor = principal.kind === "member" ? practiceActorFor(ctx, principal) : undefined;
+  // Except a new member completing their own profile (see isOwnProfileCompletion): re-read, as the
+  // profile gate does, so a session older than the profile is judged on the row as it is now.
+  const freshMember =
+    principal.kind === "member" && !principal.impersonator
+      ? ctx.store.getLabMember(principal.member.id)
+      : undefined;
+  const ownProfileCompletion =
+    freshMember !== undefined && isOwnProfileCompletion(freshMember, req.method, url.pathname);
+  if (
+    practiceActor &&
+    !ownProfileCompletion &&
+    (await refusePracticeWrite({
+      req,
+      res,
+      url,
+      ctx,
+      actor: practiceActor,
+      routes: AUTHENTICATED_ROUTES,
+    }))
+  ) {
+    return;
+  }
   let handled: boolean;
   try {
-    handled = await dispatchRoute(AUTHENTICATED_ROUTES, { req, res, url, ctx, principal });
+    const dispatch = () => dispatchRoute(AUTHENTICATED_ROUTES, { req, res, url, ctx, principal });
+    handled = await (practiceActor ? runWithPractice(practiceActor, dispatch) : dispatch());
   } catch (error) {
     // A handler that threw is about to become a 500 in createServer's catch. Note it in the error
     // log on the way past, where the member is still known, and let it carry on unchanged. The two

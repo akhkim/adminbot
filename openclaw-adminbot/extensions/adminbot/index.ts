@@ -6,6 +6,7 @@ import {
   defaultAdminBotConfig,
   type AdminBotPluginConfig,
 } from "./src/adapters/openclaw/index.js";
+import { handleSlackFieldUpdateDispatch } from "./src/adapters/openclaw/slack-field-update-hook.js";
 import { handleSlackStopDispatch } from "./src/adapters/openclaw/slack-stop-hook.js";
 import {
   accessGrantSchema,
@@ -686,17 +687,24 @@ const adminbotPlugin = defineToolPlugin({
   ],
 });
 
-// "stop"/"start" DMed to the bot, answered before the agent runs. The tool plugin owns register,
-// so it is wrapped in place rather than rebuilt; the entry keeps its hidden tool metadata.
+// "stop"/"start" DMed to the bot, and an admin's field update with its yes/no, answered before
+// the agent runs. One handler, tried in that order, so a bare "stop" is never read as anything
+// else. The tool plugin owns register, so it is wrapped in place rather than rebuilt; the entry
+// keeps its hidden tool metadata.
 const registerTools = adminbotPlugin.register;
 adminbotPlugin.register = (api) => {
   registerTools(api);
-  api.on("before_dispatch", (event, ctx) =>
-    handleSlackStopDispatch(event, ctx, (params) =>
-      createAdminBotToolHandlers(
-        resolveConfig((api.pluginConfig ?? {}) as Partial<AdminBotPluginConfig>),
-      ).applySlackStop(params),
-    ),
+  const handlers = () =>
+    createAdminBotToolHandlers(
+      resolveConfig((api.pluginConfig ?? {}) as Partial<AdminBotPluginConfig>),
+    );
+  api.on(
+    "before_dispatch",
+    async (event, ctx) =>
+      (await handleSlackStopDispatch(event, ctx, (params) => handlers().applySlackStop(params))) ??
+      (await handleSlackFieldUpdateDispatch(event, ctx, (params) =>
+        handlers().applySlackFieldUpdate(params),
+      )),
   );
 };
 
