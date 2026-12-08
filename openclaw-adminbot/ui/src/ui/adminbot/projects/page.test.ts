@@ -130,6 +130,16 @@ describe("the page itself", () => {
     expect(container.textContent).toContain("Rejected — pick a new venue to reopen it");
   });
 
+  it("does not describe a completed paper as rejected", () => {
+    const { container } = drawPage({
+      papers: [paper({ artifacts: { completed_at: "2026-07-14T18:03:11.000Z" } })],
+      projects: [],
+      overview: [overviewRow({ provided_count: 0, closed: true, missing_slots: [] })],
+    });
+    expect(container.textContent).toContain("Completed");
+    expect(container.textContent).not.toContain("Rejected — pick a new venue to reopen it");
+  });
+
   it("draws the people on the paper, and saves them through the paper record", () => {
     const { container } = drawPage();
     expect(container.querySelector('[data-testid="paper-details-p1"]')).not.toBeNull();

@@ -157,6 +157,14 @@ export class RecLetterEligibilityService {
     if (!this.store.getLabMember(parsed.value.member_id)) {
       return fail(404, `unknown member ${parsed.value.member_id}`);
     }
+    if (
+      parsed.value.criterion === "special_case" &&
+      this.store
+        .listRecLetterAttestations(parsed.value.member_id)
+        .some((entry) => entry.criterion === "special_case")
+    ) {
+      return fail(409, "special case is already enabled for this member");
+    }
     const attestation: AdminBotRecLetterAttestation = {
       ...parsed.value,
       id: `rlattest_${randomUUID()}`,

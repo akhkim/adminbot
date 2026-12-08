@@ -225,7 +225,9 @@ function renderOpenTodos(
   // paper opened from Active Papers -- so the sidebar summary does not carry it. The service's
   // overview row still says how it stands.
   const row = props.overview.find((candidate) => candidate.paper_id === paper.id);
-  return row ? html`<p>${renderOutstanding(row)}</p>` : html`<p>Nothing open.</p>`;
+  return row
+    ? html`<p>${renderOutstanding(row, Boolean(paper.artifacts?.completed_at))}</p>`
+    : html`<p>Nothing open.</p>`;
 }
 
 function renderProjectTab(
