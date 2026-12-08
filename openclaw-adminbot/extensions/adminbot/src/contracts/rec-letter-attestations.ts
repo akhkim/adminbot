@@ -9,7 +9,7 @@
 // Advisory like the rest of the check. Kept out of actions.ts, which is at its size ratchet; the
 // audit event types stay there, in the one union every audit line belongs to.
 
-export const adminBotRecLetterAttestationCriteria = ["hours", "attendance"] as const;
+export const adminBotRecLetterAttestationCriteria = ["hours", "attendance", "special_case"] as const;
 
 export type AdminBotRecLetterAttestationCriterion =
   (typeof adminBotRecLetterAttestationCriteria)[number];

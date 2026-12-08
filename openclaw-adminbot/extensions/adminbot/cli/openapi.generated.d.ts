@@ -8037,6 +8037,7 @@ export interface components {
       freeze: components["schemas"]["RecLetterFreezeResult"];
       hours: components["schemas"]["RecLetterHoursResult"];
       attendance: components["schemas"]["RecLetterAttendanceResult"];
+      special_case?: components["schemas"]["RecLetterAttested"];
       missing: (
         | ({
             /** @constant */
@@ -8163,7 +8164,7 @@ export interface components {
     AdminBotRecLetterAttestation: {
       member_id: string;
       /** @enum {string} */
-      criterion: "hours" | "attendance";
+      criterion: "hours" | "attendance" | "special_case";
       note?: string;
       id: string;
       created_by: string;
@@ -21111,6 +21112,23 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -21145,11 +21163,30 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
+          criterion?: unknown;
+        } & {
           [key: string]: unknown;
         };
       };
     };
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -21183,6 +21220,23 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
