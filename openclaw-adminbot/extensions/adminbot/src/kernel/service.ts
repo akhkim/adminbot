@@ -593,6 +593,7 @@ import {
   isActiveChannelEligible,
   type ActiveChannelReader,
 } from "./service.active-channels.js";
+import { activenessInviteBlock } from "./service.activeness.js";
 import {
   automationHealthIssues,
   openReviewRejectedLogins,
@@ -2135,6 +2136,10 @@ export class AdminBotService {
     const payload = proposal.proposed_payload as Record<string, unknown> | undefined;
     if (typeof payload?.channel !== "string" || typeof payload.user_id !== "string") {
       return undefined;
+    }
+    const paused = activenessInviteBlock(this.store, payload.channel, payload.user_id);
+    if (paused) {
+      return paused;
     }
     const block = slackInviteBlockFor(
       slackInviteBlocks(this.store.listAuditEvents(), (id) => this.failedInviteProposal(id)),
