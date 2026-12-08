@@ -22,6 +22,8 @@ function cleanEvidence(
     unclaimed_sections_cleared: true,
     personally_incurred: true,
     receipts_ordered: true,
+    // R1.4 fails on an empty list, so a clean package has one reconciled, dated line.
+    amounts: [{ label: "Flight CAD 640", reconciled: true, date: "2026-08-30" }],
     // DCS
     dcs_forms_complete: true,
     trip_end_date: "2026-09-01",
@@ -64,7 +66,7 @@ describe("the registry", () => {
     const dcs = rulesForFunder("DCS").map((rule) => rule.id);
     const mpi = rulesForFunder("MPI-IS").map((rule) => rule.id);
     // R-MPI.5 requires a card statement; R-DCS.9 says never to ask for one. Applying one funder's
-    // set to the other's package is the failure R0.2 exists to prevent.
+    // set to the other's package is the failure the funder picker exists to prevent.
     expect(mpi).toContain("R-MPI.5");
     expect(dcs).not.toContain("R-MPI.5");
     expect(dcs).toContain("R-DCS.2");
@@ -301,5 +303,138 @@ describe("describeCheck", () => {
     const line = describeCheck(check);
     expect(line).toContain("Do not submit");
     expect(line).toContain("No forms were generated");
+  });
+});
+
+describe("audit fixes", () => {
+  const ids = (findings: Array<{ rule_id: string }>) => findings.map((finding) => finding.rule_id);
+
+  it("fails R1.4 when no amounts were reconciled at all", () => {
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ amounts: [] }),
+      now: NOW,
+    });
+    expect(ids(check.blockers)).toContain("R1.4");
+  });
+
+  it("blocks an undated line under R-DCS.3 instead of skipping it", () => {
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ amounts: [{ label: "Taxi", reconciled: true }] }),
+      now: NOW,
+    });
+    expect(ids(check.blockers)).toContain("R-DCS.3");
+  });
+
+  it("counts the DCS deadline in working days, not calendar days", () => {
+    // Friday 14 August to Sunday 6 September: 23 calendar days, but 15 working days.
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ trip_end_date: "2026-08-14" }),
+      now: new Date("2026-09-06T12:00:00.000Z"),
+    });
+    expect(ids(check.blockers)).not.toContain("R-DCS.2");
+    const late = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ trip_end_date: "2026-08-14" }),
+      now: new Date("2026-09-07T12:00:00.000Z"),
+    });
+    expect(ids(late.blockers)).toContain("R-DCS.2");
+  });
+
+  it("checks R3.3 against its own flag, separate from R3.1", () => {
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({
+        accommodation_shared: true,
+        accommodation_payer_seniority_ok: true,
+        shared_accommodation_on_senior_card: false,
+      }),
+      now: NOW,
+    });
+    expect(ids(check.blockers)).toContain("R3.3");
+  });
+
+  it("applies R3.4 to airfare but not to rail alone", () => {
+    const rail = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ claims_air_or_rail: true, claims_airfare: false }),
+      now: NOW,
+    });
+    expect(ids(rail.blockers)).not.toContain("R3.4");
+    const air = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ claims_airfare: true }),
+      now: NOW,
+    });
+    expect(ids(air.blockers)).toContain("R3.4");
+    // Unsure which: the rule still applies.
+    const unsure = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ claims_air_or_rail: true }),
+      now: NOW,
+    });
+    expect(ids(unsure.blockers)).toContain("R3.4");
+  });
+
+  it("warns, without blocking, when a card statement is attached to a DCS claim", () => {
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ card_statement_attached: true }),
+      now: NOW,
+    });
+    expect(ids(check.warnings)).toContain("R-DCS.9");
+    expect(check.verdict).toBe("ready_to_submit");
+  });
+
+  it("does not block an external claimant for lacking an institutional email", () => {
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ institutional_email: false }),
+      now: NOW,
+    });
+    expect(ids(check.blockers)).not.toContain("R-DCS.10");
+    expect(ids(check.warnings)).toContain("R-DCS.10");
+  });
+
+  it("blocks local transport without pickup and drop-off locations", () => {
+    const missing = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ claims_local_transport: true }),
+      now: NOW,
+    });
+    expect(ids(missing.blockers)).toContain("R-DCS.13");
+    const given = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ claims_local_transport: true, transport_locations_given: true }),
+      now: NOW,
+    });
+    expect(ids(given.blockers)).not.toContain("R-DCS.13");
+  });
+
+  it("warns on separate lodging when the lab arranged a group booking", () => {
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ lab_group_lodging_arranged: true, separate_lodging_claimed: true }),
+      now: NOW,
+    });
+    expect(ids(check.warnings)).toContain("R-DCS.12");
+    expect(check.verdict).toBe("ready_to_submit");
+  });
+
+  it("warns on a wire payment until the form is confirmed Payee-and-Bank only", () => {
+    const check = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ payment_by_wire: true }),
+      now: NOW,
+    });
+    expect(ids(check.warnings)).toContain("R-DCS.14");
+    const ok = checkReimbursementPackage({
+      funder: "DCS",
+      evidence: cleanEvidence({ payment_by_wire: true, wire_form_payee_bank_only: true }),
+      now: NOW,
+    });
+    expect(ids(ok.warnings)).not.toContain("R-DCS.14");
   });
 });

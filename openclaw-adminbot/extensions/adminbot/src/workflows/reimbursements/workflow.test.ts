@@ -2,7 +2,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createAdminBotReimbursementWorkflow } from "./workflow.js";
+import { ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS } from "../../contracts/reimbursement-rules.js";
+import { createAdminBotReimbursementWorkflow, evidenceFromDraft } from "./workflow.js";
 
 // A stub for the real extraction script (which needs python-docx/openpyxl/poppler-utils):
 // this only proves the TS side turns the extractor's declared images into image_url content
@@ -465,5 +466,53 @@ describe("derived trip details", () => {
 
     expect(result.draft.currency).toBe("CAD");
     expect(result.draft.trip_dates).toBe("the second week of July");
+  });
+});
+
+describe("reimbursement evidence", () => {
+  it("lets the model return evidence: the strict schema declares and requires every flag", async () => {
+    const fetchImpl = vi.fn(async () => modelResponse(completeDraft()));
+    const workflow = createAdminBotReimbursementWorkflow({
+      formScriptPath: "/unused.py",
+      fetchImpl: fetchImpl as typeof fetch,
+    });
+    await workflow.converse({ message: "Start my reimbursement." });
+
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [unknown, RequestInit];
+    const body = JSON.parse(init.body as string) as {
+      response_format: { json_schema: { schema: Record<string, unknown> } };
+    };
+    const schema = body.response_format.json_schema.schema as {
+      required: string[];
+      properties: { evidence: { required: string[]; properties: Record<string, unknown> } };
+    };
+    expect(schema.required).toContain("evidence");
+    const evidence = schema.properties.evidence;
+    for (const flag of ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS) {
+      expect(evidence.properties, flag).toHaveProperty(flag);
+      expect(evidence.required, flag).toContain(flag);
+    }
+    // Strict mode rejects a schema whose properties and required list disagree.
+    expect([...evidence.required].sort()).toEqual(Object.keys(evidence.properties).sort());
+  });
+
+  it("copies only known flags, and reads null as not established", () => {
+    const evidence = evidenceFromDraft({
+      funder: "DCS",
+      evidence: {
+        form_signed: true,
+        personally_incurred: null,
+        invented_flag: true,
+        receipts_ordered: "yes",
+        trip_end_date: "2026-08-14",
+        amounts: [{ label: "Taxi", reconciled: true, date: null, note: null }],
+      },
+    });
+    expect(evidence.form_signed).toBe(true);
+    expect(evidence.personally_incurred).toBeUndefined();
+    expect(evidence.receipts_ordered).toBeUndefined();
+    expect(evidence).not.toHaveProperty("invented_flag");
+    expect(evidence.trip_end_date).toBe("2026-08-14");
+    expect(evidence.amounts).toEqual([{ label: "Taxi", reconciled: true }]);
   });
 });

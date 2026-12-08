@@ -141,6 +141,7 @@ Website: `/members` · Who: member (edits: admin)
 | `get-lab-members-self`                                               | GET `/lab/members/self`                                              |
 | `get-lab-members-without-email`                                      | GET `/lab/members/without-email`                                     |
 | `get-lab-members`                                                    | GET `/lab/members`                                                   |
+| `get-lab-practice-accounts`                                          | GET `/lab/practice-accounts`                                         |
 | `get-lab-scheduled-member-changes`                                   | GET `/lab/scheduled-member-changes`                                  |
 | `get-lab_stats-member_map`                                           | GET `/lab_stats/member_map`                                          |
 | `get-member-map-coverage`                                            | GET `/member-map/coverage`                                           |
@@ -157,6 +158,8 @@ Website: `/members` · Who: member (edits: admin)
 | `post-lab-scheduled-member-changes`                                  | POST `/lab/scheduled-member-changes`                                 |
 | `post-member-map-refresh`                                            | POST `/member-map/refresh`                                           |
 | `post-members-active-channels-sync`                                  | POST `/members/active-channels/sync`                                 |
+| `post-members-activeness-restore`                                    | POST `/members/activeness/restore`                                   |
+| `post-members-activeness-run`                                        | POST `/members/activeness/run`                                       |
 | `post-members-calendar-membership-sync`                              | POST `/members/calendar-membership/sync`                             |
 | `post-members-city-channels-sync`                                    | POST `/members/city-channels/sync`                                   |
 | `post-members-directory-refresh-slack`                               | POST `/members/directory/refresh-slack`                              |
@@ -171,7 +174,21 @@ Website: `/members` · Who: member (edits: admin)
 | `post-nudges-send`                                                   | POST `/nudges/send`                                                  |
 | `post-nudges-slack-stop`                                             | POST `/nudges/slack-stop`                                            |
 | `post-nudges-snooze`                                                 | POST `/nudges/snooze`                                                |
+| `put-lab-members-by-members-id-practice`                             | PUT `/lab/members/{members_id}/practice`                             |
 | `put-lab-members-by-members-id`                                      | PUT `/lab/members/{members_id}`                                      |
+
+## Member page: email replies and plain-language field updates
+
+Website: `/members` · Who: admin
+
+| Operation ID                | Route                        |
+| --------------------------- | ---------------------------- |
+| `get-email-threads`         | GET `/email/threads`         |
+| `post-email-threads-reply`  | POST `/email/threads/reply`  |
+| `post-field-updates-apply`  | POST `/field-updates/apply`  |
+| `post-field-updates-cancel` | POST `/field-updates/cancel` |
+| `post-field-updates-plan`   | POST `/field-updates/plan`   |
+| `post-field-updates-slack`  | POST `/field-updates/slack`  |
 
 ## Badges
 
@@ -197,11 +214,28 @@ Website: `/badges` · Who: admin
 
 Website: `/reimbursements` · Who: anyone
 
-| Operation ID                   | Route                           |
-| ------------------------------ | ------------------------------- |
-| `post-reimbursements-converse` | POST `/reimbursements/converse` |
-| `post-reimbursements-generate` | POST `/reimbursements/generate` |
-| `post-reimbursements-submit`   | POST `/reimbursements/submit`   |
+| Operation ID                                                                     | Route                                                                           |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `delete-reimbursement-claims-by-reimbursement-claims-id`                         | DELETE `/reimbursement-claims/{reimbursement_claims_id}`                        |
+| `delete-reimbursement-library-examples-by-examples-id`                           | DELETE `/reimbursement-library/examples/{examples_id}`                          |
+| `delete-reimbursement-library-return-reasons-by-return-reasons-id`               | DELETE `/reimbursement-library/return-reasons/{return_reasons_id}`              |
+| `get-reimbursement-claims-by-reimbursement-claims-id`                            | GET `/reimbursement-claims/{reimbursement_claims_id}`                           |
+| `get-reimbursement-claims`                                                       | GET `/reimbursement-claims`                                                     |
+| `get-reimbursement-library-examples-by-examples-id-file`                         | GET `/reimbursement-library/examples/{examples_id}/file`                        |
+| `get-reimbursement-library`                                                      | GET `/reimbursement-library`                                                    |
+| `get-reimbursement-usage`                                                        | GET `/reimbursement-usage`                                                      |
+| `post-reimbursement-claims-by-reimbursement-claims-id-decision`                  | POST `/reimbursement-claims/{reimbursement_claims_id}/decision`                 |
+| `post-reimbursement-claims-by-reimbursement-claims-id-draft-opened`              | POST `/reimbursement-claims/{reimbursement_claims_id}/draft-opened`             |
+| `post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm` | POST `/reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm` |
+| `post-reimbursement-claims-by-reimbursement-claims-id-submit`                    | POST `/reimbursement-claims/{reimbursement_claims_id}/submit`                   |
+| `post-reimbursement-claims`                                                      | POST `/reimbursement-claims`                                                    |
+| `post-reimbursement-library-examples`                                            | POST `/reimbursement-library/examples`                                          |
+| `post-reimbursement-library-return-reasons`                                      | POST `/reimbursement-library/return-reasons`                                    |
+| `post-reimbursements-converse`                                                   | POST `/reimbursements/converse`                                                 |
+| `post-reimbursements-generate`                                                   | POST `/reimbursements/generate`                                                 |
+| `post-reimbursements-submit`                                                     | POST `/reimbursements/submit`                                                   |
+| `put-reimbursement-claims-by-reimbursement-claims-id`                            | PUT `/reimbursement-claims/{reimbursement_claims_id}`                           |
+| `put-reimbursement-library-config`                                               | PUT `/reimbursement-library/config`                                             |
 
 ## Settings, automation and ops
 
@@ -216,8 +250,13 @@ Website: `/settings` · Who: admin
 | `get-ops-llm-load`                          | GET `/ops/llm-load`                         |
 | `get-settings`                              | GET `/settings`                             |
 | `get-slack-channels`                        | GET `/slack/channels`                       |
+| `get-slack-conversations`                   | GET `/slack/conversations`                  |
 | `get-ui-tab-visits-rows`                    | GET `/ui/tab-visits/rows`                   |
 | `get-ui-tab-visits`                         | GET `/ui/tab-visits`                        |
+| `get-usage-adoption`                        | GET `/usage/adoption`                       |
+| `get-usage-automation`                      | GET `/usage/automation`                     |
+| `get-usage-requests`                        | GET `/usage/requests`                       |
+| `get-usage-summary`                         | GET `/usage/summary`                        |
 | `post-automation-email-review-by-review-id` | POST `/automation/email/review/{review_id}` |
 | `post-automation-email-review-propose`      | POST `/automation/email/review/propose`     |
 | `post-automation-email-run`                 | POST `/automation/email/run`                |
@@ -227,6 +266,7 @@ Website: `/settings` · Who: admin
 | `post-slack-channel-naming-events`          | POST `/slack/channel-naming/events`         |
 | `post-slack-channel-naming-sweep-run`       | POST `/slack/channel-naming/sweep/run`      |
 | `post-slack-channels-open`                  | POST `/slack/channels/open`                 |
+| `post-slack-conversations-reply`            | POST `/slack/conversations/reply`           |
 | `post-ui-errors`                            | POST `/ui/errors`                           |
 | `post-ui-tab-visits`                        | POST `/ui/tab-visits`                       |
 | `put-settings`                              | PUT `/settings`                             |
@@ -279,7 +319,7 @@ Website: `/signatures, /rec-letters, /meeting-requests` · Who: member (queues: 
 | `post-logistics-freeze-incidents`                                          | POST `/logistics/freeze-incidents`                                         |
 | `post-logistics-rec-letter-channel-run`                                    | POST `/logistics/rec-letter-channel/run`                                   |
 | `post-logistics-rec-letter-overdue-run`                                    | POST `/logistics/rec-letter-overdue/run` (dry-run)                         |
-| `post-logistics-rec-letter-reminders-run`                                  | POST `/logistics/rec-letter-reminders/run`                                 |
+| `post-logistics-rec-letter-reminders-run`                                  | POST `/logistics/rec-letter-reminders/run` (dry-run)                       |
 | `post-logistics-requests-by-requests-id-confirm-submitted-undo`            | POST `/logistics/requests/{requests_id}/confirm-submitted/undo`            |
 | `post-logistics-requests-by-requests-id-confirm-submitted`                 | POST `/logistics/requests/{requests_id}/confirm-submitted`                 |
 | `post-logistics-requests-by-requests-id-signed`                            | POST `/logistics/requests/{requests_id}/signed`                            |
@@ -390,7 +430,6 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `get-papers-nudge-batches`                                                | GET `/papers/nudge-batches`                                               |
 | `get-papers-nudges`                                                       | GET `/papers/nudges`                                                      |
 | `get-papers-paperflow-stages`                                             | GET `/papers/paperflow-stages`                                            |
-| `get-papers-papermentor-runs`                                             | GET `/papers/papermentor/runs`                                            |
 | `get-papers-pi-review`                                                    | GET `/papers/pi-review`                                                   |
 | `get-papers-pre-registration-pending`                                     | GET `/papers/pre-registration/pending`                                    |
 | `get-papers-relevant`                                                     | GET `/papers/relevant`                                                    |
@@ -414,8 +453,6 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `post-papers-openreview-sync-run`                                         | POST `/papers/openreview-sync/run` (dry-run)                              |
 | `post-papers-paperflow-evidence`                                          | POST `/papers/paperflow-evidence`                                         |
 | `post-papers-paperflow-stages-run`                                        | POST `/papers/paperflow-stages/run`                                       |
-| `post-papers-papermentor-reviews-run`                                     | POST `/papers/papermentor/reviews/run` (dry-run)                          |
-| `post-papers-papermentor-runs`                                            | POST `/papers/papermentor/runs`                                           |
 | `post-papers-pi-review-ack`                                               | POST `/papers/pi-review/ack`                                              |
 | `post-papers-pre-registration-run`                                        | POST `/papers/pre-registration/run`                                       |
 | `post-papers-project-channels-run`                                        | POST `/papers/project-channels/run`                                       |
@@ -571,6 +608,7 @@ Website: `/profile` · Who: you
 | Operation ID                            | Route                                      |
 | --------------------------------------- | ------------------------------------------ |
 | `get-avatars-by-avatars-id`             | GET `/avatars/{avatars_id}`                |
+| `get-me-practice`                       | GET `/me/practice`                         |
 | `get-member-drafts-by-member-drafts-id` | GET `/member-drafts/{member_drafts_id}`    |
 | `get-profile-location-prompt`           | GET `/profile/location-prompt`             |
 | `get-sensitive-info`                    | GET `/sensitive-info`                      |
@@ -582,5 +620,6 @@ Website: `/profile` · Who: you
 | `post-profile-photo-apply`              | POST `/profile-photo/apply`                |
 | `post-profile-photo-polish`             | POST `/profile-photo/polish`               |
 | `post-profile-photo-review-run`         | POST `/profile-photo/review/run` (dry-run) |
+| `put-me-practice`                       | PUT `/me/practice`                         |
 | `put-member-drafts-by-member-drafts-id` | PUT `/member-drafts/{member_drafts_id}`    |
 | `put-sensitive-info`                    | PUT `/sensitive-info`                      |

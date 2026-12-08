@@ -492,7 +492,7 @@ export const en: TranslationMap = {
     // The strip at the top of My Desk: one jump link per queue with something in it.
     summary: {
       label: "Waiting on you",
-      clear: "Nothing is waiting on you.",
+      clear: "Nothing waiting on you.",
       "pi-review": "Papers",
       escalated: "Missing info",
       letters: "Rec letters",
@@ -550,7 +550,7 @@ export const en: TranslationMap = {
     escalated: {
       // Not a paper queue: what is missing here is information, and the only thing left to try is
       // her asking the person directly.
-      title: "Missing information — needs a word from you",
+      title: "Missing information",
       blurb:
         "AdminBot asked these people repeatedly and got nothing back. It has stopped asking; a message from you is what is left.",
       items: "{count} things outstanding",
@@ -597,14 +597,14 @@ export const en: TranslationMap = {
     drafts: {
       // The other paper queue, and the one nothing is blocked on. Named for the reading rather
       // than for Overleaf, which is only where the draft happens to live.
-      title: "Read and comment while they are still writing",
+      title: "Drafts to read",
       blurb:
         "Drafts still being written, on Overleaf. Nobody is blocked on you here — this is the window where your comments can still change the paper.",
       empty: "No drafts are waiting to be read.",
       open: "Open Active Papers",
     },
     adoption: {
-      title: "Adoption Rate: Who to remind to use AdminBot?",
+      title: "Members to remind",
       column: {
         profile: "Profile completion",
         timeline: "Timeline",
@@ -660,6 +660,69 @@ export const en: TranslationMap = {
     },
   },
 
+  apiUsage: {
+    title: "API and automation usage",
+    window: "Window",
+    days: "{count} days",
+    loading: "Reading\u2026",
+    empty: "No API requests or automation runs recorded in this window yet.",
+    totals: {
+      requests: "requests",
+      members: "people",
+      cli: "from the CLI",
+      errors: "failed",
+      avg: "average time",
+    },
+    people: { title: "People" },
+    operations: { title: "Operations" },
+    slowest: { title: "Slowest operations" },
+    clients: { title: "Clients" },
+    byDay: { title: "By day" },
+    automation: { title: "Automation runs" },
+    adoption: {
+      title: "CLI adoption",
+      holdersUsing: "token holders who have used the CLI",
+      inWindow: "CLI users in this window",
+      ever: "CLI users ever",
+      weekly: "CLI users per week",
+      members: "Tokens and first CLI use",
+      never: "Not yet",
+    },
+    power: { title: "Power users" },
+    dropped: {
+      title: "Stopped using the CLI (nothing in {days} days)",
+      range: "first {first}, last {last}",
+    },
+    client: { cli: "adminbot CLI", website: "Website", other: "Other (tokens, scripts)" },
+    column: {
+      person: "Person",
+      requests: "Requests",
+      cli: "CLI",
+      tokens: "Token",
+      errors: "Failed",
+      last: "Last",
+      operation: "Operation",
+      avg: "Average",
+      max: "Slowest",
+      job: "Job",
+      runs: "Runs",
+      failures: "Failures",
+      lastOk: "Last success",
+      liveTokens: "Live tokens",
+      firstCli: "First CLI use",
+      lastCli: "Last CLI use",
+      activeDays: "Active days",
+      operations: "Operations",
+      share: "Where from",
+      topOperations: "Most used",
+    },
+    error: {
+      signIn: "Sign in to see API usage.",
+      forbidden: "Only admins can see API usage.",
+      unreachable: "Could not reach AdminBot at {url}.",
+      failed: "Could not load API usage.",
+    },
+  },
   errorLog: {
     title: "What broke for people",
     blurb:
@@ -727,6 +790,7 @@ export const en: TranslationMap = {
     adminbotProfileOverview: "Profile Completeness",
     adminbotTabUsage: "Tab Usage",
     adminbotErrorLog: "Error Log",
+    adminbotApiUsage: "API Usage",
     adminbotProfessor: "My Desk",
     adminbotTimeAvailability: "Time Availability",
     adminbotMeetings: "Meeting Recordings",
@@ -787,6 +851,7 @@ export const en: TranslationMap = {
     adminbotProfileOverview: "Who has filled in their profile and planned their term.",
     adminbotTabUsage: "Which parts of AdminBot the lab actually opens.",
     adminbotErrorLog: "What broke for the people using AdminBot.",
+    adminbotApiUsage: "Who uses the API and CLI, how, and what the automation runs did.",
     adminbotProfessor: "What is waiting on you, across every queue.",
     adminbotTimeAvailability: "Who is committed to what, and when.",
     adminbotMeetings: "Recordings, attendance and summaries of lab meetings.",
@@ -1576,7 +1641,7 @@ export const en: TranslationMap = {
     archive: {
       title: "Where recordings live",
       sub: "This tab lists the meetings AdminBot has a summary for. The videos themselves are posted in {channel}, and collected in an unlisted YouTube playlist.",
-      playlist: "Open the recordings playlist",
+      playlist: "All recordings on YouTube",
     },
     actionItems: "Action items",
     addAttendee: "Add",
@@ -1707,7 +1772,7 @@ export const en: TranslationMap = {
     },
     milestones: {
       title: "Big deadlines",
-      hint: "The four nearest archival conference deadlines, plus your own. Yours are private — nobody else sees them.",
+      hint: "Your own deadlines are private to you.",
       formHint: "Add your thesis deadlines here too, not just conference ones.",
       date: "Date",
       time: "Time (optional)",
@@ -1915,6 +1980,7 @@ export const en: TranslationMap = {
       "We date a paper from its arXiv id, or from its accepted year. A paper with neither has no date we can place in a range, so it is not in the email.",
     showEmail: "Show the email as it will be sent",
     send: "Send to {email}",
+    sendNeedsAddress: "Add an address to send",
     sending: "Sending…",
     sent: "Sent {count} publications to {email}.",
     source: {
@@ -2184,6 +2250,7 @@ export const en: TranslationMap = {
     timeline: "Timeline entries",
     lastReminded: "Last reminded",
     allFilled: "Complete",
+    missingMore: "+{count} more",
     neverReminded: "Never",
     adoption: {
       column: "Filled in by them",
@@ -2256,9 +2323,9 @@ export const en: TranslationMap = {
       badge: "Admins only",
       sub: "Make a request of your own, or read the ones the lab has been sent.",
       memberSub: "Make a request, or check where the ones you have sent stand.",
-      make: "Make a Request",
-      view: "View Current Requests",
-      viewMine: "My Requests",
+      make: "New request",
+      view: "All requests",
+      viewMine: "Your requests",
     },
     requests: {
       title: "Current Requests",
@@ -2483,14 +2550,14 @@ export const en: TranslationMap = {
       context: "Context of signing (optional)",
       contextPlaceholder:
         "Example: this is the visa letter for the Montreal workshop — the deadline is the 8th.",
-      send: "Send the signature request",
+      send: "Send request",
       sending: "Sending…",
       submitted: "Filed on the lab's signature form.",
       signInNeeded:
         "The lab's form only takes responses from a signed-in Google account, so this one needs your click. Your answers are already filled in: check them and press Submit.",
       openPrefilled: "Open the form with your answers filled in",
       notFiled: "The form did not take the request. Open the form yourself to file it.",
-      openForm: "Open the form yourself",
+      openForm: "Use the Google Form instead",
       dropTitle: "Drop documents here, or click to choose",
       dropHint: "PDF, Word, or a photo of the page.",
       remove: "Remove {name}",
@@ -2509,9 +2576,9 @@ export const en: TranslationMap = {
       clear: "Remove all",
     },
     lettersGuide: {
-      title: "Before requesting a recommendation letter",
+      title: "Before you request",
       sub: "Please follow the Guidebook's preparation steps before submitting this request.",
-      open: "Open the Guidebook: How to ask for Rec Letters",
+      open: "Open the Guidebook",
       folder:
         "Create grad_app_[yourname] with edit access for your letter writer, ideally also linked from your shared Zhijing-[yourname] folder.",
       schools:
@@ -2576,10 +2643,9 @@ export const en: TranslationMap = {
     meeting: {
       title: "Meetings to book",
       sub: "Ask for a call. Each row is checked and then added to the call queue for review.",
-      openSheet: "Open the call queue",
+      openSheet: "Call queue",
       // The one thing a member can leave blank and not find out until nobody schedules their call.
-      mandatory:
-        "The doc prep link is mandatory, and it has to open for anyone with the link — a row without one is not queued.",
+      mandatory: "Each call needs a doc prep link that opens for anyone with the link.",
       submitted: "Submitted",
       notSubmitted: "Not yet",
       purpose: "What the call is for",
@@ -2604,7 +2670,7 @@ export const en: TranslationMap = {
     },
     cvOverleaf: {
       title: "CV Overleaf Link (editable)",
-      sub: "Share the project so anyone with the link can edit — a letter writer often adds to it.",
+      sub: "Anyone with the link must be able to edit.",
       placeholder: "https://www.overleaf.com/project/…",
     },
     driveFolder: {
@@ -2617,7 +2683,7 @@ export const en: TranslationMap = {
       save: "Save",
       saving: "Saving…",
       savedAt: "Saved on this device at {time}",
-      submit: "Submit",
+      submit: "Send request",
       submitting: "Sending…",
       resend: "Send the correction",
       editing: "Correcting a request you already sent.",
@@ -2971,6 +3037,7 @@ export const en: TranslationMap = {
       aclAnthology: "ACL Anthology profile",
       openreviewId: "OpenReview ID",
       researchTopics: "Research topics",
+      annotationLanguages: "Languages you can annotate in",
       elevatorPitch:
         "Elevator pitch that Zhijing can use when recommending you to other prof/recruiter",
       projects: "Projects",
@@ -3019,6 +3086,8 @@ export const en: TranslationMap = {
     // The shapes the service accepts, stated where the answer is typed. Each one mirrors a rule in
     // SOCIAL_URL_FIELDS or validateOpenReviewId; keep them in step if those change.
     hints: {
+      annotationLanguages:
+        "Tick every language you read and write well enough to annotate data in: judging model outputs, labeling text, or checking a translation. Leave it blank if you would rather not annotate.",
       calendarEmail:
         "Your Gmail (or other Google account). The lab calendar is shared with this address; without it AdminBot uses any Gmail on your profile.",
       correspondenceEmail:
