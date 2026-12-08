@@ -7445,10 +7445,15 @@ export class AdminBotService {
     }
     const readAt = new Date().toISOString();
     for (const notification of this.store.listMemberNotifications(memberId)) {
-      if (notification.kind !== "profile" || notification.read_at) {
+      if (notification.kind !== "profile" || notification.resolved_at) {
         continue;
       }
-      this.store.saveMemberNotification({ ...notification, read_at: readAt });
+      // Resolved as well as read: one already opened still has to say the gap is closed.
+      this.store.saveMemberNotification({
+        ...notification,
+        read_at: notification.read_at ?? readAt,
+        resolved_at: readAt,
+      });
     }
   }
 

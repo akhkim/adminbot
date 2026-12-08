@@ -26,10 +26,13 @@ import { startSheetPan } from "./sheet-pan.ts";
 const LEADING_HEADERS = [
   "Name",
   "Member Type",
+  "Membership",
   "Test Onboard",
   "Member Attributes",
   "Email for correspondence (the more professional the better)",
   "Slack email",
+  "Correspondence email",
+  "Email",
 ];
 
 /** Google's own lettering: column 0 is A, column 26 is AA. */
@@ -57,7 +60,8 @@ export function nameColumn(header: readonly string[]): number {
 
 /** The Member Type column, or -1 when this sheet has no such heading. */
 export function memberTypeColumn(header: readonly string[]): number {
-  return header.indexOf("Member Type");
+  const legacy = header.indexOf("Member Type");
+  return legacy >= 0 ? legacy : header.indexOf("Membership");
 }
 
 /**

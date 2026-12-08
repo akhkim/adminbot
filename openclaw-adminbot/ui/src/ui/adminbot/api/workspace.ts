@@ -72,6 +72,8 @@ export type MemberNotification = {
   tab?: string;
   created_at: string;
   read_at?: string;
+  /** The service no longer considers this open: the gap closed, or the reminder expired. */
+  resolved_at?: string;
   /** One of the things the lab actually chases. Absent from a service older than the flag. */
   important?: boolean;
   /** When the head professor was brought in. Absent means they have not been. */
