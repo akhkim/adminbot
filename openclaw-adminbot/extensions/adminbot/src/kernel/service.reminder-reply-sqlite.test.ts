@@ -157,6 +157,9 @@ describe("reminder reply apply on SQLite", () => {
     const crashed = await a.service.autoApplyReminderReply(reply()).catch((error: Error) => error);
     expect(crashed instanceof Error ? crashed.message : JSON.stringify(crashed)).toMatch(/killed/);
 
+    // A connection keeps one read snapshot per event-loop turn (sqlite.read-batch.ts), so yield
+    // before asking the other one what was committed.
+    await new Promise((resolve) => setImmediate(resolve));
     // Rolled back as a whole, as the other connection sees it: no stage, the proposal still live.
     expect(b.store.listPaperflowEvidence("p1")).toEqual([]);
     expect(b.store.getProposal(stale)?.status).toBe("approved");
@@ -165,6 +168,7 @@ describe("reminder reply apply on SQLite", () => {
     // The next pass applies the reply and withdraws the stale proposal, together.
     a.service.afterReminderReplyStageWrite = undefined;
     expect(unwrap(await a.service.autoApplyReminderReply(reply())).mode).toBe("applied");
+    await new Promise((resolve) => setImmediate(resolve));
     expect(b.store.getProposal(stale)?.status).toBe("rejected");
     expect((await b.service.execute(stale, { dry_run: false })).ok).toBe(false);
     expect(b.store.listPaperflowEvidence("p1")).toEqual([
