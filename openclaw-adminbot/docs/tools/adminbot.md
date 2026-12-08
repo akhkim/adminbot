@@ -509,8 +509,8 @@ least-privileged tier. Set `privilege_level` explicitly to grant more.
 
 The **Membership** tab's Onboarding section reads the lab's own Google spreadsheet live over
 `GET /membership/sheet`. It needs no configuration: it defaults to spreadsheet
-`1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68`, gid `764749323`, which is the
-`Full Slack Member List` tab.
+`1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68`, gid `1516467851`, which is the
+`PeopleList` tab.
 
 Point it somewhere else with any of:
 
@@ -2452,3 +2452,19 @@ After this change is released, a signed-in browser with an older read-only devic
 its credential once on a scope mismatch. If recovery fails, sign out and back in. Do not grant
 broad write scope manually to repair member chat. Both the gateway and the Control UI must be
 updated; this code change does not approve or deploy a production device by itself.
+
+## Activeness policy
+
+Applies to full members. Admins and alumni are exempt.
+
+- Active means: attended a lab meeting, or wrote a project update, in the last 30 days. Nobody is
+  called quiet unless at least two meetings with recorded attendance fall in that window.
+- A quiet member, or one with required profile fields missing, gets a Slack warning.
+- Seven days later, if still open, they are removed from `#jinesis-active` and `#random-active`.
+  Email and other accounts are not touched.
+- They are added back automatically once it is sorted. An admin can do it at once with
+  `POST /members/activeness/restore` (`member_id`).
+- Still quiet 30 days after the pause: listed for an admin to decide. Nothing automatic.
+
+The daily job only previews until `ADMINBOT_ACTIVENESS_ENFORCE=1` is set. Preview by hand with
+`adminbot call post-members-activeness-run`; `--live true` carries it out.

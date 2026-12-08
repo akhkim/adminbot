@@ -17,6 +17,7 @@ import {
   adminBotMemberRequestStatuses,
 } from "../../contracts/member-requests.js";
 import { ADMINBOT_ALUMNI_TEMPLATE_ID } from "../../contracts/paper-cycle.js";
+import { restoreActiveness, runActivenessSweep } from "../../kernel/service.activeness.js";
 import { memberAttends } from "../../workflows/calendar/standing-meetings.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 import type { AdminBotWriteOrigin } from "../../workflows/members/adoption.js";
@@ -829,6 +830,32 @@ export const membersRoutes: readonly Route[] = [
     privilegedOnly(async ({ res, principal, ctx }) => {
       const { service } = ctx;
       sendServiceResult(res, await service.syncCityChannels(principalActor(principal)));
+    }),
+  ),
+  // A preview unless the body says `live`: this one messages people and takes channels away.
+  post(
+    "/members/activeness/run",
+    privilegedOnly(async ({ req, res, principal, ctx }) => {
+      const body = readRecord(await readJsonOrEmpty(req));
+      const result = await runActivenessSweep(ctx.service, ctx.store, {
+        actor: principalActor(principal),
+        live: body.live === true,
+      });
+      sendJson(res, result.failed.length ? 502 : 200, result);
+    }),
+  ),
+  post(
+    "/members/activeness/restore",
+    privilegedOnly(async ({ req, res, principal, ctx }) => {
+      const body = readRecord(await readJsonOrEmpty(req));
+      const memberId = typeof body.member_id === "string" ? body.member_id : "";
+      const result = await restoreActiveness(
+        ctx.service,
+        ctx.store,
+        memberId,
+        principalActor(principal),
+      );
+      sendJson(res, result ? 200 : 404, result ?? { error: { message: "Member not found" } });
     }),
   ),
   post(

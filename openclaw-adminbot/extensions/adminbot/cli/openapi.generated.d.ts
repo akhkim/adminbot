@@ -2868,6 +2868,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/members/activeness/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/activeness/restore */
+    post: operations["post-members-activeness-restore"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/members/activeness/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/activeness/run */
+    post: operations["post-members-activeness-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/members/calendar-membership/sync": {
     parameters: {
       query?: never;
@@ -6150,6 +6184,11 @@ export interface components {
         | "onboarding.guide_sent"
         | "onboarding_sweep.ran"
         | "members.disengagement_swept"
+        | "members.activeness_warned"
+        | "members.activeness_cleared"
+        | "members.activeness_paused"
+        | "members.activeness_restored"
+        | "members.activeness_review_requested"
         | "settings.updated"
         | "feedback.recorded"
         | "auth.login_succeeded"
@@ -11650,7 +11689,7 @@ export interface components {
       name: string;
       avatar_url?: string;
       /** @enum {string} */
-      basis: "conference" | "trip" | "live" | "home";
+      basis: "conference" | "live" | "trip" | "home";
       place: components["schemas"]["AdminBotTravelPlace"];
       from?: string;
       to?: string;
@@ -22233,6 +22272,11 @@ export interface operations {
                 | "onboarding.guide_sent"
                 | "onboarding_sweep.ran"
                 | "members.disengagement_swept"
+                | "members.activeness_warned"
+                | "members.activeness_cleared"
+                | "members.activeness_paused"
+                | "members.activeness_restored"
+                | "members.activeness_review_requested"
                 | "settings.updated"
                 | "feedback.recorded"
                 | "auth.login_succeeded"
@@ -23216,6 +23260,80 @@ export interface operations {
           };
         };
       };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-activeness-restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-activeness-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          live?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
       /** @description Success; response shape is validated by the server */
       "2XX": {
         headers: {

@@ -2972,6 +2972,11 @@ export type AdminBotAuditEvent = {
     // next pass reads to know which applied type changes it has already seen.
     | "onboarding_sweep.ran"
     | "members.disengagement_swept"
+    | "members.activeness_warned"
+    | "members.activeness_cleared"
+    | "members.activeness_paused"
+    | "members.activeness_restored"
+    | "members.activeness_review_requested"
     | "settings.updated"
     // What somebody thought of one surface. Carries the rating, never the comment -- a comment can
     // name a person, and the audit log is read by more people than the feedback table is.
