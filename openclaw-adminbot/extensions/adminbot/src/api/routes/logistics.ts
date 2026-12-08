@@ -11,10 +11,21 @@ import {
 } from "../server.call-sheet.js";
 import { readJsonOrEmpty, sendJson, sendServiceResult } from "../server.http.js";
 import { handleLogisticsRoute } from "../server.logistics.js";
-import type { AdminBotRouteContext } from "./context.js";
+import type { AdminBotPrincipal, AdminBotRouteContext } from "./context.js";
 import { adminSessionOnly, memberOnly, principalActor, privilegedOnly } from "./guards.js";
 import { del, get, post, route, type Route, under } from "./router.js";
 import { principalRole, sendNotModified, versionEtag } from "./version-etag.js";
+
+/** Until the maintainer role lands, the named maintainer's own CLI token is the narrow gate. */
+function canManageLetterSpecialCases(principal: AdminBotPrincipal): boolean {
+  return (
+    principal.kind === "member" &&
+    principal.member.id === "ayush-nangia" &&
+    principal.member.privilege_level === "admin" &&
+    Boolean(principal.apiToken) &&
+    !principal.impersonator
+  );
+}
 
 /**
  * GET /logistics/requests is the stored rows, scoped to the caller unless they are an admin,
@@ -187,22 +198,39 @@ export const logisticsRoutes: readonly Route[] = [
         );
         return;
       }
+      const input = await readJsonOrEmpty(req);
+      if (
+        input &&
+        typeof input === "object" &&
+        !Array.isArray(input) &&
+        (input as { criterion?: unknown }).criterion === "special_case" &&
+        !canManageLetterSpecialCases(principal)
+      ) {
+        sendJson(res, 403, { error: { message: "maintainer CLI token required" } });
+        return;
+      }
       sendServiceResult(
         res,
         ctx.service
           .recLetterEligibility()
-          .createAttestation(await readJsonOrEmpty(req), principalActor(principal)),
+          .createAttestation(input, principalActor(principal)),
       );
     }),
   ),
   del(
     /^\/logistics\/eligibility-attestations\/([^/]+)$/,
     adminSessionOnly(({ res, ctx, principal, params }) => {
+      const id = decodeURIComponent(params[1] ?? "");
+      const existing = ctx.store.listRecLetterAttestations().find((entry) => entry.id === id);
+      if (existing?.criterion === "special_case" && !canManageLetterSpecialCases(principal)) {
+        sendJson(res, 403, { error: { message: "maintainer CLI token required" } });
+        return;
+      }
       sendServiceResult(
         res,
         ctx.service
           .recLetterEligibility()
-          .deleteAttestation(decodeURIComponent(params[1] ?? ""), principalActor(principal)),
+          .deleteAttestation(id, principalActor(principal)),
       );
     }),
   ),

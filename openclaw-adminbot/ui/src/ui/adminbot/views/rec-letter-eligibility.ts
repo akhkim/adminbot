@@ -290,9 +290,8 @@ function renderAttestControls(controls: RecLetterAttestControls, result: RecLett
         ${attendanceCounted(result)
           ? button("attendance", Boolean(result.attendance.attested))
           : nothing}
-        ${button("special_case", Boolean(result.special_case))}
       </div>
-      <p class="muted">A special case needs an admin reason. It does not claim the hours or attendance targets were met, and it does not lift a citation freeze.</p>
+      <p class="muted">Special cases are managed by the maintainer through the CLI. They do not claim the hours or attendance targets were met, and do not lift a citation freeze.</p>
       ${controls.error
         ? html`<p class="logistics-requests__error" role="alert">${controls.error}</p>`
         : nothing}
@@ -317,16 +316,18 @@ function renderAttestControls(controls: RecLetterAttestControls, result: RecLett
                     ? html`<span class="rec-eligibility-admin__item-note">${entry.note}</span>`
                     : nothing}
                 </div>
-                <button
-                  class="btn btn--sm"
-                  type="button"
-                  ?disabled=${controls.removingId === entry.id}
-                  @click=${() => controls.onRemove(entry.id)}
-                >
-                  ${controls.removingId === entry.id
-                    ? t("logistics.eligibility.incidents.deleting")
-                    : t("logistics.eligibility.attest.remove")}
-                </button>
+                ${entry.criterion === "special_case"
+                  ? nothing
+                  : html`<button
+                      class="btn btn--sm"
+                      type="button"
+                      ?disabled=${controls.removingId === entry.id}
+                      @click=${() => controls.onRemove(entry.id)}
+                    >
+                      ${controls.removingId === entry.id
+                        ? t("logistics.eligibility.incidents.deleting")
+                        : t("logistics.eligibility.attest.remove")}
+                    </button>`}
               </li>`,
             )}
           </ul>`
