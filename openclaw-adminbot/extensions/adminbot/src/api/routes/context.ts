@@ -1,3 +1,4 @@
+import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
@@ -83,6 +84,8 @@ export type AdminBotRouteContext = {
   fetchSlackLocations?: (slackUserIds: string[]) => Promise<ReadonlyMap<string, string>>;
   cvScanDeps?: AdminBotCvScanDeps;
   cvDigestPublisher?: AdminBotCvDigestPublisher;
+  /** Mirrors one member's location history into a private sheet. Absent when not configured. */
+  locationSheetSync?: LocationSheetSyncConfig;
   /** The IP geolocation provider's required credit, sent with the member map. Absent when off. */
   ipGeolocationAttribution?: import("../../connectors/ip-geolocation.js").IpGeolocationAttribution;
   /**
@@ -306,6 +309,8 @@ export type AdminBotMockServiceOptions = {
   // `gog`, and so a deployment without a configured document simply has no job rather than a
   // button that fails at the CLI.
   cvDigestPublisher?: AdminBotCvDigestPublisher;
+  // The private location-history sheet. Injected so tests never shell out to `gog`.
+  locationSheetSync?: LocationSheetSyncConfig;
   /** Sends the publication digest. Absent leaves /papers/mailing-list/send answering 503. */
   publicationMailingRunner?: PublicationMailingRunner;
   // Research outreach recipients, otherwise parsed from ADMINBOT_OUTREACH_CONFIG. Injected so a
@@ -489,6 +494,8 @@ export type AdminBotMockServiceOptions = {
   // How often the host checks whether the daily CV sweep is due (hourly in the host); the sweep
   // itself runs at most once per 24 hours. Disabled when unset.
   cvSweepCheckIntervalMs?: number;
+  // How often the location sheet sync runs (hourly in the host). Disabled when unset.
+  locationSheetSyncIntervalMs?: number;
   reviewSlackProfilePhoto?: NonNullable<AdminBotServiceOptions["reviewSlackProfilePhoto"]>;
   polishSlackProfilePhoto?: NonNullable<AdminBotServiceOptions["polishSlackProfilePhoto"]>;
 };

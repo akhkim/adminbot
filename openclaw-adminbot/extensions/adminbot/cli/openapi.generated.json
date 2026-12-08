@@ -17930,6 +17930,8 @@
                               "paper_outreach.failed",
                               "acceptance_sheet.rows_added",
                               "acceptance_sheet.failed",
+                              "location_sheet.synced",
+                              "location_sheet.sync_failed",
                               "outreach_ready.notified",
                               "outreach_ready.skipped",
                               "practice.blocked",
@@ -39053,6 +39055,8 @@
               "paper_outreach.failed",
               "acceptance_sheet.rows_added",
               "acceptance_sheet.failed",
+              "location_sheet.synced",
+              "location_sheet.sync_failed",
               "outreach_ready.notified",
               "outreach_ready.skipped",
               "practice.blocked",
@@ -43634,6 +43638,9 @@
           },
           "suspected_vpn": {
             "type": "boolean"
+          },
+          "ip": {
+            "type": "string"
           }
         },
         "required": [

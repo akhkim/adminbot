@@ -97,6 +97,7 @@ import type {
 } from "./routes/context.js";
 import type { AdminBotMockServiceOptions } from "./routes/context.js";
 import { runCvDailySweep } from "./routes/directory.js";
+import { runLocationSheetSync } from "./routes/location-sheet.js";
 import { recordServerRouteError } from "./routes/error-log.js";
 import { AUTHENTICATED_ROUTES } from "./routes/index.js";
 import { readGroupMeetingInvite } from "./routes/meetings.js";
@@ -620,6 +621,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(reverseGeocoder ? { placeAttribution: GEONAMES_ATTRIBUTION } : {}),
     ...(options.cvScanDeps ? { cvScanDeps: options.cvScanDeps } : {}),
     ...(options.cvDigestPublisher ? { cvDigestPublisher: options.cvDigestPublisher } : {}),
+    ...(options.locationSheetSync ? { locationSheetSync: options.locationSheetSync } : {}),
     publicationMailingRunner: options.publicationMailingRunner ?? createPublicationMailingRunner(),
     outreachConfig:
       options.outreachConfig ?? parseOutreachConfig(process.env.ADMINBOT_OUTREACH_CONFIG),
@@ -739,6 +741,26 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         )
       : undefined;
   cvSweepFirstCheck?.unref();
+  // Mirrors the configured member's location history into their private sheet. Each run appends
+  // only rows whose id is missing, so running hourly, and once soon after every deploy, is safe.
+  const locationSheetSyncIntervalMs = options.locationSheetSyncIntervalMs;
+  const locationSheetSyncEnabled =
+    typeof locationSheetSyncIntervalMs === "number" && locationSheetSyncIntervalMs > 0;
+  const locationSheetTimer = locationSheetSyncEnabled
+    ? setInterval(() => {
+        void runLocationSheetSync(ctx).catch(() => {});
+      }, locationSheetSyncIntervalMs)
+    : undefined;
+  locationSheetTimer?.unref();
+  const locationSheetFirstCheck = locationSheetSyncEnabled
+    ? setTimeout(
+        () => {
+          void runLocationSheetSync(ctx).catch(() => {});
+        },
+        Math.min(locationSheetSyncIntervalMs, CV_SWEEP_FIRST_CHECK_MS),
+      )
+    : undefined;
+  locationSheetFirstCheck?.unref();
   // The Membership grid and the call queue read a Google sheet through gog, which takes seconds;
   // kept warm behind the page so no admin is the one who waits. Disabled when unset, like the
   // sweeps.
@@ -826,6 +848,8 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     store,
     // The hourly timer's body, callable directly so a test can run a day's sweep on demand.
     runCvSweep: (now?: Date) => runCvDailySweep(ctx, service, now),
+    // The location sheet timer's body, for the same reason.
+    runLocationSheetSync: (now?: Date) => runLocationSheetSync(ctx, now),
     async listen(port = 8765, host = "127.0.0.1") {
       await listen(server, port, host);
       // Parse the audit log once now, off any request. The first read after a restart parsed ~10k
@@ -849,6 +873,10 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         clearInterval(meetupSweepTimer);
       }
       clearTimeout(cvSweepFirstCheck);
+      clearTimeout(locationSheetFirstCheck);
+      if (locationSheetTimer) {
+        clearInterval(locationSheetTimer);
+      }
       stopSheetViewWarm?.();
       stopCalendarWarm?.();
       if (cvSweepTimer) {

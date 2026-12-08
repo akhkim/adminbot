@@ -1212,3 +1212,27 @@ describe("runGogPaced", () => {
     expect(peak).toBe(1);
   });
 });
+
+describe("parseGogDrivePermissions", () => {
+  it("reads the permissions list, wrapped or not", async () => {
+    const { parseGogDrivePermissions } = await import("./gog.js");
+    const list = [
+      { type: "user", role: "owner", emailAddress: "a@example.test" },
+      { type: "domain", role: "reader", domain: "example.test" },
+    ];
+    expect(parseGogDrivePermissions(JSON.stringify({ permissions: list }))).toEqual(list);
+    expect(parseGogDrivePermissions(JSON.stringify({ result: { permissions: list } }))).toEqual(list);
+  });
+
+  it("throws rather than reading a bad answer as 'shared with nobody'", async () => {
+    const { parseGogDrivePermissions } = await import("./gog.js");
+    expect(() => parseGogDrivePermissions("not json")).toThrow(/JSON/);
+    expect(() => parseGogDrivePermissions("{}")).toThrow(/no permissions list/);
+    expect(() => parseGogDrivePermissions(JSON.stringify({ permissions: [{ role: "reader" }] }))).toThrow(
+      /without type or role/,
+    );
+    expect(() =>
+      parseGogDrivePermissions(JSON.stringify({ permissions: [], nextPageToken: "abc" })),
+    ).toThrow(/more than one page/);
+  });
+});

@@ -3128,6 +3128,8 @@ export type AdminBotAuditEvent = {
     | "paper_outreach.failed"
     | "acceptance_sheet.rows_added"
     | "acceptance_sheet.failed"
+    | "location_sheet.synced"
+    | "location_sheet.sync_failed"
     // The admins told that a venue's acceptances are in and its outreach drafts are waiting, or the
     // reason they could not be (no recipient configured, the Slack send refused). One row per
     // venue: `details` carries the venue, the paper ids and where the note went.
@@ -3303,6 +3305,13 @@ export type AdminBotMemberLocationEntry = {
    * the history shows what the address said, but it places nobody and drift detection skips it.
    */
   suspected_vpn?: boolean;
+  /**
+   * The sign-in's IP address, on a `login_ip` row. Kept for the travel-history subject (the head
+   * professor, who asked for her own IP history for cross-border tax and residency records) and
+   * for nobody else: every other member's row still holds only the country the address resolved
+   * to. Gated at the write by `isTravelHistorySubject`, the same gate as the rest of her history.
+   */
+  ip?: string;
 };
 
 export type AdminBotLocationCheckinOutcome = "answered" | "snoozed" | "declined";
