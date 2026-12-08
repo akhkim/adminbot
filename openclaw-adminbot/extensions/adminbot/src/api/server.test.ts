@@ -4548,6 +4548,19 @@ describe("the member location timeline", () => {
     const seenByAdmin = await read(admin);
     expect(seenByAdmin).toBeDefined();
     expect(seenByAdmin).not.toHaveProperty("ip");
+
+    // "View as" makes the admin look like her to every self check. The addresses are still not theirs.
+    const viewing = await fetch(`${baseUrl}/auth/impersonate`, {
+      method: "POST",
+      headers: jsonHeaders({ Authorization: `Bearer ${admin}` }),
+      body: JSON.stringify({ member_id: "ada" }),
+    });
+    expect(viewing.status).toBe(200);
+    const seenViaViewAs = await read(
+      ((await viewing.json()) as { session_token: string }).session_token,
+    );
+    expect(seenViaViewAs).toBeDefined();
+    expect(seenViaViewAs).not.toHaveProperty("ip");
   });
 
   it("asks the member about a sustained move, and nobody else", async () => {

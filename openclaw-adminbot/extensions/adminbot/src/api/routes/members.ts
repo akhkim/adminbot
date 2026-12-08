@@ -401,10 +401,11 @@ export const membersRoutes: readonly Route[] = [
       Number.isFinite(limit) ? limit : undefined,
     );
     // An IP address is kept only on the travel-history subject's rows, for her own records (the
-    // private location sheet). An admin who may see her timeline still never sees the addresses.
+    // private location sheet). An admin who may see her timeline still never sees the addresses,
+    // including through "view as", where the session reads as hers.
     sendServiceResult(
       res,
-      isSelf || !result.ok
+      (isSelf && !principal.impersonator) || !result.ok
         ? result
         : {
             ...result,
