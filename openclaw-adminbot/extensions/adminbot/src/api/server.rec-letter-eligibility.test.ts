@@ -70,6 +70,8 @@ async function startLab(): Promise<Lab> {
     ["m-beta", "member"],
     ["m-admin", "admin"],
     ["ayush-nangia", "admin"],
+    ["andrew-kim", "admin"],
+    ["zhijing-jin", "admin"],
   ] as const) {
     const seeded = mock.service.upsertLabMember(
       withCompleteProfile({
@@ -331,14 +333,14 @@ describe("eligibility reads", () => {
 const ATTEST_NOTE = "admin-only reason for confirming the hours";
 
 describe("attestations", () => {
-  it("lets only Ayush's CLI token manage a reasoned special case and redacts the reason", async () => {
+  it("lets only the three maintainers' CLI tokens manage a reasoned special case", async () => {
     const lab = await startLab();
     const body = JSON.stringify({
       member_id: "m-alpha",
       criterion: "special_case",
       note: "Professor approved a one-off exception.",
     });
-    for (const who of ["m-admin", "ayush-nangia"]) {
+    for (const who of ["m-admin", "ayush-nangia", "andrew-kim", "zhijing-jin"]) {
       expect(
         (await call(lab, who, "/logistics/eligibility-attestations", { method: "POST", body }))
           .status,
@@ -359,7 +361,14 @@ describe("attestations", () => {
       body,
     });
     expect(created.status).toBe(201);
-    const id = ((await created.json()) as { id: string }).id;
+    let activeId = ((await created.json()) as { id: string }).id;
+    expect(
+      (await fetch(`${lab.baseUrl}/logistics/eligibility-attestations`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body,
+      })).status,
+    ).toBe(409);
     const admin = await call(lab, "m-admin", "/logistics/eligibility?member_id=m-alpha");
     const adminResult = (await admin.json()) as {
       eligibility: { status: string; special_case?: { note?: string } };
@@ -374,17 +383,37 @@ describe("attestations", () => {
     expect(memberResult.special_case?.note).toBeUndefined();
     expect(memberResult.special_case?.by).toBeUndefined();
     expect(
-      (await call(lab, "m-admin", `/logistics/eligibility-attestations/${id}`, { method: "DELETE" }))
+      (await call(lab, "m-admin", `/logistics/eligibility-attestations/${activeId}`, { method: "DELETE" }))
         .status,
     ).toBe(403);
     expect(
-      (await fetch(`${lab.baseUrl}/logistics/eligibility-attestations/${id}`, {
+      (await fetch(`${lab.baseUrl}/logistics/eligibility-attestations/${activeId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${otherToken}` },
       })).status,
     ).toBe(403);
+    for (const who of ["andrew-kim", "zhijing-jin"]) {
+      const maintainer = await apiToken(lab, who);
+      expect(
+        (await fetch(`${lab.baseUrl}/logistics/eligibility-attestations/${activeId}`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${maintainer}` },
+        })).status,
+      ).toBe(200);
+      const disabled = await call(lab, "m-admin", "/logistics/eligibility?member_id=m-alpha");
+      expect(((await disabled.json()) as { eligibility: { status: string } }).eligibility.status).toBe(
+        "insufficient_data",
+      );
+      const enabled = await fetch(`${lab.baseUrl}/logistics/eligibility-attestations`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${maintainer}`, "Content-Type": "application/json" },
+        body,
+      });
+      expect(enabled.status).toBe(201);
+      activeId = ((await enabled.json()) as { id: string }).id;
+    }
     expect(
-      (await fetch(`${lab.baseUrl}/logistics/eligibility-attestations/${id}`, {
+      (await fetch(`${lab.baseUrl}/logistics/eligibility-attestations/${activeId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       })).status,

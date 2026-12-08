@@ -16,12 +16,15 @@ import { adminSessionOnly, memberOnly, principalActor, privilegedOnly } from "./
 import { del, get, post, route, type Route, under } from "./router.js";
 import { principalRole, sendNotModified, versionEtag } from "./version-etag.js";
 
-/** Until the maintainer role lands, the named maintainer's own CLI token is the narrow gate. */
+/** Until the maintainer role lands, use the three maintainers named for its rollout in #700. */
+const letterExceptionMaintainerIds = new Set(["ayush-nangia", "andrew-kim", "zhijing-jin"]);
+
 function canManageLetterSpecialCases(principal: AdminBotPrincipal): boolean {
   return (
     principal.kind === "member" &&
-    principal.member.id === "ayush-nangia" &&
-    principal.member.privilege_level === "admin" &&
+    ((principal.member.privilege_level as string) === "maintainer" ||
+      (principal.member.privilege_level === "admin" &&
+        letterExceptionMaintainerIds.has(principal.member.id))) &&
     Boolean(principal.apiToken) &&
     !principal.impersonator
   );
