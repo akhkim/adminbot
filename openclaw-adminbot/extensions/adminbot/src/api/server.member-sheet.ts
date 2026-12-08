@@ -25,9 +25,14 @@ import {
 } from "../workflows/members/member-sheet-grid.js";
 import {
   parseRosterSheet,
+  ROSTER_SHEET_CORRESPONDENCE_HEADERS,
+  ROSTER_SHEET_MEMBER_TYPE_HEADER,
+  ROSTER_SHEET_MEMBER_TYPE_HEADERS,
+  ROSTER_SHEET_SLACK_EMAIL_HEADERS,
+  rosterColumnFor,
   rosterRowForMember,
-  type RosterSheetParse,
   sameMemberType,
+  type RosterSheetParse,
 } from "../workflows/members/roster-sync.js";
 import { composeOnboardingGuide, onboardingWelcomeReplyTo } from "../workflows/onboarding/guide.js";
 import { templateForMemberType } from "../workflows/onboarding/member-type-template.js";
@@ -277,9 +282,6 @@ export type MemberSheetOnboardResult = {
 };
 
 const NAME_HEADER = "Name";
-const CORRESPONDENCE_HEADER = "Email for correspondence (the more professional the better)";
-const SLACK_EMAIL_HEADER = "Slack email";
-const MEMBER_TYPE_HEADER = "Member Type";
 
 function firstAddress(cell: string | undefined): string | undefined {
   return (cell ?? "")
@@ -336,12 +338,15 @@ async function planOnboardFromMemberSheet(
   const grid = toSheetGrid(await source.read(rangeFor((await resolveTarget(source)).tab)));
   const at = (name: string): number => grid.header.indexOf(name);
   const nameAt = at(NAME_HEADER) < 0 ? 0 : at(NAME_HEADER);
-  const typeAt = at(MEMBER_TYPE_HEADER);
-  const corrAt = at(CORRESPONDENCE_HEADER);
-  const slackAt = at(SLACK_EMAIL_HEADER);
+  const typeAt = rosterColumnFor(grid.header, ROSTER_SHEET_MEMBER_TYPE_HEADERS);
+  const corrAt = rosterColumnFor(grid.header, ROSTER_SHEET_CORRESPONDENCE_HEADERS);
+  const slackAt = rosterColumnFor(grid.header, ROSTER_SHEET_SLACK_EMAIL_HEADERS);
   if (typeAt < 0) {
     return {
-      error: { status: 422, message: `the sheet has no "${MEMBER_TYPE_HEADER}" column` },
+      error: {
+        status: 422,
+        message: `the sheet has no "${ROSTER_SHEET_MEMBER_TYPE_HEADER}" column`,
+      },
     };
   }
 
@@ -706,12 +711,17 @@ export async function addMemberSheetRow(
   const target = await resolveTarget(source);
   const grid = toSheetGrid(await source.read(rangeFor(target.tab)));
   const at = (header: string): number => grid.header.indexOf(header);
-  const typeAt = at(MEMBER_TYPE_HEADER);
+  const typeAt = rosterColumnFor(grid.header, ROSTER_SHEET_MEMBER_TYPE_HEADERS);
   if (typeAt < 0) {
-    return { error: { status: 422, message: `the sheet has no "${MEMBER_TYPE_HEADER}" column` } };
+    return {
+      error: {
+        status: 422,
+        message: `the sheet has no "${ROSTER_SHEET_MEMBER_TYPE_HEADER}" column`,
+      },
+    };
   }
-  const corrAt = at(CORRESPONDENCE_HEADER);
-  const slackAt = at(SLACK_EMAIL_HEADER);
+  const corrAt = rosterColumnFor(grid.header, ROSTER_SHEET_CORRESPONDENCE_HEADERS);
+  const slackAt = rosterColumnFor(grid.header, ROSTER_SHEET_SLACK_EMAIL_HEADERS);
   if (corrAt < 0 && slackAt < 0) {
     return {
       error: { status: 422, message: "the sheet has no email column to put the address in" },
@@ -758,7 +768,9 @@ export async function addMemberSheetRow(
     row[corrAt] = email;
   }
   if (slackAt >= 0) {
-    row[slackAt] = slackEmail || (corrAt < 0 ? email : "");
+    // PeopleList has no Slack-address column; its "Email" is the person's main address.
+    const slackFallback = corrAt < 0 || grid.header[slackAt] === "Email" ? email : "";
+    row[slackAt] = slackEmail || slackFallback;
   }
   const attributesAt = at(MEMBER_ATTRIBUTES_HEADER);
   if (attributes && attributesAt >= 0) {
@@ -857,9 +869,12 @@ export async function writeMemberTypeToSheet(
 ): Promise<MemberTypeSheetWrite> {
   const target = await resolveTarget(source);
   const grid = toSheetGrid(await source.read(rangeFor(target.tab)));
-  const typeAt = grid.header.indexOf(MEMBER_TYPE_HEADER);
+  const typeAt = rosterColumnFor(grid.header, ROSTER_SHEET_MEMBER_TYPE_HEADERS);
   if (typeAt < 0) {
-    return { status: "failed", reason: `the sheet has no "${MEMBER_TYPE_HEADER}" column` };
+    return {
+      status: "failed",
+      reason: `the sheet has no "${ROSTER_SHEET_MEMBER_TYPE_HEADER}" column`,
+    };
   }
   let parsed: RosterSheetParse;
   try {
