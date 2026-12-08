@@ -30,7 +30,9 @@ afterEach(async () => {
   }
 });
 
-async function startService(options: { rows?: string[][]; withhold?: string } = {}) {
+async function startService(
+  options: { rows?: string[][]; withhold?: string; level?: "admin" | "maintainer" } = {},
+) {
   const executed: AdminBotStoredProposal[] = [];
   const sent: string[] = [];
   const onboardingSender = (async (request: { email: string }) => {
@@ -75,7 +77,7 @@ async function startService(options: { rows?: string[][]; withhold?: string } = 
       id: "admin",
       name: "Admin",
       email: "admin@cs.toronto.edu",
-      privilege_level: "admin",
+      privilege_level: options.level ?? "admin",
     }),
   );
   if (!admin.ok) {
@@ -219,5 +221,86 @@ describe("POST /membership/sheet/rows", () => {
     const response = await addRow(baseUrl, {});
     expect(response.status).toBe(401);
     expect(executed).toEqual([]);
+  });
+});
+
+describe("granting admin through onboarding", () => {
+  const post = (url: string, token: string, body: unknown) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+  const adminRow = ["Eve Admin", "full, admin", "eve@lab.co", "eve@lab.co"];
+
+  async function setup(level: "admin" | "maintainer", rows: string[][] = []) {
+    const service = await startService({ level, rows });
+    const token = await adminToken(service.mock, service.baseUrl);
+    const levelOf = () => service.mock.store.getLabMember("eve-admin")?.privilege_level;
+    return { ...service, token, levelOf };
+  }
+
+  const addAdmin = (baseUrl: string, token: string) =>
+    post(`${baseUrl}/membership/sheet/rows`, token, {
+      name: "Eve Admin",
+      member_type: "admin",
+      email: "eve@lab.co",
+    });
+
+  async function approveEnrollment({ baseUrl, mock, token }: Awaited<ReturnType<typeof setup>>) {
+    await post(`${baseUrl}/onboarding/sheet-sweep/run`, token, { force: true });
+    const pending = mock.service.listPending();
+    const enroll = pending.ok
+      ? pending.payload.proposals.find((p) => p.type === "lab_member.enroll")
+      : undefined;
+    if (!enroll) {
+      throw new Error("the sweep filed no enrollment");
+    }
+    const approved = await post(`${baseUrl}/approvals/${enroll.id}/approve`, token, {
+      payload_hash: enroll.payload_hash,
+    });
+    await post(`${baseUrl}/actions/${enroll.id}/execute`, token, {
+      dry_run: false,
+      idempotency_key: "enroll",
+    });
+    return approved;
+  }
+
+  it("refuses a plain admin's Add row before anything is written", async () => {
+    const { baseUrl, token, levelOf, executed } = await setup("admin");
+    const res = await addAdmin(baseUrl, token);
+    expect(res.status).toBe(403);
+    expect(levelOf()).toBeUndefined();
+    expect(executed).toEqual([]);
+  });
+
+  it("skips an admin-typed sheet row a plain admin onboards", async () => {
+    const { baseUrl, token, levelOf } = await setup("admin", [adminRow]);
+    const res = await post(`${baseUrl}/membership/sheet/onboard`, token, { sheet_rows: [2] });
+    expect(await res.text()).toContain("Only a maintainer");
+    expect(levelOf()).toBeUndefined();
+  });
+
+  it("refuses a plain admin's approval of an enrollment that grants admin", async () => {
+    const context = await setup("admin", [adminRow]);
+    const approved = await approveEnrollment(context);
+    expect(approved.status).toBe(403);
+    expect(context.levelOf()).toBe("external_collaborator");
+  });
+
+  it("lets a maintainer grant admin through all three", async () => {
+    const added = await setup("maintainer");
+    expect((await addAdmin(added.baseUrl, added.token)).status).toBe(200);
+    expect(added.levelOf()).toBe("admin");
+
+    const onboarded = await setup("maintainer", [adminRow]);
+    await post(`${onboarded.baseUrl}/membership/sheet/onboard`, onboarded.token, {
+      sheet_rows: [2],
+    });
+    expect(onboarded.levelOf()).toBe("admin");
+
+    const enrolled = await setup("maintainer", [adminRow]);
+    expect((await approveEnrollment(enrolled)).status).toBe(200);
+    expect(enrolled.levelOf()).toBe("admin");
   });
 });

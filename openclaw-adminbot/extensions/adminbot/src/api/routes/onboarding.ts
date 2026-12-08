@@ -21,7 +21,9 @@ import {
 } from "../server.http.js";
 import { prepareInterviewInvitation } from "../server.interview-invitation.js";
 import {
+  ADMIN_GRANT_REFUSAL,
   type NewMemberOnboardingDeps,
+  onboardingGrantsAdmin,
   onboardNewMember,
   queueNewMemberGuide,
 } from "../server.member-onboarding.js";
@@ -43,6 +45,7 @@ import type { AdminBotPrincipal, AdminBotRouteContext } from "./context.js";
 import {
   adminSessionOnly,
   approverIdentityFor,
+  isMaintainerAtKeyboard,
   principalActor,
   privilegedOnly,
   requirePrivileged,
@@ -315,6 +318,18 @@ export const onboardingRoutes: readonly Route[] = [
         return;
       }
       const addBody = readRecord(await readJson(req)) as MemberSheetAddRowRequest;
+      // Checked here as well as in onboardNewMember: the sheet row is appended first.
+      if (
+        !isMaintainerAtKeyboard(principal) &&
+        onboardingGrantsAdmin({
+          id: "new",
+          name: "new",
+          member_type: String(addBody.member_type ?? "").trim(),
+        })
+      ) {
+        sendJson(res, 403, { error: { message: ADMIN_GRANT_REFUSAL } });
+        return;
+      }
       let addResult;
       try {
         addResult = await addMemberSheetRow(
@@ -593,6 +608,7 @@ export function memberOnboardingDeps(
     ...memberEnrollmentContext(ctx),
     ...(approver ? { approver } : {}),
     actor: principalActor(principal),
+    mayGrantAdmin: isMaintainerAtKeyboard(principal),
   };
 }
 
