@@ -321,6 +321,31 @@ describe("eligibility reads", () => {
 const ATTEST_NOTE = "admin-only reason for confirming the hours";
 
 describe("attestations", () => {
+  it("lets an admin record a reasoned special case and redacts that reason for the member", async () => {
+    const lab = await startLab();
+    const created = await call(lab, "m-admin", "/logistics/eligibility-attestations", {
+      method: "POST",
+      body: JSON.stringify({
+        member_id: "m-alpha",
+        criterion: "special_case",
+        note: "Professor approved a one-off exception.",
+      }),
+    });
+    expect(created.status).toBe(201);
+    const admin = await call(lab, "m-admin", "/logistics/eligibility?member_id=m-alpha");
+    const adminResult = (await admin.json()) as {
+      eligibility: { status: string; special_case?: { note?: string } };
+    };
+    expect(adminResult.eligibility.status).toBe("eligible");
+    expect(adminResult.eligibility.special_case?.note).toContain("one-off exception");
+    const own = await call(lab, "m-alpha", "/logistics/eligibility/me");
+    const memberResult = (await own.json()) as {
+      special_case?: { note?: string; by?: string; at: string };
+    };
+    expect(memberResult.special_case?.at).toBeTruthy();
+    expect(memberResult.special_case?.note).toBeUndefined();
+    expect(memberResult.special_case?.by).toBeUndefined();
+  });
   it("lets an admin confirm hours, counts them as met and audits each change", async () => {
     const lab = await startLab();
     const before = await call(lab, "m-admin", "/logistics/eligibility?member_id=m-alpha");

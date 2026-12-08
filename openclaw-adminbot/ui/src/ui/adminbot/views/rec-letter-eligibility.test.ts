@@ -370,6 +370,29 @@ describe("data gaps, attestations and the attendance flag", () => {
       ],
     });
 
+  it("labels an admin-approved special case without saying the hours were met", () => {
+    const value = {
+      ...thinHistory(),
+      status: "eligible" as const,
+      special_case: { attestation_id: "special", at: "2026-12-08T09:00:00Z" },
+    };
+    const member = draw(renderRecLetterAdvisory({ value, loading: false, error: null }));
+    expect(byTestId(member, "rec-eligibility-special-case")?.textContent).toContain(
+      "Special case approved",
+    );
+    expect(byTestId(member, "rec-eligibility-advisory")?.textContent).toContain("1 of 5 months");
+    const panel = draw(
+      renderRecLetterDetailPanel({
+        value: admin(value),
+        loading: false,
+        error: null,
+      }),
+    );
+    expect(byTestId(panel, "rec-eligibility-attested-special_case")?.textContent).toContain(
+      "Special case approved",
+    );
+  });
+
   it("compresses consecutive months into runs, across a year end", () => {
     expect(formatMonthRuns(["2025-12", "2025-11", "2026-01", "2026-03"])).toBe(
       "2025-11 to 2026-01, 2026-03",
