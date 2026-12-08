@@ -1088,22 +1088,13 @@ describe("list of schools", () => {
     actions[1].click();
     expect(drawn.lettersSaves).toBe(1);
     expect(drawn.saves).toBe(0);
-    // Saving remains available, but submitting requires explicit email confirmation.
-    actions[2].click();
-    expect(drawn.lettersSubmits).toBe(0);
-    const confirmation = drawn.container.querySelector<HTMLInputElement>(
-      "[data-testid='logistics-email-confirmation']",
-    )!;
-    expect(
-      confirmation.closest("label")?.querySelector(".cron-required-marker")?.textContent?.trim(),
-    ).toBe("*");
-    expect(confirmation.closest("label")?.textContent).not.toContain("Required:");
-    expect(confirmation.required).toBe(true);
-    expect(confirmation.checked).toBe(false);
-    confirmation.checked = true;
+    // A member can ask for a letter before receiving application-portal invitations.
     actions[2].click();
     expect(drawn.lettersSubmits).toBe(1);
     expect(drawn.submits).toBe(0);
+    expect(
+      drawn.container.querySelector("[data-testid='logistics-portal-email-guidance']")?.textContent,
+    ).toContain("You can file this request before the invitations are sent.");
 
     const status = drawn.container.querySelector(".logistics-request__status");
     expect(status?.textContent).toContain("No local storage available.");
@@ -1846,23 +1837,16 @@ describe("recommendation letter Guidebook guidance", () => {
     },
   );
 
-  it("requires email confirmation again when resubmitting or discarding", () => {
+  it("allows a letter request to be resent without claiming invitations were already sent", () => {
     const drawn = drawLetters({ editing: true });
-    const confirmation = drawn.container.querySelector<HTMLInputElement>(
-      "[data-testid='logistics-email-confirmation']",
-    )!;
     const submit = drawn.container.querySelector<HTMLButtonElement>(
       "[data-testid='logistics-submit']",
     )!;
     submit.click();
-    expect(drawn.lettersSubmits).toBe(0);
-    confirmation.checked = true;
-    submit.click();
     expect(drawn.lettersSubmits).toBe(1);
     drawn.container.querySelector<HTMLButtonElement>(".logistics-request__actions .btn")!.click();
-    expect(confirmation.checked).toBe(false);
     submit.click();
-    expect(drawn.lettersSubmits).toBe(1);
+    expect(drawn.lettersSubmits).toBe(2);
   });
   it("shows preparation and exact section links before school fields, including edits", () => {
     for (const editing of [false, true]) {

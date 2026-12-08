@@ -15847,6 +15847,34 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -15894,7 +15922,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "criterion": {}
+                },
                 "additionalProperties": true,
                 "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
               }
@@ -15902,6 +15932,34 @@
           }
         },
         "responses": {
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -15948,6 +16006,34 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -44478,6 +44564,9 @@
           "attendance": {
             "$ref": "#/components/schemas/RecLetterAttendanceResult"
           },
+          "special_case": {
+            "$ref": "#/components/schemas/RecLetterAttested"
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -44911,7 +45000,8 @@
             "type": "string",
             "enum": [
               "hours",
-              "attendance"
+              "attendance",
+              "special_case"
             ]
           },
           "note": {

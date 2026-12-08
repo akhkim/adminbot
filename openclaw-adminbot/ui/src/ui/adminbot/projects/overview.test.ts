@@ -202,6 +202,17 @@ describe("papers the active list leaves out", () => {
     );
   });
 
+  it("lists a completed paper as completed when its overview row is closed", () => {
+    const { container } = drawOverview({
+      papers: [paper({ artifacts: { completed_at: "2026-07-14T18:03:11.000Z" } })],
+      projects: [],
+      overview: [overviewRow({ provided_count: 0, closed: true, missing_slots: [] })],
+    });
+    const row = container.querySelector('[data-testid="my-work-item-p1"]');
+    expect(row?.textContent).toContain("Completed");
+    expect(row?.textContent).not.toContain("Rejected");
+  });
+
   it("says a dormant paper is dormant", () => {
     const { container } = drawOverview({
       projects: [],

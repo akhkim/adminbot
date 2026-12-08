@@ -343,6 +343,10 @@ export async function recordRecLetterAttestation(
     return false;
   }
   const note = host.adminBotRecLetter.attest.note.trim();
+  if (criterion === "special_case" && !note) {
+    patch(host, "attest", { saving: null, error: "Add an admin reason for this special case." });
+    return false;
+  }
   patch(host, "attest", { saving: criterion, error: null });
   const result = await createRecLetterAttestation(
     { member_id: memberId, criterion, ...(note ? { note } : {}) },
