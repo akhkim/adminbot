@@ -39,6 +39,20 @@ describe("practice banner", () => {
   });
 });
 
+describe("practice switch", () => {
+  // The switch sits on every My Profile page, so a render that throws leaves that section blank
+  // for everyone (it once referenced an undefined `who` and did exactly that).
+  it("renders the member's own switch without throwing", async () => {
+    resetPracticeStoreForTests({ enabled: false, can_toggle: true });
+    const section = await mount("adminbot-practice-switch");
+    const input = section.querySelector<HTMLInputElement>('[data-testid="practice-switch-input"]');
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute("aria-label")).toBe("Practice mode for your account");
+    expect(input?.checked).toBe(false);
+    expect(section.textContent).toContain("Off: actions really go out");
+  });
+});
+
 describe("practice label", () => {
   it("reads \"Practice: won't be sent\" only while practising", async () => {
     resetPracticeStoreForTests({ enabled: false });

@@ -3833,6 +3833,8 @@ describe("AdminBotService", () => {
       const reminder = after.find((entry) => entry.title === "Two fields left on your profile");
       expect(reminder).toBeDefined();
       expect(reminder?.read_at).toBeTruthy();
+      // Read alone looks the same as "still owed" in the Earlier fold.
+      expect(reminder?.resolved_at).toBeTruthy();
     });
 
     // The headshot reminder settles on different evidence, so filling in a blank field must not

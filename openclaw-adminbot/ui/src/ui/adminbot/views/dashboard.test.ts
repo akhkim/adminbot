@@ -759,6 +759,16 @@ describe("notifications on the dashboard", () => {
     expect(fold?.textContent).toContain(NOTIFICATION.title);
   });
 
+  it("says in the fold which earlier notifications are no longer open", () => {
+    const read = { ...NOTIFICATION, read_at: "2026-08-25T09:05:00.000Z" };
+    const rows = (notification: object) =>
+      renderPage(createState({ adminBotNotifications: [notification] } as never)).querySelector(
+        '[data-testid="dashboard-notification-history-row"]',
+      )?.textContent;
+    expect(rows({ ...read, resolved_at: "2026-08-26T09:05:00.000Z" })).toContain("No longer open");
+    expect(rows(read)).not.toContain("No longer open");
+  });
+
   it("opens a read notification's tab from the fold without marking anything", () => {
     const tabs: string[] = [];
     const read: unknown[] = [];

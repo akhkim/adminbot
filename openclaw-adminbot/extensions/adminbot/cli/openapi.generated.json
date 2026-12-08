@@ -13990,24 +13990,6 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "research_topics": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "projects": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "location": {
-                            "type": "string"
-                          },
-                          "joined_month": {
-                            "type": "string"
-                          },
                           "id": {
                             "type": "string"
                           },
@@ -14123,11 +14105,26 @@
                           "research_branch": {
                             "type": "string"
                           },
+                          "research_topics": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "elevator_pitch": {
                             "type": "string"
                           },
+                          "projects": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "hours_per_week": {
                             "type": "number"
+                          },
+                          "location": {
+                            "type": "string"
                           },
                           "current_city": {
                             "type": "string"
@@ -14219,6 +14216,9 @@
                           },
                           "reviewer_exempt": {
                             "type": "boolean"
+                          },
+                          "joined_month": {
+                            "type": "string"
                           },
                           "graduated_month": {
                             "type": "string"
@@ -14460,6 +14460,12 @@
                           "updated_at": {
                             "type": "string"
                           },
+                          "roster_papers": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/MemberRosterPaper"
+                            }
+                          },
                           "assigned_badges": {
                             "type": "array",
                             "items": {
@@ -14468,10 +14474,6 @@
                           }
                         },
                         "required": [
-                          "research_topics",
-                          "projects",
-                          "location",
-                          "joined_month",
                           "id",
                           "name",
                           "privilege_level",
@@ -17797,6 +17799,7 @@
                               "roster_sync.completed",
                               "slack_roster_sync.completed",
                               "project_channels.swept",
+                              "project_channel.opened",
                               "topic_channels.swept",
                               "themed_meeting_invites.swept",
                               "research_theme_invites.swept",
@@ -23926,6 +23929,13 @@
         "x-source": "src/api/routes/reviews.ts",
         "parameters": [
           {
+            "name": "submission_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "view",
             "in": "query",
             "schema": {
@@ -23944,20 +23954,10 @@
                       "type": "object",
                       "properties": {
                         "checks": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheck"
-                              }
-                            },
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheckSummary"
-                              }
-                            }
-                          ]
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/OpenReviewCitationCheck"
+                          }
                         },
                         "notify_email": {
                           "anyOf": [
@@ -24056,20 +24056,10 @@
                       "type": "object",
                       "properties": {
                         "checks": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheck"
-                              }
-                            },
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheckSummary"
-                              }
-                            }
-                          ]
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/OpenReviewCitationCheck"
+                          }
                         },
                         "running": {
                           "type": "boolean"
@@ -24573,25 +24563,22 @@
           "openreview"
         ],
         "x-source": "src/api/routes/reviews.ts",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "forms": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/BridgeResult"
-                      }
-                    }
-                  },
-                  "required": [
-                    "forms"
-                  ],
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminBotOpenReviewFormsSnapshot"
                 }
               }
             }
@@ -35747,6 +35734,71 @@
         }
       }
     },
+    "/slack/channels/open": {
+      "post": {
+        "operationId": "post-slack-channels-open",
+        "summary": "POST /slack/channels/open",
+        "tags": [
+          "slack"
+        ],
+        "x-source": "src/api/routes/directory.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "string"
+                    },
+                    "proposal_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "channel",
+                    "proposal_id"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slack/conversations": {
       "get": {
         "operationId": "get-slack-conversations",
@@ -38872,6 +38924,7 @@
               "roster_sync.completed",
               "slack_roster_sync.completed",
               "project_channels.swept",
+              "project_channel.opened",
               "topic_channels.swept",
               "themed_meeting_invites.swept",
               "research_theme_invites.swept",
@@ -43803,6 +43856,22 @@
           "profile",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "MemberRosterPaper": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "conference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "conference"
         ],
         "additionalProperties": true
       },
@@ -48804,6 +48873,97 @@
         ],
         "additionalProperties": true
       },
+      "FlaggedCitationFinding": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_found",
+              "matched",
+              "review",
+              "unavailable"
+            ]
+          },
+          "citation": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "citation",
+          "explanation"
+        ],
+        "additionalProperties": true
+      },
+      "OpenReviewCitationCheckSummary": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "completed",
+              "unreadable"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "submission_id": {
+            "type": "string"
+          },
+          "pdf_sha256": {
+            "type": "string"
+          },
+          "venue_id": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "notification_proposal_id": {
+            "type": "string"
+          },
+          "extractor_version": {
+            "type": "number"
+          },
+          "finding_count": {
+            "type": "number"
+          },
+          "flagged_count": {
+            "type": "number"
+          },
+          "not_found_count": {
+            "type": "number"
+          },
+          "version_count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "title",
+          "submission_id",
+          "venue_id",
+          "checked_at",
+          "attempts",
+          "finding_count",
+          "flagged_count",
+          "not_found_count",
+          "version_count"
+        ],
+        "additionalProperties": true
+      },
       "OpenReviewCitationCheck": {
         "type": "object",
         "properties": {
@@ -48898,96 +49058,6 @@
           "citation",
           "status",
           "explanation"
-        ],
-        "additionalProperties": true
-      },
-      "OpenReviewCitationCheckSummary": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "failed",
-              "completed",
-              "unreadable"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "error": {
-            "type": "string"
-          },
-          "submission_id": {
-            "type": "string"
-          },
-          "pdf_path": {
-            "type": "string"
-          },
-          "pdf_sha256": {
-            "type": "string"
-          },
-          "venue_id": {
-            "type": "string"
-          },
-          "checked_at": {
-            "type": "string"
-          },
-          "attempts": {
-            "type": "number"
-          },
-          "notification_proposal_id": {
-            "type": "string"
-          },
-          "extractor_version": {
-            "type": "number"
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "not_found",
-                    "matched",
-                    "review",
-                    "unavailable"
-                  ]
-                },
-                "citation": {
-                  "type": "string"
-                },
-                "explanation": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "status",
-                "citation",
-                "explanation"
-              ],
-              "additionalProperties": true
-            }
-          },
-          "finding_count": {
-            "type": "number"
-          },
-          "version_count": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "status",
-          "title",
-          "submission_id",
-          "pdf_path",
-          "venue_id",
-          "checked_at",
-          "attempts",
-          "finding_count",
-          "version_count"
         ],
         "additionalProperties": true
       },
@@ -49367,6 +49437,28 @@
       "BridgeResult": {
         "type": "object",
         "additionalProperties": {}
+      },
+      "AdminBotOpenReviewFormsSnapshot": {
+        "type": "object",
+        "properties": {
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BridgeResult"
+            }
+          },
+          "fetched_at": {
+            "type": "string"
+          },
+          "refreshing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "forms",
+          "refreshing"
+        ],
+        "additionalProperties": true
       },
       "AdminBotOpenReviewCycleRecord": {
         "type": "object",
