@@ -21,6 +21,21 @@ import { adminBotIsGmailAddress } from "../../contracts/member-outreach-email.js
 export const ROSTER_SHEET_MEMBER_TYPE_HEADER = "Member Type";
 export const ROSTER_SHEET_NAME_HEADER = "Name";
 /**
+ * Every spelling of the columns that are both read and written, the older tab's first.
+ *
+ * Shared by the sync and every writer: a writer that knows fewer names than the reader leaves the
+ * old value on the sheet, and the next sync copies it back over the change.
+ */
+export const ROSTER_SHEET_MEMBER_TYPE_HEADERS = [
+  ROSTER_SHEET_MEMBER_TYPE_HEADER,
+  "Membership",
+] as const;
+export const ROSTER_SHEET_CORRESPONDENCE_HEADERS = [
+  "Email for correspondence (the more professional the better)",
+  "Correspondence email",
+] as const;
+export const ROSTER_SHEET_SLACK_EMAIL_HEADERS = ["Slack email", "Email"] as const;
+/**
  * Every column that might carry an address, most authoritative first.
  *
  * A row is matched to a member by *any* of them, because the roster stores three addresses per
@@ -28,9 +43,8 @@ export const ROSTER_SHEET_NAME_HEADER = "Name";
  * people whose Slack address differs from their correspondence address looking like new joiners.
  */
 export const ROSTER_SHEET_EMAIL_HEADERS = [
-  "Email for correspondence (the more professional the better)",
-  "Slack email",
-  "Email",
+  ...ROSTER_SHEET_CORRESPONDENCE_HEADERS,
+  ...ROSTER_SHEET_SLACK_EMAIL_HEADERS,
 ] as const;
 /** Optional. When the sheet carries it, it beats every address match. */
 export const ROSTER_SHEET_ID_HEADERS = ["AdminBot ID", "Member ID"] as const;
@@ -67,7 +81,7 @@ function addressesIn(cell: string | undefined): string[] {
     .filter((part) => part.includes("@"));
 }
 
-function columnFor(header: readonly string[], titles: readonly string[]): number {
+export function rosterColumnFor(header: readonly string[], titles: readonly string[]): number {
   const normalized = header.map(normalizeHeader);
   for (const title of titles) {
     const index = normalized.indexOf(normalizeHeader(title));
@@ -96,7 +110,7 @@ export function parseRosterSheet(
     cells: readonly string[];
   }[],
 ): RosterSheetParse {
-  const typeAt = columnFor(header, [ROSTER_SHEET_MEMBER_TYPE_HEADER, "Membership"]);
+  const typeAt = rosterColumnFor(header, ROSTER_SHEET_MEMBER_TYPE_HEADERS);
   if (typeAt < 0) {
     throw new Error(
       `the member sheet has no "${ROSTER_SHEET_MEMBER_TYPE_HEADER}" column (saw: ${header
@@ -104,11 +118,11 @@ export function parseRosterSheet(
         .join(", ")})`,
     );
   }
-  const nameAt = columnFor(header, [ROSTER_SHEET_NAME_HEADER]);
-  const idAt = columnFor(header, ROSTER_SHEET_ID_HEADERS);
-  const emailColumns = ROSTER_SHEET_EMAIL_HEADERS.map((title) => columnFor(header, [title])).filter(
-    (index) => index >= 0,
-  );
+  const nameAt = rosterColumnFor(header, [ROSTER_SHEET_NAME_HEADER]);
+  const idAt = rosterColumnFor(header, ROSTER_SHEET_ID_HEADERS);
+  const emailColumns = ROSTER_SHEET_EMAIL_HEADERS.map((title) =>
+    rosterColumnFor(header, [title]),
+  ).filter((index) => index >= 0);
 
   const rows: RosterSheetRow[] = [];
   const unidentifiable: RosterSheetParse["unidentifiable"] = [];

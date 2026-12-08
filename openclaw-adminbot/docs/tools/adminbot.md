@@ -2543,7 +2543,8 @@ Applies to full members. Admins and alumni are exempt.
 
 - Active means: attended a lab meeting, or wrote a project update, in the last 30 days. Nobody is
   called quiet unless at least two meetings with recorded attendance fall in that window.
-- A quiet member, or one with required profile fields missing, gets a Slack warning.
+- A quiet member, or one with required profile fields missing, gets a warning by Slack and email. The 7 days start only once one of them is
+  delivered; otherwise they are listed under `needs_person`.
 - Seven days later, if still open, they are removed from `#jinesis-active` and `#random-active`.
   Email and other accounts are not touched.
 - They are added back automatically once it is sorted. An admin can do it at once with

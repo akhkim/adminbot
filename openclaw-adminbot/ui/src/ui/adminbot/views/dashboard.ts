@@ -213,6 +213,9 @@ function renderNotificationHistory(state: AppViewState, role: AccessRole) {
       >
         <strong>${notification.title}</strong>
         <span class="muted">${notification.created_at.slice(0, 10)}</span>
+        ${notification.resolved_at
+          ? html`<span class="muted">${t("dashboard.notifications.noLongerOpen")}</span>`
+          : nothing}
         ${isKnownTab(notification.tab)
           ? html`<button
               type="button"
