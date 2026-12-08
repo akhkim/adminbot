@@ -251,23 +251,42 @@ export async function runActivenessSweep(
       record(store, type, options.actor, member.id, now, verdict.reasons);
 
     if (step === "warn") {
-      const sent = await service.sendMemberNudge(
-        {
-          channel: "slack",
-          recipient_member_ids: [member.id],
-          message: buildActivenessWarning(verdict),
-          kind: "nudge",
-          title: "Please check in: active channel access",
-          tab: "myOnboarding",
-          important: true,
-        },
-        options.actor,
-      );
-      // No warning delivered to the record means no clock started and nothing to act on later.
-      if (sent.ok) {
+      const title = "Please check in: active channel access";
+      let reached = false;
+      // Slack and email, so a muted app is not the only warning somebody gets.
+      for (const channel of ["slack", "email"] as const) {
+        const sent = await service.sendMemberNudge(
+          {
+            channel,
+            recipient_member_ids: [member.id],
+            message: buildActivenessWarning(verdict),
+            kind: "nudge",
+            title,
+            ...(channel === "email" ? { subject: title } : {}),
+            tab: "myOnboarding",
+            important: true,
+          },
+          options.actor,
+          { dedupePortalNotification: true },
+        );
+        if (!sent.ok) {
+          fail(sent.error.message);
+          continue;
+        }
+        for (const delivery of sent.payload.deliveries ?? []) {
+          // "unknown" may have arrived, so it counts: warning twice is worse than once.
+          if (delivery.outcome === "executed" || delivery.outcome === "unknown") {
+            reached = true;
+          } else {
+            fail(delivery.reason ?? `${channel} warning was not delivered`);
+          }
+        }
+      }
+      // Nothing delivered means no clock started: nobody is paused without having been told.
+      if (reached) {
         done(EVENTS.warned);
       } else {
-        fail(sent.error.message);
+        needs_person.push(member.id);
       }
     } else if (step === "pause") {
       const userId = member.slack_user_id?.trim();
