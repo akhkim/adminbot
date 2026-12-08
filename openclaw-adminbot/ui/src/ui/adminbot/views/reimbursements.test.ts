@@ -23,7 +23,7 @@ function state(overrides: Partial<AdminBotReimbursementState> = {}): AdminBotRei
 function draw(overrides: Partial<AdminBotReimbursementProps> = {}) {
   document.body.replaceChildren();
   const funders: string[] = [];
-  const submits: number[] = [];
+  const submits: Array<string | undefined> = [];
   const props: AdminBotReimbursementProps = {
     canSubmit: true,
     state: state(),
@@ -31,7 +31,7 @@ function draw(overrides: Partial<AdminBotReimbursementProps> = {}) {
     onGenerate: () => undefined,
     onReset: () => undefined,
     onFunderChange: (funder) => funders.push(funder),
-    onSubmit: () => submits.push(1),
+    onSubmit: (route) => submits.push(route),
     ...overrides,
   };
   const container = document.createElement("div");
@@ -42,21 +42,22 @@ function draw(overrides: Partial<AdminBotReimbursementProps> = {}) {
 
 describe("choosing the institute", () => {
   it("keeps guidance specific to the selected institute and does not call an empty draft complete", () => {
+    // Before the institute is chosen, the choice is the whole page: the rules that follow depend on it.
     const initial = draw().container;
-    expect(initial.textContent).toContain("Choose your institute first");
-    // A hint, not an alarm: nothing has been generated to distrust yet.
-    expect(initial.querySelector(".callout.warning")).toBeNull();
-    expect(initial.textContent).toContain("Awaiting trip details");
-    expect(initial.textContent).not.toContain("0 details needed");
+    expect(initial.querySelector(".adminbot-reimbursement-funder")).not.toBeNull();
+    expect(initial.querySelector(".adminbot-reimbursement-workspace")).toBeNull();
+    expect(initial.querySelector(".adminbot-reimbursement-warning")).toBeNull();
     const mpi = draw({ state: state({ funder: "MPI-IS" }) }).container;
     expect(mpi.textContent).toContain("MPI IS travel reimbursement form and a signable copy");
     expect(mpi.querySelector(".adminbot-reimbursement-warning")).not.toBeNull();
     expect(mpi.textContent).not.toContain("gizelda.pereira");
     expect(mpi.textContent).not.toContain("DCS Expense Form");
-    const generate = [...mpi.querySelectorAll<HTMLButtonElement>("button")].find((button) =>
-      button.textContent?.includes("Generate MPI form"),
-    );
-    expect(generate?.disabled).toBe(true);
+    // No preview of an empty form, so nothing to call complete or to generate from.
+    expect(mpi.textContent).not.toContain("Form preview");
+    expect(mpi.textContent).not.toContain("0 details needed");
+    expect(
+      [...mpi.querySelectorAll("button")].some((b) => b.textContent?.includes("Generate MPI form")),
+    ).toBe(false);
     const dcs = draw({ state: state({ funder: "DCS" }) }).container;
     expect(dcs.textContent).toContain("DCS Expense Form");
     expect(dcs.textContent).toContain("gizelda.pereira");
@@ -208,34 +209,69 @@ describe("sending the package", () => {
     expect(button?.textContent).toContain("MPI IS secretariat");
     // Whitespace-normalised: the copy wraps across lines in the template.
     const text = (container.textContent ?? "").replace(/\s+/gu, " ");
-    expect(text).toContain("reply-to to your correspondence address");
+    expect(text).toContain("replies come to you");
   });
 
-  it("names the other office for the other funder", () => {
+  it("asks a DCS claimant whether they are internal or external, and names the office", () => {
     const { container } = draw({ state: state({ funder: "DCS", artifacts }) });
-    expect(container.querySelector('[data-testid="reimbursement-submit"]')?.textContent).toContain(
-      "DCS finance office",
-    );
+    expect(container.querySelector('[data-testid="reimbursement-submit"]')).toBeNull();
+    expect(
+      container.querySelector('[data-testid="reimbursement-submit-external"]')?.textContent,
+    ).toContain("DCS finance office");
+    expect(
+      container.querySelector('[data-testid="reimbursement-submit-internal"]')?.textContent,
+    ).toContain("Concur");
+    const text = (container.textContent ?? "").replace(/\s+/gu, " ");
+    expect(text).toContain("email domain alone does not decide it");
   });
 
-  it("reports the press", () => {
-    const { container, submits } = draw({ state: state({ funder: "DCS", artifacts }) });
-    container.querySelector<HTMLButtonElement>('[data-testid="reimbursement-submit"]')?.click();
-    expect(submits).toEqual([1]);
+  it("reports the press with the route chosen", () => {
+    const dcs = draw({ state: state({ funder: "DCS", artifacts }) });
+    dcs.container
+      .querySelector<HTMLButtonElement>('[data-testid="reimbursement-submit-external"]')
+      ?.click();
+    dcs.container
+      .querySelector<HTMLButtonElement>('[data-testid="reimbursement-submit-internal"]')
+      ?.click();
+    const mpi = draw({ state: state({ funder: "MPI-IS", artifacts }) });
+    mpi.container.querySelector<HTMLButtonElement>('[data-testid="reimbursement-submit"]')?.click();
+    expect([...dcs.submits, ...mpi.submits]).toEqual(["external", "internal", undefined]);
   });
 
-  it("says where it went and who replies once sent", () => {
+  it("says it is queued for approval, where it goes, and that the check is not finance approval", () => {
     const { container } = draw({
       state: state({
         funder: "MPI-IS",
         artifacts,
-        submission: { to: "secretariat@tue.mpg.de", reply_to: "ada@example.org" },
+        submission: {
+          status: "pending_approval",
+          to: "secretariat@tue.mpg.de",
+          reply_to: "ada@example.org",
+        },
       }),
     });
     const sent = container.querySelector('[data-testid="reimbursement-sent"]');
+    expect(sent?.textContent).toContain("Queued for an admin to approve");
     expect(sent?.textContent).toContain("secretariat@tue.mpg.de");
     expect(sent?.textContent).toContain("ada@example.org");
+    expect(sent?.textContent).toContain("not finance approval");
     // And offers no second send.
     expect(container.querySelector('[data-testid="reimbursement-submit"]')).toBeNull();
+  });
+
+  it("shows the Concur steps for an internal DCS claimant and offers no send", () => {
+    const { container } = draw({
+      state: state({
+        funder: "DCS",
+        artifacts,
+        submission: {
+          status: "use_concur",
+          instructions: "1. Create an expense report in Concur.",
+        },
+      }),
+    });
+    const concur = container.querySelector('[data-testid="reimbursement-concur"]');
+    expect(concur?.textContent).toContain("Create an expense report in Concur");
+    expect(container.querySelector('[data-testid="reimbursement-submit-external"]')).toBeNull();
   });
 });

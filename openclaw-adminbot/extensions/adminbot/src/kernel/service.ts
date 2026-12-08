@@ -8,10 +8,6 @@ import {
   gogFailedBeforeSending,
   needsOperatorForMailFailure,
 } from "../connectors/mail-send-failure.js";
-import type {
-  PaperMentorReviewRequester,
-  PaperMentorReviewRequestStatus,
-} from "../connectors/papermentor-review.js";
 import type { PaperMentorUpload } from "../connectors/papermentor-uploads.js";
 import type { ReverseGeocoder } from "../connectors/reverse-geocode.js";
 import type { AdminBotExternalCollaboratorSubgroup } from "../contracts/actions.js";
@@ -92,6 +88,7 @@ import type {
   AdminBotRemovePendingRequest,
   AdminBotRiskTier,
   AdminBotSettings,
+  AdminBotPracticeAccount,
   AdminBotSettingsInput,
   AdminBotVenueIndexStatus,
   AdminBotVenuePaper,
@@ -217,6 +214,7 @@ import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
 import {
   findDuplicateMembers,
   absorbedIdentity,
+  memberOwnEmails,
   planMemberMerge,
   type MemberDuplicatePair,
   type MemberMergeConflict,
@@ -227,7 +225,10 @@ import {
   adminBotAlumniOutreachEmail,
   adminBotOutreachEmail,
 } from "../contracts/member-outreach-email.js";
-import { normalizeMemberProfileValues } from "../contracts/member-profile-values.js";
+import {
+  ANNOTATION_LANGUAGE_OPTIONS,
+  normalizeMemberProfileValues,
+} from "../contracts/member-profile-values.js";
 import {
   type AdminBotMemberRequest,
   type AdminBotMemberRequestStatus,
@@ -246,11 +247,6 @@ import {
   type AdminBotOpportunityStatus,
   type AdminBotOpportunityView,
 } from "../contracts/opportunities.js";
-import {
-  adminBotOverleafProjectRef,
-  adminBotOverleafShareRef,
-  resolveAdminBotLabOverleafHost,
-} from "../contracts/overleaf.js";
 import {
   adminBotArxivId,
   adminBotOpenReviewForumId,
@@ -280,14 +276,12 @@ import {
   adminBotPaperSlotBranchPriority,
   adminBotPaperSlotVerifier,
   isAdminBotPaperAcceptanceUnblocked,
-  isAdminBotPaperSlotSettled,
   validateAdminBotPaperSlotUrl,
   type AdminBotPaperSlot,
   type AdminBotPaperSlotVerifier,
   type AdminBotPaperSlotInput,
   type AdminBotPaperSlotOwner,
   type AdminBotPaperSlotRecord,
-  type AdminBotPaperSlotStatus,
 } from "../contracts/paper-slots.js";
 import {
   adminBotWeeklyUpdateBodyMax,
@@ -306,12 +300,7 @@ import {
   type AdminBotPaperflowEvidenceRecord,
   type AdminBotPaperflowStage,
 } from "../contracts/paperflow-stages.js";
-import {
-  ADMINBOT_PAPERMENTOR_SERVICE_TOKEN_ENV,
-  adminBotPaperMentorRunId,
-  type AdminBotPaperMentorRun,
-  type AdminBotPaperMentorRunInput,
-} from "../contracts/papermentor.js";
+import { normalizePersonName } from "../contracts/person-names.js";
 import { missingMandatoryProfileFields } from "../contracts/profile-completion.js";
 import type { RecLetterAttestationStore } from "../contracts/rec-letter-attestations.js";
 import type { RecLetterFreezeIncidentStore } from "../contracts/rec-letter-freezes.js";
@@ -322,6 +311,7 @@ import { paperTargetsVenue } from "../contracts/venue-targets.js";
 import type { createCollaboratorChatRequestStore } from "../persistence/collaborator-chat-requests.js";
 import type { DiscoveredHelpRequest } from "../persistence/lab-sharing-discovery.js";
 import type { AdminBotPosterPrintStore } from "../persistence/poster-printing.js";
+import type { ReimbursementStepsStore } from "../persistence/reimbursement-steps.js";
 import type { CalendarEventsReader } from "../workflows/calendar/events.js";
 import { resolveLabCalendar } from "../workflows/calendar/lab-calendar.js";
 import { memberAddresses } from "../workflows/calendar/standing-meetings.js";
@@ -337,6 +327,8 @@ import {
 import { mergePublishedDeadlines } from "../workflows/deadlines/published-dataset.js";
 import {
   adminBotRecLetterReminderLeadDays,
+  adminBotRecLetterReminderMaxWithinDays,
+  type RecLetterReminderTier,
   recLetterReminderBody,
   recLetterReminderLedgerSubject,
   recLetterReminderSubject,
@@ -493,6 +485,7 @@ import {
   summarizeProject,
   type AdminBotMyProjectSummary,
 } from "../workflows/papers/my-projects.js";
+import { nudgeIntervalMs, trimNudgeBatch } from "../workflows/papers/nudge-policy.js";
 import {
   memberRelevanceNeedles,
   textMatchesNeedles,
@@ -578,16 +571,6 @@ import {
   paperflowRecipient,
   paperflowStageEmail,
 } from "../workflows/papers/paperflow-stages.js";
-import {
-  adminBotPaperMentorAutoReviewLimit,
-  paperMentorAutoReviewCandidate,
-  paperMentorAutoReviewQueue,
-  type PaperMentorAutoReviewCandidate,
-} from "../workflows/papers/papermentor-auto-review.js";
-import {
-  reviewProvesFixesMerged,
-  type PaperMentorContext,
-} from "../workflows/papers/papermentor-nudges.js";
 import { applyPiReviewAcks } from "../workflows/papers/pi-review-ack.js";
 import {
   paperFeedbackHistory,
@@ -622,10 +605,17 @@ import {
 } from "../workflows/papers/talk-materials.js";
 import { PaperTableSnapshot, type PaperRowReader } from "./paper-table-snapshot.js";
 import {
+  currentPracticeActor,
+  PRACTICE_NOT_SENT_REASON,
+  practicePayloadPreview,
+} from "./practice-mode.js";
+import { cleanRunMetrics } from "./run-metrics.js";
+import {
   enforceActiveChannels,
   isActiveChannelEligible,
   type ActiveChannelReader,
 } from "./service.active-channels.js";
+import { activenessInviteBlock } from "./service.activeness.js";
 import {
   automationHealthIssues,
   openReviewRejectedLogins,
@@ -682,6 +672,7 @@ import {
   sweepRecLetterOverdueConfirmations,
   undoLetterConfirmation,
 } from "./service.rec-letter-overdue.js";
+import { ReimbursementStepsService } from "./service.reimbursement-steps.js";
 import { ScheduledMemberChangeService } from "./service.scheduled-member-changes.js";
 import { runSlackRosterSync, type SlackRosterSyncOptions } from "./service.slack-roster-sync.js";
 import {
@@ -743,6 +734,7 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   ): DiscoveredHelpRequest[];
   collaboratorChatRequestStore?(): ReturnType<typeof createCollaboratorChatRequestStore>;
   posterPrintStore?(): AdminBotPosterPrintStore;
+  reimbursementStepsStore?(): ReimbursementStepsStore;
   saveProposal(proposal: AdminBotStoredProposal): void;
   getProposal(actionId: string): AdminBotStoredProposal | undefined;
   updateProposal(proposal: AdminBotStoredProposal): void;
@@ -899,15 +891,6 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   savePaperSlot(record: AdminBotPaperSlotRecord): void;
   /** One paper's slots, or every paper's when the id is omitted. */
   listPaperSlots(paperId?: string): AdminBotPaperSlotRecord[];
-  /**
-   * One PaperMentor review, by its own id. First sighting wins, like the paperflow evidence
-   * below: the collector re-reads the same cached review until a newer one replaces it, so a
-   * second write of the same run is the same pass running again rather than news.
-   */
-  savePaperMentorRun(record: AdminBotPaperMentorRun): void;
-  getPaperMentorRun(id: string): AdminBotPaperMentorRun | undefined;
-  /** One paper's reviews newest first, or every paper's when the id is omitted. */
-  listPaperMentorRuns(paperId?: string): AdminBotPaperMentorRun[];
   /** First sighting wins: a stage that already closed keeps the mail that closed it. */
   savePaperflowEvidence(record: AdminBotPaperflowEvidenceRecord): void;
   /** One paper's stage evidence, or every paper's when the id is omitted. */
@@ -1018,6 +1001,8 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   saveSettings(settings: AdminBotSettings): void;
   recordAudit(event: AdminBotAuditEvent): void;
   listAuditEvents(): AdminBotAuditEvent[];
+  /** Events of one type at or after `fromIso`, oldest first, without reading the whole log. */
+  listAuditEventsSince(type: string, fromIso: string): AdminBotAuditEvent[];
   pruneAuditEventsBefore(cutoffIso: string): number;
   getCredentialByEmail(email: string): AdminBotMemberCredential | undefined;
   getCredentialByMemberId(memberId: string): AdminBotMemberCredential | undefined;
@@ -1501,6 +1486,9 @@ const DEFAULT_ACTION_POLICIES = {
   "email.draft": approvalPolicy("T1", ["admin"]),
   "slack.collaborator_chat": approvalPolicy("T3", ["admin"]),
   "email.send": approvalPolicy("T3", ["admin"]),
+  // The same tier as any outward mail. The reply routes approve it on the admin's own confirmed
+  // click; nothing files one unattended.
+  "email.reply": approvalPolicy("T3", ["admin"]),
   // T3 with the other outward mail, and deliberately not auto even though the recipient and the
   // copy are both computed rather than caller-supplied. Approving it is the moment somebody looks
   // at a joiner the spreadsheet produced and agrees they are real -- the sweep that files these
@@ -1521,15 +1509,12 @@ const DEFAULT_ACTION_POLICIES = {
   // A placeholder/test account the Slack roster sync wants gone. T3 so it can never ride the auto
   // tier: the sync only proposes, and an admin approving it is the only way a record is deleted.
   "lab_member.remove": approvalPolicy("T3", ["admin"]),
-  // Auto (T1), on the same reasoning as `slack.invite_to_channel`: nothing about where this goes
-  // came from a caller. The recipient is the funder's office address from settings, the
-  // attachments are the forms the service just generated, and the send only happens once every
-  // blocker in that funder's ruleset has cleared -- which is a stricter gate than an approval
-  // click, because it is checked rather than remembered.
-  //
-  // Auto-approved still means somebody has to run it: the proposal and its audit row exist either
-  // way, so a submission that failed to send is visible and re-runnable rather than lost.
-  "reimbursement.submit": autoPolicy("T1"),
+  // An admin approves every package before it reaches the finance office. The recipient comes
+  // from settings and the forms from the service, but what the forms *say* rests on the model's
+  // reading of receipts the member uploaded, and AdminBot's check is not finance approval. A mail
+  // to the department under a member's name is outward and not undoable, so it waits, like every
+  // other outward mail here (`calendar.send_invite`, `slack.send_message`).
+  "reimbursement.submit": approvalPolicy("T3", ["admin"]),
   "social_media.post_publicly": approvalPolicy("T4", ["admin"], 2),
   "paper_publish.prepare": autoPolicy("T1"),
   "paper.overleaf_edit": approvalPolicy("T4", ["admin"], 2),
@@ -1846,20 +1831,52 @@ export function nudgeTabUrl(controlUiUrl: string, tab: string | undefined): stri
   return path ? `${controlUiUrl.replace(/\/+$/u, "")}${path}` : undefined;
 }
 
+// How much of a reminder's own text is repeated under it in the escalation. Enough for an evidence
+// nudge's papers and their gaps; past that the page it links to is the better place to read it.
+const ESCALATION_DETAIL_MAX_LINES = 10;
+
+/**
+ * The reminder's text as it was sent, minus what the escalation already says: blank lines, a bare
+ * portal link, and the title repeated. A title alone ("Evidence still missing on your paper") does
+ * not say which paper or what is missing, and members asked ("what evidence").
+ */
+function escalationDetail(title: string, body: string | undefined): string[] {
+  const lines = (body ?? "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter(
+      (line) => line.trim() && !/^<[^>|]+(?:\|[^>]*)?>$/u.test(line.trim()) && line !== title,
+    );
+  if (lines.length > ESCALATION_DETAIL_MAX_LINES) {
+    return [...lines.slice(0, ESCALATION_DETAIL_MAX_LINES), "…"];
+  }
+  return lines;
+}
+
 export function buildNudgeEscalationMessage(params: {
   memberName: string;
+  /** What the member goes by ("Angelo" for "Xuanqiang Angelo Huang"); the first name otherwise. */
+  preferredName?: string;
   professorName: string;
-  /** Each overdue reminder, with the page it is fixed on when there is one. */
-  outstanding: readonly (string | { title: string; url?: string })[];
+  /**
+   * Each overdue reminder, with the page it is fixed on when there is one and the text it was sent
+   * with, so the member can see what is actually missing.
+   */
+  outstanding: readonly (string | { title: string; url?: string; body?: string })[];
   days: number;
 }): string {
-  const first = params.memberName.trim().split(/\s+/u)[0] || params.memberName;
+  const first =
+    params.preferredName?.trim().split(/\s+/u)[0] ||
+    params.memberName.trim().split(/\s+/u)[0] ||
+    params.memberName;
   const list = params.outstanding
     .map((entry) => {
-      const { title, url } = typeof entry === "string" ? { title: entry, url: undefined } : entry;
+      const { title, url, body } =
+        typeof entry === "string" ? { title: entry, url: undefined, body: undefined } : entry;
       // The link goes on its own words rather than over the title, so a title that happens to
       // contain Slack markup cannot break it.
-      return url ? `• ${title} — <${url}|open it>` : `• ${title}`;
+      const head = url ? `• ${title} — <${url}|open it>` : `• ${title}`;
+      return [head, ...escalationDetail(title, body).map((line) => `    ${line}`)].join("\n");
     })
     .join("\n");
   return [
@@ -1956,6 +1973,9 @@ export type OutreachReadyReport = {
   notified: Array<{ venue: string; papers: number; target: "channel" | "head_professor" }>;
   skipped: Array<{ venue: string; reason: string }>;
 };
+
+/** #help-rec-letter-request, where recommendation-letter requesters are added on submit. */
+export const ADMINBOT_REC_LETTER_CHANNEL_ID = "C0BUBKRPS0Z";
 
 export class AdminBotService {
   constructor(
@@ -2119,6 +2139,10 @@ export class AdminBotService {
     const payload = proposal.proposed_payload as Record<string, unknown> | undefined;
     if (typeof payload?.channel !== "string" || typeof payload.user_id !== "string") {
       return undefined;
+    }
+    const paused = activenessInviteBlock(this.store, payload.channel, payload.user_id);
+    if (paused) {
+      return paused;
     }
     const block = slackInviteBlockFor(
       slackInviteBlocks(this.store.listAuditEvents(), (id) => this.failedInviteProposal(id)),
@@ -2547,6 +2571,49 @@ export class AdminBotService {
       joined.push({ channel: theme.meetingChannel, theme: theme.id, member_id: member.id });
     }
     return { joined, skipped };
+  }
+
+  /**
+   * Add somebody who has just asked for recommendation letters to #help-rec-letter-request.
+   *
+   * That channel is where letter logistics get sorted out with whoever is writing them, and a
+   * requester who is not in it never sees the questions. Same contract as the theme-channel invites
+   * above: a T1 `slack.invite_to_channel` filed and fired without waiting, so the request is saved
+   * whether or not Slack answers, and a failed invite stays on record as a re-runnable proposal.
+   *
+   * Keyed on the person and the channel, so a second request collapses onto the first invite rather
+   * than filing another. Pinned by channel id, which survives a rename; ADMINBOT_REC_LETTER_CHANNEL_ID
+   * overrides it. A member with no Slack user id (or an email sitting where one should be) is
+   * skipped: there is nobody to invite.
+   */
+  private inviteToRecLetterChannel(member: AdminBotLabMember): void {
+    const slackUserId = member.slack_user_id?.trim() ?? "";
+    if (!/^[UW][A-Z0-9]{6,}$/u.test(slackUserId)) {
+      return;
+    }
+    const channel =
+      process.env.ADMINBOT_REC_LETTER_CHANNEL_ID?.trim() || ADMINBOT_REC_LETTER_CHANNEL_ID;
+    const proposed = this.createProposal({
+      type: "slack.invite_to_channel",
+      summary: `Add ${member.name} to #help-rec-letter-request (they requested recommendation letters)`,
+      target: {
+        service: "slack",
+        channel: "slack",
+        target: channel,
+        recipientMemberId: member.id,
+      },
+      proposed_payload: { channel, user_id: slackUserId },
+      rationale: "They submitted a recommendation letter request in AdminBot.",
+      undo_plan: "Leave the channel, or have an admin remove the member from it.",
+      idempotency_key: `rec-letter-channel:${member.id}:${channel}`,
+    });
+    if (!proposed.ok || proposed.payload.status !== "approved") {
+      return;
+    }
+    void this.execute(proposed.payload.id, { dry_run: false }).catch(() => {
+      // The proposal and its audit row stand, so an invite that did not land is visible and
+      // re-runnable rather than lost.
+    });
   }
 
   private prepareProposal(proposal: AdminBotActionProposal): AdminBotStoredProposal {
@@ -3285,6 +3352,34 @@ export class AdminBotService {
       });
       return { ok: true, status: 200, payload: result };
     }
+    // Practice account: stop before any connector, membership probe, Slack conversation claim or
+    // in-service write. The HTTP layer already refuses a practising member's writes, so this is
+    // the second line: anything that reaches execute under a practice session (an agent tool, a
+    // route on the passthrough list by mistake) is recorded like a kill-switched send (simulated,
+    // proposal stays approved, no execution result saved), so nothing practised can ever read as
+    // executed, with the would-be payload so the member can see what would have gone out.
+    const practiceActor = currentPracticeActor();
+    if (practiceActor) {
+      const result: AdminBotExecutionResult = {
+        ...baseResult,
+        status: "simulated",
+        not_delivered_reason: PRACTICE_NOT_SENT_REASON,
+      };
+      this.recordAudit({
+        type: "execution.practice",
+        action_id: actionId,
+        actor: practiceActor,
+        details: {
+          action_type: proposal.type,
+          risk_tier: proposal.risk_tier,
+          idempotency_key: idempotencyKey,
+          not_delivered_reason: PRACTICE_NOT_SENT_REASON,
+          practice: true,
+          would_send: practicePayloadPreview(proposal),
+        },
+      });
+      return { ok: true, status: 200, payload: result };
+    }
     const membershipError = proposal.type.startsWith("calendar.")
       ? calendarMembershipWriteError(proposal, this.store.listLabMembers(), resolveLabCalendar().id)
       : undefined;
@@ -3557,7 +3652,15 @@ export class AdminBotService {
   /** One cron run, as reported by scripts/lib/adminbot-cron-run.sh. */
   recordAutomationHeartbeat(
     actor: string,
-    input: { job?: unknown; ok?: unknown; cron?: unknown; exit_code?: unknown; detail?: unknown },
+    input: {
+      job?: unknown;
+      ok?: unknown;
+      cron?: unknown;
+      exit_code?: unknown;
+      detail?: unknown;
+      duration_ms?: unknown;
+      metrics?: unknown;
+    },
   ): AdminBotServiceResponse<{ recorded: true }> {
     const job = typeof input.job === "string" ? input.job.trim() : "";
     if (!/^[a-z0-9][a-z0-9-]{0,79}$/u.test(job) || typeof input.ok !== "boolean") {
@@ -3574,6 +3677,14 @@ export class AdminBotService {
         ...(typeof input.detail === "string" && input.detail.trim()
           ? { detail: input.detail.trim().slice(0, 300) }
           : {}),
+        // How long the run took and what it counted, for the admin usage page. Counters only:
+        // cleanRunMetrics drops anything that is not a short name and a non-negative integer.
+        ...(typeof input.duration_ms === "number" &&
+        Number.isSafeInteger(input.duration_ms) &&
+        input.duration_ms >= 0
+          ? { duration_ms: Math.min(input.duration_ms, 7 * 24 * 3_600_000) }
+          : {}),
+        ...((metrics) => (metrics ? { metrics } : {}))(cleanRunMetrics(input.metrics)),
       },
     });
     return { ok: true, status: 200, payload: { recorded: true } };
@@ -3840,6 +3951,79 @@ export class AdminBotService {
     return { ok: true, status: 200, payload: this.resolveSettings() };
   }
 
+  /** The member's practice switch, or undefined when practice was never set for them. */
+  practiceAccount(memberId: string): AdminBotPracticeAccount | undefined {
+    return this.resolveSettings().practice_accounts?.[memberId];
+  }
+
+  /** True while the member's writes are to be stopped (kernel/practice-mode.ts). */
+  isPracticing(memberId: string): boolean {
+    return this.practiceAccount(memberId)?.enabled === true;
+  }
+
+  listPracticeAccounts(): Record<string, AdminBotPracticeAccount> {
+    return { ...this.resolveSettings().practice_accounts };
+  }
+
+  /**
+   * Switches practice and/or self-toggle for one member. A member set for the first time may
+   * switch it themselves unless told otherwise. Who may call this is the route's question.
+   */
+  setPracticeAccount(
+    memberId: string,
+    patch: { enabled?: boolean; allow_self_toggle?: boolean },
+    actor: string,
+  ): AdminBotPracticeAccount {
+    const current = this.resolveSettings();
+    const before = current.practice_accounts?.[memberId];
+    const next: AdminBotPracticeAccount = {
+      enabled: patch.enabled ?? before?.enabled ?? false,
+      allow_self_toggle: patch.allow_self_toggle ?? before?.allow_self_toggle ?? true,
+      updated_at: new Date().toISOString(),
+      updated_by: actor,
+    };
+    this.store.saveSettings({
+      ...current,
+      practice_accounts: { ...current.practice_accounts, [memberId]: next },
+    });
+    this.recordAudit({
+      type: "practice.changed",
+      actor,
+      details: {
+        member_id: memberId,
+        enabled: next.enabled,
+        allow_self_toggle: next.allow_self_toggle,
+        ...(before
+          ? { was: { enabled: before.enabled, allow_self_toggle: before.allow_self_toggle } }
+          : {}),
+      },
+    });
+    return next;
+  }
+
+  /** A practising member's write that was stopped before its handler ran. */
+  recordPracticeBlocked(actor: string, details: Record<string, unknown>): void {
+    this.recordAudit({ type: "practice.blocked", actor, details });
+  }
+
+  /** The member's own practice trail, newest first: blocked writes and practised executions. */
+  practiceLog(memberId: string, limit = 200): AdminBotAuditEvent[] {
+    // By type, which the stores answer from an index, rather than a scan of the whole log.
+    const since = new Date(0).toISOString();
+    return (
+      [
+        ...this.store.listAuditEventsSince("practice.blocked", since),
+        ...this.store.listAuditEventsSince("execution.practice", since),
+      ]
+        .filter((event) => event.actor === memberId)
+        // The stores list oldest first; reversing before the stable sort keeps rows written in the
+        // same millisecond newest first too.
+        .reverse()
+        .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+        .slice(0, limit)
+    );
+  }
+
   /** The member the settings name as the lab's PI, or undefined when none is set. */
   headProfessorMemberId(): string | undefined {
     return this.resolveSettings().head_professor_member_id?.trim() || undefined;
@@ -3895,6 +4079,9 @@ export class AdminBotService {
     const papersAcceptanceMpiEmails = settings.papers_acceptance_mpi_emails
       ?.map((address) => address.trim())
       .filter(Boolean);
+    const recLetterReminderCcEmails = settings.rec_letter_reminder_cc_emails
+      ?.map((address) => address.trim())
+      .filter(Boolean);
     const applicantLastReviewedAt = normalizeOptionalString(settings.applicant_last_reviewed_at);
     const groupMeetingTime = normalizeOptionalString(settings.group_meeting_time);
     const groupMeetingTimezone = normalizeOptionalString(settings.group_meeting_timezone);
@@ -3925,6 +4112,9 @@ export class AdminBotService {
       ...(papersAcceptanceMpiEmails === undefined
         ? {}
         : { papers_acceptance_mpi_emails: papersAcceptanceMpiEmails }),
+      ...(recLetterReminderCcEmails === undefined
+        ? {}
+        : { rec_letter_reminder_cc_emails: recLetterReminderCcEmails }),
       ...(papersAcceptanceDcsEmail === undefined
         ? {}
         : { papers_acceptance_dcs_email: papersAcceptanceDcsEmail }),
@@ -4093,7 +4283,13 @@ export class AdminBotService {
       if (correspondenceError) {
         return serviceError(400, correspondenceError);
       }
-      if (adminBotIsPersonalCorrespondenceEmail(member.correspondence_email)) {
+      // A nudge toward a durable address, not an invariant: an alumnus may have nothing else. So
+      // an admin setting it on purpose (origin.adminOverride) is let through; members and sweeps
+      // are still refused.
+      if (
+        !origin.adminOverride &&
+        adminBotIsPersonalCorrespondenceEmail(member.correspondence_email)
+      ) {
         return serviceError(
           400,
           "Use an institutional or company email for correspondence, rather than a personal email address.",
@@ -7957,104 +8153,6 @@ export class AdminBotService {
     return { ok: true, status: 200, payload: { slot: result.record } };
   }
 
-  /**
-   * Record that PaperMentor reviewed a paper, and tick the slot that says so.
-   *
-   * Every paper is reviewed before submission, and until now the lab's only evidence of that was
-   * the author ticking a box. This is the same fact arriving from the reviewer itself: the
-   * collector reads the review PaperMentor cached on the Overleaf host, summarizes it to counts --
-   * see contracts/papermentor.ts, which is the boundary that keeps the comments themselves on that
-   * machine -- and posts it here.
-   *
-   * The link between the two systems is the project id, taken from the Overleaf link the author
-   * already maintains as evidence. That is why Phase 0 had to come first: the id is read through
-   * `adminBotOverleafProjectRef`, so "which paper is this" is a comparison of two ids rather than
-   * anything that follows a URL.
-   *
-   * A review of a project no paper claims is a 404 rather than a stored orphan. Somebody reviewing
-   * a draft AdminBot has never heard of is a real and ordinary thing -- a paper nobody registered
-   * -- and a row filed against no paper would be invisible to every reader that matters.
-   */
-  recordPaperMentorRun(
-    actor: string,
-    input: AdminBotPaperMentorRunInput,
-    options: { nowIso?: string } = {},
-  ): AdminBotServiceResponse<{
-    paper_id: string;
-    run_id: string;
-    /** False when this exact run was already on file, which is the ordinary case on a re-run. */
-    recorded: boolean;
-    review_slot: AdminBotPaperSlotStatus;
-  }> {
-    const paper = this.paperForOverleafProject(input.project_id);
-    if (!paper) {
-      return serviceError(
-        404,
-        `no paper on file carries Overleaf project ${input.project_id}; add the project link to the paper first`,
-      );
-    }
-    const nowIso = options.nowIso ?? new Date().toISOString();
-    const runId = adminBotPaperMentorRunId(input.project_id, input.reviewed_at);
-    const existing = this.store.getPaperMentorRun(runId);
-    const run: AdminBotPaperMentorRun = {
-      ...input,
-      id: runId,
-      paper_id: paper.id,
-      ingested_at: existing?.ingested_at ?? nowIso,
-    };
-    if (!existing) {
-      this.store.savePaperMentorRun(run);
-    }
-    const reviewSlot = this.markPaperMentorReviewed(paper, run, nowIso);
-    // Audited on every pass, not only the first: a re-post is the collector saying the same review
-    // is still the newest one, and an audit row that appears once is no use for "when did we last
-    // hear from PaperMentor at all".
-    this.recordAudit({
-      type: "papermentor.run_recorded",
-      actor,
-      details: {
-        paper_id: paper.id,
-        project_id: input.project_id,
-        reviewed_at: input.reviewed_at,
-        comments: input.comments_total,
-        critical: input.by_severity.critical ?? 0,
-        failed_agents: input.failed_agents.length,
-        recorded: !existing,
-        review_slot: reviewSlot,
-      },
-    });
-    this.closeFixesMergedIfClean(paper, run, nowIso);
-    // The review just settled a slot that gates submission, so the paper may have moved. The
-    // ingest is the one evidence path with no member behind it, which is exactly why it has to say
-    // so here rather than wait for the hourly walk.
-    this.syncOnePaperStage(
-      this.store.getPaper(paper.id) ?? paper,
-      actor,
-      nowIso,
-      this.nudgeLedgerIndex(),
-    );
-    return {
-      ok: true,
-      status: 200,
-      payload: {
-        paper_id: paper.id,
-        run_id: runId,
-        recorded: !existing,
-        review_slot: reviewSlot,
-      },
-    };
-  }
-
-  /** One paper's PaperMentor reviews, newest first. */
-  listPaperMentorRuns(
-    paperId?: string,
-  ): AdminBotServiceResponse<{ runs: AdminBotPaperMentorRun[] }> {
-    if (paperId && !this.store.getPaper(paperId)) {
-      return serviceError(404, "paper not found");
-    }
-    return { ok: true, status: 200, payload: { runs: this.store.listPaperMentorRuns(paperId) } };
-  }
-
   /** The ledger's line for a zip a member uploaded in the PaperMentor tab. */
   auditPaperMentorUpload(
     memberId: string,
@@ -8126,176 +8224,6 @@ export class AdminBotService {
       tab: "adminbotPaperMentor",
       created_at: nowIso,
     });
-  }
-
-  /**
-   * Ask PaperMentor to review the papers at their review step, so nobody has to press the button.
-   *
-   * Which papers is workflows/papers/papermentor-auto-review.ts: open, unsubmitted, never reviewed
-   * or reviewed too long ago, and on the lab's own Overleaf. The request names the paper by the
-   * edit share link its author gave, and the lab's Overleaf answers with the project it resolved
-   * that link to. That id is written onto the paper, which is how the review -- arriving later
-   * through the ordinary collector -- finds the paper it belongs to.
-   *
-   * Dry run unless the caller says otherwise, like the other sweeps a person may run by hand. A
-   * live pass asks for at most `limit` reviews and stops early when the Overleaf says it is busy.
-   * Asking twice is harmless: the Overleaf runs at most one automated review per project a day.
-   */
-  async requestPaperMentorReviews(
-    actor: string,
-    requester: PaperMentorReviewRequester | undefined,
-    options: { dryRun?: boolean; limit?: number; nowIso?: string } = {},
-  ): Promise<
-    AdminBotServiceResponse<{
-      dry_run: boolean;
-      /** Every paper at its review step, of which `requests` are the ones asked about this pass. */
-      due: number;
-      requests: Array<{
-        paper_id: string;
-        title: string;
-        reason: PaperMentorAutoReviewCandidate["reason"];
-        status: PaperMentorReviewRequestStatus | "would_request";
-        project_id?: string;
-        message?: string;
-      }>;
-    }>
-  > {
-    const nowIso = options.nowIso ?? new Date().toISOString();
-    const now = new Date(nowIso);
-    const dryRun = options.dryRun !== false;
-    const limit = options.limit ?? adminBotPaperMentorAutoReviewLimit;
-    const due = this.withPaperTables(() =>
-      paperMentorAutoReviewQueue(
-        this.store.listPapers().flatMap((paper) => {
-          const [latest] = this.paperRows().listPaperMentorRuns(paper.id);
-          const candidate = paperMentorAutoReviewCandidate({
-            paper,
-            slots: this.paperRows().listPaperSlots(paper.id),
-            ...(latest ? { latest } : {}),
-            now,
-          });
-          return candidate ? [candidate] : [];
-        }),
-      ),
-    );
-    const batch = due.slice(0, limit);
-    if (dryRun) {
-      return {
-        ok: true,
-        status: 200,
-        payload: {
-          dry_run: true,
-          due: due.length,
-          requests: batch.map(({ paper_id, title, reason }) => ({
-            paper_id,
-            title,
-            reason,
-            status: "would_request" as const,
-          })),
-        },
-      };
-    }
-    if (!requester) {
-      return serviceError(
-        503,
-        `automated PaperMentor reviews are not configured; set ${ADMINBOT_PAPERMENTOR_SERVICE_TOKEN_ENV}`,
-      );
-    }
-    const requests = [];
-    for (const candidate of batch) {
-      const outcome = await requester(
-        candidate.target,
-        candidate.venue ? { venue: candidate.venue } : {},
-      );
-      if (outcome.project_id) {
-        this.rememberPaperMentorProject(candidate.paper_id, outcome.project_id, actor, nowIso);
-      }
-      this.recordAudit({
-        type: "papermentor.review_requested",
-        actor,
-        details: {
-          paper_id: candidate.paper_id,
-          reason: candidate.reason,
-          status: outcome.status,
-          ...(outcome.project_id ? { project_id: outcome.project_id } : {}),
-          ...(outcome.message ? { message: outcome.message } : {}),
-        },
-      });
-      requests.push({
-        paper_id: candidate.paper_id,
-        title: candidate.title,
-        reason: candidate.reason,
-        status: outcome.status,
-        ...(outcome.project_id ? { project_id: outcome.project_id } : {}),
-        ...(outcome.message ? { message: outcome.message } : {}),
-      });
-      // The Overleaf is running as many as it will; the rest wait for the next pass.
-      if (outcome.status === "busy") {
-        break;
-      }
-    }
-    return { ok: true, status: 200, payload: { dry_run: false, due: due.length, requests } };
-  }
-
-  /**
-   * Write the project a paper's share link resolved to onto the paper, as its project link.
-   *
-   * `artifacts.overleaf_edit_url` is the field the ingest and the nudge already read a project id
-   * from, and the one the grid shows as the paper's Overleaf edit URL -- which this is. The id is
-   * inert on its own: opening it still takes an invitation, unlike the share link it came from.
-   */
-  private rememberPaperMentorProject(
-    paperId: string,
-    projectId: string,
-    actor: string,
-    nowIso: string,
-  ): void {
-    const paper = this.store.getPaper(paperId);
-    if (!paper) {
-      return;
-    }
-    const existing = paper.artifacts?.overleaf_edit_url;
-    if (existing && adminBotOverleafProjectRef(existing)?.projectId === projectId) {
-      return;
-    }
-    this.store.savePaper({
-      ...paper,
-      artifacts: {
-        ...paper.artifacts,
-        overleaf_edit_url: `https://${resolveAdminBotLabOverleafHost()}/project/${projectId}`,
-      },
-      updated_at: (paper.updated_at ?? "") < nowIso ? nowIso : paper.updated_at,
-    });
-    this.recordAudit({
-      type: "papermentor.project_linked",
-      actor,
-      details: {
-        paper_id: paperId,
-        project_id: projectId,
-        ...(existing ? { replaced: existing } : {}),
-      },
-    });
-  }
-
-  /**
-   * The paper a project id belongs to, by the link its author keeps.
-   *
-   * The evidence slot is asked first and the legacy `artifacts.overleaf_edit_url` second, because
-   * the slot is the field the paper card writes and the one an author is chased about; the
-   * artifact is where the same link lived before slots existed and is still filled by the grid.
-   */
-  private paperForOverleafProject(projectId: string): AdminBotPaperRecord | undefined {
-    const isThisProject = (url: string | undefined): boolean =>
-      Boolean(url && adminBotOverleafProjectRef(url)?.projectId === projectId);
-    const slot = this.store
-      .listPaperSlots()
-      .find((row) => row.slot === "overleaf_edit" && isThisProject(row.url));
-    if (slot) {
-      return this.store.getPaper(slot.paper_id);
-    }
-    return this.store
-      .listPapers()
-      .find((paper) => isThisProject(paper.artifacts?.overleaf_edit_url));
   }
 
   /**
@@ -9235,8 +9163,8 @@ export class AdminBotService {
           : undefined;
       }
       default:
-        // Including `papermentor` and `adminbot_post`: both are written by the thing that did the
-        // work, at the moment it did it, so there is nothing for a later pass to go and ask.
+        // Including `adminbot_post`: it is written by the thing that did the work, at the moment
+        // it did it, so there is nothing for a later pass to go and ask.
         return undefined;
     }
   }
@@ -9305,122 +9233,6 @@ export class AdminBotService {
       const desk = this.sweepPiReviewQueue();
       const rows = desk.ok ? [...desk.payload.papers, ...desk.payload.history] : [];
       return writePiReviewAck(this.store, { ...input, actor, rows, now: new Date().toISOString() });
-    });
-  }
-
-  /**
-   * What the nudge layer needs to know about PaperMentor for one paper.
-   *
-   * Two facts, both already on file: which Overleaf the draft lives on -- so a paper PaperMentor
-   * physically cannot read is chased about *that* rather than about not having been reviewed --
-   * and the newest review, which carries the counts the fixes reminder quotes.
-   *
-   * Built per paper rather than once for the whole sweep because the runs are indexed by paper and
-   * the slot row is already in hand; the walk that calls this has both.
-   */
-  private paperMentorContext(
-    paper: AdminBotPaperRecord,
-    stored: AdminBotPaperSlotRecord[],
-  ): PaperMentorContext {
-    const link =
-      stored.find((row) => row.slot === "overleaf_edit")?.url ?? paper.artifacts?.overleaf_edit_url;
-    // The share link stands in for a project link until the first review resolves it: where it is
-    // hosted is all the nudge needs, and an overleaf.com link is exactly the case worth catching.
-    const share = stored.find((row) => row.slot === "overleaf_share")?.url;
-    const project =
-      (link ? adminBotOverleafProjectRef(link) : undefined) ??
-      (share ? adminBotOverleafShareRef(share) : undefined);
-    const [latest] = this.paperRows().listPaperMentorRuns(paper.id);
-    return {
-      ...(project ? { project: { lab: project.lab, host: project.host } } : {}),
-      ...(latest ? { latest } : {}),
-    };
-  }
-
-  /**
-   * Tick `papermentor_review` on the strength of the review itself.
-   *
-   * Written straight to the store rather than through `setPaperSlot`, and deliberately: that path
-   * takes a member id, checks whether that member owns the paper, and files an update event that
-   * counts towards how much of the checklist its authors fill in themselves. None of those are
-   * true here. AdminBot saw the review; nobody ticked a box, and crediting an author for it would
-   * quietly inflate the one number that measures whether people are using the system.
-   *
-   * A waived slot is left alone. An admin who decided this paper does not need the review has
-   * overridden the requirement, and a review arriving afterwards does not undo their decision --
-   * the run is still recorded, which is what makes the override visible next to the evidence.
-   */
-  private markPaperMentorReviewed(
-    paper: AdminBotPaperRecord,
-    run: AdminBotPaperMentorRun,
-    nowIso: string,
-  ): AdminBotPaperSlotStatus {
-    const existing = this.store
-      .listPaperSlots(paper.id)
-      .find((row) => row.slot === "papermentor_review");
-    if (existing?.status === "waived") {
-      return "waived";
-    }
-    this.store.savePaperSlot({
-      paper_id: paper.id,
-      slot: "papermentor_review",
-      status: "provided",
-      // The review's own instant, not the ingest's: the slot should say when the paper was
-      // reviewed, which is the date its author will be asked about.
-      provided_at: run.reviewed_at,
-      validated_at: nowIso,
-      // The one piece of evidence on a paper that was never anybody's claim: the reviewer said it
-      // itself. `verified_by` is what lets the stage audit tell that apart from a ticked box.
-      verified_by: "papermentor",
-      verified_at: nowIso,
-    });
-    if ((paper.updated_at ?? "") < nowIso) {
-      this.store.savePaper({ ...paper, updated_at: nowIso });
-    }
-    return "provided";
-  }
-
-  /**
-   * Tick `fixes_merged` when a later review proves there is nothing left to merge.
-   *
-   * The second of the two PaperMentor verifiers, and the conservative one: only a review that
-   * follows an earlier one and comes back with no critical and no warning comments closes this.
-   * See `reviewProvesFixesMerged` for why a count that merely dropped is not enough.
-   *
-   * Like the review slot, this is written rather than nudged for, and credited to nobody: the
-   * evidence is the reviewer's, not an author's claim about their own work.
-   */
-  private closeFixesMergedIfClean(
-    paper: AdminBotPaperRecord,
-    latest: AdminBotPaperMentorRun,
-    nowIso: string,
-  ): void {
-    const [newest, previous] = this.store.listPaperMentorRuns(paper.id);
-    if (!newest || newest.id !== latest.id) {
-      // A run older than the one already on file: history arriving late, which says nothing about
-      // the state of the draft now.
-      return;
-    }
-    if (!reviewProvesFixesMerged({ latest, ...(previous ? { previous } : {}) })) {
-      return;
-    }
-    const existing = this.store.listPaperSlots(paper.id).find((row) => row.slot === "fixes_merged");
-    if (existing && isAdminBotPaperSlotSettled(existing.status)) {
-      return;
-    }
-    this.store.savePaperSlot({
-      paper_id: paper.id,
-      slot: "fixes_merged",
-      status: "provided",
-      provided_at: latest.reviewed_at,
-      validated_at: nowIso,
-      verified_by: "papermentor",
-      verified_at: nowIso,
-    });
-    this.recordAudit({
-      type: "paper_slot.updated",
-      actor: "papermentor",
-      details: { paper_id: paper.id, slot: "fixes_merged", status: "provided" },
     });
   }
 
@@ -9973,6 +9785,14 @@ export class AdminBotService {
     };
   }
 
+  /** The step-by-step reimbursement prep (kernel/service.reimbursement-steps.ts). */
+  reimbursementSteps() {
+    return new ReimbursementStepsService({
+      store: this.store,
+      now: () => this.options.now?.() ?? new Date(),
+    });
+  }
+
   /** Poster print batches per conference site (kernel/service.poster-printing.ts). */
   posterPrinting() {
     return new PosterPrintingService({
@@ -10140,10 +9960,18 @@ export class AdminBotService {
   }
 
   /**
-   * Mail a cleared reimbursement package to the funder's office.
+   * Queue a cleared reimbursement package for an admin to approve and mail to the funder's office.
    *
-   * The HTTP caller verifies the server-issued proof of the generated package before calling
-   * this method. Artifacts alone do not establish that the ruleset cleared.
+   * The HTTP caller verifies the server-issued proof of the generated package, which also binds
+   * the claimant named in the forms, before calling this method. Artifacts alone do not establish
+   * that the ruleset cleared.
+   *
+   * Three checks happen here, and each fails closed:
+   * - the claimant in the forms must be the signed-in member, so nobody files a claim in
+   *   somebody else's name;
+   * - DCS internal claimants (UofT employees and students on payroll) file in Concur, per the
+   *   lab's UofT reimbursement guide, so nothing is mailed for them -- they get the Concur steps;
+   * - the mail itself is a proposal an admin approves, never an immediate send.
    *
    * Reply-to is the member's correspondence address, not the bot's. A finance office that reads
    * this and has a question has to be able to answer the person whose claim it is; a reply landing
@@ -10156,13 +9984,42 @@ export class AdminBotService {
     artifacts: Array<{ filename: string; data_base64: string }>;
     /** For the subject line: what the claim is about. */
     tripTitle?: string;
-  }): Promise<AdminBotServiceResponse<{ proposal_id: string; to: string; reply_to: string }>> {
+    /** The claimant named in the generated forms, as bound by the submission proof. */
+    claimantName: string;
+    claimantEmail: string;
+    /**
+     * DCS only. Internal claimants file in Concur; external claimants send the package. The email
+     * domain does not decide this (the guide says so), so the claimant states it.
+     */
+    claimantRoute?: "internal" | "external";
+  }): Promise<AdminBotServiceResponse<AdminBotReimbursementSubmitResult>> {
     const member = this.store.getLabMember(params.memberId);
     if (!member) {
       return serviceError(404, `unknown member ${params.memberId}`);
     }
     if (params.artifacts.length === 0) {
       return serviceError(400, "a reimbursement submission needs at least one form attached");
+    }
+    if (!reimbursementClaimantIsMember(member, params.claimantName, params.claimantEmail)) {
+      return serviceError(
+        403,
+        "This package names a different claimant. Only the person claiming can submit it.",
+      );
+    }
+    if (params.funder === "DCS") {
+      if (!params.claimantRoute) {
+        return serviceError(
+          400,
+          "Say whether you are an internal (UofT payroll, files in Concur) or external claimant.",
+        );
+      }
+      if (params.claimantRoute === "internal") {
+        return {
+          ok: true,
+          status: 200,
+          payload: { status: "use_concur", instructions: DCS_INTERNAL_CONCUR_STEPS },
+        };
+      }
     }
     const settings = this.resolveSettings();
     const to =
@@ -10215,14 +10072,15 @@ export class AdminBotService {
     if (!proposed.ok) {
       return proposed;
     }
-    const executed = await this.execute(proposed.payload.id, { dry_run: false });
-    if (!executed.ok) {
-      return executed;
-    }
     return {
       ok: true,
       status: 200,
-      payload: { proposal_id: proposed.payload.id, to, reply_to: replyTo },
+      payload: {
+        status: "pending_approval",
+        proposal_id: proposed.payload.id,
+        to,
+        reply_to: replyTo,
+      },
     };
   }
 
@@ -10310,13 +10168,7 @@ export class AdminBotService {
       // rather than the number of half-filled rows -- see the note on the card read above.
       const attendees = this.conferenceRollCall(paper);
       const reimbursements = this.paperRows().listPaperReimbursements(paper.id);
-      const actionable = actionablePaperSlots(
-        paper,
-        stored,
-        now,
-        drafts,
-        this.paperMentorContext(paper, stored),
-      );
+      const actionable = actionablePaperSlots(paper, stored, now, drafts);
       const progress = paperSlotProgress(paper.id, stored, drafts);
       const lastNudged = actionable
         .map((item) => ledger.get(`paper_slot|${item.subjectId}`)?.last_nudged_at)
@@ -10577,6 +10429,8 @@ export class AdminBotService {
         ...(group.venue ? { venue: group.venue } : {}),
         ...(group.deadline ? { deadline: group.deadline } : {}),
         ...(group.done?.length ? { done: group.done } : {}),
+        ...(group.moreItems ? { moreItems: group.moreItems } : {}),
+        ...(group.morePapers ? { morePapers: group.morePapers } : {}),
         ...(group.paperId
           ? { url: paperNudgeUrl({ controlUiUrl, paperId: group.paperId, items: group.items }) }
           : {}),
@@ -10639,7 +10493,17 @@ export class AdminBotService {
       const entry = ledger.get(key);
       if (
         recentlyMessaged.has(memberId) ||
-        !isNudgeDue(entry, now, PAPER_SLOT_NUDGE_INTERVAL_MS) ||
+        !isNudgeDue(
+          entry,
+          now,
+          nudgeIntervalMs({
+            baseMs: PAPER_SLOT_NUDGE_INTERVAL_MS,
+            nudgeCount: entry?.nudge_count ?? 0,
+            deadlineBearing: item.deadlineBearing,
+            ...(paper.deadline ? { paperDeadline: paper.deadline } : {}),
+            now,
+          }),
+        ) ||
         // Said once: a reminder with nothing to check off would otherwise repeat forever.
         (options.once && Boolean(entry?.last_nudged_at))
       ) {
@@ -10653,7 +10517,7 @@ export class AdminBotService {
         done: paperDone(),
         items: [],
       };
-      group.items.push(item);
+      group.items.push((entry?.nudge_count ?? 0) > 0 ? { ...item, repeat: true } : item);
       forMember.set(paper.title, group);
       byRecipient.set(memberId, forMember);
       stamped.push({ item, memberId });
@@ -10674,13 +10538,7 @@ export class AdminBotService {
         return done;
       };
 
-      for (const item of actionablePaperSlots(
-        paper,
-        stored,
-        now,
-        drafts,
-        this.paperMentorContext(paper, stored),
-      )) {
+      for (const item of actionablePaperSlots(paper, stored, now, drafts)) {
         for (const memberId of this.resolvePaperSlotOwner(paper, item.owner)) {
           // The slides chase names the recipient's own topic deck rather than a generic one.
           enqueue(
@@ -10839,7 +10697,23 @@ export class AdminBotService {
       }
     }
 
-    return { byRecipient, stamped, papersConsidered: papers.length };
+    // Keep each message short: the cap leaves cut items unstamped so they are still due next time.
+    const said = new Set<string>();
+    for (const [memberId, groups] of byRecipient) {
+      const trimmed = trimNudgeBatch(groups, now);
+      const kept = [...trimmed.groups.values()];
+      for (const group of kept) {
+        for (const item of group.items) {
+          said.add(`${memberId}|${item.domain}|${item.subjectId}`);
+        }
+      }
+      byRecipient.set(memberId, trimmed.groups);
+    }
+    const stampedKept = stamped.filter(({ item, memberId }) =>
+      said.has(`${memberId}|${item.domain}|${item.subjectId}`),
+    );
+
+    return { byRecipient, stamped: stampedKept, papersConsidered: papers.length };
   }
 
   /**
@@ -12741,6 +12615,9 @@ export class AdminBotService {
         ...(prepared.request.deadline_at ? { deadline_at: prepared.request.deadline_at } : {}),
       },
     });
+    if (prepared.request.kind === "recommendation_letters") {
+      this.inviteToRecLetterChannel(member);
+    }
     // Echoed back without the bytes the caller just sent us: the client has the files already, and
     // a submit that replied with 20MB of its own upload would double the cost of every send.
     return { ok: true, status: 201, payload: withoutAttachmentBytes(prepared.request) };
@@ -14970,12 +14847,18 @@ export class AdminBotService {
        * identical card.
        */
       dedupePortalNotification?: boolean;
-      /**
-       * Let an alumnus through the alumni refusal below. Only the engagement sweep sets it, and only
-       * when the stored policy's alumni row is enabled -- see that check for why this is an option
-       * on the call and never a field on the request.
-       */
+      /** Reach alumni among the named recipients. POST /nudges/send sets it from `admin_override`. */
       allowAlumni?: boolean;
+      /**
+       * Reach named recipients who are off the nudge list. Set only by POST /nudges/send's
+       * `admin_override`, an admin's deliberate send; see the loop below.
+       */
+      ignoreNudgeList?: boolean;
+      /**
+       * Fall back to an alumnus's Calendar email when no outreach address is on file. Only the
+       * engagement sweep's alumni check-in sets it; see adminBotAlumniOutreachEmail.
+       */
+      alumniCalendarFallback?: boolean;
     } = {},
   ): Promise<AdminBotServiceResponse<AdminBotMemberNudgeResult>> {
     const message = request.message.trim();
@@ -15024,11 +14907,18 @@ export class AdminBotService {
       // before there was a list. The allowlist must not become a way to undo it by ticking a box --
       // an admin who wants to reach an alumnus has their address, and this is not that path.
       //
-      // The one exception is `allowAlumni`, which no route can reach: it is an argument on this call,
-      // not a field of the request body, and the only caller that passes it is the engagement sweep
-      // acting on the alumni row of the lab's own policy (contracts/engagement.ts) -- one gentle,
-      // explicitly configured note, rather than every sweep that happens to include an alumnus.
-      // Everything after this check still applies to them: the nudge list, the head professor.
+      // Two callers are excepted, both through arguments on this call that no request body maps
+      // onto directly. An admin override: POST /nudges/send with `admin_override`, from an admin who
+      // named these recipients by hand, sets `allowAlumni` and `ignoreNudgeList`, which skip this
+      // check and the nudge list below. Both exist so a *sweep* cannot reach somebody the lab has
+      // stopped chasing, and an admin choosing to write to them is not a sweep. It is per send,
+      // never stored, so nothing about the member changes and the next sweep skips them again. The
+      // head professor and a "stop" on an optional nudge are not covered: those are not the lab's
+      // call about the member.
+      //
+      // And the engagement sweep, acting on the alumni row of the lab's own policy
+      // (contracts/engagement.ts): it sets `allowAlumni` alone, so the nudge list and the head
+      // professor still apply to that check-in.
       if (adminBotIsAlumniMember(member) && options.allowAlumni !== true) {
         skipped.push({ member_id: memberId, reason: "member is alumni" });
         continue;
@@ -15045,7 +14935,7 @@ export class AdminBotService {
         skipped.push({ member_id: memberId, reason: "member is the head professor" });
         continue;
       }
-      if (!adminBotReceivesNudges(member)) {
+      if (!adminBotReceivesNudges(member) && options.ignoreNudgeList !== true) {
         skipped.push({ member_id: memberId, reason: "member is not on the nudge list" });
         continue;
       }
@@ -15090,10 +14980,10 @@ export class AdminBotService {
       // `email` is the departmental identity the account is keyed by; it is not necessarily a
       // mailbox anybody reads, and four members on the roster have no departmental address at all
       // while having had a correspondence address on file the whole time.
-      // The alumni check-in (the only caller that sets allowAlumni) may fall back to the Calendar
-      // email; see adminBotAlumniOutreachEmail for why nobody else does.
+      // The alumni check-in may fall back to the Calendar email; see adminBotAlumniOutreachEmail for
+      // why nobody else does, an admin override included.
       const outreachEmail =
-        options.allowAlumni === true && adminBotIsAlumniMember(member)
+        options.alumniCalendarFallback === true && adminBotIsAlumniMember(member)
           ? adminBotAlumniOutreachEmail(member)
           : adminBotOutreachEmail(member);
       const proposalInput =
@@ -16593,22 +16483,45 @@ export class AdminBotService {
    */
   async sweepRecLetterReminders(
     actor: string,
-    options: { nowIso?: string } = {},
+    options: { nowIso?: string; dryRun?: boolean; withinDays?: number } = {},
   ): Promise<
     AdminBotServiceResponse<{
       recipient?: string;
+      cc?: string[];
+      dry_run?: true;
+      subject?: string;
+      body?: string;
       reminded: Array<{
         request_id: string;
         member_id: string;
+        member_name: string;
         deadline_at: string;
         days_until: number;
+        tier: RecLetterReminderTier;
+        schools: string[];
       }>;
     }>
   > {
+    if (
+      options.withinDays !== undefined &&
+      (!Number.isInteger(options.withinDays) ||
+        options.withinDays < 1 ||
+        options.withinDays > adminBotRecLetterReminderMaxWithinDays)
+    ) {
+      return serviceError(
+        400,
+        `within_days must be a whole number from 1 to ${adminBotRecLetterReminderMaxWithinDays}`,
+      );
+    }
     const now = options.nowIso ? new Date(options.nowIso) : new Date();
     const nowIso = now.toISOString();
     const ledger = this.nudgeLedgerIndex();
-    const due = recLetterRemindersDue(this.store.listLogisticsRequests(), now).filter(
+    const due = recLetterRemindersDue(
+      this.store.listLogisticsRequests(),
+      now,
+      adminBotRecLetterReminderLeadDays,
+      { withinDays: options.withinDays },
+    ).filter(
       (entry) =>
         !this.hasNudgeBeenSaid(
           ledger,
@@ -16642,17 +16555,56 @@ export class AdminBotService {
       );
     }
 
+    // Extra inboxes from settings (a letters desk the head professor names, for one). Never the
+    // main address twice.
+    const cc = [
+      ...new Set(
+        (this.resolveSettings().rec_letter_reminder_cc_emails ?? [])
+          .map((address) => address.trim())
+          .filter((address) => address && address.toLowerCase() !== recipient.toLowerCase()),
+      ),
+    ];
+    const subject = recLetterReminderSubject(due);
+    const body = recLetterReminderBody(due, resolveAdminBotControlUiUrl(), {
+      recipientName: headProfessor.name,
+    });
+    const reminded = due.map((entry) => ({
+      request_id: entry.request_id,
+      member_id: entry.member_id,
+      member_name: entry.member_name,
+      deadline_at: entry.deadline_at,
+      days_until: entry.days_until,
+      tier: entry.tier,
+      schools: entry.schools,
+    }));
+    if (options.dryRun) {
+      // The mail as it would go, with nothing sent and nothing stamped.
+      return {
+        ok: true,
+        status: 200,
+        payload: {
+          recipient,
+          ...(cc.length ? { cc } : {}),
+          dry_run: true,
+          subject,
+          body,
+          reminded,
+        },
+      };
+    }
+
     const proposed = this.createProposal({
       type: "logistics.rec_letter_reminder",
       summary:
         due.length === 1
           ? `Remind ${headProfessor.name}: ${due[0]?.member_name}'s letter is due ${due[0]?.deadline_label ?? due[0]?.deadline_at.slice(0, 10)}`
-          : `Remind ${headProfessor.name} of ${due.length} letters due within ${adminBotRecLetterReminderLeadDays} business days`,
+          : `Remind ${headProfessor.name} of ${due.length} upcoming letter deadlines`,
       target: { service: "email", channel: "email", target: recipient },
       proposed_payload: {
         to: recipient,
-        subject: recLetterReminderSubject(due),
-        body: recLetterReminderBody(due, resolveAdminBotControlUiUrl()),
+        ...(cc.length ? { cc } : {}),
+        subject,
+        body,
       },
       undo_plan: "Send an email follow-up correcting or retracting the reminder.",
     });
@@ -16680,23 +16632,19 @@ export class AdminBotService {
       actor,
       details: {
         to: recipient,
+        ...(cc.length ? { cc } : {}),
         lead_days: adminBotRecLetterReminderLeadDays,
         reminded: due.length,
+        final: due.filter((entry) => entry.tier === "final").length,
+        week: due.filter((entry) => entry.tier === "week").length,
+        ...(options.withinDays !== undefined ? { within_days: options.withinDays } : {}),
         proposal_id: proposed.payload.id,
       },
     });
     return {
       ok: true,
       status: 200,
-      payload: {
-        recipient,
-        reminded: due.map((entry) => ({
-          request_id: entry.request_id,
-          member_id: entry.member_id,
-          deadline_at: entry.deadline_at,
-          days_until: entry.days_until,
-        })),
-      },
+      payload: { recipient, ...(cc.length ? { cc } : {}), reminded },
     };
   }
 
@@ -17578,7 +17526,7 @@ export class AdminBotService {
         // the same text an interval apart, and deduping it would file nothing, read as "not
         // reached" below, and stall the count. A failed channel send is not retried in a loop
         // either way -- the portal card was filed, so the pass is stamped.
-        audience === "alumni" ? { allowAlumni: true } : {},
+        audience === "alumni" ? { allowAlumni: true, alumniCalendarFallback: true } : {},
       );
       if (!sent.ok) {
         skipped.push({ member_id: member.id, reason: sent.error.message });
@@ -17846,10 +17794,11 @@ export class AdminBotService {
       }
       const message = buildNudgeEscalationMessage({
         memberName: member.name,
+        ...(member.preferred_name ? { preferredName: member.preferred_name } : {}),
         professorName: headProfessor.name,
         outstanding: due.map((notification) => {
           const url = nudgeTabUrl(controlUiUrl, notification.tab);
-          return url ? { title: notification.title, url } : notification.title;
+          return { title: notification.title, body: notification.body, ...(url ? { url } : {}) };
         }),
         days: adminBotNudgeEscalateAfterDays,
       });
@@ -18360,6 +18309,8 @@ const SELF_PROFILE_EDITABLE_FIELDS = [
   // What the member wants from the next merch order. Theirs to state and theirs to change, right
   // up until somebody places it.
   "merch_requests",
+  // Which languages the member can annotate in. Theirs to state; checked against the closed list.
+  "annotation_languages",
   "next_position",
   // Confidential on read (see adminBotConfidentialMemberFields); self-editable like any other
   // field a member writes about themselves.
@@ -18618,6 +18569,8 @@ type NudgeGroup = {
   paperId?: string;
   /** What the paper already has, so the message says what was seen as well as what is missing. */
   done?: NudgeDoneItem[];
+  moreItems?: number;
+  morePapers?: number;
 };
 
 /** Map key for the availability group. A paper title never starts with NUL, so it cannot collide. */
@@ -18994,6 +18947,21 @@ function validateLabMember(
     );
     if (!roles.length || unknown) {
       return `member role must be one of: ${adminBotMemberRoles.join(", ")}`;
+    }
+  }
+  // Annotation languages are a closed list for the same reason roles are: the point of the field is
+  // finding every Hindi annotator, and "hindi" / "Hindi " / "Hindustani" as three values would hide
+  // some of them. Empty is legal -- not every member annotates.
+  if (member.annotation_languages !== undefined && member.annotation_languages !== "") {
+    if (typeof member.annotation_languages !== "string") {
+      return "annotation_languages must be a comma-separated string";
+    }
+    const languages = parseAdminBotMemberRoles(member.annotation_languages);
+    const unknown = languages.find(
+      (language) => !(ANNOTATION_LANGUAGE_OPTIONS as readonly string[]).includes(language),
+    );
+    if (!languages.length || unknown) {
+      return `annotation language "${unknown ?? member.annotation_languages}" is not in the list; ask an admin to add it`;
     }
   }
   for (const field of ["twitter_followers", "linkedin_followers"] as const) {
@@ -19780,6 +19748,17 @@ function validateSettings(settings: AdminBotSettingsInput): string | undefined {
   ) {
     return "cv recency window months must be a whole number between 1 and 60";
   }
+  if (settings.rec_letter_reminder_cc_emails !== undefined) {
+    if (!Array.isArray(settings.rec_letter_reminder_cc_emails)) {
+      return "rec letter reminder cc emails must be a list";
+    }
+    for (const address of settings.rec_letter_reminder_cc_emails) {
+      const problem = validateEmailFormat(address, "rec letter reminder cc email");
+      if (problem) {
+        return problem;
+      }
+    }
+  }
   const applicantLastReviewedAt = normalizeOptionalString(settings.applicant_last_reviewed_at);
   if (applicantLastReviewedAt && Number.isNaN(Date.parse(applicantLastReviewedAt))) {
     return "applicant last reviewed at must be an ISO timestamp";
@@ -19792,7 +19771,7 @@ function normalizeNameList(values: readonly string[] | undefined): string[] {
   return (values ?? []).map((value) => value.trim()).filter(Boolean);
 }
 
-function validatePaper(paper: AdminBotPaperRecordInput): string | undefined {
+export function validatePaper(paper: AdminBotPaperRecordInput): string | undefined {
   if (!paper.id.trim()) {
     return "paper id is required";
   }
@@ -20023,6 +20002,61 @@ function isActiveRosterMember(member: AdminBotLabMember): boolean {
 
 /** See bulkMemberWriteSeconds. Distinct members written in one second before it reads as a sync. */
 const BULK_MEMBER_WRITE_THRESHOLD = 5;
+
+export type AdminBotReimbursementSubmitResult =
+  | { status: "pending_approval"; proposal_id: string; to: string; reply_to: string }
+  | { status: "use_concur"; instructions: string };
+
+/**
+ * What an internal DCS claimant does instead of mailing a package, from the lab's UofT
+ * reimbursement guide: the claim goes through Concur, and the finance contact is told the report
+ * reference so it can be found.
+ */
+const DCS_INTERNAL_CONCUR_STEPS = [
+  "Internal claimants (UofT employees and students on UofT payroll) file in Concur, not by email.",
+  "1. Create an expense report in Concur and attach the generated forms and every receipt.",
+  "2. Submit the report in Concur.",
+  "3. Email the DCS finance contact the Concur report reference so they can find it.",
+  "If you are unsure whether you are internal or external, ask the DCS finance contact before filing.",
+  "AdminBot's check is not finance approval.",
+].join("\n");
+
+/**
+ * Whether the claimant named in generated forms is the signed-in member.
+ *
+ * An address match is decisive: any address on the record (login, calendar, correspondence, or one
+ * remembered from a merge) is issued to this person. A name match also counts, after the same
+ * normalization the roster uses, because claimants often put a personal address on the form; the
+ * admin who approves the proposal is the second look for the rare shared name.
+ */
+export function reimbursementClaimantIsMember(
+  member: {
+    name: string;
+    preferred_name?: string;
+    email?: string;
+    calendar_email?: string;
+    correspondence_email?: string;
+    alternate_emails?: string[];
+  },
+  claimantName: string,
+  claimantEmail: string,
+): boolean {
+  const email = claimantEmail.trim().toLowerCase();
+  const emails = [
+    ...memberOwnEmails({ id: "", ...member }),
+    ...(member.alternate_emails ?? []).map((entry) => entry.trim().toLowerCase()),
+  ];
+  if (email && emails.includes(email)) {
+    return true;
+  }
+  const name = normalizePersonName(claimantName);
+  return (
+    name.length > 0 &&
+    [member.name, member.preferred_name].some(
+      (candidate) => candidate !== undefined && normalizePersonName(candidate) === name,
+    )
+  );
+}
 
 /**
  * The covering note.

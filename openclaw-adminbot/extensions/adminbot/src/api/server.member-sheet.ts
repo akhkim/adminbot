@@ -635,7 +635,7 @@ export async function executeApproved(
     .findLast(
       (event) =>
         event.action_id === proposal.id &&
-        event.type === "execution.simulated" &&
+        (event.type === "execution.simulated" || event.type === "execution.practice") &&
         event.details?.idempotency_key === idempotencyKey,
     );
   const reason = delivery?.details?.not_delivered_reason;

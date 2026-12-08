@@ -502,3 +502,16 @@ describe("Google credential failures", () => {
     expect(issues.filter((issue) => issue.kind === "google_credentials")).toEqual([]);
   });
 });
+
+describe("retired jobs", () => {
+  it("raises nothing for a job that was removed on purpose", () => {
+    const beat = {
+      type: "automation_health.heartbeat",
+      timestamp: "2026-11-01T00:00:00Z",
+      details: { job: "adminbot-papermentor-runs", ok: false, cron: "0 * * * *" },
+    } as unknown as Parameters<typeof automationHealthIssues>[0][number];
+    expect(
+      automationHealthIssues([beat], () => undefined, new Date("2026-11-10T12:00:00Z")),
+    ).toEqual([]);
+  });
+});

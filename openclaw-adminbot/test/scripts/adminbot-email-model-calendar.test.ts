@@ -26,6 +26,9 @@ const event = {
   location: null,
   startTimeZone: null,
   endTimeZone: null,
+  startAirport: null,
+  endAirport: null,
+  statedTimeZone: null,
 };
 
 describe("AdminBot calendar extraction", () => {

@@ -1,14 +1,64 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminBotMemberOnboarding } from "../../contracts/actions.js";
 import { buildOnboardingSteps, resolveMemberOnboarding } from "./onboarding.js";
 
-describe("buildOnboardingSteps", () => {
-  it("marks the calendar invite complete since it's granted automatically", () => {
-    const steps = buildOnboardingSteps();
-    const calendarStep = steps.find((step) => step.id === "calendar_invite");
-    expect(calendarStep?.status).toBe("complete");
+beforeEach(() => {
+  vi.stubEnv("ADMINBOT_LAB_EMAIL", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("the lab calendar step", () => {
+  const calendarStep = () => buildOnboardingSteps().find((step) => step.id === "calendar_invite");
+
+  // Access does not put the calendar in the member's own list, so the step that says how to add it
+  // cannot start folded away as done.
+  it("is open, with the link that adds the calendar first", () => {
+    vi.stubEnv("ADMINBOT_LAB_EMAIL", "lab@example.com");
+    const step = calendarStep();
+    expect(step?.status).toBe("remaining");
+    expect(step?.links?.map((link) => link.url)).toEqual([
+      "https://calendar.google.com/calendar/r?cid=lab%40example.com",
+      "https://calendar.google.com/calendar/embed?src=lab%40example.com&ctz=America%2FToronto",
+    ]);
   });
 
+  // Not everyone on the checklist holds calendar access, and the follow-up messages people about
+  // required steps.
+  it("is optional, so nobody is chased for a calendar they cannot open", () => {
+    vi.stubEnv("ADMINBOT_LAB_EMAIL", "lab@example.com");
+    expect(calendarStep()?.required).toBe(false);
+  });
+
+  it("has nothing to do where no lab calendar is configured", () => {
+    const step = calendarStep();
+    expect(step?.status).toBe("complete");
+    expect(step?.links).toEqual([]);
+    expect(step?.bullets).toBeUndefined();
+  });
+
+  it("stays done for a member whose checklist already records it as done", () => {
+    vi.stubEnv("ADMINBOT_LAB_EMAIL", "lab@example.com");
+    const onboarding = resolveMemberOnboarding({
+      steps: [
+        {
+          id: "calendar_invite",
+          label: "Lab calendar access",
+          status: "complete",
+          category: "Getting started",
+          required: true,
+        },
+      ],
+    });
+    const step = onboarding.steps.find((entry) => entry.id === "calendar_invite");
+    expect(step?.status).toBe("complete");
+    expect(step?.links?.[0]?.label).toBe("Add to my Google Calendar");
+  });
+});
+
+describe("buildOnboardingSteps", () => {
   it("promotes the first required, non-calendar step to current and leaves the rest remaining", () => {
     const steps = buildOnboardingSteps();
     const current = steps.filter((step) => step.status === "current");

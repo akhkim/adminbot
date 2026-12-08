@@ -10,13 +10,15 @@
 // fills in the evidence flags below; whether those flags add up to a submittable package is
 // decided here, deterministically, so the same inputs always produce the same verdict.
 //
-// Source: reimbursement_ruleset.md (UofT DCS & MPI IS), §0-§6.
+// Sources: reimbursement_ruleset.md (UofT DCS & MPI IS), §0-§6, and the lab's UofT
+// Reimbursement Guide (October 2026) for the DCS route, statement, lodging, transport and wire
+// rules (R-DCS.9, R-DCS.10, R-DCS.12 to R-DCS.14).
 
 /**
  * Who is paying, which decides which rules apply.
  *
  * Deliberately not defaulted. R0.1 makes identifying the funder a blocker in its own right, and
- * R0.2 says the two rulesets are not interchangeable -- they contradict each other on at least one
+ * the two rulesets are not interchangeable -- they contradict each other on at least one
  * point (R-MPI.5 requires a credit card statement, R-DCS.9 says never to ask for one). Guessing
  * would therefore not be a small error; it would apply the wrong ruleset wholesale.
  */
@@ -265,7 +267,7 @@ const WHO_PAYS: AdminBotReimbursementRule[] = [
     severity: "blocker",
     funders: BOTH,
     title: "Nobody may purchase airfare for another person",
-    trigger: "Airfare is claimed.",
+    trigger: "Airfare is claimed (not rail alone).",
     remedy:
       "Each traveller buys their own ticket. Refunds credit back to the purchaser, which breaks the payment trail.",
   },
@@ -295,17 +297,18 @@ const DCS_RULES: AdminBotReimbursementRule[] = [
     severity: "blocker",
     funders: ["DCS"],
     title: "Submitted within 3 working weeks of the trip ending",
-    trigger: "A trip end date is known.",
-    remedy: "Submit within 3 working weeks of the trip ending.",
+    trigger: "Always. Counted in weekdays (15); public holidays are not subtracted.",
+    remedy:
+      "Submit within 3 working weeks of the trip ending. If it is already late, ask the DCS finance contact before submitting.",
   },
   {
     id: "R-DCS.3",
     severity: "blocker",
     funders: ["DCS"],
     title: "Transaction dates under 2 years old",
-    trigger: "Any transaction date is known.",
+    trigger: "Always, per line item. A line with no date fails, because its age cannot be checked.",
     remedy:
-      "Expenses two years or older cannot be submitted and are not eligible. Remove them from the claim.",
+      "Give every line its transaction date. Expenses two years or older cannot be submitted and are not eligible; remove them from the claim.",
   },
   {
     id: "R-DCS.4",
@@ -351,12 +354,24 @@ const DCS_RULES: AdminBotReimbursementRule[] = [
       "Claim only this institution's share, attach copies of the receipts, and include a declaration that the amount has not been claimed elsewhere.",
   },
   {
-    id: "R-DCS.10",
-    severity: "blocker",
+    id: "R-DCS.9",
+    severity: "warn",
     funders: ["DCS"],
-    title: "Institutional email used",
+    title: "Personal card or bank statements are not routinely required",
+    trigger: "A card or bank statement is attached to a DCS claim.",
+    remedy:
+      "Leave personal card and bank statements out unless the DCS finance office asks for one. Receipts and proof of payment are what the claim needs.",
+  },
+  {
+    id: "R-DCS.10",
+    // A warning, not a blocker: external claimants (the guest tool's audience) may have no
+    // institutional address, and the guide says the domain alone does not decide the route.
+    severity: "warn",
+    funders: ["DCS"],
+    title: "Institutional email used where the claimant has one",
     trigger: "Always.",
-    remedy: "Use the institutional email address on forms and correspondence, not a personal one.",
+    remedy:
+      "Use your institutional address on the forms if you have one. Your email domain alone does not decide whether you are an internal (Concur) or external claimant; if unsure, confirm with the DCS finance contact.",
   },
   {
     id: "R-DCS.11",
@@ -366,6 +381,32 @@ const DCS_RULES: AdminBotReimbursementRule[] = [
     trigger: "Always.",
     remedy:
       "Check the finance contact is not out of office; submissions during leave sit unprocessed.",
+  },
+  {
+    id: "R-DCS.12",
+    severity: "warn",
+    funders: ["DCS"],
+    title: "Separate lodging while the lab arranged group accommodation",
+    trigger: "The lab arranged a group booking and the claimant stayed elsewhere.",
+    remedy:
+      "Separate lodging is generally not reimbursed when the lab arranged a group Airbnb. Remove the line, or attach the reason and the approver's agreement.",
+  },
+  {
+    id: "R-DCS.13",
+    severity: "blocker",
+    funders: ["DCS"],
+    title: "Pickup and drop-off locations for local transport",
+    trigger: "Taxi, rideshare or other local transport is claimed.",
+    remedy: "Give the pickup and drop-off location for every local transport line.",
+  },
+  {
+    id: "R-DCS.14",
+    severity: "warn",
+    funders: ["DCS"],
+    title: "Wire form: Payee and Bank sections only, account accepts the currency",
+    trigger: "Payment is by wire transfer.",
+    remedy:
+      "Complete only the Payee and Bank sections of the wire form, and confirm the receiving account accepts the payment currency.",
   },
 ];
 
@@ -544,6 +585,8 @@ export type AdminBotReimbursementEvidence = {
   claims_accommodation?: boolean;
   accommodation_folio_attached?: boolean;
   claims_air_or_rail?: boolean;
+  /** Air travel specifically; R3.4 is about airfare, not rail. */
+  claims_airfare?: boolean;
   travel_occurred_evidence?: boolean;
   business_purpose_per_item?: boolean;
   claims_meals_or_hospitality?: boolean;
@@ -574,7 +617,10 @@ export type AdminBotReimbursementEvidence = {
   // §3 who paid
   accommodation_booked_for_others?: boolean;
   accommodation_shared?: boolean;
+  /** R3.1: nobody junior paid for a more senior member's room. */
   accommodation_payer_seniority_ok?: boolean;
+  /** R3.3: shared accommodation is on the most senior occupant's card. Separate from R3.1's flag. */
+  shared_accommodation_on_senior_card?: boolean;
   airfare_self_purchased?: boolean;
   claims_group_meal?: boolean;
   group_meal_paid_by_senior?: boolean;
@@ -593,6 +639,12 @@ export type AdminBotReimbursementEvidence = {
   split_funding_declared?: boolean;
   institutional_email?: boolean;
   finance_contact_available?: boolean;
+  lab_group_lodging_arranged?: boolean;
+  separate_lodging_claimed?: boolean;
+  claims_local_transport?: boolean;
+  transport_locations_given?: boolean;
+  payment_by_wire?: boolean;
+  wire_form_payee_bank_only?: boolean;
 
   // §5 MPI IS
   private_address_matches_bank?: boolean;
@@ -610,6 +662,95 @@ export type AdminBotReimbursementEvidence = {
   guest_signature_and_date?: boolean;
   director_approved_before_trip?: boolean;
 };
+
+/**
+ * Every yes/no evidence flag, in one list.
+ *
+ * The model's response schema is built from it, and `evidenceFromDraft` copies only these keys, so
+ * a flag added to the type but not here is caught by the type check below rather than silently
+ * never reaching the model.
+ */
+export const ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS = [
+  "grant_restricted",
+  "grant_category_open",
+  "form_signed",
+  "claims_accommodation",
+  "accommodation_folio_attached",
+  "claims_air_or_rail",
+  "claims_airfare",
+  "travel_occurred_evidence",
+  "business_purpose_per_item",
+  "claims_meals_or_hospitality",
+  "attendees_per_receipt",
+  "claims_per_diem",
+  "per_diem_not_covered_elsewhere",
+  "unclaimed_sections_cleared",
+  "personally_incurred",
+  "evidence_by_link",
+  "links_verified_logged_out",
+  "receipts_ordered",
+  "mixed_personal_business",
+  "business_portion_quote_at_booking",
+  "quote_and_invoice_comparable",
+  "has_legs_away_from_home",
+  "purpose_per_leg",
+  "trip_extends_beyond_event",
+  "no_personal_day_claims",
+  "approver_notified_before_booking",
+  "premium_cabin",
+  "premium_pre_authorised",
+  "booked_14_days_ahead",
+  "accommodation_booked_for_others",
+  "accommodation_shared",
+  "accommodation_payer_seniority_ok",
+  "shared_accommodation_on_senior_card",
+  "airfare_self_purchased",
+  "claims_group_meal",
+  "group_meal_paid_by_senior",
+  "dcs_forms_complete",
+  "old_transaction_justification",
+  "payment_address_confirmed",
+  "claims_registration",
+  "registration_confirmation_and_payment",
+  "uses_missing_receipt_form",
+  "missing_receipt_form_signed",
+  "split_funding",
+  "split_funding_declared",
+  "institutional_email",
+  "finance_contact_available",
+  "lab_group_lodging_arranged",
+  "separate_lodging_claimed",
+  "claims_local_transport",
+  "transport_locations_given",
+  "payment_by_wire",
+  "wire_form_payee_bank_only",
+  "private_address_matches_bank",
+  "reason_for_refund_stated",
+  "all_amounts_in_eur",
+  "has_non_eur_amounts",
+  "oanda_conversions_attached",
+  "card_statement_attached",
+  "receipts_attached_as_files",
+  "totals_within_cap",
+  "director_email_forwarded",
+  "supervisor_justification_attached",
+  "guest_signature_and_date",
+  "director_approved_before_trip",
+] as const satisfies ReadonlyArray<keyof AdminBotReimbursementEvidence>;
+
+type EvidenceFlag = (typeof ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS)[number];
+type BooleanEvidenceKey = {
+  [K in keyof AdminBotReimbursementEvidence]-?: NonNullable<
+    AdminBotReimbursementEvidence[K]
+  > extends boolean
+    ? K
+    : never;
+}[keyof AdminBotReimbursementEvidence];
+// Compile-time completeness: fails to type-check if a boolean flag is missing from the list.
+const _everyFlagListed: Record<BooleanEvidenceKey, true> = Object.fromEntries(
+  ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS.map((flag) => [flag, true]),
+) as Record<EvidenceFlag, true>;
+void _everyFlagListed;
 
 /** An evidence set with nothing established. The starting point, and a failing one by design. */
 export function emptyReimbursementEvidence(): AdminBotReimbursementEvidence {

@@ -8,7 +8,7 @@ import {
   hashApiToken,
   isApiTokenShaped,
 } from "./api-token-format.js";
-import { AdminBotApiTokenService } from "./api-tokens.js";
+import { AdminBotApiTokenService, DEVICE_STARTS_PER_IP } from "./api-tokens.js";
 import { hashPassword, type AdminBotMemberPrincipal } from "./auth.js";
 
 // Synthetic people only. One scrypt hash for the whole file: it is deliberately slow.
@@ -160,7 +160,7 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
   });
 
   it("refuses minting while impersonating, and for ineligible members", async () => {
-    const { tokens, principal } = setup();
+    const { tokens, principal } = setup({ levels: "admin" });
     const viewing = principal("admin-a", { impersonator: member("admin-b") });
     expect(await tokens.create(viewing, { name: "y", expires_in_days: 1 })).toMatchObject({
       ok: false,
@@ -172,8 +172,8 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
     expect(tokens.allowedFor(principal("plain-c"))).toBe(false);
   });
 
-  it("widens eligibility through ADMINBOT_API_TOKEN_LEVELS", async () => {
-    const { tokens, principal } = setup({ levels: "admin,member" });
+  it("lets members hold tokens by default", async () => {
+    const { tokens, principal } = setup();
     expect(tokens.allowedFor(principal("plain-c"))).toBe(true);
     await expect(mint(tokens, principal("plain-c"))).resolves.toMatch(/^abt_/u);
   });
@@ -219,7 +219,7 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
   });
 
   it("stops a demoted owner's tokens at once and restores them with the level", async () => {
-    const { store, tokens, principal } = setup();
+    const { store, tokens, principal } = setup({ levels: "admin" });
     const token = await mint(tokens, principal("admin-a"));
     store.saveLabMember(member("admin-a", { privilege_level: "member" }));
     expect(await tokens.resolve(token, undefined)).toEqual({ ok: false, status: 401 });
@@ -405,7 +405,7 @@ describe("AdminBotApiTokenService: revocation", () => {
 
 describe("AdminBotApiTokenService: adminbot login", () => {
   it("issues the token once, to the CLI that started the request, after a one-click approval", async () => {
-    const { tokens, principal, clock } = setup();
+    const { tokens, principal, clock, store } = setup();
     const started = await tokens.startDeviceLogin({
       name: "claude-laptop",
       expires_in_days: 7,
@@ -416,9 +416,9 @@ describe("AdminBotApiTokenService: adminbot login", () => {
     }
     const { device_code, user_code, verification_uri_complete } = started.payload;
     expect(user_code).toMatch(/^[A-Z]{4}-[A-Z]{4}$/u);
-    expect(verification_uri_complete).toBe(
-      `https://ui.example.invalid/profile?cliLogin=${user_code}`,
-    );
+    // The link opens the card but never carries the code: the member types it.
+    expect(verification_uri_complete).toBe("https://ui.example.invalid/profile?cliLogin");
+    expect(verification_uri_complete).not.toContain(user_code);
 
     expect((await tokens.pollDeviceLogin(device_code)).ok && 1).toBe(1);
     expect(await tokens.pollDeviceLogin(device_code)).toMatchObject({
@@ -436,7 +436,17 @@ describe("AdminBotApiTokenService: adminbot login", () => {
         user_code,
       }),
     ).toMatchObject({ ok: false, status: 403 });
-    expect(await tokens.approveDeviceLogin(admin, { user_code })).toMatchObject({ ok: true });
+    // Two approvers with the same code at once: the first reserves the request before its audit
+    // write, so the second finds nothing pending and cannot become the token's owner.
+    const [first, second] = await Promise.all([
+      tokens.approveDeviceLogin(admin, { user_code }),
+      tokens.approveDeviceLogin(principal("admin-b"), { user_code }),
+    ]);
+    expect(first).toMatchObject({ ok: true });
+    expect(second).toMatchObject({ ok: false });
+    expect(
+      store.listAuditEvents().find((e) => e.type === "auth.api_token.cli_login_approved"),
+    ).toMatchObject({ actor: "admin-a", details: { name: "claude-laptop", ip: "198.51.100.7" } });
 
     clock.advance(5000);
     const polled = await tokens.pollDeviceLogin(device_code);
@@ -483,7 +493,7 @@ describe("AdminBotApiTokenService: adminbot login", () => {
   });
 
   it("refuses the approval if the approver lost eligibility before the CLI collected it", async () => {
-    const { store, tokens, principal } = setup();
+    const { store, tokens, principal } = setup({ levels: "admin" });
     const started = await tokens.startDeviceLogin({ name: "a", expires_in_days: 1 });
     if (!started.ok) {
       throw new Error("start failed");
@@ -499,7 +509,7 @@ describe("AdminBotApiTokenService: adminbot login", () => {
 
   it("rate-limits anonymous starts per address", async () => {
     const { tokens } = setup();
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < DEVICE_STARTS_PER_IP; i += 1) {
       expect(
         (await tokens.startDeviceLogin({ name: "n", expires_in_days: 1, remoteIp: "192.0.2.1" }))
           .ok,

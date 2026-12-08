@@ -56,7 +56,7 @@ PEOPLE_SECTION_COLOURS = {
     'Search': {'red': .40, 'green': .45, 'blue': .51},
     exporter.PEOPLE_RECORDS_SECTION: {'red': .45, 'green': .49, 'blue': .54}}
 PEOPLE_EMAILS = ('email', 'calendar_email', 'correspondence_email')
-PEOPLE_URLS = ('personal_website', 'linkedin_url', 'twitter_url', 'github_url', 'scholar_url',
+PEOPLE_URLS = ('one_on_one_folder_url', 'personal_website', 'linkedin_url', 'twitter_url', 'github_url', 'scholar_url',
                'acl_anthology_url', 'lesswrong_url', 'cv_url', 'intake_form_url', 'availability_doc_url')
 
 
@@ -105,7 +105,7 @@ def column_group_requests(properties, start, end):
     ]
 
 
-def people_style_requests(properties, values, fields):
+def people_style_requests(properties, values, fields, source_values):
     """Sectioned, readable PeopleList: coloured section headers, clickable contacts, one [+] group for the rest.
 
     values carries the header labels; fields is the same columns as database field names.
@@ -148,13 +148,15 @@ def people_style_requests(properties, values, fields):
             'fields': 'userEnteredFormat.textFormat.fontSize,userEnteredFormat.textFormat.foregroundColor'}})
     link_style = {'underline': True, 'foregroundColor': {'red': .12, 'green': .34, 'blue': .67}}
     for index, field in enumerate(fields):
+        folder_column = field == 'one_on_one_folder_url'
         requests.append({'updateDimensionProperties': {'range': {'sheetId': sid, 'dimension': 'COLUMNS',
-            'startIndex': index, 'endIndex': index + 1}, 'properties': {'pixelSize': PEOPLE_WIDTHS.get(field, 140)},
-            'fields': 'pixelSize'}})
+            'startIndex': index, 'endIndex': index + 1}, 'properties': {
+                'pixelSize': PEOPLE_WIDTHS.get(field, 140), **({'hiddenByUser': False} if folder_column else {})},
+            'fields': 'pixelSize,hiddenByUser' if folder_column else 'pixelSize'}})
         if field in PEOPLE_URLS + PEOPLE_EMAILS + ('openreview_id', 'whatsapp'):
             # Every row is rewritten, so a link never stays on a cell after its person moved rows.
             targets = [whatsapp_link(str(row[index])) if field == 'whatsapp' else people_link(field, str(row[index]))
-                       for row in values[1:]]
+                       for row in source_values[1:]]
             requests.append({'updateCells': {'range': {**area, 'startRowIndex': 1, 'startColumnIndex': index,
                                                        'endColumnIndex': index + 1},
                 'rows': [{'values': [{'textFormatRuns': [{'startIndex': 0, 'format': {**link_style, 'link': {'uri': url}}}]
@@ -280,18 +282,52 @@ def write_link_problems(path, problems, timestamp):
     temporary.replace(path)
 
 
+# Columns kept off the shared PeopleList (2026-12-04, PI request): the 1:1 Drive folders are written only
+# to the private people workbook, which the run refuses to fill while anyone-with-link can open it.
+PRIVATE_PEOPLE_FIELDS = ('one_on_one_folder_url',)
+
+
+def people_headers(private=False):
+    columns = exporter.ordered_people_columns(exporter.PEOPLE_COLUMNS)
+    return columns if private else [field for field in columns if field not in PRIVATE_PEOPLE_FIELDS]
+
+
+def shared_people(values):
+    """The PeopleList rows without the private columns."""
+    keep = [index for index, field in enumerate(values[0]) if field not in PRIVATE_PEOPLE_FIELDS]
+    return [[row[index] for index in keep] for row in values]
+
+
+def shared_batch(batch):
+    return {**batch, 'data': [{**item, 'values': shared_people(item['values'])} if "'PeopleList'" in item['range']
+                              else item for item in batch['data']]}
+
+
+def open_permissions(permissions):
+    """Sharing that reaches beyond named people: a link anyone can open, or a whole domain."""
+    return [p for p in permissions if p.get('type') in ('anyone', 'domain')]
+
+
 def sheet_values(title, values):
-    """The cells as written: PeopleList shows header labels in place of database field names."""
+    """The cells as written: PeopleList labels headers and keeps folder URLs behind short link text."""
     if title != 'PeopleList':
         return values
-    return [[exporter.people_label(field) for field in values[0]], *values[1:]]
+    folder = values[0].index('one_on_one_folder_url') if 'one_on_one_folder_url' in values[0] else -1
+    return [[exporter.people_label(field) for field in values[0]],
+            *[[('Open folder' if index == folder and str(value).strip() else value)
+               for index, value in enumerate(row)] for row in values[1:]]]
 
 
-def refresh_requests(batch, properties):
+def refresh_requests(batch, properties, private=False):
+    """Requests for the shared PeopleList and PaperList, or (private) for the full PeopleList alone."""
     requests = []
-    expected = [exporter.ordered_people_columns(exporter.PEOPLE_COLUMNS), list(exporter.PAPERS)]
-    for item, headers in zip(batch['data'], expected, strict=True):
+    expected = {'PeopleList': people_headers(private)} if private else {
+        'PeopleList': people_headers(), 'PaperList': list(exporter.PAPERS)}
+    if [item['range'].split("'")[1] for item in batch['data']] != list(expected):
+        raise ValueError('Unexpected export tabs')
+    for item in batch['data']:
         title = item['range'].split("'")[1]
+        headers = expected[title]
         values = item['values']
         if values[0] != headers or len(values) < 2:
             raise ValueError('Unexpected headers or empty export; previous snapshot retained')
@@ -391,10 +427,12 @@ def refresh_requests(batch, properties):
                 requests.append({'addFilterView': {'filter': {**specification, 'title': view_title}}})
         if title == 'PeopleList':
             # The header row is kept for the table; headers of columns a narrower export dropped are blanked
-            # here, once the table no longer spans them.
-            requests.append({'repeatCell': {'range': {'sheetId': sid, 'startRowIndex': 0, 'endRowIndex': 1,
-                'startColumnIndex': len(headers)}, 'cell': {}, 'fields': 'userEnteredValue,userEnteredFormat,note'}})
-            requests.extend(people_style_requests(p, values, field_names))
+            # here, once the table no longer spans them. A grid exactly as wide as the export has none, and
+            # Sheets rejects a range that starts past the last column.
+            if grid['columnCount'] > len(headers):
+                requests.append({'repeatCell': {'range': {'sheetId': sid, 'startRowIndex': 0, 'endRowIndex': 1,
+                    'startColumnIndex': len(headers)}, 'cell': {}, 'fields': 'userEnteredValue,userEnteredFormat,note'}})
+            requests.extend(people_style_requests(p, values, field_names, item['values']))
         if title == 'PaperList':
             requests.extend(paper_style_requests(p, values, batch['paperLinks'], batch.get('statusCounts')))
     return requests
@@ -585,26 +623,60 @@ def main():
         # not read: they froze each paper at the title and status they were sent with.
         openreview = exporter.load_openreview_results(Path(args.database).with_name('openreview-author-results.json'))
         batch = exporter.snapshot(connection, timestamp, full_people=True, link_access=access, openreview=openreview)
+    full_people = batch['data'][0]
+    batch = shared_batch(batch)
     requests = refresh_requests(batch, properties)
     with tempfile.NamedTemporaryFile(mode='w', suffix='.json') as body:
         json.dump({'requests': requests}, body)
         body.flush()
         gog(['api', 'call', 'sheets', 'v4', 'sheets.spreadsheets.batchUpdate', '--params',
              json.dumps({'spreadsheetId': spreadsheet}), '--body', '@' + body.name, '--allow-write', '--force'])
-    counts = []
-    for item in batch['data']:
-        title = item['range'].split("'")[1]
-        values = sheet_values(title, item['values'])
-        width = len(values[0])
-        end = ''
-        while width:
-            width, remainder = divmod(width - 1, 26)
-            end = chr(65 + remainder) + end
-        actual = gog(['--readonly', 'sheets', 'get', spreadsheet, f"'{title}'!A1:{end}{len(values) + 1}"])['values']
-        actual = [row + [''] * (len(values[0]) - len(row)) for row in actual]
-        if actual != values:
-            raise RuntimeError('Export readback did not match database snapshot')
-        counts.append(len(values) - 1)
+    def readback(target, data):
+        counts = []
+        for item in data:
+            title = item['range'].split("'")[1]
+            values = sheet_values(title, item['values'])
+            width = len(values[0])
+            end = ''
+            while width:
+                width, remainder = divmod(width - 1, 26)
+                end = chr(65 + remainder) + end
+            actual = gog(['--readonly', 'sheets', 'get', target, f"'{title}'!A1:{end}{len(values) + 1}"])['values']
+            actual = [row + [''] * (len(values[0]) - len(row)) for row in actual]
+            if actual != values:
+                raise RuntimeError('Export readback did not match database snapshot')
+            counts.append(len(values) - 1)
+        return counts
+
+    counts = readback(spreadsheet, batch['data'])
+    # The private people workbook is its own batch: a problem there is reported but never undoes the shared tabs.
+    private_status = {'configured': False}
+    if config.get('private_people_spreadsheet_id'):
+        private_status = {'configured': True, 'failed': True}
+        try:
+            target = config['private_people_spreadsheet_id']
+            shared = gog(['--readonly', 'api', 'call', 'drive', 'v3', 'drive.permissions.list', '--params',
+                json.dumps({'fileId': target, 'fields': 'permissions(type,role)'})])
+            if open_permissions(shared.get('permissions', [])):
+                raise PermissionError('Private people workbook is shared by link or domain; not writing to it')
+            private = gog(['--readonly', 'api', 'call', 'sheets', 'v4', 'sheets.spreadsheets.get', '--params',
+                json.dumps({'spreadsheetId': target, 'fields': 'sheets(properties,filterViews,bandedRanges,tables,columnGroups)'})])
+            sheet = next((s for s in private['sheets']
+                          if s['properties']['sheetId'] == config['private_people_sheet_id']), None)
+            if not sheet or sheet['properties']['title'] != 'PeopleList':
+                raise ValueError('Configured private tab identity changed')
+            tab = {'PeopleList': {**sheet['properties'], 'filterViews': sheet.get('filterViews', []),
+                                  'bandedRanges': sheet.get('bandedRanges', []), 'tables': sheet.get('tables', []),
+                                  'columnGroups': sheet.get('columnGroups', [])}}
+            with tempfile.NamedTemporaryFile(mode='w', suffix='.json') as body:
+                json.dump({'requests': refresh_requests({'data': [full_people]}, tab, private=True)}, body)
+                body.flush()
+                gog(['api', 'call', 'sheets', 'v4', 'sheets.spreadsheets.batchUpdate', '--params',
+                     json.dumps({'spreadsheetId': target}), '--body', '@' + body.name, '--allow-write', '--force'])
+            private_status = {'configured': True, 'failed': False, 'member_rows': readback(target, [full_people])[0]}
+        except Exception as error:
+            private_status['error'] = type(error).__name__
+            print(timestamp, 'FAIL private people export:', type(error).__name__, flush=True)
     # The letters tab is its own batch: a problem there is reported but never undoes the tabs above.
     letter_status = {'failed': True}
     try:
@@ -662,10 +734,10 @@ def main():
     temporary.write_text(json.dumps({'last_success_utc': timestamp,
         'member_rows': counts[0], 'paper_rows': counts[1], 'spreadsheet_id': spreadsheet,
         'pi_review_counts': batch['statusCounts'], 'editor_sync': editor_sync, 'letters': letter_status,
-        'acceptances': acceptance_status}))
+        'acceptances': acceptance_status, 'private_people': private_status}))
     temporary.replace(status)
     print(timestamp, 'PASS database export:', counts[0], 'people,', counts[1], 'papers,', letter_status.get('open_letters', 'no'), 'letters,',
-          acceptance_status.get('papers', 'no'), 'acceptances', flush=True)
+          acceptance_status.get('papers', 'no'), 'acceptances,', private_status.get('member_rows', 'no'), 'private people', flush=True)
 
 
 if __name__ == '__main__':

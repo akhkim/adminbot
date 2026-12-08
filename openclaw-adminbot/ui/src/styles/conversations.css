@@ -1,0 +1,140 @@
+/* Reply in place: member mail and Slack folds, and the reply composer (ui/DESIGN.md: no boxes). */
+.member-conversations {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.member-conversations__fold > summary,
+.conversation-thread > summary {
+  cursor: pointer;
+  padding: var(--space-2) 0;
+  font-weight: 600;
+}
+
+.member-conversations__fold {
+  border-top: 1px solid var(--border);
+}
+
+.conversation-thread {
+  border-top: 1px solid var(--border);
+}
+
+.conversation-thread > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-weight: 400;
+}
+
+.conversation-thread__subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-thread__meta,
+.conversation-message__meta,
+.conversation-empty {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.conversation-message {
+  padding: var(--space-2) 0;
+}
+
+.conversation-message[data-from-us="true"] {
+  padding-left: var(--space-4);
+}
+
+.conversation-message__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.conversation-message__body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.conversation-composer {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) 0 var(--space-3);
+}
+
+.conversation-composer textarea {
+  width: 100%;
+  background: transparent;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm, 6px);
+  padding: var(--space-2);
+  font: inherit;
+  color: inherit;
+}
+
+.conversation-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.conversation-notice[data-kind="error"] {
+  color: var(--danger);
+}
+
+/* Describe a change: the diff is a plain table with rule lines, no panel (ui/DESIGN.md). */
+.field-update__plan {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+}
+
+.field-update__subject {
+  margin: 0;
+}
+
+.field-update__diff {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.field-update__diff th,
+.field-update__diff td {
+  text-align: left;
+  vertical-align: top;
+  padding: var(--space-1, 4px) var(--space-3) var(--space-1, 4px) 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.field-update__diff thead th {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 400;
+}
+
+.field-update__diff tbody th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.field-update__before {
+  color: var(--muted);
+}
+
+.field-update__diff tr[data-confidential="true"] td {
+  font-style: italic;
+}
+
+.field-update__notes {
+  margin: 0;
+  padding-left: var(--space-4);
+  font-size: var(--control-ui-text-sm);
+}
+
+.field-update__notes[data-kind="problem"] {
+  color: var(--danger);
+}

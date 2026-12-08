@@ -40,15 +40,21 @@ const PAGES = [
     "Members, roster and member map",
     "/members",
     "member (edits: admin)",
-    /^\/(lab\/members|lab\/scheduled-member-changes|members|member-map|lab_stats|lab\/location|nudges)/u,
+    /^\/(lab\/members|lab\/practice-accounts|lab\/scheduled-member-changes|members|member-map|lab_stats|lab\/location|nudges)/u,
+  ],
+  [
+    "Member page: email replies and plain-language field updates",
+    "/members",
+    "admin",
+    /^\/(email\/threads|field-updates)/u,
   ],
   ["Badges", "/badges", "admin", /^\/badges/u],
-  ["Reimbursements", "/reimbursements", "anyone", /^\/reimbursements/u],
+  ["Reimbursements", "/reimbursements", "anyone", /^\/reimbursement(s|-claims|-library|-usage)/u],
   [
     "Settings, automation and ops",
     "/settings",
     "admin",
-    /^\/(settings|automation|ops|slack|ui\/tab-visits|ui\/errors)/u,
+    /^\/(settings|automation|ops|slack|usage|ui\/tab-visits|ui\/errors)/u,
   ],
   [
     "Notification drafts",
@@ -104,7 +110,7 @@ const PAGES = [
     "Profile (your record, photo, location, privacy)",
     "/profile",
     "you",
-    /^\/(profile|avatars|privacy|sensitive-info|member-drafts|drive)/u,
+    /^\/(profile|avatars|privacy|sensitive-info|member-drafts|drive|me\/practice)/u,
   ],
 ];
 const METHODS = new Set(["get", "post", "put", "patch", "delete"]);

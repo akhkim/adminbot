@@ -1,0 +1,244 @@
+/* Practice mode (ui/src/ui/adminbot/practice/). The banner lives in the header bar (DESIGN.md rule
+   17): a warn-tinted strip across the top of the topbar, not a grey box above the page heading. */
+
+.topbar:has(adminbot-practice-banner[active]) {
+  flex-wrap: wrap;
+}
+
+/* The shell's top row is a fixed 52px; with the banner wrapped above the nav row it grows to fit
+   both, instead of the nav row spilling over the page heading. */
+.shell:has(adminbot-practice-banner[active]) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+adminbot-practice-banner {
+  display: contents;
+}
+
+adminbot-practice-banner[active] {
+  display: block;
+  flex: 1 0 100%;
+  order: -1;
+  margin: 0 calc(-1 * var(--space-6));
+}
+
+.practice-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-6);
+  border-bottom: 2px solid var(--warn);
+  background: var(--warn-subtle);
+  color: var(--text-strong, inherit);
+}
+
+.practice-banner__label {
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  color: var(--warn);
+}
+
+.practice-banner__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.practice-banner__link {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+.practice-banner__off {
+  border-color: var(--warn);
+}
+
+.practice-banner__managed,
+.practice-banner__error {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* "Practice: won't be sent", inside a send button. */
+.practice-label {
+  margin-left: var(--space-2);
+  padding-left: var(--space-2);
+  border-left: 1px solid currentColor;
+  font-weight: 600;
+}
+
+adminbot-practice-label:not([active]) {
+  display: none;
+}
+
+/* The dialog: confirm a real send, what was not sent, the practice log. */
+.practice-dialog {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: min(85vh, 48rem);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-top: 3px solid var(--warn);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg);
+  color: inherit;
+}
+
+.practice-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.practice-dialog__title {
+  margin: 0 0 var(--space-2);
+  font-size: 1.15rem;
+}
+
+.practice-dialog__subtitle {
+  margin: var(--space-5) 0 var(--space-2);
+  font-size: 0.95rem;
+}
+
+.practice-dialog__lead {
+  margin: 0 0 var(--space-4);
+}
+
+.practice-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+}
+
+.practice-payload {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.practice-payload dt {
+  color: var(--muted);
+}
+
+.practice-payload dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.practice-payload__recipients {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-payload__body {
+  white-space: pre-wrap;
+}
+
+.practice-payload__raw {
+  max-height: 16rem;
+  overflow: auto;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
+
+.practice-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-checklist__item {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.practice-checklist__tick {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--border-strong, var(--border));
+  border-radius: 50%;
+  font-size: 0.8rem;
+}
+
+.practice-checklist__item.is-done .practice-checklist__tick {
+  border-color: var(--ok, var(--accent));
+  color: var(--ok, var(--accent));
+}
+
+.practice-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.practice-log__entry {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.practice-log__entry summary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  cursor: pointer;
+}
+
+.practice-log__meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+/* The member's own switch on My Profile. */
+.practice-switch__row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  margin-bottom: var(--space-3);
+}
+
+.practice-switch__row span {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.practice-switch__error {
+  color: var(--danger, var(--warn));
+}
+
+/* An admin's switch for one member, in a Members row. */
+.practice-member-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.practice-member-switch__item {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* Row actions show on hover (people-rows.css); a member who is practising keeps the switch in view. */
+.adminbot-member-sheet--rows .adminbot-member-sheet__actions > adminbot-practice-member-switch[practising] {
+  opacity: 1;
+}

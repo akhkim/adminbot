@@ -150,6 +150,19 @@ describe("Aurora auto-deploy", () => {
     }
   });
 
+  it("accepts one named directory under /srv as the root, and no other shallow root", () => {
+    const f = fixture();
+    // Gets past the depth check and stops at the first thing a missing root lacks.
+    const srv = deploy(f, "HEAD", { AURORA_DEPLOY_ROOT: "/srv/adminbot-test-missing" });
+    expect(srv.status).not.toBe(0);
+    expect(srv.stderr).not.toContain("too shallow");
+    for (const root of ["/srv", "/etc", "/var/adminbot", "/srv/.hidden"]) {
+      const result = deploy(f, "HEAD", { AURORA_DEPLOY_ROOT: root });
+      expect(result.status, root).not.toBe(0);
+      expect(result.stderr, root).toContain("too shallow");
+    }
+  });
+
   it("builds beside the live release, swaps every unit to it, and keeps the old one", () => {
     const f = fixture();
     const result = deploy(f, f.next);
@@ -443,7 +456,7 @@ describe("Aurora deploy workflow", () => {
     expect(workflow).toContain(
       "github.event.workflow_run.head_repository.full_name == github.repository",
     );
-    expect(workflow).toContain("runs-on: [aurora-deploy]");
+    expect(workflow).toContain("runs-on: [adminbot-ec2-deploy]");
     expect(workflow).toContain("cancel-in-progress: false");
     expect(workflow).toContain("persist-credentials: false");
     expect(workflow).not.toMatch(/\$\{\{\s*secrets\./);
@@ -455,5 +468,11 @@ describe("Aurora deploy workflow", () => {
     const label = installer.match(/^RUNNER_LABEL="([^"]+)"$/m)?.[1];
     expect(installer).toContain("--no-default-labels");
     expect(workflow).toContain(`runs-on: [${label}]`);
+  });
+
+  it("lets a host register under a different label without editing the installer", () => {
+    const installer = fs.readFileSync(installerScript, "utf8");
+    expect(installer).toMatch(/--label\)\n/);
+    expect(installer).toContain('unsafe runner label');
   });
 });

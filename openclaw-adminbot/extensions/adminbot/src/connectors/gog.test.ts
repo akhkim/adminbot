@@ -9,6 +9,7 @@ import { AdminBotService } from "../kernel/service.js";
 import { renderEmailBodyHtml } from "./email-html.js";
 import {
   createGogAdminBotExecutor,
+  createGogCaptureWith,
   createGogDriveProbe,
   appendGogSheetRows,
   buildIntegrityScoreArgs,
@@ -85,6 +86,44 @@ describe("createGogAdminBotExecutor", () => {
       "--body-html",
       "<p>The draft was approved.</p>",
     ]);
+  });
+
+  it("threads an approved reply onto the message it answers, on the gmail.send path", async () => {
+    const run = vi.fn(async () => {});
+    const executor = createGogAdminBotExecutor({ run });
+
+    await expect(
+      executor.execute(
+        proposal("email.reply", {
+          to: ["member@example.com"],
+          subject: "Re: Onboarding",
+          body: "Thanks, that works.",
+          reply_to_message_id: "msg-123",
+          thread_id: "thread-9",
+        }),
+      ),
+    ).resolves.toEqual({ handled: true });
+
+    const args = run.mock.calls[0]?.[0] as string[];
+    expect(args.slice(0, 4)).toEqual([
+      "--json",
+      "--no-input",
+      "--enable-commands-exact",
+      "gmail.send",
+    ]);
+    expect(args).toEqual(expect.arrayContaining(["--to", "member@example.com"]));
+    expect(args.slice(-2)).toEqual(["--reply-to-message-id", "msg-123"]);
+    // Never `gmail reply`: that would follow the sender-controlled Reply-To header.
+    expect(args).not.toContain("reply");
+  });
+
+  it("refuses a reply that names no message to answer", async () => {
+    const executor = createGogAdminBotExecutor({ run: vi.fn(async () => {}) });
+    await expect(
+      executor.execute(
+        proposal("email.reply", { to: ["member@example.com"], subject: "Re: x", body: "Hi" }),
+      ),
+    ).rejects.toThrow(/reply_to_message_id/u);
   });
 
   it("maps calendar invites and cancellations without emailing anyone", async () => {
@@ -517,6 +556,18 @@ describe("appendGogSheetRows", () => {
 });
 
 describe("readGogSheetRows", () => {
+  it("allows a larger capture for wide roster reads without raising the default for other calls", async () => {
+    const exec = vi.fn(async (_command: string, _args: string[], _options: { maxBuffer: number }) => ({
+      stdout: JSON.stringify({ values: [["Name"], ["Ada"]] }),
+    }));
+    const args = ["--readonly", "sheets", "get", "sheet-1", "PeopleList!A:ZZ"];
+    await expect(createGogCaptureWith({ env: {}, exec, maxOutputBytes: 16 * 1024 * 1024 })(args))
+      .resolves.toContain("Ada");
+    expect(exec.mock.calls[0]?.[2]?.maxBuffer).toBe(16 * 1024 * 1024);
+    await createGogCaptureWith({ env: {}, exec })(args);
+    expect(exec.mock.calls[1]?.[2]?.maxBuffer).toBe(1024 * 1024);
+  });
+
   it("reads the applicant sheet through a read-only exact gog command", async () => {
     const capture = vi.fn(async () =>
       JSON.stringify({

@@ -428,6 +428,23 @@ describe("the engagement policy", () => {
     ]);
   });
 
+  it("keeps the calendar fallback to the check-in, not an admin's override send", async () => {
+    const { service, store } = lab({
+      extra: { status: "alumni", email: undefined, calendar_email: "ada.personal@example.test" },
+    });
+    const result = unwrap(
+      await service.sendMemberNudge(
+        { channel: "email", recipient_member_ids: ["ada"], message: "Hi", subject: "Hi" },
+        "admin",
+        { allowAlumni: true, ignoreNudgeList: true },
+      ),
+    );
+    expect(result.skipped).toEqual([
+      { member_id: "ada", reason: "member has no correspondence or account email" },
+    ]);
+    expect(store.listProposalsByType("member_nudge.send")).toEqual([]);
+  });
+
   it("does not mail a current member at their calendar address", async () => {
     const { service, store } = lab({
       memberType: "coauthor-minor",

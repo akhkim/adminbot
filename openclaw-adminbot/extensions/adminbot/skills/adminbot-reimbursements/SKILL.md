@@ -38,9 +38,19 @@ needs no account, so a claimant can complete a packet without one.
 
 ## Submission
 
-AdminBot does not submit reimbursement paperwork. There is no connector behind
-it, so a submission proposal would sit approved and unexecutable. Hand the
-finished packet to the claimant and say where it goes.
+A signed-in member can hand a generated packet to AdminBot from the
+Reimbursements tab. AdminBot never mails it on its own: the submission becomes a
+proposal that an admin approves before the email goes to the funder's office,
+with replies to the claimant. Only the claimant named in the forms can submit.
+
+For DCS, the UofT guide splits claimants. Internal claimants (on UofT payroll)
+file in Concur and email the DCS finance contact the report reference; AdminBot
+shows those steps and sends nothing. External claimants email the packet, which
+goes through admin approval as above. The email domain alone does not decide the
+route; if the claimant is unsure, tell them to ask the DCS finance contact.
+
+Guests without an account download the packet and send it themselves. Always say
+that AdminBot's check is not finance approval.
 
 Never include bank account numbers, card numbers, or payment secrets in anything
 this skill produces.
