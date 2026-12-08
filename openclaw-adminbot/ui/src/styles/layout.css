@@ -1714,7 +1714,8 @@
 }
 
 /* A finished step is a line, not a card: the detail and links were instructions for doing it, and
-   the only thing still worth reaching is the way back out of a mistaken "done". */
+   the only thing still worth reaching is the way back out of a mistaken "done". The lab calendar is
+   the exception and keeps its links: it was recorded as done for members who never added it. */
 .getting-started__done-list {
   list-style: none;
   margin: 0;
@@ -1725,6 +1726,7 @@
 
 .getting-started__done-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) 0;
@@ -1747,8 +1749,12 @@
 
 .getting-started__done-label {
   flex: 1;
-  min-width: 0;
+  min-width: 12rem;
   color: var(--muted-strong);
+}
+
+.getting-started__done-row .onboarding-step-card__links {
+  margin-top: 0;
 }
 
 .getting-started__empty {

@@ -1,6 +1,7 @@
 // Control UI module implements main behavior.
 import "./styles.css";
 import { installAdminBotErrorReporter } from "./ui/adminbot/error-reporter-install.ts";
+import { installAdminBotPracticeMode } from "./ui/adminbot/practice/practice-install.ts";
 import "./ui/app.ts";
 import { inferControlUiPublicAssetPath } from "./ui/public-assets.ts";
 
@@ -15,6 +16,7 @@ declare const OPENCLAW_CONTROL_UI_BUILD_ID: string | undefined;
 const isProd = (import.meta as ViteImportMeta).env?.PROD === true;
 
 installAdminBotErrorReporter();
+installAdminBotPracticeMode();
 
 // Remove the one-time service-worker bypass after native reverse-proxy authentication.
 const navigationUrl = new URL(window.location.href);

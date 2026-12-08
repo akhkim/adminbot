@@ -20,10 +20,13 @@ import {
 import "./interview-invite.ts";
 import {
   formatAdminBotMemberRoles,
+  formatAdminBotMultiAnswer,
   parseAdminBotMemberRoles,
 } from "../../../../../extensions/adminbot/src/contracts/member-roles.js";
 import type { MemberRosterFilters } from "../../../../../extensions/adminbot/src/contracts/member-roster.js";
 import "./member-guide-status.ts";
+import "./conversations.ts";
+import "./field-update.ts";
 import "./acquaintance-welcome.ts";
 import { memberRosterFilterKeys } from "../../../../../extensions/adminbot/src/contracts/member-roster.js";
 import {
@@ -33,10 +36,11 @@ import {
 import { t } from "../../../i18n/index.ts";
 import { formatRelativeTimestamp } from "../../format.ts";
 import { icons } from "../../icons.ts";
+import { loadSettings } from "../../storage.ts";
 import type { MemberProfileUpdate } from "../api/members.ts";
 import type { ConferenceRoster, PaperSlotOverviewRow } from "../api/paper-admin.ts";
 import type { PaperSlotRow } from "../api/papers.ts";
-import { loadStoredMemberSession } from "../auth/session.ts";
+import { loadStoredMemberSession, resolveAdminBotBaseUrl } from "../auth/session.ts";
 import type { AdminBotEmailReviewResolution, MemberNudgeChannel } from "../auth/session.ts";
 import {
   type BlockerRow,
@@ -56,6 +60,7 @@ import type {
   AdminBotPaperSaveInput,
   AdminBotPaperStep,
   AdminBotSensitiveInfoRecord,
+  AdminBotReimbursementClaimantRoute,
   AdminBotReimbursementState,
   AdminBotSettings,
   AdminBotStandingMeetingsState,
@@ -314,7 +319,7 @@ export type AdminBotProps = {
   onReimbursementFunderChange: (
     funder: import("../../../../../extensions/adminbot/src/contracts/reimbursement-rules.js").AdminBotReimbursementFunder,
   ) => void;
-  onSubmitReimbursement: () => void;
+  onSubmitReimbursement: (route?: AdminBotReimbursementClaimantRoute) => void;
   memberNudge: AdminBotMemberNudgeState;
   onNudgeChannelChange: (channel: MemberNudgeChannel) => void;
   onNudgeMessageChange: (message: string) => void;
@@ -423,9 +428,13 @@ export function collectRegistryFields(data: FormData): Record<string, unknown> {
       // Read before the blank check below, and with getAll rather than get: several boxes share
       // one name, so `get` would keep only the first answer. An empty result is still skipped --
       // an admin who touched nothing must not clear the roles already on the record.
-      const roles = formatAdminBotMemberRoles(data.getAll(field.key).map((entry) => String(entry)));
-      if (roles) {
-        patch[field.key] = roles;
+      const picked = data.getAll(field.key).map((entry) => String(entry));
+      const answer =
+        field.key === "role"
+          ? formatAdminBotMemberRoles(picked)
+          : formatAdminBotMultiAnswer(picked, field.options ?? []);
+      if (answer) {
+        patch[field.key] = answer;
       }
       continue;
     }
@@ -1688,6 +1697,12 @@ function renderMemberEditPopover(member: AdminBotLabMember, index: number, props
       </button>
       <div class="card-title">Edit member</div>
       <div class="card-sub">${member.name} · ${member.id}</div>
+      ${props.mode === "admin"
+        ? html`<adminbot-practice-member-switch
+            member-id=${member.id}
+            name=${member.name}
+          ></adminbot-practice-member-switch>`
+        : nothing}
       ${openedMemberEditors.has(member.id)
         ? html`<form
               class="adminbot-form"
@@ -1702,6 +1717,20 @@ function renderMemberEditPopover(member: AdminBotLabMember, index: number, props
                   ?.split(",")
                   .some((part) => part.trim() === "acquaintance")}
               ></adminbot-member-guide-status>
+              ${props.mode === "admin"
+                ? html`<adminbot-field-update
+                    style="grid-column: 1 / -1"
+                    subjectKind="member"
+                    .subjectId=${member.id}
+                    @field-update-applied=${() => props.onRefresh()}
+                  ></adminbot-field-update>`
+                : nothing}
+              ${props.mode === "admin"
+                ? html`<adminbot-member-conversations
+                    .memberId=${member.id}
+                    .memberName=${member.name}
+                  ></adminbot-member-conversations>`
+                : nothing}
               ${member.member_type?.split(",").some((part) => part.trim() === "acquaintance")
                 ? html`<adminbot-acquaintance-welcome
                     style="grid-column:1 / -1"
@@ -2169,6 +2198,12 @@ function renderMemberSpreadsheet(props: AdminBotProps, allMembers: AdminBotLabMe
                       >
                         ${rowEdit === "admin" ? "Edit" : "Edit my profile"}
                       </button>`}
+                  ${props.mode === "admin"
+                    ? html`<adminbot-practice-member-switch
+                        member-id=${member.id}
+                        name=${member.name}
+                      ></adminbot-practice-member-switch>`
+                    : nothing}
                   ${props.onViewAsMember && member.id !== props.signedInMemberId
                     ? html`<button
                         class="btn btn--sm btn--ghost adminbot-member-sheet__edit"
@@ -4063,6 +4098,7 @@ function renderAnnouncements(props: AdminBotProps) {
             ${draft.busy
               ? "Sending…"
               : `Send to ${recipientCount} recipient${recipientCount === 1 ? "" : "s"}`}
+            <adminbot-practice-label></adminbot-practice-label>
           </button>
         </div>
       </div>
@@ -4075,16 +4111,25 @@ function renderPanel(props: AdminBotProps) {
   const general = props.mode === "general";
   switch (props.panel) {
     case "reimbursements":
+      // Step-by-step prep first; the older chat assistant stays one click away below it.
+      void import("./reimbursement-steps.ts");
       return html`<div class="card adminbot-card adminbot-card--wide">
-        ${renderAdminBotReimbursements({
-          canSubmit: props.connected,
-          state: props.reimbursement,
-          onMessage: props.onReimbursementMessage,
-          onGenerate: props.onGenerateReimbursement,
-          onReset: props.onResetReimbursement,
-          onFunderChange: props.onReimbursementFunderChange,
-          onSubmit: props.onSubmitReimbursement,
-        })}
+        <adminbot-reimbursement-steps
+          .baseUrl=${resolveAdminBotBaseUrl(loadSettings())}
+          .sessionToken=${loadStoredMemberSession()?.sessionToken ?? ""}
+        ></adminbot-reimbursement-steps>
+        <details class="adminbot-reimbursement-assistant">
+          <summary>Ask the reimbursement assistant instead</summary>
+          ${renderAdminBotReimbursements({
+            canSubmit: props.connected,
+            state: props.reimbursement,
+            onMessage: props.onReimbursementMessage,
+            onGenerate: props.onGenerateReimbursement,
+            onReset: props.onResetReimbursement,
+            onFunderChange: props.onReimbursementFunderChange,
+            onSubmit: props.onSubmitReimbursement,
+          })}
+        </details>
       </div>`;
     case "actions":
       if (general) {

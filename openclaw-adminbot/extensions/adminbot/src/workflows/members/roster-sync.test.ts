@@ -48,6 +48,18 @@ describe("parseRosterSheet", () => {
     ]);
   });
 
+  it("reads the current PeopleList membership column", () => {
+    const parsed = parseRosterSheet(
+      ["Name", "AdminBot ID", "Email", "Membership"],
+      [{ sheetRow: 2, cells: ["Mei Chen", "mei", "mei@example.com", "full"] }],
+    );
+    expect(parsed.rows[0]).toMatchObject({
+      member_id: "mei",
+      emails: ["mei@example.com"],
+      member_type: "full",
+    });
+  });
+
   it("splits a cell holding two addresses, which the roster routinely does", () => {
     const parsed = parseRosterSheet(HEADER, [
       row(2, ["Mei", "", "mei@a.com, mei@b.com", "", "coauthor-major"]),

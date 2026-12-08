@@ -440,7 +440,7 @@ describe("defaultMemberSheet", () => {
   it("resolves the lab's own roster with nothing configured", () => {
     const source = defaultMemberSheet({});
     expect(source.spreadsheetId).toBe("1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68");
-    expect(source.tab).toBe("Full Slack Member List");
+    expect(source.tab).toBe("PeopleList");
   });
 
   it("takes the tab from the poller's range, which deployments already set", () => {
@@ -452,7 +452,7 @@ describe("defaultMemberSheet", () => {
     );
     // A bare range names no tab, so it must not be mistaken for one.
     expect(resolveMemberSheetConfig({ ADMINBOT_MEMBER_SHEET_RANGE: "A:Z" }).tab).toBe(
-      "Full Slack Member List",
+      "PeopleList",
     );
   });
 
@@ -471,8 +471,8 @@ describe("resolveMemberSheetConfig", () => {
   it("defaults to the gid of the lab's roster tab, not just its title", () => {
     expect(resolveMemberSheetConfig({})).toEqual({
       spreadsheetId: "1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68",
-      tab: "Full Slack Member List",
-      gid: 764749323,
+      tab: "PeopleList",
+      gid: 1516467851,
     });
   });
 
@@ -483,7 +483,7 @@ describe("resolveMemberSheetConfig", () => {
     });
     expect(config).toEqual({
       spreadsheetId: "1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68",
-      tab: "Full Slack Member List",
+      tab: "PeopleList",
       gid: 764749323,
     });
   });

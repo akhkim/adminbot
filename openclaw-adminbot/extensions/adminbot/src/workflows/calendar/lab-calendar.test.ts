@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { labCalendarEmbedUrl, resolveLabCalendar } from "./lab-calendar.js";
+import { labCalendarAddUrl, labCalendarEmbedUrl, resolveLabCalendar } from "./lab-calendar.js";
 
 describe("resolveLabCalendar", () => {
   // A box that configures nothing must still operate on the calendar the lab actually reads,
@@ -29,6 +29,14 @@ describe("resolveLabCalendar", () => {
     });
     expect(calendar.timezone).toBe("Etc/GMT+12");
     expect(calendar.embed_url).toContain("Etc%2FGMT%2B12");
+  });
+});
+
+describe("labCalendarAddUrl", () => {
+  it("names the calendar to add, escaped", () => {
+    expect(labCalendarAddUrl("jinesis.lab@gmail.com")).toBe(
+      "https://calendar.google.com/calendar/r?cid=jinesis.lab%40gmail.com",
+    );
   });
 });
 

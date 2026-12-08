@@ -77,7 +77,6 @@ import type { PaperAiTextCheck } from "../contracts/paper-integrity-checks.js";
 import type { AdminBotPaperSlotRecord } from "../contracts/paper-slots.js";
 import type { AdminBotPaperWeeklyUpdate } from "../contracts/paper-weekly-updates.js";
 import type { AdminBotPaperflowEvidenceRecord } from "../contracts/paperflow-stages.js";
-import type { AdminBotPaperMentorRun } from "../contracts/papermentor.js";
 import type { AdminBotRecLetterAttestation } from "../contracts/rec-letter-attestations.js";
 import type { AdminBotRecLetterFreezeIncident } from "../contracts/rec-letter-freezes.js";
 import type { ReferenceScan } from "../contracts/reference-scans.js";
@@ -87,6 +86,7 @@ import type {
 } from "../contracts/scheduled-member-changes.js";
 import type { AdminBotTabVisit } from "../contracts/tab-visits.js";
 import { MemberRenameBlockedError } from "../kernel/member-rename.js";
+import { countNudgeLedgerWrite } from "../kernel/run-metrics.js";
 import type {
   AdminBotLabMemberSummary,
   AdminBotListPage,
@@ -331,7 +331,6 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
   private readonly paperSlots = new Map<string, AdminBotPaperSlotRecord>();
   // Keyed `paperId\u0000stage`, matching the SQLite composite primary key.
   private readonly paperflowEvidence = new Map<string, AdminBotPaperflowEvidenceRecord>();
-  private readonly paperMentorRuns = new Map<string, AdminBotPaperMentorRun>();
   private readonly emailReviews = new Map<string, AdminBotEmailReviewItem>();
   private readonly resolvedEmailReviews = new Map<string, AdminBotResolvedEmailReviewItem>();
   // Keyed exactly as their SQLite primary keys are, so a re-save collapses onto the same row in
@@ -1120,7 +1119,9 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
   }
 
   saveNudgeLedgerEntry(record: AdminBotNudgeLedgerRecord): void {
-    this.nudgeLedger.set(`${record.domain}|${record.subject_id}|${record.member_id}`, record);
+    const key = `${record.domain}|${record.subject_id}|${record.member_id}`;
+    countNudgeLedgerWrite(this.nudgeLedger.get(key)?.nudge_count, record);
+    this.nudgeLedger.set(key, record);
   }
 
   listNudgeLedger(domain?: string): AdminBotNudgeLedgerRecord[] {
@@ -1230,28 +1231,6 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
       .toSorted(
         (left, right) =>
           left.paper_id.localeCompare(right.paper_id) || left.slot.localeCompare(right.slot),
-      );
-  }
-
-  savePaperMentorRun(record: AdminBotPaperMentorRun): void {
-    // First sighting wins, matching the sqlite store's ON CONFLICT DO NOTHING: the collector
-    // re-reads the same cached review until a newer one replaces it.
-    if (this.paperMentorRuns.has(record.id)) {
-      return;
-    }
-    this.paperMentorRuns.set(record.id, record);
-  }
-
-  getPaperMentorRun(id: string): AdminBotPaperMentorRun | undefined {
-    return this.paperMentorRuns.get(id);
-  }
-
-  listPaperMentorRuns(paperId?: string): AdminBotPaperMentorRun[] {
-    return [...this.paperMentorRuns.values()]
-      .filter((record) => paperId === undefined || record.paper_id === paperId)
-      .toSorted(
-        (left, right) =>
-          right.reviewed_at.localeCompare(left.reviewed_at) || left.id.localeCompare(right.id),
       );
   }
 
@@ -1686,6 +1665,12 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
 
   listAuditEvents(): AdminBotAuditEvent[] {
     return [...this.auditEvents];
+  }
+
+  listAuditEventsSince(type: string, fromIso: string): AdminBotAuditEvent[] {
+    return this.auditEvents
+      .filter((event) => event.type === type && event.timestamp >= fromIso)
+      .toSorted((left, right) => left.timestamp.localeCompare(right.timestamp));
   }
 
   pruneAuditEventsBefore(cutoffIso: string): number {

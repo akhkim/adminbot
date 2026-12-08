@@ -207,3 +207,21 @@ PeopleList shows it in a **Funding** section with two columns:
   are counted (`1 without an amount`) rather than read as zero. Currencies are never converted.
 
 Neither column feeds the `search` cell.
+
+## Private people workbook (December 4, 2026)
+
+The PI asked for the 1:1 Drive folder links to stay off the shared list. The shared `PeopleList` no longer has the
+`1:1 Drive folder` column (`PRIVATE_PEOPLE_FIELDS` in `adminbot-sheet-refresh.py`); the same run writes the full
+PeopleList, folder links included, to a separate private workbook. Google Sheets shares whole workbooks, not tabs, so
+a hidden or protected tab in the shared workbook would not keep the links private.
+
+The private write is its own batch after the shared tabs: a problem there is logged as
+`FAIL private people export` and recorded under `private_people` in the status file, and never undoes the shared
+export. Before writing, the run lists the private workbook's Drive permissions and refuses to write if anyone with
+the link or a whole domain can open it, including sharing inherited from its folder. It then checks the configured
+tab ID and title, writes with the same requests and views as the shared PeopleList, and compares an exact readback.
+
+Destination config keys: `private_people_spreadsheet_id` and `private_people_sheet_id` (tab titled `PeopleList`).
+Without them the run skips the private write. The AdminBot Google account needs edit access to the workbook; viewers
+are named people only. The workbook lives in a restricted subfolder of the Zhijing–Ayush 1:1 folder, because that
+folder itself is shared by link.

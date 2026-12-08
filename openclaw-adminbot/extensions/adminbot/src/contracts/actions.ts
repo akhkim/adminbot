@@ -39,6 +39,11 @@ export const adminBotActionTypes = [
   "calendar.cancel",
   "email.draft",
   "email.send",
+  // An answer inside an existing Gmail thread, sent from the view that shows the thread (the
+  // member page, an Email Review row). Its own type rather than `email.send` so the audit log says
+  // it was a reply, and so the connector can insist on the message it answers: the payload carries
+  // the Gmail message id and gog threads the mail with In-Reply-To and References.
+  "email.reply",
   // The onboarding guide for one person, sent through the same path the Onboarding tab uses.
   //
   // Its own type rather than `email.send` because sending it is not only sending: the path mints a
@@ -1004,7 +1009,8 @@ export const adminBotConfidentialMemberFields = [
  */
 export function adminBotMemberFieldVisibility(key: string): "lab" | "self" {
   return (adminBotConfidentialMemberFields as readonly string[]).includes(key) ||
-    (adminBotScheduleMemberFields as readonly string[]).includes(key)
+    (adminBotScheduleMemberFields as readonly string[]).includes(key) ||
+    (adminBotStaffOnlyMemberFields as readonly string[]).includes(key)
     ? "self"
     : "lab";
 }
@@ -1058,6 +1064,34 @@ export const adminBotInferredLocationMemberFields = [
   "device_located_at",
 ] as const;
 
+/**
+ * Record fields that are for the member and the admins, not for other members' sessions.
+ *
+ * None of these is something a member wrote for the lab to read: free-text admin `notes`, the
+ * other addresses and Slack accounts a merge folded in, the facts pulled from a CV scan, when
+ * somebody last signed in or used AdminBot, which machines they can reach, and the switches that
+ * govern their own access. The roster is read whole and a CLI token can page through all of it,
+ * so these are stripped from every other member's view. The AdminBot service keeps them: it is the
+ * one doing the work these fields exist for.
+ */
+export const adminBotStaffOnlyMemberFields = [
+  "notes",
+  "alternate_emails",
+  "alternate_slack_user_ids",
+  "former_member_ids",
+  "cv_snapshot",
+  "last_login_at",
+  "last_seen_at",
+  "compute_access",
+  "access_overrides",
+  "cli_role",
+  "receives_nudges",
+  "test_onboard_batch",
+  // The photo moderation verdict and the reviewer opt-out are about the person, for admins.
+  "profile_photo_review",
+  "reviewer_exempt",
+] as const;
+
 /** What a browser said about the location permission. See `AdminBotLabMember.location_permission`. */
 export const adminBotLocationPermissions = ["granted", "denied", "dismissed"] as const;
 export type AdminBotLocationPermission = (typeof adminBotLocationPermissions)[number];
@@ -1099,6 +1133,9 @@ export function redactConfidentialMemberFields<T extends { id?: string }>(
       delete copy[field];
     }
     for (const field of adminBotInferredLocationMemberFields) {
+      delete copy[field];
+    }
+    for (const field of adminBotStaffOnlyMemberFields) {
       delete copy[field];
     }
   }
@@ -1709,6 +1746,12 @@ export type AdminBotLabMemberInput = {
   arr_reviewer_qualified?: boolean | null;
   arr_review_capacity?: number | null;
   /**
+   * Languages the member is fluent enough to annotate data in, comma-joined from the closed
+   * ANNOTATION_LANGUAGE_OPTIONS list (contracts/member-profile-values.ts). Lab-visible: its point
+   * is that whoever is staffing an annotation job can find the people who read the language.
+   */
+  annotation_languages?: string;
+  /**
    * The Google Drive folder holding this member's one-on-one notes.
    *
    * A folder and never a document: the notes accumulate one file per meeting, so the stable thing
@@ -2119,6 +2162,15 @@ export type AdminBotSettingsInput = {
   venue_sources?: AdminBotVenueSource[];
 };
 
+/** One member's practice-mode switch. */
+export type AdminBotPracticeAccount = {
+  enabled: boolean;
+  /** Whether the member may switch practice off (and on) themselves. Admins can always. */
+  allow_self_toggle: boolean;
+  updated_at: string;
+  updated_by: string;
+};
+
 export type AdminBotSettings = {
   paper_escalation_business_days: number;
   cv_recency_window_months: number;
@@ -2165,6 +2217,11 @@ export type AdminBotSettings = {
    */
   reimbursement_dcs_email?: string;
   reimbursement_mpi_email?: string;
+  /**
+   * Members in practice mode, by member id (kernel/practice-mode.ts). Written only through the
+   * practice routes, never through PUT /settings, which keeps whatever is stored here.
+   */
+  practice_accounts?: Record<string, AdminBotPracticeAccount>;
   /**
    * The partner desks each recurring roster and paper report is mailed to.
    *
@@ -2808,6 +2865,9 @@ export type AdminBotAuditEvent = {
     | "proposal.removed"
     | "approval.recorded"
     | "execution.simulated"
+    // An account in practice mode reached the execute path: what the approved action would have
+    // sent is recorded and nothing is sent. Never followed by execution.executed for the same run.
+    | "execution.practice"
     | "execution.executed"
     | "execution.failed"
     | "execution.idempotent_replay"
@@ -2884,16 +2944,6 @@ export type AdminBotAuditEvent = {
     // One after-deadline pass that mailed at least one student, failed, or skipped somebody for
     // having no address on file. Quiet runs (off, nothing due) are not recorded.
     | "rec_letter_overdue.swept"
-    // One PaperMentor review, as the collector reported it. Recorded on every pass rather than
-    // only the first, so "when did we last hear from PaperMentor about this paper" has an answer
-    // even on the days it re-sent the review it sent yesterday. Counts only -- see the table.
-    | "papermentor.run_recorded"
-    // AdminBot asked the lab's Overleaf to review a paper at its review step, and what it said.
-    // One row per request, including the refusals, so a paper that is never reviewed has a trail.
-    | "papermentor.review_requested"
-    // The project a paper's share link resolved to, written onto the paper so the review that
-    // follows can find it. The row names the link it replaced, if any.
-    | "papermentor.project_linked"
     // A member uploaded a zip in the PaperMentor tab, and how its review ended. Counts only: the
     // comments are on an unpublished draft and stay in the files the member downloads.
     | "papermentor.upload_requested"
@@ -2935,6 +2985,11 @@ export type AdminBotAuditEvent = {
     // next pass reads to know which applied type changes it has already seen.
     | "onboarding_sweep.ran"
     | "members.disengagement_swept"
+    | "members.activeness_warned"
+    | "members.activeness_cleared"
+    | "members.activeness_paused"
+    | "members.activeness_restored"
+    | "members.activeness_review_requested"
     | "settings.updated"
     // What somebody thought of one surface. Carries the rating, never the comment -- a comment can
     // name a person, and the audit log is read by more people than the feedback table is.
@@ -3042,6 +3097,7 @@ export type AdminBotAuditEvent = {
     | "auth.api_token.revoked_all"
     | "auth.api_token.new_ip"
     | "auth.api_token.cli_login_started"
+    | "auth.api_token.cli_login_approved"
     | "auth.api_token.cli_login_denied"
     // Where members are. An observation is a fact about a person's whereabouts, and the answer to
     // the prompt is the only thing that turns one into a profile change, so both are recorded.
@@ -3088,7 +3144,12 @@ export type AdminBotAuditEvent = {
     // reason they could not be (no recipient configured, the Slack send refused). One row per
     // venue: `details` carries the venue, the paper ids and where the note went.
     | "outreach_ready.notified"
-    | "outreach_ready.skipped";
+    | "outreach_ready.skipped"
+    // Practice mode (kernel/practice-mode.ts). `blocked`: a write from an account in practice was
+    // stopped before its handler ran; `details` carries the would-be request, recipients and the
+    // checklist item it counts towards. `changed`: practice or self-toggle switched for a member.
+    | "practice.blocked"
+    | "practice.changed";
   timestamp: string;
   actor?: string;
   details?: Record<string, unknown>;

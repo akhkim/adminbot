@@ -219,7 +219,10 @@ describe("location sharing", () => {
       "location_sharing.enabled",
       "location_sharing.disabled",
     ]);
-    expect(JSON.stringify(audit)).not.toMatch(/48\.8|Paris/u);
+    // Timestamps are left out: a run at second 48.8xx would otherwise read as a latitude.
+    expect(JSON.stringify(audit.map(({ timestamp: _, ...event }) => event))).not.toMatch(
+      /48\.8|Paris/u,
+    );
   });
 
   it("validates coordinates and refuses a fix too vague to name a city", () => {

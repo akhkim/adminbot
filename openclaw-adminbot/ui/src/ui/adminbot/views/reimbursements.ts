@@ -7,6 +7,7 @@ import {
 } from "../../../../../extensions/adminbot/src/contracts/reimbursement-rules.js";
 import type {
   AdminBotReimbursementArtifact,
+  AdminBotReimbursementClaimantRoute,
   AdminBotReimbursementState,
 } from "../controllers/admin.ts";
 
@@ -20,8 +21,11 @@ export type AdminBotReimbursementProps = {
   onReset: () => void;
   /** Which finance office is paying. Nothing is prepared until this is answered. */
   onFunderChange: (funder: AdminBotReimbursementFunder) => void;
-  /** Mail the generated package to that office, reply-to the claimant. */
-  onSubmit: () => void;
+  /**
+   * Hand the package to AdminBot: queued for an admin to approve before it is mailed. A DCS claim
+   * passes whether the claimant is internal (Concur) or external (email package).
+   */
+  onSubmit: (route?: AdminBotReimbursementClaimantRoute) => void;
 };
 
 function submitMessage(event: Event, props: AdminBotReimbursementProps): void {
@@ -228,57 +232,90 @@ function renderComplianceWarning(funder: AdminBotReimbursementFunder | undefined
                 >
               </li>
               <li>
-                Email
+                Internal claimants (on UofT payroll) file in Concur and email
                 <a href="mailto:gizelda.pereira@utoronto.ca">gizelda.pereira@utoronto.ca</a>
-                both completed forms and the receipts.
+                the report reference. External claimants email her both completed forms and the
+                receipts.
               </li>
-            </ol>`}
+              <li>Personal card or bank statements are not routinely needed.</li>
+            </ol>
+            <p class="adminbot-reimbursement-warning__lede">${NOT_FINANCE_APPROVAL}</p>`}
     </details>
   `;
 }
 
 /**
- * Send the package to the funder's office.
+ * Hand the package to AdminBot.
  *
  * Only once forms exist, which means only once every blocker cleared -- generation refuses
  * otherwise, so there is no state in which this button appears over an unchecked claim.
  *
- * Says where it is going and who it will come back to before it is pressed. This mails an external
- * finance office under the lab's name, and a send button that does not name its recipient is one
- * people press without knowing what they just did.
+ * Nothing is mailed on the click: the service queues the email for an admin to approve, and the
+ * copy says so, along with where it will go. For DCS the UofT guide splits claimants: internal
+ * ones (on UofT payroll) file in Concur, external ones email the package. The email domain does
+ * not decide it, so the claimant picks, and the copy points them at the finance contact if unsure.
  */
 function renderSubmit(props: AdminBotReimbursementProps) {
   const state = props.state;
   if (!state.artifacts.length || !state.funder) {
     return nothing;
   }
+  if (state.submission?.status === "use_concur") {
+    return html`<div class="adminbot-reimbursement-sent" data-testid="reimbursement-concur">
+      <p>File this claim in Concur; AdminBot has not emailed anything.</p>
+      <pre class="adminbot-reimbursement-sent__steps">${state.submission.instructions}</pre>
+    </div>`;
+  }
   if (state.submission) {
     return html`<p class="adminbot-reimbursement-sent" data-testid="reimbursement-sent">
-      Sent to ${state.submission.to}. Replies go to ${state.submission.reply_to}.
+      Queued for an admin to approve. Once approved it goes to ${state.submission.to}, and replies
+      go to ${state.submission.reply_to}. ${NOT_FINANCE_APPROVAL}
     </p>`;
   }
   const office = state.funder === "MPI-IS" ? "the MPI IS secretariat" : "the DCS finance office";
+  const button = (label: string, route?: AdminBotReimbursementClaimantRoute) => html`<button
+    class="btn btn--sm primary"
+    type="button"
+    ?disabled=${state.busy}
+    data-testid=${route ? `reimbursement-submit-${route}` : "reimbursement-submit"}
+    @click=${() => props.onSubmit(route)}
+  >
+    ${state.busy ? "Sending…" : label}
+  </button>`;
+  if (state.funder === "DCS") {
+    return html`
+      <div class="adminbot-reimbursement-submit">
+        <p class="adminbot-reimbursement-submit__ask">
+          Are you claiming as a UofT internal or external claimant?
+        </p>
+        ${button("I'm internal: show the Concur steps", "internal")}
+        ${button(`I'm external: send to ${office}`, "external")}
+        <small class="muted">
+          Internal means on UofT payroll; your email domain alone does not decide it. If unsure, ask
+          the DCS finance contact. External packages wait for an admin to approve before they are
+          sent. ${NOT_FINANCE_APPROVAL}
+        </small>
+      </div>
+    `;
+  }
   return html`
     <div class="adminbot-reimbursement-submit">
-      <button
-        class="btn btn--sm primary"
-        type="button"
-        ?disabled=${state.busy}
-        data-testid="reimbursement-submit"
-        @click=${props.onSubmit}
-      >
-        ${state.busy ? "Sending…" : `Email ${office}`}
-      </button>
-      <small class="muted">Sent from AdminBot with the forms attached; replies come to you.</small>
+      ${button(`Send to ${office}`)}
+      <small class="muted">
+        An admin approves it before AdminBot emails the forms; replies come to you.
+        ${NOT_FINANCE_APPROVAL}
+      </small>
     </div>
   `;
 }
 
+const NOT_FINANCE_APPROVAL = "AdminBot's check is not finance approval.";
+
 /**
  * Which finance office is paying, asked before anything else.
  *
- * First on the page and not defaulted, because R0.1 makes it a blocker in its own right and R0.2
- * says the two rulesets are not interchangeable -- they disagree on at least one requirement, so
+ * First on the page and not defaulted, because R0.1 makes it a blocker in its own right and the
+ * two rulesets are not interchangeable -- they disagree on at least one requirement, so
  * picking the wrong one does not produce a nearly-right package, it produces the other office's
  * package. Locked once the conversation has started: switching funder mid-claim would re-check
  * the same evidence against a different ruleset without re-asking for what the new one needs.

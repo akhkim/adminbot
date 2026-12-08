@@ -12,6 +12,9 @@ import {
   validTimeZone,
   formatTalkLatex,
   outcomeLabelChange,
+  calendarEditorAddresses,
+  ERROR_REPORT_ACK,
+  errorReportAlert,
   resolveEmailAutomationSlackAccount,
   StateStore,
   type EmailMessage,
@@ -64,6 +67,79 @@ afterAll(() => {
 });
 
 describe("adminbot email automation", () => {
+  describe("personal-calendar editors", () => {
+    const acl = {
+      rules: [
+        { role: "owner", scope: { type: "user", value: "abc123@group.calendar.google.com" } },
+        { role: "owner", scope: { type: "user", value: "PI@example.edu" } },
+        { role: "writer", scope: { type: "user", value: "secretary@example.com" } },
+        { role: "writer", scope: { type: "user", value: "bot@example.com" } },
+        { role: "reader", scope: { type: "user", value: "reader@example.com" } },
+        { role: "writer", scope: { type: "domain", value: "example.org" } },
+      ],
+    };
+
+    it("are the owners and writers, minus the bot and the calendar's own id", () => {
+      expect([...calendarEditorAddresses(acl, "bot@example.com")].sort()).toEqual([
+        "pi@example.edu",
+        "secretary@example.com",
+      ]);
+      expect(calendarEditorAddresses(undefined).size).toBe(0);
+    });
+
+    it("may ask for a calendar event, handled without review even at low confidence", () => {
+      const editors = calendarEditorAddresses(acl, "bot@example.com");
+      const request = classification({ category: "calendar_event", confidence: 0.4 });
+      expect(
+        authorizeClassification(message({ from: "secretary@example.com" }), request, undefined, editors)
+          .category,
+      ).toBe("calendar_event");
+      expect(
+        resolveCalendarTarget("secretary@example.com", "personal", editors),
+      ).toBe("personal");
+    });
+
+    it("get nothing beyond calendar events", () => {
+      const editors = calendarEditorAddresses(acl, "bot@example.com");
+      for (const category of ["reimbursement", "talk_entry", "onboarding_instruction"] as const) {
+        expect(
+          authorizeClassification(
+            message({ from: "secretary@example.com" }),
+            classification({ category, confidence: 0.99 }),
+            undefined,
+            editors,
+          ).category,
+          category,
+        ).toBe("unknown");
+      }
+      // And somebody who is not an editor is still held, as before.
+      expect(
+        authorizeClassification(
+          message({ from: "reader@example.com" }),
+          classification({ category: "calendar_event", confidence: 0.99 }),
+          undefined,
+          editors,
+        ).category,
+      ).toBe("unknown");
+    });
+
+    it("are read with a calendar ACL listing, which the no-delete guard allows", () => {
+      expect(calendarCommandRefusal(["calendar", "acl", "abc@group.calendar.google.com", "--json"])).toBeUndefined();
+      expect(calendarCommandRefusal(["calendar", "acl", "delete", "abc"])).toBeDefined();
+      expect(calendarCommandRefusal(["calendar", "delete", "abc@group.calendar.google.com"])).toBeDefined();
+    });
+  });
+
+  it("files a handled calendar request under its own label, out of the inbox", () => {
+    const change = outcomeLabelChange("calendar_completed");
+    expect(change.add).toEqual(["AdminBot/Calendar Handled"]);
+    expect(change.remove).toEqual(
+      expect.arrayContaining(["AdminBot/Handled", "AdminBot/Needs Review", "AdminBot/Error", "INBOX"]),
+    );
+    // And the ordinary handled label clears the calendar one, so a message never carries both.
+    expect(outcomeLabelChange("completed").remove).toContain("AdminBot/Calendar Handled");
+  });
+
   // The thread is the identifier, not the address. These threads are ones AdminBot opened with one
   // candidate, so a reply on one is that candidate's -- and holding it for review because they
   // replied from Gmail, or from the new university account the thread is about, was most of what
@@ -360,6 +436,85 @@ describe("adminbot email automation", () => {
     ).toBe(
       "\\item \\cvtalk{Emergent AI Safety Risks in Multi-Agent LLMs}{(Upcoming) Invited Keynote at the Cooperative AI Foundation Summer School 2026, Toronto, Canada}{2026/8/3-4}",
     );
+  });
+
+  // A "something broke" email used to land in the review queue with no alert, so a problem
+  // report from Zhijing's assistant reached nobody. Now it reaches the maintainer at once.
+  describe("problem reports", () => {
+    const editors = new Set(["assistant@example.com"]);
+    const report = classification({
+      category: "error_report",
+      confidence: 0.55,
+      reason: "says the flight was added at the wrong time",
+    });
+
+    it("are taken from lab addresses and calendar editors, however sure the model was", () => {
+      for (const from of ["pi@example.edu", "ops@example.com", "assistant@example.com"]) {
+        expect(
+          authorizeClassification(message({ from }), report, undefined, editors).category,
+          from,
+        ).toBe("error_report");
+      }
+    });
+
+    it("stay in the review queue when a stranger sends them", () => {
+      expect(
+        authorizeClassification(
+          message({ from: "stranger@example.com" }),
+          classification({ category: "error_report", confidence: 0.99 }),
+          undefined,
+          editors,
+        ).category,
+      ).toBe("unknown");
+    });
+
+    it("give a calendar editor nothing beyond the report itself", () => {
+      expect(
+        authorizeClassification(
+          message({ from: "assistant@example.com" }),
+          classification({ category: "talk_entry", confidence: 0.99 }),
+          undefined,
+          editors,
+        ).category,
+      ).toBe("unknown");
+    });
+
+    it("carry the reporter's own words, the thread link and when it arrived", () => {
+      const alert = errorReportAlert(
+        message({
+          from: "assistant@example.com",
+          fromName: "Jazmin Diaz",
+          subject: "Flight shows the wrong time",
+          body: "The Zurich flight is on the calendar at 3am.",
+          threadId: "thread-42",
+          internalDate: String(Date.UTC(2026, 11, 2, 15, 0)),
+        }),
+        "wrong calendar time",
+      );
+      expect(alert.subject).toBe("[AdminBot problem report] Flight shows the wrong time");
+      expect(alert.body).toContain("Jazmin Diaz <assistant@example.com> reported a problem");
+      expect(alert.body).toContain("The Zurich flight is on the calendar at 3am.");
+      expect(alert.body).toContain("https://mail.google.com/mail/u/0/#all/thread-42");
+      expect(alert.body).toContain("2026-12-02T15:00:00.000Z");
+      expect(alert.body).toContain("wrong calendar time");
+    });
+
+    it("cut a very long report and survive an empty one or a bad date", () => {
+      const long = errorReportAlert(message({ body: "x".repeat(10_000) }), "r");
+      expect(long.body).toContain("[... cut; the rest is in the thread]");
+      expect(long.body.length).toBeLessThan(5_000);
+      const empty = errorReportAlert(
+        message({ body: "  ", subject: "", internalDate: "not-a-date" }),
+        "r",
+      );
+      expect(empty.subject).toBe("[AdminBot problem report] (no subject)");
+      expect(empty.body).toContain("(empty body)");
+      expect(empty.body).toContain("Received: unknown");
+    });
+
+    it("tell the reporter it reached a person", () => {
+      expect(ERROR_REPORT_ACK).toMatch(/maintainer/);
+    });
   });
 
   describe("outcomeLabelChange", () => {

@@ -17,6 +17,7 @@
 @import "./styles/events.css";
 @import "./styles/meetings.css";
 @import "./styles/email-review.css";
+@import "./styles/conversations.css";
 @import "./styles/paper-grid.css";
 @import "./styles/paper-legacy.css";
 @import "./styles/paper-slots.css";
@@ -25,6 +26,7 @@
 @import "./styles/toast.css";
 @import "./styles/loading.css";
 @import "./styles/usage.css";
+@import "./styles/practice.css";
 @import "@create-markdown/preview/themes/system.css";
 
 .cm-preview {

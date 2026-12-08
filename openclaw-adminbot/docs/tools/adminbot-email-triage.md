@@ -29,6 +29,16 @@ administrator and decision time and, for PaperFlow evidence, the paper and stage
 It is an inspection surface rather than an undo button: reversing a stage close is a separate paper
 decision, while the original Gmail thread remains linked from every history row.
 
+## Problem reports reach the maintainer
+
+An email saying AdminBot is broken (a wrong calendar time, an error message, a page that will not
+load) is classified `error_report`. When it comes from a configured sender or a personal-calendar
+editor (Zhijing's assistant, the secretary account), the same pass copies it to
+`ADMINBOT_ERROR_REPORT_EMAILS` (default: the first `ADMINBOT_CONTACT_EMAILS` address) and replies to
+the reporter that the maintainer has it. The alert quotes the reporter's own words, links the
+thread and gives the arrival time; it is not drafted by the model. A problem report from anybody
+else stays in the review queue, so strangers cannot use the alert to fill the maintainer's inbox.
+
 ## Calendar requests from the lab's own addresses
 
 The configured senders — `ADMINBOT_ONBOARDING_SENDERS` plus `ADMINBOT_CONTACT_EMAILS` — are taken

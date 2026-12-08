@@ -1817,6 +1817,19 @@ describe("AdminBotService", () => {
 
     const updated = unwrap(service.updateOwnProfile("self-edit", { role: "Industry Researcher" }));
     expect(updated.role).toBe("Industry Researcher");
+
+    // Annotation languages are the member's own answer, over a closed list.
+    expect(
+      unwrap(service.updateOwnProfile("self-edit", { annotation_languages: "English, Hindi" }))
+        .annotation_languages,
+    ).toBe("English, Hindi");
+    expect(
+      service.updateOwnProfile("self-edit", { annotation_languages: "English, Elvish" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      unwrap(service.updateOwnProfile("self-edit", { annotation_languages: "" }))
+        .annotation_languages,
+    ).toBe("");
     expect(updated.privilege_level).toBe("member");
 
     for (const governed of [
@@ -2689,7 +2702,10 @@ describe("AdminBotService", () => {
 
   it("accepts board-linked milestones, refreshes their copy and rejects unknown ids", () => {
     const service = new AdminBotService();
-    const deadline = DEADLINE_VENUES.find((entry) => entry.link)!;
+    // An exact-time row: a date-only row is labelled "(time unknown)", so the copy would differ.
+    const deadline = DEADLINE_VENUES.find(
+      (entry) => entry.link && entry.deadline_time_precision !== "date_only",
+    )!;
     unwrap(
       service.upsertLabMember({
         receives_nudges: true,

@@ -139,7 +139,7 @@ export async function sendAdminBotMemberNudge(host: AdminBotHost): Promise<void>
             ? "Your session no longer has admin access — sign in again and retry."
             : result.kind === "rate-limited"
               ? "Too many attempts. Wait a moment and try again."
-              : "Couldn't send this nudge. Check the values and try again.";
+              : (result.message ?? "Couldn't send this nudge. Check the values and try again.");
       host.adminBotNotice = { kind: "error", text };
       return;
     }

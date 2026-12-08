@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import {
+  ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS,
   emptyReimbursementEvidence,
   type AdminBotReimbursementCheck,
   type AdminBotReimbursementEvidence,
@@ -391,11 +392,13 @@ evidence fields (all optional booleans unless noted):
     (cellphones, passport/NEXUS fees, fines, personal insurance, entertainment, memberships,
     family travel, reward-point airfare, unapproved premium fare, non-business stopovers).
   Triggers -- set true when the claim contains this kind of expense:
-    claims_accommodation, claims_air_or_rail, claims_meals_or_hospitality, claims_per_diem,
+    claims_accommodation, claims_air_or_rail, claims_airfare (air specifically, false for rail
+    only), claims_meals_or_hospitality, claims_per_diem,
     claims_registration, claims_group_meal, mixed_personal_business, has_legs_away_from_home,
     trip_extends_beyond_event, premium_cabin, accommodation_booked_for_others,
     accommodation_shared, evidence_by_link, split_funding, grant_restricted,
-    uses_missing_receipt_form, has_non_eur_amounts
+    uses_missing_receipt_form, has_non_eur_amounts, claims_local_transport (taxi, rideshare,
+    transit), payment_by_wire, lab_group_lodging_arranged, separate_lodging_claimed
   Evidence -- set true when you have seen it:
     form_signed, accommodation_folio_attached (the hotel's own itemised check-out folio, not a
     booking confirmation), travel_occurred_evidence, business_purpose_per_item,
@@ -403,14 +406,17 @@ evidence fields (all optional booleans unless noted):
     personally_incurred, links_verified_logged_out, receipts_ordered,
     business_portion_quote_at_booking, quote_and_invoice_comparable, purpose_per_leg,
     no_personal_day_claims, approver_notified_before_booking, premium_pre_authorised,
-    booked_14_days_ahead, accommodation_payer_seniority_ok, airfare_self_purchased,
+    booked_14_days_ahead, accommodation_payer_seniority_ok (nobody junior paid a more senior
+    member's room), shared_accommodation_on_senior_card, airfare_self_purchased,
     group_meal_paid_by_senior, dcs_forms_complete, old_transaction_justification,
     payment_address_confirmed, registration_confirmation_and_payment, missing_receipt_form_signed,
     split_funding_declared, institutional_email, finance_contact_available, grant_category_open,
     private_address_matches_bank, reason_for_refund_stated, all_amounts_in_eur,
     oanda_conversions_attached, card_statement_attached, receipts_attached_as_files,
     totals_within_cap, director_email_forwarded, supervisor_justification_attached,
-    guest_signature_and_date, director_approved_before_trip
+    guest_signature_and_date, director_approved_before_trip, transport_locations_given (pickup and
+    drop-off for every local transport line), wire_form_payee_bank_only (only Payee and Bank
+    sections filled, account accepts the currency)
   trip_end_date: ISO date the trip ended.
   director_cap_amount: number, only when a maximum refund was approved.
 
@@ -509,6 +515,7 @@ function reimbursementSchema(): Record<string, unknown> {
       trip_title: nullableString,
       trip_dates: nullableString,
       trip_location: nullableString,
+      evidence: evidenceSchema(nullableString),
       expenses: {
         type: "array",
         items: {
@@ -576,6 +583,51 @@ function reimbursementSchema(): Record<string, unknown> {
       "trip_dates",
       "trip_location",
       "expenses",
+      "evidence",
+    ],
+  };
+}
+
+/**
+ * What the model can tell the checker. Strict mode needs every key listed and required, so each
+ * flag is nullable: null means "not established", which the checker treats the same as absent.
+ * Without this block the strict schema would drop the evidence the prompt asks for, and every
+ * evidence-based blocker would fail no matter what the claimant uploaded.
+ */
+function evidenceSchema(nullableString: Record<string, unknown>): Record<string, unknown> {
+  const nullableBoolean = { anyOf: [{ type: "boolean" }, { type: "null" }] };
+  const flags = Object.fromEntries(
+    ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS.map((flag) => [flag, nullableBoolean]),
+  );
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      ...flags,
+      trip_end_date: nullableString,
+      director_cap_amount: { anyOf: [{ type: "number", minimum: 0 }, { type: "null" }] },
+      non_reimbursable_items: { type: "array", items: { type: "string" } },
+      amounts: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            label: { type: "string" },
+            date: nullableString,
+            reconciled: { type: "boolean" },
+            note: nullableString,
+          },
+          required: ["label", "date", "reconciled", "note"],
+        },
+      },
+    },
+    required: [
+      ...ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS,
+      "trip_end_date",
+      "director_cap_amount",
+      "non_reimbursable_items",
+      "amounts",
     ],
   };
 }
@@ -741,13 +793,18 @@ export function evidenceFromDraft(draft: Record<string, unknown>): AdminBotReimb
       ? { funder: draft.funder as AdminBotReimbursementFunder }
       : {}),
   };
-  for (const [key, value] of Object.entries(raw)) {
-    if (key === "amounts" || key === "non_reimbursable_items") {
-      continue;
+  // Copy only known keys with the right type. Null (the model's "not established") is skipped, so
+  // the checker sees the flag as absent and fails closed.
+  for (const flag of ADMINBOT_REIMBURSEMENT_EVIDENCE_FLAGS) {
+    if (typeof raw[flag] === "boolean") {
+      evidence[flag] = raw[flag];
     }
-    if (typeof value === "boolean" || typeof value === "number" || typeof value === "string") {
-      (evidence as Record<string, unknown>)[key] = value;
-    }
+  }
+  if (typeof raw.trip_end_date === "string") {
+    evidence.trip_end_date = raw.trip_end_date;
+  }
+  if (typeof raw.director_cap_amount === "number") {
+    evidence.director_cap_amount = raw.director_cap_amount;
   }
   evidence.amounts = Array.isArray(raw.amounts)
     ? raw.amounts.flatMap((entry) => {

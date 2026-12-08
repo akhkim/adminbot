@@ -21,7 +21,7 @@ adminbot_load_cron_env "mandatory fields reminder" || exit 1
 PORT="${ADMINBOT_PORT:-8765}"
 
 response="$(
-  curl --silent --show-error --max-time 60 \
+  curl --silent --show-error --max-time 600 \
     --write-out '\n%{http_code}' \
     -X POST \
     -H "Authorization: Bearer ${ADMINBOT_SERVICE_TOKEN}" \
