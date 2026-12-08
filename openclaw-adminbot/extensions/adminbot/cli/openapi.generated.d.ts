@@ -1284,6 +1284,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/email/threads": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /email/threads */
+    get: operations["get-email-threads"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/email/threads/reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /email/threads/reply */
+    post: operations["post-email-threads-reply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/events": {
     parameters: {
       query?: never;
@@ -1347,6 +1381,74 @@ export interface paths {
     put?: never;
     /** POST /feedback */
     post: operations["post-feedback"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/apply */
+    post: operations["post-field-updates-apply"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/cancel */
+    post: operations["post-field-updates-cancel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/plan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/plan */
+    post: operations["post-field-updates-plan"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/field-updates/slack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /field-updates/slack */
+    post: operations["post-field-updates-slack"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1851,6 +1953,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/lab/members/{members_id}/practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /lab/members/{members_id}/practice */
+    put: operations["put-lab-members-by-members-id-practice"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/lab/members/{members_id}/recent-edits": {
     parameters: {
       query?: never;
@@ -2101,6 +2220,23 @@ export interface paths {
     put?: never;
     /** POST /lab/members/without-email/purge */
     post: operations["post-lab-members-without-email-purge"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lab/practice-accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lab/practice-accounts */
+    get: operations["get-lab-practice-accounts"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -2523,6 +2659,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/me/practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /me/practice */
+    get: operations["get-me-practice"];
+    /** PUT /me/practice */
+    put: operations["put-me-practice"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/meetings": {
     parameters: {
       query?: never;
@@ -2708,6 +2862,40 @@ export interface paths {
     put?: never;
     /** POST /members/active-channels/sync */
     post: operations["post-members-active-channels-sync"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/members/activeness/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/activeness/restore */
+    post: operations["post-members-activeness-restore"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/members/activeness/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/activeness/run */
+    post: operations["post-members-activeness-run"];
     delete?: never;
     options?: never;
     head?: never;
@@ -4338,41 +4526,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/papers/papermentor/reviews/run": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** POST /papers/papermentor/reviews/run */
-    post: operations["post-papers-papermentor-reviews-run"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/papers/papermentor/runs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** GET /papers/papermentor/runs */
-    get: operations["get-papers-papermentor-runs"];
-    put?: never;
-    /** POST /papers/papermentor/runs */
-    post: operations["post-papers-papermentor-runs"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/papers/pi-review": {
     parameters: {
       query?: never;
@@ -4936,6 +5089,247 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/reimbursement-claims": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-claims */
+    get: operations["get-reimbursement-claims"];
+    put?: never;
+    /** POST /reimbursement-claims */
+    post: operations["post-reimbursement-claims"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-claims/{reimbursement_claims_id} */
+    get: operations["get-reimbursement-claims-by-reimbursement-claims-id"];
+    /** PUT /reimbursement-claims/{reimbursement_claims_id} */
+    put: operations["put-reimbursement-claims-by-reimbursement-claims-id"];
+    post?: never;
+    /** DELETE /reimbursement-claims/{reimbursement_claims_id} */
+    delete: operations["delete-reimbursement-claims-by-reimbursement-claims-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/decision */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-decision"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/draft-opened": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/draft-opened */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-draft-opened"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-claims/{reimbursement_claims_id}/submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-claims/{reimbursement_claims_id}/submit */
+    post: operations["post-reimbursement-claims-by-reimbursement-claims-id-submit"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-library */
+    get: operations["get-reimbursement-library"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/config": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /reimbursement-library/config */
+    put: operations["put-reimbursement-library-config"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/examples": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-library/examples */
+    post: operations["post-reimbursement-library-examples"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/examples/{examples_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /reimbursement-library/examples/{examples_id} */
+    delete: operations["delete-reimbursement-library-examples-by-examples-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/examples/{examples_id}/file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-library/examples/{examples_id}/file */
+    get: operations["get-reimbursement-library-examples-by-examples-id-file"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/return-reasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /reimbursement-library/return-reasons */
+    post: operations["post-reimbursement-library-return-reasons"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-library/return-reasons/{return_reasons_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /reimbursement-library/return-reasons/{return_reasons_id} */
+    delete: operations["delete-reimbursement-library-return-reasons-by-return-reasons-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/reimbursement-usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /reimbursement-usage */
+    get: operations["get-reimbursement-usage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/reimbursements/converse": {
     parameters: {
       query?: never;
@@ -5068,6 +5462,40 @@ export interface paths {
     get: operations["get-slack-channels"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/slack/conversations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /slack/conversations */
+    get: operations["get-slack-conversations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/slack/conversations/reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /slack/conversations/reply */
+    post: operations["post-slack-conversations-reply"];
     delete?: never;
     options?: never;
     head?: never;
@@ -5256,6 +5684,74 @@ export interface paths {
     };
     /** GET /ui/tab-visits/rows */
     get: operations["get-ui-tab-visits-rows"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/usage/adoption": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /usage/adoption */
+    get: operations["get-usage-adoption"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/usage/automation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /usage/automation */
+    get: operations["get-usage-automation"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/usage/requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /usage/requests */
+    get: operations["get-usage-requests"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/usage/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /usage/summary */
+    get: operations["get-usage-summary"];
     put?: never;
     post?: never;
     delete?: never;
@@ -5512,6 +6008,7 @@ export interface components {
         | "calendar.cancel"
         | "email.draft"
         | "email.send"
+        | "email.reply"
         | "onboarding.send_guide"
         | "lab_member.enroll"
         | "dcs_roster.add_row"
@@ -5616,6 +6113,7 @@ export interface components {
         | "proposal.removed"
         | "approval.recorded"
         | "execution.simulated"
+        | "execution.practice"
         | "execution.executed"
         | "execution.failed"
         | "execution.idempotent_replay"
@@ -5667,9 +6165,6 @@ export interface components {
         | "rec_letter_reminders.swept"
         | "professor_digest.swept"
         | "rec_letter_overdue.swept"
-        | "papermentor.run_recorded"
-        | "papermentor.review_requested"
-        | "papermentor.project_linked"
         | "papermentor.upload_requested"
         | "papermentor.upload_finished"
         | "paper_evidence.verified"
@@ -5689,6 +6184,11 @@ export interface components {
         | "onboarding.guide_sent"
         | "onboarding_sweep.ran"
         | "members.disengagement_swept"
+        | "members.activeness_warned"
+        | "members.activeness_cleared"
+        | "members.activeness_paused"
+        | "members.activeness_restored"
+        | "members.activeness_review_requested"
         | "settings.updated"
         | "feedback.recorded"
         | "auth.login_succeeded"
@@ -5778,6 +6278,7 @@ export interface components {
         | "auth.api_token.revoked_all"
         | "auth.api_token.new_ip"
         | "auth.api_token.cli_login_started"
+        | "auth.api_token.cli_login_approved"
         | "auth.api_token.cli_login_denied"
         | "member.slack_stopped"
         | "member.slack_started"
@@ -5805,7 +6306,9 @@ export interface components {
         | "acceptance_sheet.rows_added"
         | "acceptance_sheet.failed"
         | "outreach_ready.notified"
-        | "outreach_ready.skipped";
+        | "outreach_ready.skipped"
+        | "practice.blocked"
+        | "practice.changed";
       timestamp: string;
       actor?: string;
       details?: {
@@ -5937,6 +6440,7 @@ export interface components {
       intake_form_unavailable?: boolean;
       arr_reviewer_qualified?: null | false | true;
       arr_review_capacity?: null | number;
+      annotation_languages?: string;
       one_on_one_folder_url?: string;
       linkedin_url?: string;
       linkedin_urn?: string;
@@ -6006,7 +6510,7 @@ export interface components {
       cv_snapshot?: components["schemas"]["AdminBotCvSnapshot"];
       availability_updated_at?: string;
       /** @enum {string} */
-      privilege_level: "member" | "admin" | "external_collaborator" | "trial";
+      privilege_level: "member" | "admin" | "external_collaborator" | "trial" | "maintainer";
       access: components["schemas"]["AdminBotAccessGrant"][];
       onboarding?: components["schemas"]["AdminBotMemberOnboarding"];
       field_provenance?: {
@@ -6569,6 +7073,29 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    MailMessage: {
+      id: string;
+      thread_id: string;
+      from: string;
+      to: string[];
+      cc: string[];
+      subject: string;
+      date: string;
+      body: string;
+      from_us: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    PlannedReply: {
+      to: string;
+      subject: string;
+      reply_to_message_id: string;
+      thread_id: string;
+      member_id?: string;
+      email_review_id?: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotEventsOverview: {
       today: string;
       viewer_location?: {
@@ -6658,6 +7185,21 @@ export interface components {
       average: number;
       histogram: number[];
       latest_comment?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    FieldDiffRow: {
+      field: string;
+      label: string;
+      before: string;
+      after: string;
+      confidential: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    SubjectCandidate: {
+      id: string;
+      label: string;
     } & {
       [key: string]: unknown;
     };
@@ -6796,6 +7338,7 @@ export interface components {
       intake_form_unavailable?: boolean;
       arr_reviewer_qualified?: null | false | true;
       arr_review_capacity?: null | number;
+      annotation_languages?: string;
       one_on_one_folder_url?: string;
       linkedin_url?: string;
       linkedin_urn?: string;
@@ -6865,7 +7408,7 @@ export interface components {
       cv_snapshot?: components["schemas"]["AdminBotCvSnapshot"];
       availability_updated_at?: string;
       /** @enum {string} */
-      privilege_level: "member" | "admin" | "external_collaborator" | "trial";
+      privilege_level: "member" | "admin" | "external_collaborator" | "trial" | "maintainer";
       access: components["schemas"]["AdminBotAccessGrant"][];
       onboarding?: components["schemas"]["AdminBotMemberOnboarding"];
       field_provenance?: {
@@ -6879,7 +7422,7 @@ export interface components {
     };
     AdminBotLabMemberSummary: {
       /** @enum {string} */
-      privilege_level: "member" | "admin" | "external_collaborator" | "trial";
+      privilege_level: "member" | "admin" | "external_collaborator" | "trial" | "maintainer";
       id: string;
       name: string;
       preferred_name?: string;
@@ -6943,6 +7486,7 @@ export interface components {
       intake_form_unavailable?: boolean;
       arr_reviewer_qualified?: null | false | true;
       arr_review_capacity?: null | number;
+      annotation_languages?: string;
       one_on_one_folder_url?: string;
       linkedin_url?: string;
       linkedin_urn?: string;
@@ -7026,6 +7570,144 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AdminBotLabMemberInput: {
+      id: string;
+      name: string;
+      preferred_name?: string;
+      member_type?: string;
+      test_onboard_batch?: number;
+      receives_nudges?: boolean;
+      meetup_intros?: {
+        events?: boolean;
+        city?: boolean;
+        snoozed_until?: string;
+      } & {
+        [key: string]: unknown;
+      };
+      do_not_contact?: boolean;
+      slack_stop_at?: string;
+      email?: string;
+      calendar_email?: string;
+      slack_user_id?: string;
+      merch_requests?: string;
+      next_position?: string;
+      personal_circumstances?: string;
+      slack_messages_7d?: number;
+      slack_activity_checked_at?: string;
+      slack_deactivated_at?: string;
+      /** @enum {string} */
+      privilege_level?: "member" | "admin" | "external_collaborator" | "trial" | "maintainer";
+      /** @enum {string} */
+      collaborator_subgroup?:
+        | "interviewee"
+        | "slightly_better_than_emails"
+        | "acquaintance"
+        | "alumni"
+        | "own_pace_advisee"
+        | "coauthor_minor"
+        | "coauthor_major"
+        | "coauthor_discussant_designer"
+        | "disappearing_coauthor"
+        | "external_prof"
+        | "benefit_partner"
+        | "benefit_direct_relative";
+      /** @enum {string} */
+      cli_role?: "power_user" | "default";
+      access_overrides?: components["schemas"]["AdminBotAccessGrant"][];
+      notes?: string;
+      role?: string;
+      /** @enum {string} */
+      status?: "alumni" | "active" | "part_time" | "on_leave" | "external";
+      research_branch?: string;
+      research_topics?: string[];
+      elevator_pitch?: string;
+      projects?: string[];
+      hours_per_week?: number;
+      location?: string;
+      current_city?: string;
+      city_channel_invited_at?: string;
+      city_channels_invited?: string[];
+      affiliation?: string;
+      timezone?: string;
+      personal_website?: string;
+      openreview_id?: string;
+      cv_url?: string;
+      intake_form_url?: string;
+      intake_form_unavailable?: boolean;
+      arr_reviewer_qualified?: null | false | true;
+      arr_review_capacity?: null | number;
+      annotation_languages?: string;
+      one_on_one_folder_url?: string;
+      linkedin_url?: string;
+      linkedin_urn?: string;
+      twitter_url?: string;
+      twitter_followers?: number;
+      linkedin_followers?: number;
+      github_url?: string;
+      scholar_url?: string;
+      acl_anthology_url?: string;
+      reviewer_exempt?: boolean;
+      joined_month?: string;
+      graduated_month?: string;
+      birthday?: string;
+      whatsapp?: string;
+      correspondence_email?: string;
+      dcs_username?: string;
+      former_member_ids?: string[];
+      alternate_emails?: string[];
+      alternate_slack_user_ids?: string[];
+      at_uoft?: boolean;
+      compute_access?: string[];
+      /** @enum {string} */
+      vector_role?: "phd" | "postdoc" | "other";
+      lesswrong_url?: string;
+      other_socials?: string;
+      avatar_url?: string;
+      slack_channels?: string[];
+      slack_location?: string;
+      slack_location_updated_at?: string;
+      profile_photo_review?: components["schemas"]["AdminBotProfilePhotoReviewState"];
+      last_login_at?: string;
+      last_login_country?: string;
+      last_login_continent?: string;
+      last_login_city?: string;
+      last_login_region?: string;
+      last_login_timezone?: string;
+      /** @enum {string} */
+      map_visibility?: "auto" | "stated" | "hidden";
+      location_prompt_answered_at?: string;
+      location_prompt_answered_country?: string;
+      location_checkin_at?: string;
+      location_checkin_city?: string;
+      location_checkin_snoozed_until?: string;
+      location_checkin_declined_at?: string;
+      slack_tz?: string;
+      slack_tz_observed_at?: string;
+      last_ip_observed_at?: string;
+      last_ip_suspected_vpn?: boolean;
+      last_device_tz?: string;
+      last_device_tz_at?: string;
+      device_city?: string;
+      device_region?: string;
+      device_country?: string;
+      device_located_at?: string;
+      /** @enum {string} */
+      location_permission?: "granted" | "denied" | "dismissed";
+      location_permission_at?: string;
+      last_seen_at?: string;
+      availability?: components["schemas"]["AdminBotAvailabilityRow"][];
+      time_off?: components["schemas"]["AdminBotTimeOffRow"][];
+      milestones?: components["schemas"]["AdminBotMemberMilestone"][];
+      trips?: components["schemas"]["AdminBotMemberTrip"][];
+      financial_support_needs?: components["schemas"]["AdminBotMemberFinancialSupportNeed"][];
+      dismissed_deadlines?: string[];
+      availability_notes?: string;
+      availability_doc_url?: string;
+      cv_snapshot?: components["schemas"]["AdminBotCvSnapshot"];
+      availability_updated_at?: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotMemberLocationEntry: {
       id: string;
       member_id: string;
@@ -7048,7 +7730,7 @@ export interface components {
       /** @enum {string} */
       checkin?: "answered" | "snoozed" | "declined";
       /** @enum {string} */
-      checkin_via?: "device" | "picker" | "text";
+      checkin_via?: "device" | "text" | "picker";
       suspected_vpn?: boolean;
     } & {
       [key: string]: unknown;
@@ -7499,7 +8181,7 @@ export interface components {
     };
     RecLetterOverdueSweepResult: {
       /** @enum {string} */
-      outcome: "disabled" | "nothing_due" | "preview" | "swept";
+      outcome: "preview" | "disabled" | "nothing_due" | "swept";
       sent: ({
         member_id: string;
         to: string;
@@ -8038,7 +8720,7 @@ export interface components {
       name: string;
       status?: string;
       /** @enum {string} */
-      privilege_level?: "member" | "admin" | "external_collaborator" | "trial";
+      privilege_level?: "member" | "admin" | "external_collaborator" | "trial" | "maintainer";
       member_type?: string;
       missing_fields?: string[];
       filled_field_count?: number;
@@ -8225,143 +8907,6 @@ export interface components {
     SlackRosterCreate: {
       slack_user_id: string;
       member: components["schemas"]["AdminBotLabMemberInput"];
-    } & {
-      [key: string]: unknown;
-    };
-    AdminBotLabMemberInput: {
-      id: string;
-      name: string;
-      preferred_name?: string;
-      member_type?: string;
-      test_onboard_batch?: number;
-      receives_nudges?: boolean;
-      meetup_intros?: {
-        events?: boolean;
-        city?: boolean;
-        snoozed_until?: string;
-      } & {
-        [key: string]: unknown;
-      };
-      do_not_contact?: boolean;
-      slack_stop_at?: string;
-      email?: string;
-      calendar_email?: string;
-      slack_user_id?: string;
-      merch_requests?: string;
-      next_position?: string;
-      personal_circumstances?: string;
-      slack_messages_7d?: number;
-      slack_activity_checked_at?: string;
-      slack_deactivated_at?: string;
-      /** @enum {string} */
-      privilege_level?: "member" | "admin" | "external_collaborator" | "trial";
-      /** @enum {string} */
-      collaborator_subgroup?:
-        | "interviewee"
-        | "slightly_better_than_emails"
-        | "acquaintance"
-        | "alumni"
-        | "own_pace_advisee"
-        | "coauthor_minor"
-        | "coauthor_major"
-        | "coauthor_discussant_designer"
-        | "disappearing_coauthor"
-        | "external_prof"
-        | "benefit_partner"
-        | "benefit_direct_relative";
-      /** @enum {string} */
-      cli_role?: "power_user" | "default";
-      access_overrides?: components["schemas"]["AdminBotAccessGrant"][];
-      notes?: string;
-      role?: string;
-      /** @enum {string} */
-      status?: "alumni" | "active" | "part_time" | "on_leave" | "external";
-      research_branch?: string;
-      research_topics?: string[];
-      elevator_pitch?: string;
-      projects?: string[];
-      hours_per_week?: number;
-      location?: string;
-      current_city?: string;
-      city_channel_invited_at?: string;
-      city_channels_invited?: string[];
-      affiliation?: string;
-      timezone?: string;
-      personal_website?: string;
-      openreview_id?: string;
-      cv_url?: string;
-      intake_form_url?: string;
-      intake_form_unavailable?: boolean;
-      arr_reviewer_qualified?: null | false | true;
-      arr_review_capacity?: null | number;
-      one_on_one_folder_url?: string;
-      linkedin_url?: string;
-      linkedin_urn?: string;
-      twitter_url?: string;
-      twitter_followers?: number;
-      linkedin_followers?: number;
-      github_url?: string;
-      scholar_url?: string;
-      acl_anthology_url?: string;
-      reviewer_exempt?: boolean;
-      joined_month?: string;
-      graduated_month?: string;
-      birthday?: string;
-      whatsapp?: string;
-      correspondence_email?: string;
-      dcs_username?: string;
-      former_member_ids?: string[];
-      alternate_emails?: string[];
-      alternate_slack_user_ids?: string[];
-      at_uoft?: boolean;
-      compute_access?: string[];
-      /** @enum {string} */
-      vector_role?: "phd" | "postdoc" | "other";
-      lesswrong_url?: string;
-      other_socials?: string;
-      avatar_url?: string;
-      slack_channels?: string[];
-      slack_location?: string;
-      slack_location_updated_at?: string;
-      profile_photo_review?: components["schemas"]["AdminBotProfilePhotoReviewState"];
-      last_login_at?: string;
-      last_login_country?: string;
-      last_login_continent?: string;
-      last_login_city?: string;
-      last_login_region?: string;
-      last_login_timezone?: string;
-      /** @enum {string} */
-      map_visibility?: "auto" | "stated" | "hidden";
-      location_prompt_answered_at?: string;
-      location_prompt_answered_country?: string;
-      location_checkin_at?: string;
-      location_checkin_city?: string;
-      location_checkin_snoozed_until?: string;
-      location_checkin_declined_at?: string;
-      slack_tz?: string;
-      slack_tz_observed_at?: string;
-      last_ip_observed_at?: string;
-      last_ip_suspected_vpn?: boolean;
-      last_device_tz?: string;
-      last_device_tz_at?: string;
-      device_city?: string;
-      device_region?: string;
-      device_country?: string;
-      device_located_at?: string;
-      /** @enum {string} */
-      location_permission?: "granted" | "denied" | "dismissed";
-      location_permission_at?: string;
-      last_seen_at?: string;
-      availability?: components["schemas"]["AdminBotAvailabilityRow"][];
-      time_off?: components["schemas"]["AdminBotTimeOffRow"][];
-      milestones?: components["schemas"]["AdminBotMemberMilestone"][];
-      trips?: components["schemas"]["AdminBotMemberTrip"][];
-      financial_support_needs?: components["schemas"]["AdminBotMemberFinancialSupportNeed"][];
-      dismissed_deadlines?: string[];
-      availability_notes?: string;
-      availability_doc_url?: string;
-      cv_snapshot?: components["schemas"]["AdminBotCvSnapshot"];
-      availability_updated_at?: string;
     } & {
       [key: string]: unknown;
     };
@@ -8712,15 +9257,15 @@ export interface components {
         | "profile"
         | "paper_slot"
         | "workshop"
-        | "meeting_attendance"
         | "nudge"
+        | "meeting_attendance"
         | "profile_photo"
         | "automation"
         | "papermentor"
         | "rec_letter";
+      body: string;
       title: string;
       created_at: string;
-      body: string;
       tab?: string;
       read_at?: string;
       important?: boolean;
@@ -8733,9 +9278,9 @@ export interface components {
       /** @enum {string} */
       outcome:
         | "sent"
+        | "preview"
         | "disabled"
         | "nothing_due"
-        | "preview"
         | "before_send_hour"
         | "already_sent_today";
       local_date: string;
@@ -8750,7 +9295,7 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
-    AdminBotMemberNudgeRequest: {
+    AdminBotAdminNudgeSendRequest: {
       /** @enum {string} */
       channel: "email" | "slack";
       recipient_member_ids: string[];
@@ -8762,8 +9307,8 @@ export interface components {
         | "profile"
         | "paper_slot"
         | "workshop"
-        | "meeting_attendance"
         | "nudge"
+        | "meeting_attendance"
         | "profile_photo"
         | "automation"
         | "papermentor"
@@ -8771,6 +9316,7 @@ export interface components {
       tab?: string;
       important?: boolean;
       optional?: boolean;
+      admin_override?: boolean;
     } & {
       [key: string]: unknown;
     };
@@ -9470,7 +10016,7 @@ export interface components {
       provided_at?: string;
       validated_at?: string;
       /** @enum {string} */
-      verified_by?: "openreview" | "arxiv" | "papermentor" | "google_drive" | "adminbot_post";
+      verified_by?: "openreview" | "arxiv" | "google_drive" | "adminbot_post";
       verified_at?: string;
       verified_title?: string;
       previous_submission_id?: string;
@@ -9824,32 +10370,6 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
-    AdminBotPaperMentorRun: {
-      project_id: string;
-      reviewed_at: string;
-      model?: string;
-      paper_type?: string;
-      comments_total: number;
-      by_severity: {
-        [key: string]: number;
-      };
-      by_category: {
-        [key: string]: number;
-      };
-      by_document: components["schemas"]["AdminBotPaperMentorDocument"][];
-      failed_agents: string[];
-      id: string;
-      paper_id: string;
-      ingested_at: string;
-    } & {
-      [key: string]: unknown;
-    };
-    AdminBotPaperMentorDocument: {
-      path: string;
-      comments: number;
-    } & {
-      [key: string]: unknown;
-    };
     PiReviewRow: {
       /** @enum {string} */
       category:
@@ -10106,6 +10626,7 @@ export interface components {
         | "calendar.cancel"
         | "email.draft"
         | "email.send"
+        | "email.reply"
         | "onboarding.send_guide"
         | "lab_member.enroll"
         | "dcs_roster.add_row"
@@ -10190,6 +10711,7 @@ export interface components {
         | "calendar.cancel"
         | "email.draft"
         | "email.send"
+        | "email.reply"
         | "onboarding.send_guide"
         | "lab_member.enroll"
         | "dcs_roster.add_row"
@@ -10265,15 +10787,415 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
-    AdminBotReimbursementConversationResult: {
-      assistant_message: string;
-      draft: {
+    ReimbursementStepsOverview: {
+      claims: components["schemas"]["ReimbursementClaimSummary"][];
+      queue?: components["schemas"]["ReimbursementQueueEntry"][];
+      finance_email_set: boolean;
+      admin: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimSummary: {
+      id: string;
+      title: string;
+      /** @enum {string} */
+      current_step:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      confirmed_steps: number;
+      updated_at: string;
+      finished_at?: string;
+      /** @enum {string} */
+      submission?: "pending" | "approved" | "returned";
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementQueueEntry: {
+      id: string;
+      title: string;
+      member_id: string;
+      claimant_name: string;
+      /** @enum {string} */
+      funder?: "DCS" | "MPI-IS";
+      /** @enum {string} */
+      claimant_route?: "external" | "internal";
+      submitted_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimView: {
+      claim: components["schemas"]["ReimbursementClaim"];
+      evaluations: components["schemas"]["ReimbursementStepEvaluation"][];
+      examples: components["schemas"]["ReimbursementApprovedExample"][];
+      draft: components["schemas"]["ReimbursementEmailDraftView"];
+      justifications: ({
+        /** @enum {string} */
+        step:
+          | "registration"
+          | "documents"
+          | "review"
+          | "trip"
+          | "funder"
+          | "claimant"
+          | "flights"
+          | "hotel"
+          | "transport"
+          | "meals";
+        check: string;
+        rule_id?: string;
+        text: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaim: {
+      id: string;
+      member_id: string;
+      created_at: string;
+      updated_at: string;
+      /** @enum {string} */
+      funder?: "DCS" | "MPI-IS";
+      /** @enum {string} */
+      claimant_route?: "external" | "internal";
+      fields: {
         [key: string]: unknown;
       };
-      missing_fields: string[];
-      ready: boolean;
-      receipt_names: string[];
-      check: components["schemas"]["AdminBotReimbursementCheck"];
+      answers: {
+        [key: string]: unknown;
+      };
+      expenses: components["schemas"]["ReimbursementClaimExpense"][];
+      acknowledged: {
+        [key: string]: boolean;
+      };
+      justifications: {
+        [key: string]: string;
+      };
+      confirmed: (
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals"
+      )[];
+      /** @enum {string} */
+      current_step:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      finished_at?: string;
+      submission?: components["schemas"]["ReimbursementSubmission"];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimExpense: {
+      id: string;
+      /** @enum {string} */
+      category: "registration" | "flights" | "hotel" | "transport" | "meals";
+      date: string;
+      description: string;
+      amount: number;
+      currency: string;
+      receipt_name: string;
+      receipt_shows_amount_and_date?: boolean;
+      receipt_missing?: boolean;
+      pickup?: string;
+      dropoff?: string;
+      hotel?: {
+        facts: components["schemas"]["HotelReceiptFacts"];
+        text?: string;
+      } & {
+        [key: string]: unknown;
+      };
+    } & {
+      [key: string]: unknown;
+    };
+    HotelReceiptFacts: {
+      issued_by_hotel?: boolean;
+      final_folio?: boolean;
+      guest_name?: boolean;
+      stay_dates?: boolean;
+      nightly_rates_itemized?: boolean;
+      taxes_shown?: boolean;
+      paid_in_full?: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementSubmission: {
+      /** @enum {string} */
+      status: "pending" | "approved" | "returned";
+      submitted_at: string;
+      decided_at?: string;
+      decided_by?: string;
+      note?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementStepEvaluation: {
+      /** @enum {string} */
+      step:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      items: components["schemas"]["ReimbursementStepItem"][];
+      can_confirm: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementStepItem: {
+      key: string;
+      /** @enum {string} */
+      kind: "returned" | "field" | "question" | "rule" | "receipt";
+      rule_id?: string;
+      /** @enum {string} */
+      severity: "blocker" | "warn";
+      title: string;
+      detail: string;
+      remedy: string;
+      unrecoverable?: boolean;
+      /** @enum {string} */
+      answer?:
+        | "grant_restricted"
+        | "grant_category_open"
+        | "form_signed"
+        | "claims_airfare"
+        | "travel_occurred_evidence"
+        | "business_purpose_per_item"
+        | "attendees_per_receipt"
+        | "claims_per_diem"
+        | "per_diem_not_covered_elsewhere"
+        | "unclaimed_sections_cleared"
+        | "personally_incurred"
+        | "evidence_by_link"
+        | "links_verified_logged_out"
+        | "receipts_ordered"
+        | "mixed_personal_business"
+        | "business_portion_quote_at_booking"
+        | "quote_and_invoice_comparable"
+        | "has_legs_away_from_home"
+        | "purpose_per_leg"
+        | "trip_extends_beyond_event"
+        | "no_personal_day_claims"
+        | "approver_notified_before_booking"
+        | "premium_cabin"
+        | "premium_pre_authorised"
+        | "booked_14_days_ahead"
+        | "accommodation_booked_for_others"
+        | "accommodation_shared"
+        | "accommodation_payer_seniority_ok"
+        | "shared_accommodation_on_senior_card"
+        | "airfare_self_purchased"
+        | "claims_group_meal"
+        | "group_meal_paid_by_senior"
+        | "dcs_forms_complete"
+        | "old_transaction_justification"
+        | "payment_address_confirmed"
+        | "registration_confirmation_and_payment"
+        | "missing_receipt_form_signed"
+        | "split_funding"
+        | "split_funding_declared"
+        | "institutional_email"
+        | "finance_contact_available"
+        | "lab_group_lodging_arranged"
+        | "payment_by_wire"
+        | "wire_form_payee_bank_only"
+        | "private_address_matches_bank"
+        | "reason_for_refund_stated"
+        | "all_amounts_in_eur"
+        | "has_non_eur_amounts"
+        | "oanda_conversions_attached"
+        | "card_statement_attached"
+        | "receipts_attached_as_files"
+        | "totals_within_cap"
+        | "director_email_forwarded"
+        | "supervisor_justification_attached"
+        | "guest_signature_and_date"
+        | "director_approved_before_trip";
+      /** @enum {string} */
+      field?:
+        | "purpose"
+        | "funder"
+        | "claimant_name"
+        | "claimant_email"
+        | "claimant_address"
+        | "claimant_title"
+        | "trip_title"
+        | "trip_dates"
+        | "trip_location"
+        | "currency"
+        | "trip_end_date"
+        | "non_reimbursable_items"
+        | "director_cap_amount"
+        | "concur_report_reference"
+        | "claimant_route";
+      expense_id?: string;
+      justifiable: boolean;
+      acknowledgeable: boolean;
+      acknowledged?: boolean;
+      passes: boolean;
+      justification?: string;
+      resolved: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementApprovedExample: {
+      id: string;
+      /** @enum {string} */
+      category: "registration" | "flights" | "hotel" | "transport" | "meals";
+      title: string;
+      note?: string;
+      filename: string;
+      /** @enum {string} */
+      content_type: "application/pdf" | "image/png" | "image/jpeg";
+      size_bytes: number;
+      uploaded_by: string;
+      uploaded_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementEmailDraftView: {
+      to: string;
+      subject: string;
+      summary: string;
+      body: string;
+      shortened: boolean;
+      gmail_url: string;
+      mailto_url: string;
+      attachments: string[];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementClaimPatch: {
+      funder?: null | "DCS" | "MPI-IS";
+      claimant_route?: null | "external" | "internal";
+      fields?: {
+        [key: string]: unknown;
+      };
+      answers?: {
+        [key: string]: unknown;
+      };
+      expenses?: components["schemas"]["ReimbursementClaimExpense"][];
+      acknowledged?: {
+        [key: string]: boolean;
+      };
+      justifications?: {
+        [key: string]: string;
+      };
+      /** @enum {string} */
+      current_step?:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementConfirmResult: {
+      confirmed: boolean;
+      view: components["schemas"]["ReimbursementClaimView"];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementLibrary: {
+      examples: components["schemas"]["ReimbursementApprovedExample"][];
+      return_reasons: components["schemas"]["ReimbursementReturnReason"][];
+      config: components["schemas"]["ReimbursementStepsConfig"];
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementReturnReason: {
+      id: string;
+      /** @enum {string} */
+      category: "registration" | "flights" | "hotel" | "transport" | "meals";
+      reason: string;
+      recorded_by: string;
+      recorded_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementStepsConfig: {
+      finance_email: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementUsageReport: {
+      members: components["schemas"]["ReimbursementUsageRow"][];
+      funnel: ({
+        /** @enum {string} */
+        step:
+          | "registration"
+          | "documents"
+          | "review"
+          | "trip"
+          | "funder"
+          | "claimant"
+          | "flights"
+          | "hotel"
+          | "transport"
+          | "meals";
+        claims: number;
+      } & {
+        [key: string]: unknown;
+      })[];
+      claims_started: number;
+      claims_finished: number;
+      drafts_opened: number;
+    } & {
+      [key: string]: unknown;
+    };
+    ReimbursementUsageRow: {
+      member_id: string;
+      member_name: string;
+      claims_started: number;
+      claims_finished: number;
+      drafts_opened: number;
+      /** @enum {string} */
+      furthest_step?:
+        | "registration"
+        | "documents"
+        | "review"
+        | "trip"
+        | "funder"
+        | "claimant"
+        | "flights"
+        | "hotel"
+        | "transport"
+        | "meals";
+      last_seen_at: string;
     } & {
       [key: string]: unknown;
     };
@@ -10359,10 +11281,14 @@ export interface components {
       applicant_sheet_id?: string;
       reimbursement_dcs_email?: string;
       reimbursement_mpi_email?: string;
+      practice_accounts?: {
+        [key: string]: components["schemas"]["AdminBotPracticeAccount"];
+      };
       dcs_server_access_email?: string;
       vector_roster_email?: string;
       papers_submission_report_email?: string;
       papers_acceptance_mpi_emails?: string[];
+      rec_letter_reminder_cc_emails?: string[];
       papers_acceptance_dcs_email?: string;
       papers_acceptance_vector_email?: string;
       papers_acceptance_sri_email?: string;
@@ -10373,6 +11299,14 @@ export interface components {
       meeting_minimum_minutes?: number;
       venue_sources?: components["schemas"]["AdminBotVenueSource"][];
       updated_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotPracticeAccount: {
+      enabled: boolean;
+      allow_self_toggle: boolean;
+      updated_at: string;
+      updated_by: string;
     } & {
       [key: string]: unknown;
     };
@@ -10398,6 +11332,7 @@ export interface components {
       vector_roster_email?: string;
       papers_submission_report_email?: string;
       papers_acceptance_mpi_emails?: string[];
+      rec_letter_reminder_cc_emails?: string[];
       papers_acceptance_dcs_email?: string;
       papers_acceptance_vector_email?: string;
       papers_acceptance_sri_email?: string;
@@ -10407,6 +11342,17 @@ export interface components {
       applicant_last_reviewed_at?: string;
       meeting_minimum_minutes?: number;
       venue_sources?: components["schemas"]["AdminBotVenueSource"][];
+    } & {
+      [key: string]: unknown;
+    };
+    SlackConversationMessage: {
+      ts: string;
+      at: string;
+      user: string;
+      text: string;
+      from_us: boolean;
+      thread_ts?: string;
+      reply_count?: number;
     } & {
       [key: string]: unknown;
     };
@@ -10740,7 +11686,7 @@ export interface components {
       name: string;
       avatar_url?: string;
       /** @enum {string} */
-      basis: "conference" | "trip" | "live" | "home";
+      basis: "conference" | "live" | "trip" | "home";
       place: components["schemas"]["AdminBotTravelPlace"];
       from?: string;
       to?: string;
@@ -10780,6 +11726,61 @@ export interface components {
       tab: string;
       at: string;
       impersonated?: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    AutomationRunReport: {
+      from: string;
+      days: number;
+      jobs: ({
+        runs: number;
+        failures: number;
+        avg_ms?: number;
+        max_ms?: number;
+        last_at?: string;
+        last_ok_at?: string;
+        metrics: {
+          [key: string]: number;
+        };
+        job: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+      sweeps: components["schemas"]["AdminBotAutomationSweep"][];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotAutomationSweep: {
+      operation: string;
+      method: string;
+      runs: number;
+      failures: number;
+      avg_ms?: number;
+      max_ms?: number;
+      last_at?: string;
+      last_ok_at?: string;
+      metrics: {
+        [key: string]: number;
+      };
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotApiUsageEntry: {
+      at: string;
+      member_id?: string;
+      /** @enum {string} */
+      auth: "service" | "session" | "api_token";
+      token_id?: string;
+      /** @enum {string} */
+      client: "other" | "cli" | "website";
+      client_version?: string;
+      operation: string;
+      method: string;
+      status: number;
+      duration_ms: number;
+      metrics?: {
+        [key: string]: number;
+      };
     } & {
       [key: string]: unknown;
     };
@@ -11049,6 +12050,23 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -12471,7 +13489,12 @@ export interface operations {
                   id: string;
                   name: string;
                   /** @enum {string} */
-                  privilege_level: "member" | "admin" | "external_collaborator" | "trial";
+                  privilege_level:
+                    | "member"
+                    | "admin"
+                    | "external_collaborator"
+                    | "trial"
+                    | "maintainer";
                 } & {
                   [key: string]: unknown;
                 };
@@ -15343,6 +16366,148 @@ export interface operations {
       };
     };
   };
+  "get-email-threads": {
+    parameters: {
+      query?: {
+        fresh?: string;
+        member?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            member_id: string;
+            threads: ({
+              id: string;
+              subject: string;
+              last_at: string;
+              messages: components["schemas"]["MailMessage"][];
+              reply_to: null | string;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-email-threads-reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          body?: string;
+          preview?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            preview: components["schemas"]["PlannedReply"];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-events": {
     parameters: {
       query?: never;
@@ -15572,6 +16737,330 @@ export interface operations {
         content: {
           "application/json": {
             entry: components["schemas"]["AdminBotFeedbackEntry"];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-apply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          plan_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          plan_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            cancelled: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-plan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          subject_kind?: "paper" | "member";
+          subject_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | ({
+                /** @constant */
+                status: "planned";
+                plan_id: string;
+                subject: {
+                  /** @enum {string} */
+                  kind: "paper" | "member";
+                  id: string;
+                  label: string;
+                } & {
+                  [key: string]: unknown;
+                };
+                diff: components["schemas"]["FieldDiffRow"][];
+                consequences: string[];
+                problems: string[];
+                unclear: string[];
+                expires_at: string;
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "no_changes";
+                subject?: {
+                  /** @enum {string} */
+                  kind: "paper" | "member";
+                  id: string;
+                  label: string;
+                } & {
+                  [key: string]: unknown;
+                };
+                problems: string[];
+                unclear: string[];
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "choose_subject";
+                /** @enum {string} */
+                kind: "paper" | "member";
+                candidates: components["schemas"]["SubjectCandidate"][];
+                unclear: string[];
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "no_subject";
+                /** @enum {string} */
+                kind: "paper" | "member";
+                subject: string;
+                unclear: string[];
+              } & {
+                [key: string]: unknown;
+              });
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-field-updates-slack": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          slack_user_id?: string;
+          text?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            matched: boolean;
+            reply?: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
           } & {
             [key: string]: unknown;
           };
@@ -17114,6 +18603,141 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
+          id?: string;
+          name?: string;
+          preferred_name?: string;
+          member_type?: string;
+          test_onboard_batch?: number;
+          receives_nudges?: boolean;
+          meetup_intros?: {
+            events?: boolean;
+            city?: boolean;
+            snoozed_until?: string;
+          } & {
+            [key: string]: unknown;
+          };
+          do_not_contact?: boolean;
+          slack_stop_at?: string;
+          email?: string;
+          calendar_email?: string;
+          slack_user_id?: string;
+          merch_requests?: string;
+          next_position?: string;
+          personal_circumstances?: string;
+          slack_messages_7d?: number;
+          slack_activity_checked_at?: string;
+          slack_deactivated_at?: string;
+          /** @enum {string} */
+          privilege_level?: "member" | "admin" | "external_collaborator" | "trial" | "maintainer";
+          /** @enum {string} */
+          collaborator_subgroup?:
+            | "interviewee"
+            | "slightly_better_than_emails"
+            | "acquaintance"
+            | "alumni"
+            | "own_pace_advisee"
+            | "coauthor_minor"
+            | "coauthor_major"
+            | "coauthor_discussant_designer"
+            | "disappearing_coauthor"
+            | "external_prof"
+            | "benefit_partner"
+            | "benefit_direct_relative";
+          /** @enum {string} */
+          cli_role?: "power_user" | "default";
+          access_overrides?: components["schemas"]["AdminBotAccessGrant"][];
+          notes?: string;
+          role?: string;
+          /** @enum {string} */
+          status?: "alumni" | "active" | "part_time" | "on_leave" | "external";
+          research_branch?: string;
+          research_topics?: string[];
+          elevator_pitch?: string;
+          projects?: string[];
+          hours_per_week?: number;
+          location?: string;
+          current_city?: string;
+          city_channel_invited_at?: string;
+          city_channels_invited?: string[];
+          affiliation?: string;
+          timezone?: string;
+          personal_website?: string;
+          openreview_id?: string;
+          cv_url?: string;
+          intake_form_url?: string;
+          intake_form_unavailable?: boolean;
+          arr_reviewer_qualified?: null | false | true;
+          arr_review_capacity?: null | number;
+          annotation_languages?: string;
+          one_on_one_folder_url?: string;
+          linkedin_url?: string;
+          linkedin_urn?: string;
+          twitter_url?: string;
+          twitter_followers?: number;
+          linkedin_followers?: number;
+          github_url?: string;
+          scholar_url?: string;
+          acl_anthology_url?: string;
+          reviewer_exempt?: boolean;
+          joined_month?: string;
+          graduated_month?: string;
+          birthday?: string;
+          whatsapp?: string;
+          correspondence_email?: string;
+          dcs_username?: string;
+          former_member_ids?: string[];
+          alternate_emails?: string[];
+          alternate_slack_user_ids?: string[];
+          at_uoft?: boolean;
+          compute_access?: string[];
+          /** @enum {string} */
+          vector_role?: "phd" | "postdoc" | "other";
+          lesswrong_url?: string;
+          other_socials?: string;
+          avatar_url?: string;
+          slack_channels?: string[];
+          slack_location?: string;
+          slack_location_updated_at?: string;
+          profile_photo_review?: components["schemas"]["AdminBotProfilePhotoReviewState"];
+          last_login_at?: string;
+          last_login_country?: string;
+          last_login_continent?: string;
+          last_login_city?: string;
+          last_login_region?: string;
+          last_login_timezone?: string;
+          /** @enum {string} */
+          map_visibility?: "auto" | "stated" | "hidden";
+          location_prompt_answered_at?: string;
+          location_prompt_answered_country?: string;
+          location_checkin_at?: string;
+          location_checkin_city?: string;
+          location_checkin_snoozed_until?: string;
+          location_checkin_declined_at?: string;
+          slack_tz?: string;
+          slack_tz_observed_at?: string;
+          last_ip_observed_at?: string;
+          last_ip_suspected_vpn?: boolean;
+          last_device_tz?: string;
+          last_device_tz_at?: string;
+          device_city?: string;
+          device_region?: string;
+          device_country?: string;
+          device_located_at?: string;
+          /** @enum {string} */
+          location_permission?: "granted" | "denied" | "dismissed";
+          location_permission_at?: string;
+          last_seen_at?: string;
+          availability?: components["schemas"]["AdminBotAvailabilityRow"][];
+          time_off?: components["schemas"]["AdminBotTimeOffRow"][];
+          milestones?: components["schemas"]["AdminBotMemberMilestone"][];
+          trips?: components["schemas"]["AdminBotMemberTrip"][];
+          financial_support_needs?: components["schemas"]["AdminBotMemberFinancialSupportNeed"][];
+          dismissed_deadlines?: string[];
+          availability_notes?: string;
+          availability_doc_url?: string;
+          cv_snapshot?: components["schemas"]["AdminBotCvSnapshot"];
+          availability_updated_at?: string;
+        } & {
           [key: string]: unknown;
         };
       };
@@ -17842,6 +19466,90 @@ export interface operations {
       };
     };
   };
+  "put-lab-members-by-members-id-practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        members_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          enabled?: boolean;
+          allow_self_toggle?: boolean;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            enabled: boolean;
+            allow_self_toggle: boolean;
+            updated_at: string;
+            updated_by: string;
+            member_id: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-lab-members-by-members-id-recent-edits": {
     parameters: {
       query?: {
@@ -18124,7 +19832,7 @@ export interface operations {
               can_decide: boolean;
               requested_by_name: string;
               /** @enum {string} */
-              access_level: "member" | "admin" | "external_collaborator" | "trial";
+              access_level: "member" | "admin" | "external_collaborator" | "trial" | "maintainer";
               id: string;
               /** @enum {string} */
               status: "pending" | "approved" | "rejected";
@@ -18504,6 +20212,7 @@ export interface operations {
               intake_form_unavailable?: boolean;
               arr_reviewer_qualified?: null | false | true;
               arr_review_capacity?: null | number;
+              annotation_languages?: string;
               one_on_one_folder_url?: string;
               linkedin_url?: string;
               linkedin_urn?: string;
@@ -18572,7 +20281,12 @@ export interface operations {
               cv_snapshot?: components["schemas"]["AdminBotCvSnapshot"];
               availability_updated_at?: string;
               /** @enum {string} */
-              privilege_level: "member" | "admin" | "external_collaborator" | "trial";
+              privilege_level:
+                | "member"
+                | "admin"
+                | "external_collaborator"
+                | "trial"
+                | "maintainer";
               access: components["schemas"]["AdminBotAccessGrant"][];
               onboarding?: components["schemas"]["AdminBotMemberOnboarding"];
               field_provenance?: {
@@ -18785,6 +20499,50 @@ export interface operations {
       };
     };
   };
+  "get-lab-practice-accounts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            accounts: ({
+              enabled: boolean;
+              allow_self_toggle: boolean;
+              updated_at: string;
+              updated_by: string;
+              member_id: string;
+              name: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-lab-projects": {
     parameters: {
       query?: never;
@@ -18861,6 +20619,23 @@ export interface operations {
           };
         };
       };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -18925,6 +20700,23 @@ export interface operations {
             created_at: string;
             settled_at?: string;
             outcome?: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
           } & {
             [key: string]: unknown;
           };
@@ -19692,7 +21484,10 @@ export interface operations {
   };
   "post-logistics-rec-letter-reminders-run": {
     parameters: {
-      query?: never;
+      query?: {
+        dry_run?: string;
+        within_days?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -19707,11 +21502,20 @@ export interface operations {
         content: {
           "application/json": {
             recipient?: string;
+            cc?: string[];
+            /** @constant */
+            dry_run?: true;
+            subject?: string;
+            body?: string;
             reminded: ({
               request_id: string;
               member_id: string;
+              member_name: string;
               deadline_at: string;
               days_until: number;
+              /** @enum {string} */
+              tier: "final" | "week";
+              schools: string[];
             } & {
               [key: string]: unknown;
             })[];
@@ -20296,6 +22100,397 @@ export interface operations {
         content: {
           "application/json": {
             error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-me-practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            checklist: (
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "mass_email";
+                  /** @constant */
+                  label: "Send a mass email to members";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "nudge";
+                  /** @constant */
+                  label: "Nudge members on Slack";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "calendar_invite";
+                  /** @constant */
+                  label: "Create a calendar event or send an invite";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "reimbursement";
+                  /** @constant */
+                  label: "Go through the reimbursement steps";
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  done: boolean;
+                  /** @constant */
+                  id: "member_edit";
+                  /** @constant */
+                  label: "Edit a member's record";
+                } & {
+                  [key: string]: unknown;
+                })
+            )[];
+            log: ({
+              details: {
+                [key: string]: unknown;
+              };
+              action_id?: string;
+              id: string;
+              /** @enum {string} */
+              type:
+                | "lab_help.saved"
+                | "lab_help.closed"
+                | "lab_status.saved"
+                | "lab_status.cleared"
+                | "lab_interest.saved"
+                | "lab_interest.withdrawn"
+                | "location_sharing.enabled"
+                | "location_sharing.disabled"
+                | "slides.working_groups_planned"
+                | "slides.working_groups_failed"
+                | "proposal.created"
+                | "proposal.auto_approved"
+                | "proposal.removed"
+                | "approval.recorded"
+                | "execution.simulated"
+                | "execution.practice"
+                | "execution.executed"
+                | "execution.failed"
+                | "execution.idempotent_replay"
+                | "deadline_proposal.submitted"
+                | "deadline_proposal.revised"
+                | "deadline_proposal.published"
+                | "lab_member.upserted"
+                | "lab_member.member_type_applied"
+                | "lab_member.notes_migrated"
+                | "nudge_list.seeded"
+                | "calendar.local_audience_swept"
+                | "paper_author_links.backfilled"
+                | "lab_member.merged"
+                | "lab_member.id_changed"
+                | "lab_member.login_email_changed"
+                | "lab_member.deleted"
+                | "lab_members.purged_without_email"
+                | "lab_member_request.submitted"
+                | "lab_member_request.edited"
+                | "lab_member_request.approved"
+                | "lab_member_request.rejected"
+                | "lab_member_request.withdrawn"
+                | "paper.upserted"
+                | "paper.openreview_synced"
+                | "paper_slot.updated"
+                | "poster_print.request_saved"
+                | "poster_print.batch_saved"
+                | "poster_print.printed"
+                | "paper_slot.waived"
+                | "paper_slots.nudged"
+                | "paperflow_stages.nudged"
+                | "automation_health.heartbeat"
+                | "automation_health.alerted"
+                | "paperflow_stage.evidenced"
+                | "email_review.resolved"
+                | "paper_social_draft.saved"
+                | "paper_social_draft.circulated"
+                | "paper_social_consent.recorded"
+                | "paper_attendee.updated"
+                | "conference_trip.updated"
+                | "conference_trip.withdrawn"
+                | "paper_reimbursement.updated"
+                | "paper_slots.backfilled"
+                | "paper_weekly_update.saved"
+                | "paper_weekly_updates.nudged"
+                | "alumni_slack_invites.swept"
+                | "rec_letter_channel.swept"
+                | "reference_check.pdf_checked"
+                | "rec_letter_reminders.swept"
+                | "professor_digest.swept"
+                | "rec_letter_overdue.swept"
+                | "papermentor.upload_requested"
+                | "papermentor.upload_finished"
+                | "paper_evidence.verified"
+                | "paper.stage_advanced"
+                | "paper.pi_review_requested"
+                | "roster_sync.member_type_changed"
+                | "roster_sync.access_revocations_proposed"
+                | "roster_sync.completed"
+                | "slack_roster_sync.completed"
+                | "project_channels.swept"
+                | "topic_channels.swept"
+                | "themed_meeting_invites.swept"
+                | "research_theme_invites.swept"
+                | "prereg.nudged"
+                | "paper.deleted"
+                | "onboarding.email_attempted"
+                | "onboarding.guide_sent"
+                | "onboarding_sweep.ran"
+                | "members.disengagement_swept"
+                | "members.activeness_warned"
+                | "members.activeness_cleared"
+                | "members.activeness_paused"
+                | "members.activeness_restored"
+                | "members.activeness_review_requested"
+                | "settings.updated"
+                | "feedback.recorded"
+                | "auth.login_succeeded"
+                | "auth.login_failed"
+                | "auth.rate_limited"
+                | "auth.logged_out"
+                | "auth.password_changed"
+                | "auth.password_reset_requested"
+                | "auth.password_reset_completed"
+                | "auth.password_reset_email_sent"
+                | "auth.password_reset_email_failed"
+                | "auth.email_changed"
+                | "auth.registration_submitted"
+                | "auth.registration_approved"
+                | "auth.registration_rejected"
+                | "auth.calendar_invite_sent"
+                | "auth.calendar_invite_failed"
+                | "auth.approval_email_sent"
+                | "auth.approval_email_failed"
+                | "badge.definition_saved"
+                | "badge.assigned"
+                | "badge.removed"
+                | "badge.nomination_submitted"
+                | "badge.nomination_approved"
+                | "badge.nomination_rejected"
+                | "badge.suggestion_submitted"
+                | "badge.suggestion_approved"
+                | "badge.suggestion_rejected"
+                | "opportunity.submitted"
+                | "opportunity.updated"
+                | "opportunity.approved"
+                | "opportunity.discovered"
+                | "opportunity.deadline_proposed"
+                | "opportunity.deadline_accepted"
+                | "opportunity.deadline_dismissed"
+                | "opportunity.rejected"
+                | "opportunity.deleted"
+                | "auth.dcs_roster_row_added"
+                | "auth.dcs_roster_row_failed"
+                | "auth.location_updated"
+                | "auth.location_update_failed"
+                | "member_nudge.sent"
+                | "nudge_campaign.sent"
+                | "member_nudge.escalated"
+                | "mandatory_fields.reminded"
+                | "onboarding.step_updated"
+                | "onboarding.chased"
+                | "city_channels.synced"
+                | "invite_membership.planned"
+                | "thesis_milestones.swept"
+                | "graduation.swept"
+                | "reimbursement.anonymous_use"
+                | "logistics_request.submitted"
+                | "logistics_request.status_changed"
+                | "logistics_request.withdrawn"
+                | "logistics_request.letter_confirmed"
+                | "logistics_request.letter_confirmation_undone"
+                | "logistics_request.deleted"
+                | "logistics_request.signed_document_sent"
+                | "logistics_request.files_cleared"
+                | "rec_letter_freeze.recorded"
+                | "scheduled_member_change.created"
+                | "scheduled_member_change.done"
+                | "scheduled_member_change.cancelled"
+                | "scheduled_member_change.failed"
+                | "rec_letter_freeze.deleted"
+                | "rec_letter_attestation.recorded"
+                | "rec_letter_attestation.deleted"
+                | "openreview.cycle_run"
+                | "openreview.milestone_sent"
+                | "openreview.milestone_blocked"
+                | "openreview.assignment_changed"
+                | "openreview.login_rejected"
+                | "openreview.login_restored"
+                | "member_map.refreshed"
+                | "member_directory.slack_synced"
+                | "profile_photo.reviewed"
+                | "profile_photo.guideline_nudged"
+                | "profile_photo.polished"
+                | "profile_photo.applied"
+                | "auth.login_location_updated"
+                | "auth.login_location_suspected_vpn"
+                | "auth.impersonation_started"
+                | "auth.impersonation_ended"
+                | "auth.api_token.created"
+                | "auth.api_token.revoked"
+                | "auth.api_token.revoked_all"
+                | "auth.api_token.new_ip"
+                | "auth.api_token.cli_login_started"
+                | "auth.api_token.cli_login_approved"
+                | "auth.api_token.cli_login_denied"
+                | "member.slack_stopped"
+                | "member.slack_started"
+                | "member.location_observed"
+                | "member.location_prompt_answered"
+                | "member.location_checkin_answered"
+                | "member.location_checkin_snoozed"
+                | "member.location_checkin_declined"
+                | "meeting.recorded"
+                | "meeting.updated"
+                | "meeting.attendance_updated"
+                | "meeting_attendance.nudged"
+                | "meeting.deleted"
+                | "slack.channel_naming_checked"
+                | "slack.channel_naming_swept"
+                | "cv.digest_published"
+                | "cv.digest_failed"
+                | "cv.sweep_completed"
+                | "cv.sweep_failed"
+                | "venue_index.rebuilt"
+                | "publication_digest.sent"
+                | "publication_digest.failed"
+                | "paper_outreach.sent"
+                | "paper_outreach.failed"
+                | "acceptance_sheet.rows_added"
+                | "acceptance_sheet.failed"
+                | "outreach_ready.notified"
+                | "outreach_ready.skipped"
+                | "practice.blocked"
+                | "practice.changed";
+              timestamp: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            updated_at?: string;
+            updated_by?: string;
+            enabled: boolean;
+            allow_self_toggle: boolean;
+            can_toggle: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-me-practice": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          enabled?: boolean;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            updated_at?: string;
+            updated_by?: string;
+            enabled: boolean;
+            allow_self_toggle: boolean;
+            can_toggle: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              code: string;
               message: string;
             } & {
               [key: string]: unknown;
@@ -21070,6 +23265,80 @@ export interface operations {
           };
         };
       };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-activeness-restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-activeness-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          live?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
       /** @description Success; response shape is validated by the server */
       "2XX": {
         headers: {
@@ -22858,8 +25127,8 @@ export interface operations {
             | "profile"
             | "paper_slot"
             | "workshop"
-            | "meeting_attendance"
             | "nudge"
+            | "meeting_attendance"
             | "profile_photo"
             | "automation"
             | "papermentor"
@@ -22867,6 +25136,7 @@ export interface operations {
           tab?: string;
           important?: boolean;
           optional?: boolean;
+          admin_override?: boolean;
         } & {
           [key: string]: unknown;
         };
@@ -23326,6 +25596,7 @@ export interface operations {
               | "calendar.cancel"
               | "email.draft"
               | "email.send"
+              | "email.reply"
               | "onboarding.send_guide"
               | "lab_member.enroll"
               | "dcs_roster.add_row"
@@ -23450,7 +25721,12 @@ export interface operations {
               name: string;
               slack_user_id: string;
               /** @enum {string} */
-              privilege_level: "member" | "admin" | "external_collaborator" | "trial";
+              privilege_level:
+                | "member"
+                | "admin"
+                | "external_collaborator"
+                | "trial"
+                | "maintainer";
             } & {
               [key: string]: unknown;
             })[];
@@ -27453,170 +29729,6 @@ export interface operations {
       };
     };
   };
-  "post-papers-papermentor-reviews-run": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          limit?: number;
-          dry_run?: unknown;
-        } & {
-          [key: string]: unknown;
-        };
-      };
-    };
-    responses: {
-      /** @description Successful service result */
-      "2XX": {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            dry_run: boolean;
-            due: number;
-            requests: ({
-              paper_id: string;
-              title: string;
-              /** @enum {string} */
-              reason: "stale" | "never";
-              /** @enum {string} */
-              status:
-                | "rejected"
-                | "failed"
-                | "recent"
-                | "busy"
-                | "not_found"
-                | "running"
-                | "started"
-                | "would_request";
-              project_id?: string;
-              message?: string;
-            } & {
-              [key: string]: unknown;
-            })[];
-          } & {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Authentication, authorization, validation, policy, or connector error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            error?: unknown;
-          };
-        };
-      };
-    };
-  };
-  "get-papers-papermentor-runs": {
-    parameters: {
-      query?: {
-        paper_id?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful service result */
-      "2XX": {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            runs: components["schemas"]["AdminBotPaperMentorRun"][];
-          } & {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Authentication, authorization, validation, policy, or connector error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            error?: unknown;
-          };
-        };
-      };
-    };
-  };
-  "post-papers-papermentor-runs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          [key: string]: unknown;
-        };
-      };
-    };
-    responses: {
-      /** @description Server response */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            error: {
-              message: string;
-            } & {
-              [key: string]: unknown;
-            };
-          } & {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Successful service result */
-      "2XX": {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            paper_id: string;
-            run_id: string;
-            recorded: boolean;
-            /** @enum {string} */
-            review_slot: "invalid" | "missing" | "provided" | "waived";
-          } & {
-            [key: string]: unknown;
-          };
-        };
-      };
-      /** @description Authentication, authorization, validation, policy, or connector error */
-      default: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            error?: unknown;
-          };
-        };
-      };
-    };
-  };
   "get-papers-pi-review": {
     parameters: {
       query?: never;
@@ -29075,6 +31187,7 @@ export interface operations {
             | "calendar.cancel"
             | "email.draft"
             | "email.send"
+            | "email.reply"
             | "onboarding.send_guide"
             | "lab_member.enroll"
             | "dcs_roster.add_row"
@@ -29130,6 +31243,23 @@ export interface operations {
       };
     };
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -29564,6 +31694,686 @@ export interface operations {
       };
     };
   };
+  "get-reimbursement-claims": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementStepsOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-claims-by-reimbursement-claims-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-reimbursement-claims-by-reimbursement-claims-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          funder?: null | "DCS" | "MPI-IS";
+          claimant_route?: null | "external" | "internal";
+          fields?: {
+            [key: string]: unknown;
+          };
+          answers?: {
+            [key: string]: unknown;
+          };
+          expenses?: components["schemas"]["ReimbursementClaimExpense"][];
+          acknowledged?: {
+            [key: string]: boolean;
+          };
+          justifications?: {
+            [key: string]: string;
+          };
+          /** @enum {string} */
+          current_step?:
+            | "registration"
+            | "documents"
+            | "review"
+            | "trip"
+            | "funder"
+            | "claimant"
+            | "flights"
+            | "hotel"
+            | "transport"
+            | "meals";
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-reimbursement-claims-by-reimbursement-claims-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            deleted: true;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-decision": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          decision: "approve" | "return";
+          note?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-draft-opened": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            recorded: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-steps-by-steps-id-confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+        steps_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementConfirmResult"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-claims-by-reimbursement-claims-id-submit": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        reimbursement_claims_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementClaimView"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-library": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementLibrary"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-reimbursement-library-config": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          finance_email: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementStepsConfig"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-library-examples": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          category: string;
+          title: string;
+          note?: string;
+          filename: string;
+          content_type: string;
+          data: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementApprovedExample"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-reimbursement-library-examples-by-examples-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        examples_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            deleted: true;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-library-examples-by-examples-id-file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        examples_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-reimbursement-library-return-reasons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          category: string;
+          reason: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementReturnReason"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-reimbursement-library-return-reasons-by-return-reasons-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        return_reasons_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            deleted: true;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-reimbursement-usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReimbursementUsageReport"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-reimbursements-converse": {
     parameters: {
       query?: never;
@@ -29579,9 +32389,6 @@ export interface operations {
           funder?: "DCS" | "MPI-IS";
           receipts?: components["schemas"]["AdminBotReimbursementReceipt"][];
           messages?: components["schemas"]["AdminBotReimbursementMessage"][];
-          draft?: {
-            [key: string]: unknown;
-          };
         } & {
           [key: string]: unknown;
         };
@@ -29594,7 +32401,18 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AdminBotReimbursementConversationResult"];
+          "application/json": {
+            draft: {
+              [key: string]: unknown;
+            };
+            assistant_message: string;
+            missing_fields: string[];
+            ready: boolean;
+            receipt_names: string[];
+            check: components["schemas"]["AdminBotReimbursementCheck"];
+          } & {
+            [key: string]: unknown;
+          };
         };
       };
       /** @description Server response */
@@ -29658,6 +32476,8 @@ export interface operations {
         };
         content: {
           "application/json": {
+            claimant_name?: string;
+            claimant_email?: string;
             submission_proof?: string;
             artifacts: components["schemas"]["AdminBotReimbursementArtifact"][];
           } & {
@@ -29725,7 +32545,11 @@ export interface operations {
         "application/json": {
           funder?: unknown;
           artifacts?: unknown[];
+          claimant_name?: string;
+          claimant_email?: string;
           submission_proof?: string;
+          /** @enum {string} */
+          claimant_route?: "external" | "internal";
           trip_title?: string;
         } & {
           [key: string]: unknown;
@@ -29773,13 +32597,23 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            proposal_id: string;
-            to: string;
-            reply_to: string;
-          } & {
-            [key: string]: unknown;
-          };
+          "application/json":
+            | ({
+                /** @constant */
+                status: "pending_approval";
+                proposal_id: string;
+                to: string;
+                reply_to: string;
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                /** @constant */
+                status: "use_concur";
+                instructions: string;
+              } & {
+                [key: string]: unknown;
+              });
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -29921,6 +32755,7 @@ export interface operations {
           vector_roster_email?: string;
           papers_submission_report_email?: string;
           papers_acceptance_mpi_emails?: string[];
+          rec_letter_reminder_cc_emails?: string[];
           papers_acceptance_dcs_email?: string;
           papers_acceptance_vector_email?: string;
           papers_acceptance_sri_email?: string;
@@ -30146,6 +32981,153 @@ export interface operations {
             [key: string]: unknown;
           };
         };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-slack-conversations": {
+    parameters: {
+      query?: {
+        fresh?: string;
+        member?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            member_id: string;
+            slack_user_id: string;
+            messages: components["schemas"]["SlackConversationMessage"][];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-slack-conversations-reply": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_id?: string;
+          text?: string;
+          thread_ts?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
       default: {
@@ -30801,6 +33783,272 @@ export interface operations {
             visits: components["schemas"]["AdminBotTabVisit"][];
             from: string;
             days: number;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-usage-adoption": {
+    parameters: {
+      query?: {
+        days?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            members: ({
+              member_id: string;
+              live_tokens: number;
+              first_cli_at?: string;
+              last_cli_at?: string;
+              name: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            power_users: ({
+              member_id: string;
+              requests: number;
+              active_days: number;
+              operations: number;
+              cli_requests: number;
+              website_requests: number;
+              other_requests: number;
+              last_at: string;
+              top_operations: ({
+                operation: string;
+                method: string;
+                requests: number;
+              } & {
+                [key: string]: unknown;
+              })[];
+              name: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            dropped_off: ({
+              member_id: string;
+              first_cli_at: string;
+              last_cli_at: string;
+              name: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            from: string;
+            days: number;
+            dropped_after_days: number;
+            totals: {
+              token_holders: number;
+              token_holders_using_cli: number;
+              cli_users_ever: number;
+              cli_users_in_window: number;
+            } & {
+              [key: string]: unknown;
+            };
+            weekly_cli_users: ({
+              week: string;
+              users: number;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-usage-automation": {
+    parameters: {
+      query?: {
+        days?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AutomationRunReport"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-usage-requests": {
+    parameters: {
+      query?: {
+        limit?: string;
+        member_id?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            requests: components["schemas"]["AdminBotApiUsageEntry"][];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-usage-summary": {
+    parameters: {
+      query?: {
+        days?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            by_member: ({
+              name: string;
+              requests: number;
+              client_errors: number;
+              server_errors: number;
+              avg_ms: number;
+              max_ms: number;
+              member_id: string;
+              last_at: string;
+              cli_requests: number;
+              token_requests: number;
+            } & {
+              [key: string]: unknown;
+            })[];
+            from: string;
+            days: number;
+            totals: {
+              requests: number;
+              client_errors: number;
+              server_errors: number;
+              avg_ms: number;
+              max_ms: number;
+              members: number;
+            } & {
+              [key: string]: unknown;
+            };
+            by_day: ({
+              requests: number;
+              client_errors: number;
+              server_errors: number;
+              avg_ms: number;
+              max_ms: number;
+              day: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            by_operation: ({
+              requests: number;
+              client_errors: number;
+              server_errors: number;
+              avg_ms: number;
+              max_ms: number;
+              operation: string;
+              method: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            by_client: ({
+              requests: number;
+              client_errors: number;
+              server_errors: number;
+              avg_ms: number;
+              max_ms: number;
+              client: string;
+              client_version?: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            by_auth: ({
+              requests: number;
+              client_errors: number;
+              server_errors: number;
+              avg_ms: number;
+              max_ms: number;
+              /** @enum {string} */
+              auth: "service" | "session" | "api_token";
+            } & {
+              [key: string]: unknown;
+            })[];
           } & {
             [key: string]: unknown;
           };

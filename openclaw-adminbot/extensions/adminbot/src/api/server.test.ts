@@ -912,6 +912,93 @@ describe("AdminBot mock service", () => {
     });
   });
 
+  it("lets a maintainer, not a plain admin, set a personal correspondence email on another member", async () => {
+    const { baseUrl } = await startService();
+    await seedMember(baseUrl, "email-admin", {
+      name: "Email Admin",
+      email: "email-admin@cs.toronto.edu",
+      privilege_level: "maintainer",
+    });
+    await seedMember(baseUrl, "email-plain-admin", {
+      name: "Email Plain Admin",
+      email: "email-plain-admin@cs.toronto.edu",
+      privilege_level: "admin",
+    });
+    await approveClaim(baseUrl, "email-plain-admin", "email-plain-admin@cs.toronto.edu");
+    const plainAdminSession = await loginToken(baseUrl, "email-plain-admin@cs.toronto.edu");
+    await seedMember(baseUrl, "email-alum", {
+      name: "Email Alum",
+      email: "email-alum@cs.toronto.edu",
+      correspondence_email: "alum@institute.example",
+      privilege_level: "member",
+    });
+    await approveClaim(baseUrl, "email-admin", "email-admin@cs.toronto.edu");
+    const token = await loginToken(baseUrl, "email-admin@cs.toronto.edu");
+    const refused = await fetch(`${baseUrl}/lab/members/email-alum`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${plainAdminSession}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ correspondence_email: "email.alum@gmail.com" }),
+    });
+    expect(refused.status).toBe(403);
+    const saved = await fetch(`${baseUrl}/lab/members/email-alum`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ correspondence_email: "email.alum@gmail.com" }),
+    });
+    expect(saved.status).toBe(200);
+    await expect(saved.json()).resolves.toMatchObject({
+      correspondence_email: "email.alum@gmail.com",
+    });
+    // The override is the admin's save, not the service: a sweep or importer write is refused.
+    const swept = mockFor(baseUrl).service.upsertLabMember({
+      id: "email-alum",
+      name: "Email Alum",
+      correspondence_email: "email.alum2@gmail.com",
+    });
+    expect(swept.ok).toBe(false);
+  });
+
+  it("lets only a maintainer grant a member the lab calendar override", async () => {
+    const { baseUrl } = await startService();
+    await seedMember(baseUrl, "cal-admin", {
+      name: "Cal Admin",
+      email: "cal-admin@cs.toronto.edu",
+      privilege_level: "maintainer",
+    });
+    await seedMember(baseUrl, "cal-plain-admin", {
+      name: "Cal Plain Admin",
+      email: "cal-plain-admin@cs.toronto.edu",
+      privilege_level: "admin",
+    });
+    await approveClaim(baseUrl, "cal-plain-admin", "cal-plain-admin@cs.toronto.edu");
+    const plainAdminSession = await loginToken(baseUrl, "cal-plain-admin@cs.toronto.edu");
+    await approveClaim(baseUrl, "cal-admin", "cal-admin@cs.toronto.edu");
+    const adminSession = await loginToken(baseUrl, "cal-admin@cs.toronto.edu");
+    await seedMember(baseUrl, "cal-alum", {
+      name: "Cal Alum",
+      email: "cal-alum@cs.toronto.edu",
+      member_type: "alumni",
+      privilege_level: "member",
+    });
+    await approveClaim(baseUrl, "cal-alum", "cal-alum@cs.toronto.edu");
+    const memberSession = await loginToken(baseUrl, "cal-alum@cs.toronto.edu");
+    const grant = [{ service: "calendar", access: "view", scope: "group_meeting" }];
+    const put = (token: string) =>
+      fetch(`${baseUrl}/lab/members/cal-alum`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ access_overrides: grant }),
+      });
+    const self = await put(memberSession);
+    expect(self.status).toBeGreaterThanOrEqual(400);
+    expect(mockFor(baseUrl).store.getLabMember("cal-alum")?.access_overrides).toBeUndefined();
+    expect((await put(plainAdminSession)).status).toBe(403);
+    expect(mockFor(baseUrl).store.getLabMember("cal-alum")?.access_overrides).toBeUndefined();
+    const admin = await put(adminSession);
+    expect(admin.status).toBe(200);
+    expect(mockFor(baseUrl).store.getLabMember("cal-alum")?.access_overrides).toEqual(grant);
+  });
+
   it("guards member self-profile edits", async () => {
     const { baseUrl } = await startService();
     await seedMember(baseUrl, "self", {
@@ -1779,6 +1866,36 @@ describe("AdminBot service-principal privilege scoping", () => {
     expect(body.created[0]?.status).toBe("executed");
     expect(body.created[0]?.approval_requirement.requires_approval).toBe(false);
     expect(body.skipped).toEqual([]);
+  });
+
+  it("reaches an alumnus from /nudges/send only when the admin sets admin_override", async () => {
+    const executor = { execute: async () => ({ handled: true }) };
+    const { baseUrl } = await startService({ executor });
+    const token = await adminToken(baseUrl, "boss", "boss@cs.toronto.edu");
+    seedMember(baseUrl, "alum", {
+      name: "Alum",
+      slack_user_id: "U1",
+      member_type: "alumni",
+      receives_nudges: false,
+    });
+    const send = (extra: Record<string, unknown>) =>
+      fetch(`${baseUrl}/nudges/send`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: "slack",
+          recipient_member_ids: ["alum"],
+          message: "A note from the lab.",
+          ...extra,
+        }),
+      }).then((res) => res.json() as Promise<{ created: unknown[]; skipped: unknown[] }>);
+    await expect(send({})).resolves.toMatchObject({
+      created: [],
+      skipped: [{ member_id: "alum", reason: "member is alumni" }],
+    });
+    const overridden = await send({ admin_override: true });
+    expect(overridden.created).toHaveLength(1);
+    expect(overridden.skipped).toEqual([]);
   });
 
   // What a member writes about their health or family is written for one reader, but /lab/members
@@ -3022,7 +3139,27 @@ describe("AdminBot device token issuance", () => {
 });
 
 describe("anonymous reimbursement access", () => {
-  it("only mails the unchanged package produced by the server's generation gate", async () => {
+  const claimantDraft = {
+    funder: "DCS",
+    claimant_name: "Claimant",
+    claimant_email: "claimant@cs.toronto.edu",
+    evidence: { form_signed: true },
+  };
+
+  /** converse with a stub that answers with `draft`, returning the server-signed copy. */
+  async function signedDraft(baseUrl: string): Promise<Record<string, unknown>> {
+    const response = await fetch(`${baseUrl}/reimbursements/converse`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ message: "Synthetic request", messages: [] }),
+    });
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { draft: Record<string, unknown> };
+    expect(body.draft.draft_proof).toMatch(/^[a-f0-9]{64}$/u);
+    return body.draft;
+  }
+
+  it("queues only the unchanged package from the generation gate, and sends nothing unapproved", async () => {
     const executed: unknown[] = [];
     const artifacts = [
       {
@@ -3037,7 +3174,11 @@ describe("anonymous reimbursement access", () => {
       },
     ];
     const { baseUrl, mock } = await startService({
-      reimbursementWorkflow: { ...stubWorkflow, generate: async () => ({ artifacts }) },
+      reimbursementWorkflow: {
+        ...stubWorkflow,
+        converse: async () => ({ ...stubConverse(), draft: { ...claimantDraft } }),
+        generate: async () => ({ artifacts }),
+      } as typeof stubWorkflow,
       executor: {
         execute: async (proposal) => {
           executed.push(proposal);
@@ -3055,11 +3196,22 @@ describe("anonymous reimbursement access", () => {
     const generatedResponse = await fetch(`${baseUrl}/reimbursements/generate`, {
       method: "POST",
       headers: jsonHeaders(),
-      body: JSON.stringify({ draft: { funder: "DCS" } }),
+      body: JSON.stringify({ draft: await signedDraft(baseUrl) }),
     });
     expect(generatedResponse.status).toBe(200);
-    const generated = (await generatedResponse.json()) as { submission_proof: string };
-    const packageInput = { funder: "DCS", artifacts, submission_proof: generated.submission_proof };
+    const generated = (await generatedResponse.json()) as {
+      submission_proof: string;
+      claimant_name: string;
+      claimant_email: string;
+    };
+    const packageInput = {
+      funder: "DCS",
+      artifacts,
+      submission_proof: generated.submission_proof,
+      claimant_name: generated.claimant_name,
+      claimant_email: generated.claimant_email,
+      claimant_route: "external",
+    };
     const submit = (input: unknown) =>
       fetch(`${baseUrl}/reimbursements/submit`, {
         method: "POST",
@@ -3078,6 +3230,8 @@ describe("anonymous reimbursement access", () => {
         artifacts: [{ ...artifacts[0], data_base64: "bW9kaWZpZWQ=" }, artifacts[1]],
       },
       { ...packageInput, submission_proof: "f".repeat(64) },
+      // The proof binds the claimant too: swapping in another person's name breaks it.
+      { ...packageInput, claimant_name: "Someone Else", claimant_email: "else@example.org" },
     ]) {
       const response = await submit(input);
       expect(response.status).toBe(422);
@@ -3085,9 +3239,70 @@ describe("anonymous reimbursement access", () => {
         error: { message: expect.stringContaining("Generate and review") },
       });
     }
+    const accepted = await submit(packageInput);
+    expect(accepted.status).toBe(200);
+    await expect(accepted.json()).resolves.toMatchObject({
+      status: "pending_approval",
+      to: "finance@example.org",
+    });
+    // Queued for an admin, not mailed.
     expect(executed).toEqual([]);
-    expect((await submit(packageInput)).status).toBe(200);
-    expect(executed).toHaveLength(1);
+  });
+
+  it("refuses to generate from a draft the server did not sign, or one changed after signing", async () => {
+    const generated: unknown[] = [];
+    const { baseUrl } = await startService({
+      reimbursementWorkflow: {
+        ...stubWorkflow,
+        converse: async () => ({ ...stubConverse(), draft: { ...claimantDraft } }),
+        generate: async (input: unknown) => {
+          generated.push(input);
+          return { artifacts: [] };
+        },
+      } as typeof stubWorkflow,
+    });
+    const signed = await signedDraft(baseUrl);
+    const forged = { ...signed, evidence: { form_signed: true, personally_incurred: true } };
+    for (const draft of [{ ...claimantDraft }, forged]) {
+      const response = await fetch(`${baseUrl}/reimbursements/generate`, {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ draft }),
+      });
+      expect(response.status).toBe(422);
+    }
+    const mismatched = await fetch(`${baseUrl}/reimbursements/generate`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ draft: signed, funder: "MPI-IS" }),
+    });
+    expect(mismatched.status).toBe(422);
+    expect(generated).toEqual([]);
+  });
+
+  it("strips evidence from an unsigned draft before the model sees it", async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const { baseUrl } = await startService({
+      reimbursementWorkflow: {
+        ...stubWorkflow,
+        converse: async (request: { draft?: Record<string, unknown> }) => {
+          seen.push(request.draft ?? {});
+          return stubConverse();
+        },
+      } as typeof stubWorkflow,
+    });
+    await fetch(`${baseUrl}/reimbursements/converse`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({
+        message: "Synthetic request",
+        messages: [],
+        draft: { ...claimantDraft, draft_proof: "0".repeat(64) },
+      }),
+    });
+    expect(seen[0]).not.toHaveProperty("evidence");
+    expect(seen[0]).not.toHaveProperty("draft_proof");
+    expect(seen[0]?.claimant_name).toBe("Claimant");
   });
 
   it("refuses unchecked reimbursement attachments before any external execution", async () => {
@@ -3127,13 +3342,17 @@ describe("anonymous reimbursement access", () => {
     expect(res.status).toBe(413);
   });
 
-  const stubWorkflow = {
-    converse: async () => ({
+  function stubConverse() {
+    return {
       assistant_message: "ok",
-      draft: {},
+      draft: {} as Record<string, unknown>,
       missing_fields: [],
       ready: false,
-    }),
+    };
+  }
+
+  const stubWorkflow = {
+    converse: async () => stubConverse(),
     generate: async () => ({ artifacts: [] }),
   } as unknown as NonNullable<
     Parameters<typeof createAdminBotMockService>[0]
@@ -3142,14 +3361,19 @@ describe("anonymous reimbursement access", () => {
   it("allows converse and generate without any credentials", async () => {
     const { baseUrl } = await startService({ reimbursementWorkflow: stubWorkflow });
 
-    for (const route of ["/reimbursements/converse", "/reimbursements/generate"]) {
-      const res = await fetch(`${baseUrl}${route}`, {
-        method: "POST",
-        headers: jsonHeaders(),
-        body: JSON.stringify({ message: "Synthetic request", messages: [], draft: {} }),
-      });
-      expect(res.status).toBe(200);
-    }
+    const conversed = await fetch(`${baseUrl}/reimbursements/converse`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ message: "Synthetic request", messages: [], draft: {} }),
+    });
+    expect(conversed.status).toBe(200);
+    const { draft } = (await conversed.json()) as { draft: Record<string, unknown> };
+    const generated = await fetch(`${baseUrl}/reimbursements/generate`, {
+      method: "POST",
+      headers: jsonHeaders(),
+      body: JSON.stringify({ draft }),
+    });
+    expect(generated.status).toBe(200);
   });
 
   it("still rejects every other route without credentials", async () => {

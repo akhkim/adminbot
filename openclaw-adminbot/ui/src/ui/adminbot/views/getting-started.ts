@@ -22,9 +22,13 @@ import { toggleOnboardingStep } from "../auth/flow.ts";
 import type { MemberOnboardingStep } from "../auth/session.ts";
 import { blankFields, findOwnMember } from "./profile-fields.ts";
 
-// Auto-granted at registration approval (see auth.ts); there is nothing for the member to do, so
-// it gets no self-attestation toggle.
-const AUTO_GRANTED_STEP_IDS = new Set(["calendar_invite"]);
+const CALENDAR_STEP_ID = "calendar_invite";
+
+// The server links the calendar step only when the lab has a calendar to add. Without one there is
+// nothing for the member to do, so the step gets no self-attestation toggle.
+function hasNothingToDo(step: MemberOnboardingStep): boolean {
+  return step.id === CALENDAR_STEP_ID && !step.links?.length;
+}
 
 // Fixed display order for step categories; any category not listed here (there shouldn't be one)
 // falls back to appearing after all known ones, in first-seen order.
@@ -91,7 +95,7 @@ function renderStepLinks(step: MemberOnboardingStep) {
 // is waiting for, never a one-way door on a member's own answer. Only the step at the top of the
 // list is the page's primary action; a column of filled buttons says nothing about where to start.
 function renderStepToggle(state: AppViewState, step: MemberOnboardingStep, lead = false) {
-  if (AUTO_GRANTED_STEP_IDS.has(step.id)) {
+  if (hasNothingToDo(step)) {
     return html`<span class="getting-started__auto">${t("adminbotWelcome.autoGranted")}</span>`;
   }
   const complete = step.status === "complete";
@@ -161,12 +165,15 @@ function renderStepCard(state: AppViewState, step: MemberOnboardingStep, lead: b
 }
 
 // A done step keeps its label and its way back out, and nothing else: the detail and the links were
-// instructions for doing it, and re-reading them is not what somebody opens this list for.
+// instructions for doing it, and re-reading them is not what somebody opens this list for. The
+// calendar keeps its links: it was recorded as done for every member who joined while the server
+// completed it for them, and most of those never added it.
 function renderDoneRow(state: AppViewState, step: MemberOnboardingStep) {
   return html`
     <li class="getting-started__done-row" data-testid=${`done-${step.id}`}>
       <span class="getting-started__done-mark" aria-hidden="true">${icons.check}</span>
       <span class="getting-started__done-label">${step.label}</span>
+      ${step.id === CALENDAR_STEP_ID ? renderStepLinks(step) : nothing}
       ${renderStepToggle(state, step)}
     </li>
   `;
@@ -278,15 +285,13 @@ export function renderGettingStarted(state: AppViewState) {
 
   const remaining = steps.filter((step) => step.status !== "complete");
   const done = steps.filter((step) => step.status === "complete");
-  const requiredLeft = remaining.filter(
-    (step) => step.required && !AUTO_GRANTED_STEP_IDS.has(step.id),
-  ).length;
+  const requiredLeft = remaining.filter((step) => step.required && !hasNothingToDo(step)).length;
 
   const remainingGroups = groupStepsByCategory(remaining);
-  // An auto-granted step has no button, so the lead is the first one the member can act on.
+  // A step with nothing to do has no button, so the lead is the first one the member can act on.
   const leadId = remainingGroups
     .flatMap((group) => group.steps)
-    .find((step) => !AUTO_GRANTED_STEP_IDS.has(step.id))?.id;
+    .find((step) => !hasNothingToDo(step))?.id;
 
   return html`
     <div class="getting-started" data-testid="getting-started">

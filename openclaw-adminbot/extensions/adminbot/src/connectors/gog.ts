@@ -55,6 +55,7 @@ export type GogSheetReadOptions = {
   env?: NodeJS.ProcessEnv;
   range?: string;
   capture?: GogCapture;
+  maxOutputBytes?: number;
 };
 
 // Unbounded A1 range over the first tab, which is where Google Forms writes linked responses.
@@ -127,7 +128,8 @@ export async function readGogSheetRows(
   if (!id) {
     throw new Error("gog sheets get requires a spreadsheet id");
   }
-  const capture = options.capture ?? createGogCapture(options.env);
+  const capture =
+    options.capture ?? createGogCaptureWith({ env: options.env, maxOutputBytes: options.maxOutputBytes });
   const args = rootArgs("sheets.get", optionalAccount(options.env));
   args.push("--readonly", "sheets", "get", id, options.range?.trim() || DEFAULT_SHEET_RANGE);
   return parseGogSheetRows(await capture(args));
@@ -493,6 +495,8 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
     case "professor.escalation_digest":
     case "logistics.rec_letter_overdue_check":
       return buildEmailArgs(proposal, false);
+    case "email.reply":
+      return buildEmailReplyArgs(proposal);
     case "member_nudge.send": {
       // Shared with message-executor.ts (Slack-channel payloads); only the email-shaped half of
       // this action type belongs to gog.
@@ -670,6 +674,23 @@ function buildEmailArgs(proposal: AdminBotStoredProposal, draft: boolean): strin
   appendOptional(args, "--cc", recipients(payload.cc));
   appendOptional(args, "--bcc", recipients(payload.bcc));
   appendOptional(args, "--reply-to", optionalString(payload, "reply_to"));
+  return args;
+}
+
+/**
+ * An answer inside an existing thread.
+ *
+ * `gmail send --reply-to-message-id` rather than `gmail reply`: the latter addresses whatever the
+ * original's Reply-To says, which the sender controls, and on a message AdminBot itself sent it
+ * would answer AdminBot. Here the recipient is the one the server bound into the payload, and the
+ * flag only threads the mail (In-Reply-To, References, the Gmail thread). It stays on the
+ * `gmail.send` command path, so no new gog capability is enabled.
+ */
+function buildEmailReplyArgs(proposal: AdminBotStoredProposal): string[] {
+  const payload = requirePayload(proposal);
+  const replyTo = requireString(payload, "reply_to_message_id");
+  const args = buildEmailArgs(proposal, false);
+  args.push("--reply-to-message-id", replyTo);
   return args;
 }
 
@@ -1254,6 +1275,7 @@ export function createGogCaptureWith(options: {
   exec?: GogExec;
   sleep?: (ms: number) => Promise<void>;
   retries?: number;
+  maxOutputBytes?: number;
 }): GogCapture {
   const exec = options.exec ?? (execFile as unknown as GogExec);
   return (args) =>
@@ -1263,7 +1285,7 @@ export function createGogCaptureWith(options: {
           async () => {
             const result = await exec(GOG_EXECUTABLE, args, {
               env: options.env ?? process.env,
-              maxBuffer: GOG_MAX_OUTPUT_BYTES,
+              maxBuffer: options.maxOutputBytes ?? GOG_MAX_OUTPUT_BYTES,
               timeout: GOG_TIMEOUT_MS,
               windowsHide: true,
             });

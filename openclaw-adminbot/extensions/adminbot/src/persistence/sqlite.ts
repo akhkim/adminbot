@@ -75,7 +75,6 @@ import type {
 } from "../contracts/paper-slots.js";
 import type { AdminBotPaperWeeklyUpdate } from "../contracts/paper-weekly-updates.js";
 import type { AdminBotPaperflowEvidenceRecord } from "../contracts/paperflow-stages.js";
-import type { AdminBotPaperMentorRun } from "../contracts/papermentor.js";
 import type { AdminBotRecLetterAttestation } from "../contracts/rec-letter-attestations.js";
 import type { AdminBotRecLetterFreezeIncident } from "../contracts/rec-letter-freezes.js";
 import type { ReferenceScan } from "../contracts/reference-scans.js";
@@ -85,6 +84,7 @@ import type {
 } from "../contracts/scheduled-member-changes.js";
 import type { AdminBotTabVisit } from "../contracts/tab-visits.js";
 import { MemberRenameBlockedError } from "../kernel/member-rename.js";
+import { countNudgeLedgerWrite } from "../kernel/run-metrics.js";
 import {
   AdminBotService,
   type AdminBotLabMemberSummary,
@@ -102,8 +102,12 @@ import {
   toStoredLabMember,
 } from "../workflows/onboarding/onboarding-storage.js";
 import { parseTalkMaterialsConfig } from "../workflows/papers/talk-materials.js";
+import {
+  createApiUsageLogFromDatabase,
+  mergeApiUsageMember,
+  type ApiUsageLog,
+} from "./api-usage.js";
 import { createCollaboratorChatRequestStore } from "./collaborator-chat-requests.js";
-import { createPosterPrintStore } from "./poster-printing.js";
 import {
   adminBotEmailReviewFromRow,
   adminBotResolvedEmailReviewFromRow,
@@ -147,11 +151,13 @@ import {
   listPaperAiTextChecks,
   savePaperAiTextCheck,
 } from "./paper-ai-text-checks.js";
+import { createPosterPrintStore } from "./poster-printing.js";
 import {
   ensureReferenceScanSchema,
   getReferenceScan,
   saveReferenceScan,
 } from "./reference-scans.js";
+import { createReimbursementStepsStore } from "./reimbursement-steps.js";
 import { SqliteApiTokens } from "./sqlite.api-tokens.js";
 import { SqliteAuditLog } from "./sqlite.audit.js";
 import { SqliteLabMemberCache } from "./sqlite.lab-members.js";
@@ -309,6 +315,9 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   posterPrintStore() {
     return createPosterPrintStore(this.db);
   }
+  reimbursementStepsStore() {
+    return createReimbursementStepsStore(this.db);
+  }
 
   memberDraftStore() {
     return createMemberDraftStore(this.db);
@@ -317,6 +326,7 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   private readonly db: DatabaseSync;
   private readonly failedRequests: FailedExternalRequestLedger;
   private readonly errors: ErrorLog;
+  private readonly apiUsage: ApiUsageLog;
   private readonly venueIndex: SqliteVenuePaperIndex;
   private readonly members: SqliteLabMemberCache;
   private readonly versions: SqliteTableVersions;
@@ -411,6 +421,9 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
       CREATE INDEX IF NOT EXISTS adminbot_audit_events_timestamp_idx
         ON adminbot_audit_events(timestamp);
+      -- One event type since a time: the automation report's cron heartbeats.
+      CREATE INDEX IF NOT EXISTS adminbot_audit_events_type_idx
+        ON adminbot_audit_events(event_type, timestamp);
 
       CREATE TABLE IF NOT EXISTS adminbot_openreview_cycles (
         venue_id TEXT NOT NULL,
@@ -658,34 +671,6 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
         confidence REAL,
         PRIMARY KEY (paper_id, stage)
       );
-
-      -- One PaperMentor review of one project: that it ran, and what it counted.
-      --
-      -- The comments themselves are not here and never will be. They are unpublished paper content
-      -- and they already exist where they are useful -- as threads in the author's own project --
-      -- so what this table holds is the part the lab chases on: when the review happened, how many
-      -- comments it produced, how severe, and which agents did not finish. See contracts/papermentor.ts.
-      --
-      -- Keyed by "<project id>:<reviewedAt>" rather than by paper, because a paper is reviewed
-      -- many times and each run is its own fact. The id is what makes re-reading the collector's
-      -- source file a no-op.
-      CREATE TABLE IF NOT EXISTS adminbot_papermentor_runs (
-        id TEXT PRIMARY KEY,
-        paper_id TEXT NOT NULL,
-        project_id TEXT NOT NULL,
-        reviewed_at TEXT NOT NULL,
-        ingested_at TEXT NOT NULL,
-        model TEXT,
-        paper_type TEXT,
-        comments_total INTEGER NOT NULL,
-        by_severity TEXT NOT NULL,
-        by_category TEXT NOT NULL,
-        by_document TEXT NOT NULL,
-        failed_agents TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS adminbot_papermentor_runs_paper_idx
-        ON adminbot_papermentor_runs(paper_id, reviewed_at DESC);
 
       -- The social draft itself, kept because consent is asked against a specific wording.
       CREATE TABLE IF NOT EXISTS adminbot_paper_social_drafts (
@@ -1049,6 +1034,7 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
     migrateSocialDraftColumns(this.db);
     this.failedRequests = createFailedRequestLedgerFromDatabase(this.db);
     this.errors = createErrorLogFromDatabase(this.db);
+    this.apiUsage = createApiUsageLogFromDatabase(this.db);
     this.migrateWorkshopMatchRuns();
     this.migrateSessionColumns();
     this.migrateBadgeNominationColumns();
@@ -1169,6 +1155,10 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
   errorLog(): ErrorLog {
     return this.errors;
+  }
+
+  apiUsageLog(): ApiUsageLog {
+    return this.apiUsage;
   }
 
   failedRequestLedger(): FailedExternalRequestLedger {
@@ -2013,6 +2003,9 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
   purgeMemberReferences(memberId: string): Record<string, number> {
     const removed: Record<string, number> = {};
+    // Buffered usage rows are written first, or the next flush would bring the member back. The
+    // flush is its own transaction, so it cannot run inside the one below.
+    this.apiUsage.flush();
     // One transaction, for the reason the merge gives: a half-purged member leaves rows naming an
     // id nothing can resolve, which is worse than a member who is still there.
     this.db.exec("BEGIN");
@@ -2098,6 +2091,8 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
   reassignMemberReferences(fromMemberId: string, toMemberId: string): Record<string, number> {
     const moved: Record<string, number> = {};
+    // Buffered usage rows first: written after the merge, they would recreate the duplicate.
+    this.apiUsage.flush();
     // One transaction: a half-repointed member is worse than an unmerged one, because the rows
     // that did move no longer name a record anybody can find their way back from. Written as an
     // explicit BEGIN/COMMIT for the same reason replaceVenueIndex is -- node:sqlite's DatabaseSync
@@ -2118,6 +2113,15 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
         }
         // Whatever the UPDATE could not move is a collision with a row the survivor already owns.
         this.db.prepare(`DELETE FROM "${table}" WHERE ${column} = ?`).run(fromMemberId);
+      }
+      {
+        const merged = mergeApiUsageMember(this.db, fromMemberId, toMemberId);
+        if (merged.daily > 0) {
+          moved["adminbot_api_usage_daily.member_id"] = merged.daily;
+        }
+        if (merged.members > 0) {
+          moved["adminbot_api_usage_members.member_id"] = merged.members;
+        }
       }
       // Badge suggestions are repointed here rather than from MEMBER_REFERENCE_COLUMNS because
       // that loop moves the column and leaves `payload_json` alone -- and payload_json is what is
@@ -2146,6 +2150,9 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
   renameMemberId(fromMemberId: string, toMemberId: string): Record<string, number> {
     const changed: Record<string, number> = {};
+    // Buffered usage rows first, so they are renamed with the rest rather than written later
+    // under the old id.
+    this.apiUsage.flush();
     // Every table, discovered rather than listed: a member id lives in dedicated columns and inside
     // payload_json (paper author links, the head-professor setting, attendee maps keyed by id), and
     // a hand-kept list is how the merge ended up moving the column a page reads from but not the
@@ -2398,7 +2405,6 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
       "adminbot_paper_conference_attendees",
       "adminbot_paper_reimbursements",
       "adminbot_paperflow_evidence",
-      "adminbot_papermentor_runs",
       // Left behind until now, against the comment above. A weekly update is the one row on a
       // paper that only its author can write, so an orphan of it is somebody's work attributed to
       // a paper that no longer exists -- and it is counted by the adoption rate.
@@ -2475,6 +2481,18 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   }
 
   saveNudgeLedgerEntry(record: AdminBotNudgeLedgerRecord): void {
+    const previous = this.db
+      .prepare(
+        `SELECT nudge_count FROM adminbot_nudge_ledger
+         WHERE domain = ? AND subject_id = ? AND member_id = ?`,
+      )
+      .get(record.domain, record.subject_id, record.member_id) as
+      | { nudge_count?: unknown }
+      | undefined;
+    countNudgeLedgerWrite(
+      previous === undefined ? undefined : Number(previous.nudge_count) || 0,
+      record,
+    );
     this.db
       .prepare(
         `INSERT INTO adminbot_nudge_ledger
@@ -2717,56 +2735,6 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
         : this.db.prepare("SELECT * FROM adminbot_paper_slots ORDER BY paper_id, slot").all()
     ) as Array<Record<string, unknown>>;
     return rows.map((row) => paperSlotFromRow(row));
-  }
-
-  savePaperMentorRun(record: AdminBotPaperMentorRun): void {
-    // First sighting wins. The collector re-reads the same cached review on every pass until a
-    // newer one overwrites it, so a second write of the same run id is that pass running again --
-    // and `ingested_at` should stay the moment the lab first heard about the review.
-    this.db
-      .prepare(
-        `INSERT INTO adminbot_papermentor_runs
-          (id, paper_id, project_id, reviewed_at, ingested_at, model, paper_type,
-           comments_total, by_severity, by_category, by_document, failed_agents)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO NOTHING`,
-      )
-      .run(
-        record.id,
-        record.paper_id,
-        record.project_id,
-        record.reviewed_at,
-        record.ingested_at,
-        record.model ?? null,
-        record.paper_type ?? null,
-        record.comments_total,
-        JSON.stringify(record.by_severity),
-        JSON.stringify(record.by_category),
-        JSON.stringify(record.by_document),
-        JSON.stringify(record.failed_agents),
-      );
-  }
-
-  getPaperMentorRun(id: string): AdminBotPaperMentorRun | undefined {
-    const row = this.db.prepare("SELECT * FROM adminbot_papermentor_runs WHERE id = ?").get(id) as
-      | Record<string, unknown>
-      | undefined;
-    return row ? paperMentorRunFromRow(row) : undefined;
-  }
-
-  listPaperMentorRuns(paperId?: string): AdminBotPaperMentorRun[] {
-    const rows = (
-      paperId
-        ? this.db
-            .prepare(
-              "SELECT * FROM adminbot_papermentor_runs WHERE paper_id = ? ORDER BY reviewed_at DESC, id",
-            )
-            .all(paperId)
-        : this.db
-            .prepare("SELECT * FROM adminbot_papermentor_runs ORDER BY reviewed_at DESC, id")
-            .all()
-    ) as Array<Record<string, unknown>>;
-    return rows.map(paperMentorRunFromRow);
   }
 
   savePaperflowEvidence(record: AdminBotPaperflowEvidenceRecord): void {
@@ -3517,6 +3485,10 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
     return this.audit.list();
   }
 
+  listAuditEventsSince(type: string, fromIso: string): AdminBotAuditEvent[] {
+    return this.audit.listSince(type, fromIso);
+  }
+
   pruneAuditEventsBefore(cutoffIso: string): number {
     return this.audit.pruneBefore(cutoffIso);
   }
@@ -4255,6 +4227,8 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   }
 
   close(): void {
+    // Queued usage rows go out before the handle does; after close they would have nowhere to go.
+    this.apiUsage.close();
     this.db.close();
   }
 }
@@ -4323,23 +4297,6 @@ function paperSlotFromRow(row: Record<string, unknown>): AdminBotPaperSlotRecord
     ...optional("invalid_reason"),
     ...optional("waived_by_member_id"),
     ...optional("waived_reason"),
-  };
-}
-
-function paperMentorRunFromRow(row: Record<string, unknown>): AdminBotPaperMentorRun {
-  return {
-    id: String(row.id),
-    paper_id: String(row.paper_id),
-    project_id: String(row.project_id),
-    reviewed_at: String(row.reviewed_at),
-    ingested_at: String(row.ingested_at),
-    ...optionalText(row, "model"),
-    ...optionalText(row, "paper_type"),
-    comments_total: Number(row.comments_total),
-    by_severity: parseJson<Record<string, number>>(String(row.by_severity)),
-    by_category: parseJson<Record<string, number>>(String(row.by_category)),
-    by_document: parseJson<AdminBotPaperMentorRun["by_document"]>(String(row.by_document)),
-    failed_agents: parseJson<string[]>(String(row.failed_agents)),
   };
 }
 

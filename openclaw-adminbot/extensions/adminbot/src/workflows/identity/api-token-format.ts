@@ -83,8 +83,9 @@ export function apiTokenHint(token: string): string {
 }
 
 /**
- * Which privilege levels may hold a token. Admins only by default (maintainers always may); a deployment widens it with
- * ADMINBOT_API_TOKEN_LEVELS (e.g. "admin,member") without a code change. Unknown names are ignored
+ * Which privilege levels may hold a token. Admins and members by default (a token carries only its
+ * owner's own rights), and maintainers always may; a deployment changes the rest with
+ * ADMINBOT_API_TOKEN_LEVELS without a code change. Unknown names are ignored
  * so a typo narrows rather than widens.
  */
 export function apiTokenLevels(raw: string | undefined): Set<AdminBotPrivilegeLevel> {
@@ -94,7 +95,7 @@ export function apiTokenLevels(raw: string | undefined): Set<AdminBotPrivilegeLe
     .filter((part): part is AdminBotPrivilegeLevel =>
       (adminBotPrivilegeLevels as readonly string[]).includes(part),
     );
-  return new Set(named.length ? named : ["admin"]);
+  return new Set(named.length ? named : ["admin", "member"]);
 }
 
 export function apiTokensAllowed(

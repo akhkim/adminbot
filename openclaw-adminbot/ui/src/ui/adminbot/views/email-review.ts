@@ -6,6 +6,7 @@ import type {
   AdminBotResolvedEmailReviewItem,
 } from "../auth/session.ts";
 import type { AdminQueuePage } from "../controllers/admin-queues.ts";
+import "./conversations.ts";
 import { renderQueueMore } from "./queue-more.ts";
 
 export type EmailReviewProps = {
@@ -170,6 +171,10 @@ function renderReview(props: EmailReviewProps, review: AdminBotEmailReviewItem) 
           </button>
         </div>
       </form>
+      <adminbot-email-reply
+        .target=${{ email_review_id: review.message_id }}
+        label="Reply to sender"
+      ></adminbot-email-reply>
     </article>
   `;
 }

@@ -38,6 +38,17 @@ const CALENDAR: MemberOnboardingStep = {
   required: true,
 };
 
+const CALENDAR_TO_ADD: MemberOnboardingStep = {
+  ...CALENDAR,
+  required: false,
+  links: [
+    {
+      label: "Add to my Google Calendar",
+      url: "https://calendar.google.com/calendar/r?cid=lab%40example.com",
+    },
+  ],
+};
+
 const PROFILE_PHOTO: MemberOnboardingStep = {
   id: "profile_photo",
   label: "Upload a professional profile photo",
@@ -92,7 +103,7 @@ describe("renderGettingStarted", () => {
     const progress = container.querySelector('[data-testid="getting-started-progress"]')!;
 
     expect(progress.textContent).toContain("1 of 3 done");
-    // calendar_invite is auto-granted and LinkedIn is optional, so one required step is left.
+    // calendar_invite is already done and LinkedIn is optional, so one required step is left.
     expect(progress.querySelector(".getting-started__required-left")?.textContent?.trim()).toBe(
       "1 required",
     );
@@ -108,6 +119,20 @@ describe("renderGettingStarted", () => {
     // The detail and the links were instructions for doing it; re-reading them is not why anyone
     // opens this list.
     expect(row.querySelector(".onboarding-step-card__links")).toBeNull();
+  });
+
+  it("keeps the add link on a calendar step already recorded as done", () => {
+    // The server used to complete this step for everyone, so most members with it done have never
+    // added the calendar.
+    const container = draw(createState(checklist([CALENDAR_TO_ADD, PROFILE_PHOTO])));
+    const link = container.querySelector<HTMLAnchorElement>(
+      '[data-testid="done-calendar_invite"] .onboarding-step-card__link',
+    );
+
+    expect(link?.textContent?.trim()).toBe("Add to my Google Calendar");
+    expect(link?.getAttribute("href")).toBe(
+      "https://calendar.google.com/calendar/r?cid=lab%40example.com",
+    );
   });
 
   it("carries each step's own detail and links through from the checklist", () => {
@@ -137,7 +162,7 @@ describe("getting started step toggle", () => {
 
   const onboarding = checklist([CALENDAR, PROFILE_PHOTO, LINKEDIN]);
 
-  it("offers Mark done on open steps, Undo on completed ones, and nothing on auto-granted ones", () => {
+  it("offers Mark done on open steps, Undo on completed ones, and nothing where there is nothing to do", () => {
     const container = draw(createState(onboarding));
 
     expect(
@@ -145,11 +170,23 @@ describe("getting started step toggle", () => {
         .querySelector('[data-testid="getting-started-toggle-profile_photo"]')
         ?.textContent?.trim(),
     ).toBe("Mark done");
-    // calendar_invite is granted by the server at approval time; a self-attestation toggle there
-    // would only invite people to un-record something they never did.
+    // No link means this lab has no calendar to add; a self-attestation toggle there would only
+    // invite people to un-record something they never did.
     expect(
       container.querySelector('[data-testid="getting-started-toggle-calendar_invite"]'),
     ).toBeNull();
+  });
+
+  it("lets the member mark the calendar added when there is one to add", () => {
+    const container = draw(
+      createState(checklist([{ ...CALENDAR_TO_ADD, status: "remaining" }, PROFILE_PHOTO])),
+    );
+
+    expect(
+      container
+        .querySelector('[data-testid="getting-started-toggle-calendar_invite"]')
+        ?.textContent?.trim(),
+    ).toBe("Mark done");
   });
 
   it("makes only the first step the member can act on the primary button", () => {

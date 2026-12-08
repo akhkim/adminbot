@@ -695,6 +695,7 @@ function renderDraftCard(
             : editing
               ? "Update this event"
               : "Add to calendar"}
+          <adminbot-practice-label></adminbot-practice-label>
         </button>
       </div>
     </section>
@@ -1196,6 +1197,7 @@ function renderInvitePanel(state: AppViewState) {
               : mode === "add"
                 ? `Add invitees (${sendLabel(plan)})`
                 : `Sync guest list (${sendLabel(plan)})`}
+          <adminbot-practice-label></adminbot-practice-label>
         </button>
       </div>
     </section>

@@ -1817,6 +1817,19 @@ describe("AdminBotService", () => {
 
     const updated = unwrap(service.updateOwnProfile("self-edit", { role: "Industry Researcher" }));
     expect(updated.role).toBe("Industry Researcher");
+
+    // Annotation languages are the member's own answer, over a closed list.
+    expect(
+      unwrap(service.updateOwnProfile("self-edit", { annotation_languages: "English, Hindi" }))
+        .annotation_languages,
+    ).toBe("English, Hindi");
+    expect(
+      service.updateOwnProfile("self-edit", { annotation_languages: "English, Elvish" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      unwrap(service.updateOwnProfile("self-edit", { annotation_languages: "" }))
+        .annotation_languages,
+    ).toBe("");
     expect(updated.privilege_level).toBe("member");
 
     for (const governed of [
@@ -2689,7 +2702,10 @@ describe("AdminBotService", () => {
 
   it("accepts board-linked milestones, refreshes their copy and rejects unknown ids", () => {
     const service = new AdminBotService();
-    const deadline = DEADLINE_VENUES.find((entry) => entry.link)!;
+    // An exact-time row: a date-only row is labelled "(time unknown)", so the copy would differ.
+    const deadline = DEADLINE_VENUES.find(
+      (entry) => entry.link && entry.deadline_time_precision !== "date_only",
+    )!;
     unwrap(
       service.upsertLabMember({
         receives_nudges: true,
@@ -3919,6 +3935,66 @@ describe("AdminBotService", () => {
       const result = await nudge(service, "gone");
       expect(result.created).toEqual([]);
       expect(result.skipped).toEqual([{ member_id: "gone", reason: "member is alumni" }]);
+    });
+
+    // POST /nudges/send's admin_override: an admin naming an alumnus by hand reaches them, and the
+    // skip they bypass is still in force for everybody else (the sweeps never pass the option).
+    it("reaches an alumnus off the list only on an admin override", async () => {
+      const service = labWith({
+        id: "gone",
+        name: "Gone",
+        slack_user_id: "U1",
+        member_type: "alumni",
+        receives_nudges: false,
+      });
+      const send = (adminOverride?: boolean) =>
+        service.sendMemberNudge(
+          { channel: "slack", recipient_member_ids: ["gone"], message: "Ping." },
+          "admin-1",
+          adminOverride ? { allowAlumni: true, ignoreNudgeList: true } : {},
+        );
+      expect(unwrap(await send()).skipped).toEqual([
+        { member_id: "gone", reason: "member is alumni" },
+      ]);
+      const overridden = unwrap(await send(true));
+      expect(overridden.skipped).toEqual([]);
+      expect(overridden.created).toHaveLength(1);
+    });
+
+    it("keeps the head professor and an optional stop under an admin override", async () => {
+      const service = labWith({
+        id: "zhijing",
+        name: "Zhijing Jin",
+        slack_user_id: "U-ZJ",
+        receives_nudges: true,
+      });
+      unwrap(service.updateSettings({ head_professor_member_id: "zhijing" } as never));
+      const result = unwrap(
+        await service.sendMemberNudge(
+          { channel: "slack", recipient_member_ids: ["zhijing"], message: "Ping." },
+          "admin-1",
+          { allowAlumni: true, ignoreNudgeList: true },
+        ),
+      );
+      expect(result.skipped).toEqual([
+        { member_id: "zhijing", reason: "member is the head professor" },
+      ]);
+
+      const stopped = labWith({
+        id: "quiet",
+        name: "Quiet",
+        slack_user_id: "U2",
+        member_type: "alumni",
+        slack_stop_at: "2026-01-01T00:00:00.000Z",
+      });
+      const optional = unwrap(
+        await stopped.sendMemberNudge(
+          { channel: "slack", recipient_member_ids: ["quiet"], message: "Ping.", optional: true },
+          "admin-1",
+          { allowAlumni: true, ignoreNudgeList: true },
+        ),
+      );
+      expect(optional.skipped).toEqual([{ member_id: "quiet", reason: "member replied stop" }]);
     });
 
     // The roster records having left in two fields and the imported rows use `member_type`. A
