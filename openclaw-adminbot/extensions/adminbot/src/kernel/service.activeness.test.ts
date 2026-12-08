@@ -25,7 +25,10 @@ function setup() {
   } as unknown as AdminBotServiceStore;
   const ok = { ok: true, payload: { id: "p", payload_hash: "h", status: "executed" } };
   const service = {
-    sendMemberNudge: vi.fn(async () => ok),
+    sendMemberNudge: vi.fn(async () => ({
+      ok: true,
+      payload: { deliveries: [{ outcome: "executed" }] },
+    })),
     createProposal: vi.fn(() => ok),
     approve: vi.fn(() => ok),
     execute: vi.fn(async () => ok),
@@ -52,11 +55,20 @@ describe("runActivenessSweep", () => {
     const { run, service, store } = setup();
     await run("2026-12-07");
     await run("2026-12-08");
-    expect(service.sendMemberNudge).toHaveBeenCalledTimes(1);
+    // One warning, on two channels.
+    expect(service.sendMemberNudge).toHaveBeenCalledTimes(2);
     expect(activenessInviteBlock(store, "jinesis-active", "U1")).toBeUndefined();
     await run("2026-12-15");
     expect(service.execute).toHaveBeenCalledTimes(2);
     expect(activenessInviteBlock(store, "jinesis-active", "U1")).toContain("paused");
     expect(activenessInviteBlock(store, "proj-x", "U1")).toBeUndefined();
+  });
+
+  it("starts no clock when neither channel reaches the member", async () => {
+    const { run, service, events } = setup();
+    service.sendMemberNudge.mockResolvedValue({ ok: true, payload: { deliveries: [] } });
+    const result = await run("2026-12-07");
+    expect(result.needs_person).toEqual(["m1"]);
+    expect(events).toEqual([]);
   });
 });
