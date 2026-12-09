@@ -1304,13 +1304,12 @@ describe("request modes", () => {
     ]);
     const rows = [...container.querySelectorAll(".logistics-requests__row")];
     expect(rows.map((row) => row.textContent?.replace(/\s+/gu, " ").trim())).toEqual([
-      // All three are stored as the same `submitted`/`in_progress`, and the letter row is the one
-      // that must not read "Submitted": the request has been sent, the letter has not. The other
-      // two kinds are the thing being asked for, so they still say it. See logistics-status.ts.
-      "Recommendation Letters No deadline To submit",
+      // All three are stored as the same `submitted`/`in_progress`, but none reads "Submitted":
+      // each kind names what it is still waiting on. See logistics-status.ts.
+      "Recommendation Letters No deadline Letter to send",
       // A signature request names no date, so it says so rather than inventing one.
-      "Document Signature No deadline In progress",
-      "Book Meeting Sep 1, 2026, 14:00 America/Toronto Submitted",
+      "Document Signature No deadline Being signed",
+      "Book Meeting Sep 1, 2026, 14:00 America/Toronto Requested",
     ]);
   });
 
@@ -1468,9 +1467,9 @@ describe("answering a request", () => {
       openRequest: request,
     });
     expect(answerButtons(container).map((button) => button.textContent?.trim())).toEqual([
-      "In progress",
-      "Done",
-      "Declined",
+      "Being signed",
+      "Signed",
+      "Not signed",
     ]);
   });
 

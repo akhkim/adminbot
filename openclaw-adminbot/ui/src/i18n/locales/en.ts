@@ -2377,10 +2377,17 @@ export const en: TranslationMap = {
       note: "Note for the member",
       notePlaceholder: "Signed and left in your pigeonhole.",
       status: {
-        submitted: "Submitted",
+        submitted: "Requested",
         inProgress: "In progress",
         completed: "Done",
         declined: "Declined",
+        withdrawn: "Withdrawn",
+      },
+      signatureStatus: {
+        submitted: "Waiting for signature",
+        inProgress: "Being signed",
+        completed: "Signed",
+        declined: "Not signed",
         withdrawn: "Withdrawn",
       },
       // Letter requests are named for the letter, not the request. "Submitted" on a signature
@@ -2388,9 +2395,9 @@ export const en: TranslationMap = {
       // letter has gone to the school, which is the one thing it never means -- a letter nobody has
       // written yet showed as "Submitted" and a letter already uploaded showed as "Done".
       recLetterStatus: {
-        submitted: "To submit",
+        submitted: "Letter to send",
         inProgress: "In progress",
-        completed: "Submitted",
+        completed: "Letter sent",
         declined: "Declined",
         withdrawn: "Withdrawn",
       },
@@ -2410,7 +2417,7 @@ export const en: TranslationMap = {
       noMatches: "No requests match these filters.",
       instructions:
         "Letters use the earliest letter deadline, in the entered timezone. Click a column heading to sort or a name to open the full request.",
-      submitted: "Submitted",
+      submitted: "Requested on",
       context: "What it is for",
       signed: "Signed Document",
       download: "Download {name}",
