@@ -11645,6 +11645,9 @@
                   "last_seen_at": {
                     "type": "string"
                   },
+                  "last_cli_at": {
+                    "type": "string"
+                  },
                   "availability": {
                     "type": "array",
                     "items": {
@@ -14385,6 +14388,9 @@
                             "type": "string"
                           },
                           "last_seen_at": {
+                            "type": "string"
+                          },
+                          "last_cli_at": {
                             "type": "string"
                           },
                           "availability": {
@@ -19919,18 +19925,171 @@
                         "type": "string"
                       }
                     },
+                    "dormant_escalated": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "member_id": {
+                            "type": "string"
+                          },
+                          "notifications": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "member_id",
+                          "notifications"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
                     "skipped": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/AdminBotMemberNudgeSkip"
                       }
+                    },
+                    "flagged": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "member_id": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "problem": {
+                            "type": "string",
+                            "enum": [
+                              "malformed",
+                              "trailing_dot"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "member_id",
+                          "address",
+                          "problem"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "unclassified": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "enforced": {
+                      "type": "boolean"
+                    },
+                    "preview": {
+                      "type": "object",
+                      "properties": {
+                        "would_remind": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "interviewee",
+                                  "acquaintance",
+                                  "alumni",
+                                  "part_time",
+                                  "full",
+                                  "coauthor-major",
+                                  "own-pace-advisee",
+                                  "coauthor-minor",
+                                  "disappearing-coauthor",
+                                  "coauthor-discussant-or-designer",
+                                  "slightly-better-than-emails",
+                                  "external-prof",
+                                  "benefit-partner",
+                                  "benefit-direct-relative",
+                                  "adminbot-admin",
+                                  "adminbot-developer",
+                                  "mailing-list"
+                                ]
+                              },
+                              "channel": {
+                                "type": "string",
+                                "enum": [
+                                  "email",
+                                  "slack"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "audience",
+                              "channel"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "would_escalate": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "interviewee",
+                                  "acquaintance",
+                                  "alumni",
+                                  "part_time",
+                                  "full",
+                                  "coauthor-major",
+                                  "own-pace-advisee",
+                                  "coauthor-minor",
+                                  "disappearing-coauthor",
+                                  "coauthor-discussant-or-designer",
+                                  "slightly-better-than-emails",
+                                  "external-prof",
+                                  "benefit-partner",
+                                  "benefit-direct-relative",
+                                  "adminbot-admin",
+                                  "adminbot-developer",
+                                  "mailing-list"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "audience"
+                            ],
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "required": [
+                        "would_remind",
+                        "would_escalate"
+                      ],
+                      "additionalProperties": true
                     }
                   },
                   "required": [
                     "reminded",
                     "escalated",
                     "dormant",
-                    "skipped"
+                    "dormant_escalated",
+                    "skipped",
+                    "flagged",
+                    "unclassified",
+                    "enforced"
                   ],
                   "additionalProperties": true
                 }
@@ -22266,7 +22425,10 @@
                               "profile_field",
                               "alumni_slack_invite",
                               "dormant_account",
+                              "engagement_reminder",
+                              "engagement_escalation",
                               "onboarding_followup",
+                              "long_term_reminder",
                               "workshop_nudge",
                               "pi_review",
                               "pi_review_ack",
@@ -32444,7 +32606,10 @@
                         "profile_field",
                         "alumni_slack_invite",
                         "dormant_account",
+                        "engagement_reminder",
+                        "engagement_escalation",
                         "onboarding_followup",
+                        "long_term_reminder",
                         "workshop_nudge",
                         "pi_review",
                         "pi_review_ack",
@@ -35386,6 +35551,10 @@
                     "items": {
                       "$ref": "#/components/schemas/AdminBotVenueSource"
                     }
+                  },
+                  "engagement_policy": {
+                    "type": "object",
+                    "additionalProperties": true
                   }
                 },
                 "additionalProperties": true
@@ -39663,6 +39832,9 @@
           "last_seen_at": {
             "type": "string"
           },
+          "last_cli_at": {
+            "type": "string"
+          },
           "availability": {
             "type": "array",
             "items": {
@@ -42553,6 +42725,9 @@
           "last_seen_at": {
             "type": "string"
           },
+          "last_cli_at": {
+            "type": "string"
+          },
           "availability": {
             "type": "array",
             "items": {
@@ -43052,6 +43227,9 @@
           "last_seen_at": {
             "type": "string"
           },
+          "last_cli_at": {
+            "type": "string"
+          },
           "availability": {
             "type": "array",
             "items": {
@@ -43546,6 +43724,9 @@
             "type": "string"
           },
           "last_seen_at": {
+            "type": "string"
+          },
+          "last_cli_at": {
             "type": "string"
           },
           "availability": {
@@ -46893,6 +47074,12 @@
           },
           "activity": {
             "$ref": "#/components/schemas/AdminBotMemberActivityCounts"
+          },
+          "last_cli_at": {
+            "type": "string"
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/AdminBotMemberEngagement"
           }
         },
         "required": [
@@ -46949,6 +47136,32 @@
           "logins",
           "profile_edits",
           "paper_updates"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMemberEngagement": {
+        "type": "object",
+        "properties": {
+          "last_active_at": {
+            "type": "string"
+          },
+          "last_channel": {
+            "type": "string",
+            "enum": [
+              "slack",
+              "web_login",
+              "web_seen",
+              "cli",
+              "self_edit"
+            ]
+          },
+          "channels": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "channels"
         ],
         "additionalProperties": true
       },
@@ -54289,6 +54502,10 @@
               "$ref": "#/components/schemas/AdminBotVenueSource"
             }
           },
+          "engagement_policy": {
+            "type": "object",
+            "additionalProperties": true
+          },
           "updated_at": {
             "type": "string"
           }
@@ -54426,6 +54643,10 @@
             "items": {
               "$ref": "#/components/schemas/AdminBotVenueSource"
             }
+          },
+          "engagement_policy": {
+            "type": "object",
+            "additionalProperties": true
           }
         },
         "additionalProperties": true
