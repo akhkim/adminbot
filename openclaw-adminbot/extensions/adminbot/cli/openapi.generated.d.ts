@@ -6482,6 +6482,7 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
       alternate_emails?: string[];
@@ -7388,6 +7389,7 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
       alternate_emails?: string[];
@@ -7537,6 +7539,7 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
       alternate_emails?: string[];
@@ -7688,6 +7691,7 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
       alternate_emails?: string[];
@@ -18764,6 +18768,7 @@ export interface operations {
           birthday?: string;
           whatsapp?: string;
           correspondence_email?: string;
+          gmail_forwarding_address?: string;
           dcs_username?: string;
           former_member_ids?: string[];
           alternate_emails?: string[];
@@ -20308,6 +20313,7 @@ export interface operations {
               birthday?: string;
               whatsapp?: string;
               correspondence_email?: string;
+              gmail_forwarding_address?: string;
               dcs_username?: string;
               former_member_ids?: string[];
               alternate_emails?: string[];
