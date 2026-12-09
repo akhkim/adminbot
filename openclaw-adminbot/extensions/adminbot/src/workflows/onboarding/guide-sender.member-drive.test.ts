@@ -97,18 +97,19 @@ describe("the full-member welcome's lab calendar line", () => {
     expect(body).toContain("preferred email username");
   });
 
-  it("numbers the first steps 1..8 in order when the calendar is configured", async () => {
+  it("numbers the first steps 1..9 in order when the calendar is configured", async () => {
     const body = await send({ ...ENV, ADMINBOT_LAB_EMAIL: "lab@example.test" });
-    expect(numberedSteps(body)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(numberedSteps(body)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
     const order = [
       "1. Member portal",
       "2. Your 1:1 Google Drive folder",
       "3. Lab calendar",
       "4. Slack",
       "5. Lab guidebook",
-      "6. What to expect",
-      "7. Meetings",
-      "8. Keep updated",
+      "6. Command line",
+      "7. What to expect",
+      "8. Meetings",
+      "9. Keep updated",
     ].map((marker) => body.indexOf(marker));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
@@ -117,10 +118,10 @@ describe("the full-member welcome's lab calendar line", () => {
 
   it("renumbers the later steps, leaving no gap, when the calendar step is dropped", async () => {
     const body = await send(ENV);
-    expect(numberedSteps(body)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(numberedSteps(body)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(body).toContain("3. Slack");
     expect(body).toContain("4. Lab guidebook");
-    expect(body).toContain("7. Keep updated");
+    expect(body).toContain("8. Keep updated");
   });
 });
 
