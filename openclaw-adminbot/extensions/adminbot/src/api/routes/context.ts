@@ -285,6 +285,11 @@ export type AdminBotMockServiceOptions = {
   // Members who approve publication and mark paper feedback reviewed alongside the PI. Falls back
   // to process.env.ADMINBOT_PI_APPROVER_IDS, and is host configuration for the same reason.
   piApproverIds?: readonly string[];
+  // Admins to promote to maintainer at startup while the lab has no maintainer at all (see
+  // workflows/identity/maintainer-bootstrap.ts). Falls back to ADMINBOT_BOOTSTRAP_MAINTAINERS, then
+  // to the rollout defaults. Host configuration because an admin must never be able to name
+  // themselves.
+  bootstrapMaintainerIds?: readonly string[];
   referenceScanDependencies?: ReferenceScanDependencies;
   pdfReferenceChecker?: PdfReferenceChecker;
   // Automatic citation checks of the OpenReview account's own submissions. Injecting a reader

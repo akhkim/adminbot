@@ -2907,6 +2907,8 @@ export type AdminBotAuditEvent = {
     // An admin moved a member's sign-in address; carries the old and new address.
     | "lab_member.login_email_changed"
     | "lab_member.deleted"
+    // The startup bootstrap promoted allowlisted admins because the lab had no maintainer.
+    | "lab_member.maintainers_bootstrapped"
     | "lab_members.purged_without_email"
     | "lab_member_request.submitted"
     | "lab_member_request.edited"
