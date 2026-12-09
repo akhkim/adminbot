@@ -375,6 +375,10 @@ import {
   validateMeeting,
 } from "../workflows/meetings/records.js";
 import {
+  mergeActiveMemberPolicySettings,
+  validateActiveMemberPolicySettings,
+} from "../workflows/members/active-policy.js";
+import {
   adoptionSummary,
   lastSelfEditAt,
   projectAdoption,
@@ -385,10 +389,6 @@ import {
 } from "../workflows/members/adoption.js";
 import { hasCurrentOrUpcomingAvailability } from "../workflows/members/availability.js";
 import { validateBirthday } from "../workflows/members/birthday.js";
-import {
-  mergeActiveMemberPolicySettings,
-  validateActiveMemberPolicySettings,
-} from "../workflows/members/active-policy.js";
 import { collaboratorSubgroupAccess } from "../workflows/members/collaborator-subgroups.js";
 import { isDoNotContact } from "../workflows/members/do-not-contact.js";
 import { travelConferenceSites } from "../workflows/members/lab-travel.js";
