@@ -113,7 +113,7 @@ import {
   adminBotTimeOffKinds,
   isAdminBotTimezone,
 } from "../contracts/actions.js";
-import { adminBotIsAdminOrAbove } from "../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../contracts/actions.js";
 import {
   paperRecordSlotId,
   paperSlotId,
@@ -200,6 +200,7 @@ import type { LabHelpInterest } from "../contracts/lab-sharing-interest.js";
 import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
+import { LAST_MAINTAINER_REFUSAL, leavesNoMaintainer } from "../contracts/maintainers.js";
 import {
   findDuplicateMembers,
   absorbedIdentity,
@@ -4490,6 +4491,19 @@ export class AdminBotService {
     }
     const privilegeLevel =
       member.privilege_level ?? existing?.privilege_level ?? DEFAULT_MEMBER_PRIVILEGE_LEVEL;
+    // Every writer comes through here (the editor, approvals, the importers), so the floor is held
+    // here rather than per route: only a maintainer can grant the role back, and with none left the
+    // recovery is a database edit.
+    if (
+      existing &&
+      adminBotIsMaintainer(existing.privilege_level) &&
+      !adminBotIsMaintainer(privilegeLevel) &&
+      leavesNoMaintainer(this.store.listLabMembers(), {
+        replacement: { ...existing, privilege_level: privilegeLevel },
+      })
+    ) {
+      return serviceError(409, LAST_MAINTAINER_REFUSAL);
+    }
     // This is a patch, not a replace: `stored` below is {...existing, ...member}, and callers send
     // only the fields they are changing. So a *required* field has to be checked against what will
     // actually be stored rather than against the patch -- an admin saving their schedule sends
@@ -7117,6 +7131,16 @@ export class AdminBotService {
     // Remembered so the daily imports recognize the retired record's id, addresses and Slack
     // account as this person instead of re-creating the duplicate the next morning.
     const merged: AdminBotLabMember = { ...patched, ...absorbedIdentity(patched, duplicate) };
+    // The duplicate's record is retired, and its privilege does not survive into the merged one,
+    // so folding the last maintainer into anybody else would leave the lab with none.
+    if (
+      leavesNoMaintainer(this.store.listLabMembers(), {
+        removedIds: [duplicate.id],
+        replacement: merged,
+      })
+    ) {
+      return serviceError(409, LAST_MAINTAINER_REFUSAL);
+    }
     reconcileBirthdayEvent(this.calendarProposalDeps, duplicate, true);
     this.store.saveLabMember(merged);
     reconcileBirthdayEvent(this.calendarProposalDeps, merged);
@@ -7429,6 +7453,13 @@ export class AdminBotService {
         status: 409,
         message: "the head professor cannot be deleted while nudge escalation points at them",
       };
+    }
+    // Not liftable with force: the only way back from no maintainer is a database edit.
+    if (
+      adminBotIsMaintainer(member.privilege_level) &&
+      leavesNoMaintainer(this.store.listLabMembers(), { removedIds: [member.id] })
+    ) {
+      return { status: 409, message: LAST_MAINTAINER_REFUSAL };
     }
     if (!force && this.store.getCredentialByMemberId(member.id)) {
       return {

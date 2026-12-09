@@ -11,8 +11,9 @@ import {
   type AdminBotMemberLocationEntry,
   redactConfidentialMemberFields,
 } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import { ADMIN_LIST_PAGE_SIZE, pageOf, readAdminListPage } from "../../contracts/list-page.js";
+import { SELF_MAINTAINER_REMOVAL_REFUSAL } from "../../contracts/maintainers.js";
 import {
   type AdminBotMemberRequestStatus,
   adminBotMemberRequestStatuses,
@@ -1137,6 +1138,15 @@ export async function saveLabMemberAsAdmin(
         },
       },
     };
+  }
+  // The same rule one tier up: a maintainer stepping down to admin keeps a session but loses the
+  // power to undo it, and may be the last maintainer besides (the service refuses that too).
+  if (
+    memberId === principal.member.id &&
+    adminBotIsMaintainer(existing?.privilege_level) &&
+    !adminBotIsMaintainer(nextPrivilege)
+  ) {
+    return { status: 409, body: { error: { message: SELF_MAINTAINER_REMOVAL_REFUSAL } } };
   }
   // Admins run the lab day to day; maintainers keep the keys. Granting or taking away admin or
   // maintainer (by hand or through a Member Type that implies it) and changing where somebody
