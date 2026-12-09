@@ -351,3 +351,16 @@ export type ReimbursementLibrary = {
   return_reasons: ReimbursementReturnReason[];
   config: ReimbursementStepsConfig;
 };
+
+/**
+ * Wording of the internal vs external claimant rule, shared by the step page and the check.
+ *
+ * TODO(policy): wording pending confirmation from Jazmin with Giselda. The rule: anyone the
+ * university hires (a University of Toronto employee on UofT payroll) is internal; everyone else
+ * is external. People with a cs.toronto account may not know which they are, so the hint sends
+ * them to check payroll or ask the lab admin.
+ */
+export const CLAIMANT_ROUTE_RULE =
+  "Internal means the university hires you: you are a University of Toronto employee on UofT payroll. Everyone else is external.";
+export const CLAIMANT_ROUTE_HINT =
+  "Having a cs.toronto account does not tell you which you are. Check whether you are on UofT payroll, or ask the lab admin.";

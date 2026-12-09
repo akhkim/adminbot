@@ -43,11 +43,13 @@ Reimbursements tab. AdminBot never mails it on its own: the submission becomes a
 proposal that an admin approves before the email goes to the funder's office,
 with replies to the claimant. Only the claimant named in the forms can submit.
 
-For DCS, the UofT guide splits claimants. Internal claimants (on UofT payroll)
+For DCS, the UofT guide splits claimants. Internal claimants (the university hires
+them: University of Toronto employees on UofT payroll)
 file in Concur and email the DCS finance contact the report reference; AdminBot
 shows those steps and sends nothing. External claimants email the packet, which
-goes through admin approval as above. The email domain alone does not decide the
-route; if the claimant is unsure, tell them to ask the DCS finance contact.
+goes through admin approval as above. A cs.toronto account alone does not decide the
+route; if the claimant is unsure, tell them to check whether they are on UofT payroll or
+ask the lab admin.
 
 Guests without an account download the packet and send it themselves. Always say
 that AdminBot's check is not finance approval.
