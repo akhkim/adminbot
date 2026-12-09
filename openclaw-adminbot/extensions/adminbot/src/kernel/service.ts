@@ -19868,6 +19868,7 @@ const SELF_PROFILE_EDITABLE_FIELDS = [
   "birthday",
   "whatsapp",
   "correspondence_email",
+  "gmail_forwarding_address",
   // What the member wants from the next merch order. Theirs to state and theirs to change, right
   // up until somebody places it.
   "merch_requests",
@@ -20483,6 +20484,16 @@ function validateLabMember(
     const calendarEmailError = validateEmailFormat(member.calendar_email, "calendar email");
     if (calendarEmailError) {
       return calendarEmailError;
+    }
+  }
+  if (member.gmail_forwarding_address !== undefined) {
+    const address = member.gmail_forwarding_address;
+    const emailError = validateEmailFormat(address, "Gmail forwarding address");
+    if (emailError) {
+      return emailError;
+    }
+    if (address.trim() && !/@(?:gmail|googlemail)\.com$/iu.test(address.trim())) {
+      return "Gmail forwarding address must end in @gmail.com or @googlemail.com";
     }
   }
   if (member.collaborator_subgroup !== undefined) {

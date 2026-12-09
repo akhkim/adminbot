@@ -23,6 +23,7 @@ const HEADER = [
   "permission",
   "UTORid",
   "date_of_this_row_change",
+  "gmail_forwarding_address",
 ];
 
 const member = (overrides: Partial<AdminBotLabMember> = {}): AdminBotLabMember =>
@@ -93,6 +94,7 @@ describe("what the row says", () => {
       adminbot_internal_id: "ada-lovelace",
       dcs_username: "alovelace",
       non_dcs_email: "ada@example.test",
+      gmail_forwarding_address: "",
       career_stage: "grad student (at uoft)",
       at_uoft_or_not: "yes",
       permission: "UofT-CSlab-noDiskusage-justSlack, UofT-AI-Slurm",
@@ -155,6 +157,17 @@ describe("laying the row out under the live header", () => {
       "",
       "2026-10-20",
     ]);
+  });
+
+  it("writes a confirmed Gmail destination under its named column", () => {
+    const values = dcsRosterEntryValues(
+      member({ gmail_forwarding_address: " ada@gmail.com " }),
+      new Date("2026-10-20T00:00:00Z"),
+    );
+    expect(dcsRosterRowForHeader([HEADER], values).at(-1)).toBe("ada@gmail.com");
+    expect(
+      dcsRosterEntryValues(member({ calendar_email: "ada@gmail.com" })).gmail_forwarding_address,
+    ).toBe("");
   });
 
   // The failure positional appends had: a column inserted on the sheet moves every later value.

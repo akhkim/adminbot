@@ -1351,6 +1351,13 @@ in Pending Actions.
 The DCS sheet is a derivative of the lab roster: the decision is the Member Type, which the roster
 already gates. The cost is that a wrong Member Type in the spreadsheet reaches the sysadmin without
 a second look -- fix the type, then delete the row before the department acts on it.
+Before adding a full member or major coauthor, ask whether they want their new CS mailbox forwarded
+to Gmail. If they do, put the destination in the optional **CS email forwarding to Gmail** member
+field. The row writer places that exact address under `gmail_forwarding_address`; otherwise the
+cell stays blank. The general contact and calendar addresses do not imply forwarding consent.
+The department applies its forwarding workaround when creating the account. For an account that
+already exists, the account holder must contact Eugenia directly; editing this sheet alone does
+not apply the workaround retroactively.
 `POST /members/roster-sync` returns what it wrote under `dcs_roster`. On the save paths the step is
 reported as `dcs_roster` in the save notice (done, skipped or failed), and like the other steps it
 never undoes the save.
