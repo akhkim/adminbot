@@ -1820,6 +1820,8 @@ export type AdminBotLabMemberInput = {
   // `calendar_email` (the Google account invites go to). The roster spreadsheet has one for every
   // member, and it is frequently neither of the other two.
   correspondence_email?: string;
+  /** Gmail destination only when this member opts to forward their DCS mailbox. */
+  gmail_forwarding_address?: string;
   /**
    * The unix account DCS sponsors for this person, e.g. "akim".
    *

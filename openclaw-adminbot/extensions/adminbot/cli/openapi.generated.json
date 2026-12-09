@@ -11495,6 +11495,9 @@
                   "correspondence_email": {
                     "type": "string"
                   },
+                  "gmail_forwarding_address": {
+                    "type": "string"
+                  },
                   "dcs_username": {
                     "type": "string"
                   },
@@ -14238,6 +14241,9 @@
                             "type": "string"
                           },
                           "correspondence_email": {
+                            "type": "string"
+                          },
+                          "gmail_forwarding_address": {
                             "type": "string"
                           },
                           "dcs_username": {
@@ -39682,6 +39688,9 @@
           "correspondence_email": {
             "type": "string"
           },
+          "gmail_forwarding_address": {
+            "type": "string"
+          },
           "dcs_username": {
             "type": "string"
           },
@@ -42575,6 +42584,9 @@
           "correspondence_email": {
             "type": "string"
           },
+          "gmail_forwarding_address": {
+            "type": "string"
+          },
           "dcs_username": {
             "type": "string"
           },
@@ -43077,6 +43089,9 @@
           "correspondence_email": {
             "type": "string"
           },
+          "gmail_forwarding_address": {
+            "type": "string"
+          },
           "dcs_username": {
             "type": "string"
           },
@@ -43574,6 +43589,9 @@
             "type": "string"
           },
           "correspondence_email": {
+            "type": "string"
+          },
+          "gmail_forwarding_address": {
             "type": "string"
           },
           "dcs_username": {
