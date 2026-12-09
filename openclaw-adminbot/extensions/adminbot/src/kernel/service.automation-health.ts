@@ -44,6 +44,7 @@ function gogCapability(type: string): GogCapability | undefined {
     type === "email.send" ||
     type === "email.draft" ||
     type === "logistics.rec_letter_reminder" ||
+    type === "logistics.urgent_signature_notice" ||
     type === "professor.escalation_digest" ||
     type === "logistics.rec_letter_overdue_check" ||
     type === "reminder_reply.confirm" ||

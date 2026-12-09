@@ -326,6 +326,7 @@ Website: `/signatures, /rec-letters, /meeting-requests` · Who: member (queues: 
 | `post-logistics-requests-by-requests-id-withdraw`                          | POST `/logistics/requests/{requests_id}/withdraw`                          |
 | `post-logistics-requests`                                                  | POST `/logistics/requests`                                                 |
 | `post-logistics-signature-form`                                            | POST `/logistics/signature-form`                                           |
+| `post-logistics-urgent-signatures-run`                                     | POST `/logistics/urgent-signatures/run` (dry-run)                          |
 | `put-logistics-requests-by-requests-id-status`                             | PUT `/logistics/requests/{requests_id}/status`                             |
 | `put-logistics-requests-by-requests-id`                                    | PUT `/logistics/requests/{requests_id}`                                    |
 

@@ -99,6 +99,10 @@ export const adminBotActionTypes = [
   // recipient is the head professor on file and the body is composed from the request log, so
   // nothing about who it reaches or what it says comes from a caller.
   "logistics.rec_letter_reminder",
+  // A signature request due within a few days, mailed to the head professor as it is filed or by an
+  // on-demand sweep of the requests already on file. Same reasoning as the reminder above: the
+  // recipient is the head professor on file, never a caller-supplied address.
+  "logistics.urgent_signature_notice",
   // The daily escalation digest to the head professor: everything waiting on her, grouped by how
   // urgent it is, repeated until each item is resolved. Its own type for the same reason as the
   // letter reminder above -- it is addressed to that desk about its own queue -- and separate from
@@ -2966,6 +2970,10 @@ export type AdminBotAuditEvent = {
     // sent, naming the address it went to: this is the one mail AdminBot sends that desk, so "did
     // she hear about this letter, and when" has an answer that does not depend on her mailbox.
     | "rec_letter_reminders.swept"
+    // A signature request mailed to the head professor as it was filed, and the on-demand sweep
+    // of requests already on file. Each names the address it went to.
+    | "urgent_signature.notified"
+    | "urgent_signature.swept"
     // One daily escalation digest that was sent, failed, or may have been sent. Quiet runs (off,
     // before the send hour, already sent, nothing due) are not recorded: they happen hourly.
     | "professor_digest.swept"

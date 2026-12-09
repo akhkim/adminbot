@@ -356,6 +356,13 @@ import {
   validateSignedDocuments,
 } from "../workflows/logistics/signed-documents.js";
 import {
+  resolveUrgentSignatureLeadDays,
+  storedSignatureLedgerSubject,
+  storedSignatureNotice,
+  storedSignaturesDue,
+  type StoredSignatureDue,
+} from "../workflows/logistics/urgent-signature.js";
+import {
   absenceStreakKey,
   adminBotMeetingAbsenceStreak,
   buildMeetingAttendanceMessage,
@@ -1599,6 +1606,10 @@ const DEFAULT_ACTION_POLICIES = {
   // that waited in Pending actions would arrive after the letter was late, which is the one
   // failure this exists to prevent. resolvePolicy only honors auto_allowed below T2.
   "logistics.rec_letter_reminder": autoPolicy("T1"),
+  // Auto (T1) for the same reasons: the recipient is the head professor on file, the body is
+  // composed from the stored request, and a notice waiting in Pending actions would arrive after
+  // the deadline it exists to beat. resolvePolicy only honors auto_allowed below T2.
+  "logistics.urgent_signature_notice": autoPolicy("T1"),
   // Auto (T1) for the letter reminder's reasons: the recipient is the head professor on file and
   // the body is composed from the portal's own queues. A digest about overdue items that first
   // waited in Pending actions -- one of the queues it reports -- would defeat itself.
@@ -17937,6 +17948,202 @@ export class AdminBotService {
       config,
       options,
     );
+  }
+
+  /**
+   * The head professor and the address a signature notice goes to, or the 409 that says why not.
+   * Read off the roster and the setting only: nothing about who is mailed comes from a caller.
+   */
+  private resolveSignatureNoticeRecipient():
+    | { ok: true; headProfessorId: string; name: string; recipient: string }
+    | { ok: false; error: AdminBotServiceResponse<never> } {
+    const headProfessorId = this.resolveSettings().head_professor_member_id?.trim();
+    const headProfessor = headProfessorId ? this.store.getLabMember(headProfessorId) : undefined;
+    if (!headProfessorId || !headProfessor) {
+      return {
+        ok: false,
+        error: serviceError(409, "no head professor is configured to hear about urgent signatures"),
+      };
+    }
+    const recipient = headProfessor.email?.trim();
+    if (!recipient) {
+      return {
+        ok: false,
+        error: serviceError(409, `${headProfessor.name} has no email address on the roster`),
+      };
+    }
+    return { ok: true, headProfessorId, name: headProfessor.name, recipient };
+  }
+
+  /**
+   * Mail one notice for these requests through the normal proposal and email executor, then stamp
+   * the say-once ledger for each. A failed send stamps nothing, so the next run tries again.
+   */
+  private async sendSignatureNotice(
+    due: readonly StoredSignatureDue[],
+    to: { headProfessorId: string; name: string; recipient: string },
+    notice: { subject: string; body: string },
+    nowIso: string,
+  ): Promise<AdminBotServiceResponse<{ proposal_id: string }>> {
+    const proposed = this.createProposal({
+      type: "logistics.urgent_signature_notice",
+      summary:
+        due.length === 1 && due[0]
+          ? `Tell ${to.name}: ${due[0].member_name}'s signature request is due ${due[0].deadline_at.slice(0, 10)}`
+          : `Tell ${to.name}: ${due.length} signature requests are due soon`,
+      target: { service: "email", channel: "email", target: to.recipient },
+      proposed_payload: { to: to.recipient, subject: notice.subject, body: notice.body },
+      undo_plan: "Send an email follow-up correcting or retracting the notice.",
+    });
+    if (!proposed.ok) {
+      return serviceError(proposed.status, proposed.error.message);
+    }
+    const executed = await this.execute(proposed.payload.id, { dry_run: false });
+    if (!executed.ok) {
+      return serviceError(502, `could not email the signature notice: ${executed.error.message}`);
+    }
+    for (const entry of due) {
+      this.markNudgeSaid(
+        "urgent_signature",
+        storedSignatureLedgerSubject(entry),
+        to.headProfessorId,
+        nowIso,
+      );
+    }
+    return { ok: true, status: 200, payload: { proposal_id: proposed.payload.id } };
+  }
+
+  /**
+   * Mail the head professor one signature request the moment it is filed, when its deadline is
+   * inside the urgent window (default three days, ADMINBOT_URGENT_SIGNATURE_DAYS).
+   *
+   * Not batched and not gated on a daily pass. It is said once per request per deadline, so
+   * pressing the form's button twice, or the sweep running afterwards, does not mail twice.
+   * Returns `notified: false` for a request that is not urgent, not a signature request, already
+   * settled, or already said. Only the requester may trigger it for their own request. The caller
+   * has already filed the request, so a failure here is reported to it, never allowed to undo it.
+   */
+  async notifyUrgentSignatureRequest(
+    memberId: string,
+    requestId: string,
+    options: { nowIso?: string; leadDays?: number } = {},
+  ): Promise<AdminBotServiceResponse<{ notified: boolean; recipient?: string }>> {
+    const request = this.store.getLogisticsRequest(requestId);
+    if (!request || request.member_id !== memberId) {
+      return serviceError(404, `unknown logistics request ${requestId}`);
+    }
+    const now = options.nowIso ? new Date(options.nowIso) : new Date();
+    const ledger = this.nudgeLedgerIndex();
+    const due = storedSignaturesDue(
+      [request],
+      now,
+      options.leadDays ?? resolveUrgentSignatureLeadDays(),
+    ).filter(
+      (entry) =>
+        !this.hasNudgeBeenSaid(ledger, "urgent_signature", storedSignatureLedgerSubject(entry)),
+    );
+    if (!due.length) {
+      return { ok: true, status: 200, payload: { notified: false } };
+    }
+    const to = this.resolveSignatureNoticeRecipient();
+    if (!to.ok) {
+      return to.error;
+    }
+    const sent = await this.sendSignatureNotice(
+      due,
+      to,
+      storedSignatureNotice(due, resolveAdminBotControlUiUrl()),
+      now.toISOString(),
+    );
+    if (!sent.ok) {
+      return sent;
+    }
+    this.recordAudit({
+      type: "urgent_signature.notified",
+      actor: memberId,
+      details: {
+        to: to.recipient,
+        request_id: requestId,
+        deadline_at: due[0]?.deadline_at,
+        days_until: due[0]?.days_until,
+        proposal_id: sent.payload.proposal_id,
+      },
+    });
+    return { ok: true, status: 200, payload: { notified: true, recipient: to.recipient } };
+  }
+
+  /**
+   * Mail the head professor every open signature request already on file that is due inside the
+   * urgent window: the catch-up for requests filed before the filing-time notice, and the on-demand
+   * path behind `POST /logistics/urgent-signatures/run`.
+   *
+   * Previews by default: `dryRun` returns the recipient, subject and body without sending or
+   * stamping anything. A live run is one mail however many requests are due, said once per request
+   * per deadline, so running it twice does not mail twice.
+   */
+  async sweepStoredSignatureRequests(
+    actor: string,
+    options: { nowIso?: string; dryRun?: boolean; leadDays?: number } = {},
+  ): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      recipient?: string;
+      subject?: string;
+      body?: string;
+      notified: Array<{
+        request_id: string;
+        member_name: string;
+        deadline_at: string;
+        days_until: number;
+      }>;
+    }>
+  > {
+    const now = options.nowIso ? new Date(options.nowIso) : new Date();
+    const dryRun = options.dryRun ?? true;
+    const ledger = this.nudgeLedgerIndex();
+    const due = storedSignaturesDue(
+      this.store.listLogisticsRequests(),
+      now,
+      options.leadDays ?? resolveUrgentSignatureLeadDays(),
+    ).filter(
+      (entry) =>
+        !this.hasNudgeBeenSaid(ledger, "urgent_signature", storedSignatureLedgerSubject(entry)),
+    );
+    if (!due.length) {
+      return { ok: true, status: 200, payload: { dry_run: dryRun, notified: [] } };
+    }
+    // Resolved after the window, so a deployment with no head professor is only an error on a day
+    // there was something to say.
+    const to = this.resolveSignatureNoticeRecipient();
+    if (!to.ok) {
+      return to.error;
+    }
+    const notice = storedSignatureNotice(due, resolveAdminBotControlUiUrl());
+    const notified = due.map((entry) => ({
+      request_id: entry.request_id,
+      member_name: entry.member_name,
+      deadline_at: entry.deadline_at,
+      days_until: entry.days_until,
+    }));
+    const preview = {
+      recipient: to.recipient,
+      subject: notice.subject,
+      body: notice.body,
+      notified,
+    };
+    if (dryRun) {
+      return { ok: true, status: 200, payload: { dry_run: true, ...preview } };
+    }
+    const sent = await this.sendSignatureNotice(due, to, notice, now.toISOString());
+    if (!sent.ok) {
+      return sent;
+    }
+    this.recordAudit({
+      type: "urgent_signature.swept",
+      actor,
+      details: { to: to.recipient, requests: due.length, proposal_id: sent.payload.proposal_id },
+    });
+    return { ok: true, status: 200, payload: { dry_run: false, ...preview } };
   }
 
   /**

@@ -1191,6 +1191,26 @@ when something was due rather than guessing at an inbox -- and stays quiet on a 
 was. A send that fails is not stamped, so it is retried the next morning while the letter is still
 worth writing.
 
+## Urgent signature notice
+
+A signature request filed on the lab form is kept as a `document_signature` request with its
+deadline. When that deadline is within **three days** (`ADMINBOT_URGENT_SIGNATURE_DAYS`, a whole
+number from 0 to 30; anything else falls back to three), the head professor gets one email as it is
+filed -- no batching and no daily pass. The action is `logistics.urgent_signature_notice` (T1): the
+recipient is the head professor on file, never an address a caller supplies. The form response gains
+`urgent_notified: true`, or `urgent_notice_error` when the notice could not go out; either way the
+request stays filed.
+
+Said once per request per deadline, tracked in the nudge ledger under `urgent_signature`, so pressing
+the form's button twice does not mail twice and a moved deadline re-arms it. A send that fails is not
+stamped.
+
+`POST /logistics/urgent-signatures/run` (admin or service token) does the same for the requests
+already on file: one mail covering every open signature request due inside the window. It **previews
+by default**; add `?send=true` to send. With something due and no head professor (or no address) on
+file it answers 409 rather than guessing at an inbox. Each send is audited as
+`urgent_signature.notified` or `urgent_signature.swept`.
+
 ## After-deadline letter check
 
 A professor often submits a letter through the school's own portal and never comes back to mark it

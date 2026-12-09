@@ -2659,6 +2659,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/logistics/urgent-signatures/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /logistics/urgent-signatures/run */
+    post: operations["post-logistics-urgent-signatures-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me/practice": {
     parameters: {
       query?: never;
@@ -6040,6 +6057,7 @@ export interface components {
         | "join_form.classify"
         | "logistics.send_signed_document"
         | "logistics.rec_letter_reminder"
+        | "logistics.urgent_signature_notice"
         | "professor.escalation_digest"
         | "logistics.rec_letter_overdue_check"
         | "email_review.resolve"
@@ -6186,6 +6204,8 @@ export interface components {
         | "rec_letter_channel.swept"
         | "reference_check.pdf_checked"
         | "rec_letter_reminders.swept"
+        | "urgent_signature.notified"
+        | "urgent_signature.swept"
         | "professor_digest.swept"
         | "rec_letter_overdue.swept"
         | "papermentor.upload_requested"
@@ -10711,6 +10731,7 @@ export interface components {
         | "join_form.classify"
         | "logistics.send_signed_document"
         | "logistics.rec_letter_reminder"
+        | "logistics.urgent_signature_notice"
         | "professor.escalation_digest"
         | "logistics.rec_letter_overdue_check"
         | "email_review.resolve"
@@ -10799,6 +10820,7 @@ export interface components {
         | "join_form.classify"
         | "logistics.send_signed_document"
         | "logistics.rec_letter_reminder"
+        | "logistics.urgent_signature_notice"
         | "professor.escalation_digest"
         | "logistics.rec_letter_overdue_check"
         | "email_review.resolve"
@@ -22214,15 +22236,17 @@ export interface operations {
         content: {
           "application/json":
             | ({
+                urgent_notice_error?: string;
+                urgent_notified?: boolean;
                 request_id: string;
-                tracking_error?: unknown;
                 submitted: boolean;
               } & {
                 [key: string]: unknown;
               })
             | ({
+                urgent_notice_error?: string;
+                urgent_notified?: boolean;
                 tracking_error: string;
-                request_id?: unknown;
                 submitted: boolean;
               } & {
                 [key: string]: unknown;
@@ -22241,6 +22265,54 @@ export interface operations {
             } & {
               [key: string]: unknown;
             };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-logistics-urgent-signatures-run": {
+    parameters: {
+      query?: {
+        send?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            dry_run: boolean;
+            recipient?: string;
+            subject?: string;
+            body?: string;
+            notified: ({
+              request_id: string;
+              member_name: string;
+              deadline_at: string;
+              days_until: number;
+            } & {
+              [key: string]: unknown;
+            })[];
           } & {
             [key: string]: unknown;
           };
@@ -22398,6 +22470,8 @@ export interface operations {
                 | "rec_letter_channel.swept"
                 | "reference_check.pdf_checked"
                 | "rec_letter_reminders.swept"
+                | "urgent_signature.notified"
+                | "urgent_signature.swept"
                 | "professor_digest.swept"
                 | "rec_letter_overdue.swept"
                 | "papermentor.upload_requested"
@@ -25159,6 +25233,7 @@ export interface operations {
                 | "pi_review"
                 | "pi_review_ack"
                 | "rec_letter_reminder"
+                | "urgent_signature"
                 | "professor_digest"
                 | "rec_letter_overdue"
                 | "email_review"
@@ -25827,6 +25902,7 @@ export interface operations {
               | "join_form.classify"
               | "logistics.send_signed_document"
               | "logistics.rec_letter_reminder"
+              | "logistics.urgent_signature_notice"
               | "professor.escalation_digest"
               | "logistics.rec_letter_overdue_check"
               | "email_review.resolve"
@@ -31136,6 +31212,7 @@ export interface operations {
               | "pi_review"
               | "pi_review_ack"
               | "rec_letter_reminder"
+              | "urgent_signature"
               | "professor_digest"
               | "rec_letter_overdue"
               | "email_review"
@@ -31414,6 +31491,7 @@ export interface operations {
             | "join_form.classify"
             | "logistics.send_signed_document"
             | "logistics.rec_letter_reminder"
+            | "logistics.urgent_signature_notice"
             | "professor.escalation_digest"
             | "logistics.rec_letter_overdue_check"
             | "email_review.resolve"

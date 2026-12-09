@@ -264,6 +264,21 @@ export const logisticsRoutes: readonly Route[] = [
       );
     }),
   ),
+  // Mail the head professor the signature requests already on file that are due within the urgent
+  // window (ADMINBOT_URGENT_SIGNATURE_DAYS, default 3), once per request per deadline. Recipient and
+  // text come from the request log, the clock and the head-professor setting, so nothing here is
+  // caller-supplied. It previews unless `?send=true`.
+  post(
+    "/logistics/urgent-signatures/run",
+    privilegedOnly(async ({ res, url, principal, ctx }) => {
+      sendServiceResult(
+        res,
+        await ctx.service.sweepStoredSignatureRequests(principalActor(principal), {
+          dryRun: url.searchParams.get("send") !== "true",
+        }),
+      );
+    }),
+  ),
   // The after-deadline "did your letter go in?" mail to students
   // (scripts/adminbot-rec-letter-overdue-cron.sh, daily). Off unless
   // ADMINBOT_REC_LETTER_OVERDUE_CONFIRM_ENABLED=1, read per call; `?dry_run=1` returns every mail

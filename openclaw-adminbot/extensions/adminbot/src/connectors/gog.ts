@@ -676,6 +676,7 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
     // Plain mail, no attachment: the letters themselves are not in it, only the fact that they are
     // due and where to read the requests.
     case "logistics.rec_letter_reminder":
+    case "logistics.urgent_signature_notice":
     case "professor.escalation_digest":
     case "logistics.rec_letter_overdue_check":
       return buildEmailArgs(proposal, false);
