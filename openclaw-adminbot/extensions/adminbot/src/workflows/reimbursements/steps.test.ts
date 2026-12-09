@@ -218,7 +218,7 @@ describe("evaluateClaim", () => {
       "field:claimant_route",
     );
     const remedy = claimant.items[0]!.remedy ?? "";
-    expect(remedy).toContain("University of Toronto employee");
+    expect(remedy).toContain("University of Toronto payroll");
     expect(remedy).toContain("cs.toronto");
     expect(remedy).toContain("lab admin");
   });

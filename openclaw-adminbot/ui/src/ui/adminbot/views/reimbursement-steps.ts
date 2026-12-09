@@ -1012,8 +1012,9 @@ export class ReimbursementStepsView extends LitElement {
   private renderRoute(claim: ReimbursementClaim) {
     return html`<div class="question">
       <span
-        >Does the university hire you (are you a University of Toronto employee on UofT payroll)? If
-        so you are an internal claimant; everyone else is external.</span
+        >Does the university hire you (are you paid through University of Toronto payroll, as a
+        master's, PhD or undergraduate student, RA, postdoc or staff member)? If so you are an
+        internal claimant; everyone else is external.</span
       >
       <span class="muted" data-testid="reimbursement-route-hint">${CLAIMANT_ROUTE_HINT}</span>
       <span class="segmented" role="group" aria-label="Internal or external claimant">
