@@ -2081,6 +2081,23 @@ export type AdminBotLabMember = Omit<AdminBotLabMemberInput, "privilege_level"> 
   updated_at: string;
 };
 
+/**
+ * Lab-wide toggles for the active-member rule (workflows/members/active-policy.ts). Every field is
+ * optional on write; omitted fields keep their value, and unset fields fall back to the defaults
+ * there. A member is switched off for the rule by listing their id in `exempt_member_ids`.
+ */
+export type AdminBotActiveMemberPolicySettings = {
+  enabled?: boolean;
+  meeting_window_days?: number;
+  update_window_days?: number;
+  max_warnings?: number;
+  veteran_extra_warnings?: number;
+  veteran_after_days?: number;
+  grace_days?: number;
+  exempt_member_ids?: string[];
+  exempt_privileges?: string[];
+};
+
 export type AdminBotSettingsInput = {
   paper_escalation_business_days?: number;
   // How many months back a CV entry's start date may sit and still count as news. Configurable
@@ -2182,6 +2199,8 @@ export type AdminBotSettingsInput = {
   venue_sources?: AdminBotVenueSource[];
   /** See AdminBotSettings.engagement_policy. `{}` goes back to the shipped defaults. */
   engagement_policy?: AdminBotEngagementPolicyOverrides;
+  /** See AdminBotActiveMemberPolicySettings. Merged field by field. */
+  active_member_policy?: AdminBotActiveMemberPolicySettings;
 };
 
 /** One member's practice-mode switch. */
@@ -2299,6 +2318,8 @@ export type AdminBotSettings = {
    * a default that improves in a later release reaches every group nobody has customized.
    */
   engagement_policy?: AdminBotEngagementPolicyOverrides;
+  /** Optional so a settings row written before the rule existed still parses. */
+  active_member_policy?: AdminBotActiveMemberPolicySettings;
   updated_at: string;
 };
 

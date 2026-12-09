@@ -385,6 +385,10 @@ import {
 } from "../workflows/members/adoption.js";
 import { hasCurrentOrUpcomingAvailability } from "../workflows/members/availability.js";
 import { validateBirthday } from "../workflows/members/birthday.js";
+import {
+  mergeActiveMemberPolicySettings,
+  validateActiveMemberPolicySettings,
+} from "../workflows/members/active-policy.js";
 import { collaboratorSubgroupAccess } from "../workflows/members/collaborator-subgroups.js";
 import { isDoNotContact } from "../workflows/members/do-not-contact.js";
 import { travelConferenceSites } from "../workflows/members/lab-travel.js";
@@ -4421,6 +4425,14 @@ export class AdminBotService {
       // and a merge could only ever add overrides. Validated above, so what lands here is exactly
       // what the admin sent.
       ...(settings.engagement_policy ? { engagement_policy: settings.engagement_policy } : {}),
+      ...(settings.active_member_policy
+        ? {
+            active_member_policy: mergeActiveMemberPolicySettings(
+              current.active_member_policy,
+              settings.active_member_policy,
+            ),
+          }
+        : {}),
       updated_at: new Date().toISOString(),
     };
     if (settings.engagement_policy && Object.keys(settings.engagement_policy).length === 0) {
@@ -21272,6 +21284,12 @@ function validateSettings(settings: AdminBotSettingsInput): string | undefined {
   const policyProblem = validateEngagementPolicyOverrides(settings.engagement_policy);
   if (policyProblem) {
     return policyProblem;
+  }
+  if (settings.active_member_policy !== undefined) {
+    const problem = validateActiveMemberPolicySettings(settings.active_member_policy);
+    if (problem) {
+      return problem;
+    }
   }
   if (
     settings.group_meeting_weekday !== undefined &&

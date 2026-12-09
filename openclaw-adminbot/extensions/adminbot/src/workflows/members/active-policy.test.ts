@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  activePolicyFromSettings,
   DEFAULT_ACTIVE_POLICY,
   evaluateActiveMember,
+  mergeActiveMemberPolicySettings,
+  validateActiveMemberPolicySettings,
   type ActivePolicyMember,
 } from "./active-policy.js";
 
@@ -35,9 +38,9 @@ describe("evaluateActiveMember", () => {
       NOW,
     );
     expect(d).toEqual({ status: "active", reason: "recent-update" });
-    expect(
-      evaluateActiveMember(member({ meeting_attendance: [daysAgo(22)] }), NOW).status,
-    ).toBe("warn");
+    expect(evaluateActiveMember(member({ meeting_attendance: [daysAgo(22)] }), NOW).status).toBe(
+      "warn",
+    );
   });
 
   it("never evaluates admins, listed members, or anyone with their switch off", () => {
@@ -91,5 +94,59 @@ describe("evaluateActiveMember", () => {
       NOW,
     );
     expect(d).toEqual({ status: "escalate", notify_lead_ids: ["lead1"] });
+  });
+});
+
+describe("active member policy settings", () => {
+  it("falls back to the defaults when nothing is stored", () => {
+    expect(activePolicyFromSettings(undefined)).toEqual(DEFAULT_ACTIVE_POLICY);
+  });
+
+  it("maps stored toggles onto the config and honours them", () => {
+    const config = activePolicyFromSettings({
+      meeting_window_days: 7,
+      exempt_member_ids: ["m1"],
+    });
+    expect(config.meetingWindowDays).toBe(7);
+    expect(config.updateWindowDays).toBe(30);
+    expect(evaluateActiveMember(member(), NOW, config)).toEqual({
+      status: "exempt",
+      reason: "exempt-member",
+    });
+    expect(
+      evaluateActiveMember(member({ id: "m2", meeting_attendance: [daysAgo(10)] }), NOW, config)
+        .status,
+    ).toBe("warn");
+  });
+
+  it("master switch off exempts everyone", () => {
+    const config = activePolicyFromSettings({ enabled: false });
+    expect(evaluateActiveMember(member(), NOW, config)).toEqual({
+      status: "exempt",
+      reason: "rule-disabled",
+    });
+  });
+
+  it("validates fields and refuses unknown keys", () => {
+    expect(validateActiveMemberPolicySettings({})).toBeUndefined();
+    expect(validateActiveMemberPolicySettings({ meeting_window_days: 0 })).toMatch(/between 1/);
+    expect(validateActiveMemberPolicySettings({ max_warnings: 1.5 })).toMatch(/whole number/);
+    expect(validateActiveMemberPolicySettings({ enabled: "yes" })).toMatch(/true or false/);
+    expect(validateActiveMemberPolicySettings({ exempt_member_ids: [""] })).toMatch(/non-empty/);
+    expect(validateActiveMemberPolicySettings({ nope: 1 })).toMatch(/unknown field/);
+    expect(validateActiveMemberPolicySettings([])).toMatch(/object/);
+  });
+
+  it("falls back to defaults if a stored value is invalid", () => {
+    expect(activePolicyFromSettings({ meeting_window_days: -3 })).toEqual(DEFAULT_ACTIVE_POLICY);
+  });
+
+  it("merges field by field and replaces lists", () => {
+    expect(
+      mergeActiveMemberPolicySettings(
+        { meeting_window_days: 14, exempt_member_ids: ["a", "b"] },
+        { update_window_days: 45, exempt_member_ids: [" c ", "c"] },
+      ),
+    ).toEqual({ meeting_window_days: 14, update_window_days: 45, exempt_member_ids: ["c"] });
   });
 });
