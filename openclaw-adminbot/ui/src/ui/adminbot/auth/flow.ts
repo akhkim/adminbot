@@ -287,6 +287,8 @@ export type MemberAuthHost = {
   calendarSelectedEventId?: string | null;
   calendarOpenDay?: string | null;
   calendarOpenEventId?: string | null;
+  calendarCancelConfirmation?: string | null;
+  calendarCancelError?: string | null;
   calendarEditingEventId?: string | null;
   calendarAudience?: Record<string, unknown>;
   calendarExcludedMemberIds?: string[];
@@ -731,6 +733,8 @@ function clearMemberScopedData(host: MemberAuthHost): void {
   host.calendarSelectedEventId = null;
   host.calendarOpenDay = null;
   host.calendarOpenEventId = null;
+  host.calendarCancelConfirmation = null;
+  host.calendarCancelError = null;
   host.calendarEditingEventId = null;
   host.calendarAudience = {};
   host.calendarExcludedMemberIds = [];

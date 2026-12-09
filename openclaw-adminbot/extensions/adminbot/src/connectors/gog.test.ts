@@ -188,6 +188,116 @@ describe("createGogAdminBotExecutor", () => {
     );
   });
 
+  it("uses update-specific timezone flags without changing guests or sending mail", async () => {
+    const run = vi.fn(async (_args: string[]) => {});
+    const executor = createGogAdminBotExecutor({ run });
+
+    await executor.execute(
+      proposal("calendar.reschedule", {
+        calendar_id: "lab-calendar",
+        event_id: "event-1",
+        from: "2026-12-09T08:30:00.000Z",
+        to: "2026-12-09T09:30:00.000Z",
+        timezone: "Europe/Paris",
+        summary: "Synthetic breakfast",
+      }),
+    );
+
+    expect(run).toHaveBeenCalledExactlyOnceWith([
+      "--json",
+      "--no-input",
+      "--enable-commands-exact",
+      "calendar.update",
+      "calendar",
+      "update",
+      "lab-calendar",
+      "event-1",
+      "--from",
+      "2026-12-09T08:30:00.000Z",
+      "--to",
+      "2026-12-09T09:30:00.000Z",
+      "--send-updates",
+      "none",
+      "--summary",
+      "Synthetic breakfast",
+      "--start-timezone",
+      "Europe/Paris",
+      "--end-timezone",
+      "Europe/Paris",
+    ]);
+  });
+
+  it.each([
+    ["standalone", { id: "event-1", status: "confirmed" }],
+    ["occurrence", { id: "event-1", status: "confirmed", recurringEventId: "series-1" }],
+  ])("verifies the exact %s before cancelling it", async (_label, event) => {
+    const capture = vi.fn(async (_args: string[]) => JSON.stringify({ event }));
+    const run = vi.fn(async (_args: string[]) => {});
+    const executor = createGogAdminBotExecutor({ capture, run });
+
+    await expect(
+      executor.execute(
+        proposal("calendar.cancel", {
+          calendar_id: "lab-calendar",
+          event_id: "event-1",
+          single_event_only: true,
+        }),
+      ),
+    ).resolves.toEqual({ handled: true });
+
+    expect(capture).toHaveBeenCalledExactlyOnceWith([
+      "--json",
+      "--no-input",
+      "--enable-commands-exact",
+      "calendar.event",
+      "calendar",
+      "event",
+      "lab-calendar",
+      "event-1",
+    ]);
+    expect(run).toHaveBeenCalledExactlyOnceWith([
+      "--json",
+      "--no-input",
+      "--enable-commands-exact",
+      "calendar.delete",
+      "--force",
+      "calendar",
+      "delete",
+      "lab-calendar",
+      "event-1",
+      "--send-updates",
+      "none",
+    ]);
+  });
+
+  it.each([
+    [
+      '{"id":"event-1","status":"confirmed","recurrence":["RRULE:FREQ=WEEKLY"]}',
+      /recurring series/u,
+    ],
+    ['{"event":{"id":"different-event","status":"confirmed"}}', /active calendar event/u],
+    ['{"id":"event-1","status":"cancelled"}', /active calendar event/u],
+    ["not JSON", /could not verify/iu],
+  ])(
+    "refuses guarded cancellation when the exact event isn't safe to cancel (%s)",
+    async (output, error) => {
+      const capture = vi.fn(async () => output);
+      const run = vi.fn(async () => {});
+      const executor = createGogAdminBotExecutor({ capture, run });
+
+      await expect(
+        executor.execute(
+          proposal("calendar.cancel", {
+            calendar_id: "lab-calendar",
+            event_id: "event-1",
+            single_event_only: true,
+          }),
+        ),
+      ).rejects.toThrow(error);
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
   // No calendar action emails anyone: guests see the change on their calendar, and nothing lands
   // in their inbox. One place pins every type, so a new calendar action cannot quietly opt in.
   it.each([
@@ -1338,16 +1448,18 @@ describe("parseGogDrivePermissions", () => {
       { type: "domain", role: "reader", domain: "example.test" },
     ];
     expect(parseGogDrivePermissions(JSON.stringify({ permissions: list }))).toEqual(list);
-    expect(parseGogDrivePermissions(JSON.stringify({ result: { permissions: list } }))).toEqual(list);
+    expect(parseGogDrivePermissions(JSON.stringify({ result: { permissions: list } }))).toEqual(
+      list,
+    );
   });
 
   it("throws rather than reading a bad answer as 'shared with nobody'", async () => {
     const { parseGogDrivePermissions } = await import("./gog.js");
     expect(() => parseGogDrivePermissions("not json")).toThrow(/JSON/);
     expect(() => parseGogDrivePermissions("{}")).toThrow(/no permissions list/);
-    expect(() => parseGogDrivePermissions(JSON.stringify({ permissions: [{ role: "reader" }] }))).toThrow(
-      /without type or role/,
-    );
+    expect(() =>
+      parseGogDrivePermissions(JSON.stringify({ permissions: [{ role: "reader" }] })),
+    ).toThrow(/without type or role/);
     expect(() =>
       parseGogDrivePermissions(JSON.stringify({ permissions: [], nextPageToken: "abc" })),
     ).toThrow(/more than one page/);

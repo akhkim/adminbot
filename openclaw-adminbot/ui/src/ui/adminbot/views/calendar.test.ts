@@ -456,6 +456,65 @@ describe("the two-step send", () => {
   });
 });
 
+describe("canceling a calendar event", () => {
+  it("names the event before cancellation and requires a distinct confirm click", () => {
+    const cancelCalendarEvent = vi.fn().mockResolvedValue(undefined);
+    const view = state({ calendarOpenEventId: "evt-1", cancelCalendarEvent });
+    renderToDiv(view)
+      .querySelector<HTMLButtonElement>('[data-testid="calendar-event-cancel"]')
+      ?.click();
+    expect(cancelCalendarEvent).not.toHaveBeenCalled();
+
+    const armed = renderToDiv(view);
+    expect(armed.querySelector("[role=status]")?.textContent).toContain("Lab retreat");
+    expect(armed.querySelector("[role=status]")?.textContent).toContain("without sending");
+    const confirm = armed.querySelector<HTMLButtonElement>(
+      '[data-testid="calendar-confirm-cancel"]',
+    );
+    confirm?.click();
+    confirm?.click();
+    expect(cancelCalendarEvent).toHaveBeenCalledExactlyOnceWith(view.calendarEvents?.[0]);
+  });
+
+  it("allows keeping the event and disarms on a calendar change", () => {
+    const cancelCalendarEvent = vi.fn().mockResolvedValue(undefined);
+    const view = state({ calendarOpenEventId: "evt-1", cancelCalendarEvent });
+    const arm = () =>
+      renderToDiv(view)
+        .querySelector<HTMLButtonElement>('[data-testid="calendar-event-cancel"]')
+        ?.click();
+    arm();
+    renderToDiv(view)
+      .querySelector<HTMLButtonElement>('[data-testid="calendar-keep-event"]')
+      ?.click();
+    expect(renderToDiv(view).querySelector('[data-testid="calendar-cancel-confirm"]')).toBeNull();
+
+    arm();
+    view.calendarEvents = view.calendarEvents?.map((event) => ({
+      ...event,
+      summary: "Changed retreat",
+    }));
+    expect(renderToDiv(view).querySelector('[data-testid="calendar-cancel-confirm"]')).toBeNull();
+    expect(cancelCalendarEvent).not.toHaveBeenCalled();
+  });
+
+  it("disables cancellation during another calendar write and shows scoped errors", () => {
+    const view = state({
+      calendarOpenEventId: "evt-1",
+      cancelCalendarEvent: vi.fn().mockResolvedValue(undefined),
+      calendarBusy: true,
+      calendarCancelError: "Choose one occurrence rather than the series.",
+    });
+    const container = renderToDiv(view);
+    expect(
+      container.querySelector<HTMLButtonElement>('[data-testid="calendar-event-cancel"]')?.disabled,
+    ).toBe(true);
+    expect(container.querySelector('[data-testid="calendar-cancel-error"]')?.textContent).toContain(
+      "Choose one occurrence",
+    );
+  });
+});
+
 describe("editing an event with a prompt", () => {
   // Clicking the event on the calendar is how you aim the assistant at it — there is one picker,
   // and picking is what starts an edit.

@@ -8,11 +8,11 @@
 // event selected for editing it applies the instruction to that event and shows what the change
 // would leave behind. Either way the draft is editable before it goes anywhere.
 //
-// These buttons really do send: the tab is admin-only, so a write files its action, records the
-// admin as approver and executes in one request. The two that other people can see — putting an
-// event on the shared calendar, and mailing invitations — ask for a second click first, because
-// there is no approval queue standing between a typo and forty inboxes.
+// These buttons write to the shared calendar: the tab is admin-only, so a write files its action,
+// records the admin as approver and executes in one request. Changes people can see ask for a
+// second click first.
 import { html, nothing } from "lit";
+import { ref } from "lit/directives/ref.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { i18n } from "../../../i18n/index.ts";
 import type { AppViewState } from "../../app-view-state.ts";
@@ -113,6 +113,7 @@ function renderChip(state: AppViewState, event: CalendarEvent, timezone: string)
         state.calendarOpenEventId = event.id;
         state.calendarSelectedEventId = event.id;
         state.calendarOpenDay = null;
+        clearEventCancellation(state);
       }}
     >
       <span class="adminbot-calendar__chip-time"
@@ -123,10 +124,16 @@ function renderChip(state: AppViewState, event: CalendarEvent, timezone: string)
   `;
 }
 
+function clearEventCancellation(state: AppViewState): void {
+  state.calendarCancelConfirmation = null;
+  state.calendarCancelError = null;
+}
+
 /** Closes whichever card is open. Used by the backdrop, the close button and Escape. */
 function closeCards(state: AppViewState): void {
   state.calendarOpenDay = null;
   state.calendarOpenEventId = null;
+  clearEventCancellation(state);
 }
 
 /**
@@ -237,6 +244,93 @@ function renderDayCard(
   `;
 }
 
+function focusKeepEvent(element: Element | undefined): void {
+  if (element instanceof HTMLButtonElement) {
+    queueMicrotask(() => {
+      if (element.isConnected) {
+        element.focus();
+      }
+    });
+  }
+}
+
+function renderEventCancellation(state: AppViewState, event: CalendarEvent, timezone: string) {
+  if (!state.cancelCalendarEvent) {
+    return nothing;
+  }
+  // Fresh details require fresh confirmation: a move or rename while the card is open should not
+  // silently reuse approval for the older presentation of this event.
+  const key = JSON.stringify([event.id, event.summary, event.start, event.end]);
+  if (state.calendarCancelConfirmation !== key) {
+    return html`
+      <button
+        type="button"
+        class="btn btn--sm"
+        data-testid="calendar-event-cancel"
+        ?disabled=${state.calendarBusy}
+        @click=${() => {
+          if (!state.calendarBusy && state.calendarOpenEventId === event.id) {
+            state.calendarCancelError = null;
+            state.calendarCancelConfirmation = key;
+          }
+        }}
+      >
+        Cancel event
+      </button>
+    `;
+  }
+  return html`
+    <div
+      class="adminbot-calendar__cancel-confirmation"
+      role="group"
+      aria-label="Confirm event cancellation"
+    >
+      <p class="adminbot-calendar__card-line" role="status" data-testid="calendar-cancel-confirm">
+        Cancel <strong>${event.summary}</strong> (${eventCardWhen(event, timezone)})? This removes
+        it from the shared calendar without sending a cancellation email.
+      </p>
+      <div class="adminbot-calendar__actions">
+        <button
+          type="button"
+          class="btn btn--sm"
+          data-testid="calendar-keep-event"
+          ${ref(focusKeepEvent)}
+          @click=${(click: Event) => {
+            const card = (click.currentTarget as HTMLElement).closest(".adminbot-calendar__card");
+            clearEventCancellation(state);
+            queueMicrotask(() =>
+              card
+                ?.querySelector<HTMLButtonElement>('[data-testid="calendar-event-cancel"]')
+                ?.focus(),
+            );
+          }}
+        >
+          Keep event
+        </button>
+        <button
+          type="button"
+          class="btn btn--sm danger"
+          data-testid="calendar-confirm-cancel"
+          ?disabled=${state.calendarBusy}
+          @click=${() => {
+            if (
+              !state.calendarBusy &&
+              state.calendarOpenEventId === event.id &&
+              state.calendarCancelConfirmation === key
+            ) {
+              // Disarm before dispatch, so a repeat click from this render never starts a new write.
+              state.calendarCancelConfirmation = null;
+              void state.cancelCalendarEvent?.(event);
+            }
+          }}
+        >
+          Confirm cancellation
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function renderEventCard(state: AppViewState, event: CalendarEvent, timezone: string) {
   const description = sanitizeEventDescription(event.description);
   const members = state.adminBotData?.members ?? [];
@@ -279,6 +373,11 @@ function renderEventCard(state: AppViewState, event: CalendarEvent, timezone: st
           </ul>`
         : nothing}
     </div>
+    ${state.calendarCancelError
+      ? html`<p class="callout danger" role="alert" data-testid="calendar-cancel-error">
+          ${state.calendarCancelError}
+        </p>`
+      : nothing}
     <div class="adminbot-calendar__actions">
       ${event.html_link
         ? html`<a
@@ -305,6 +404,7 @@ function renderEventCard(state: AppViewState, event: CalendarEvent, timezone: st
       >
         Change with a prompt
       </button>
+      ${renderEventCancellation(state, event, timezone)}
     </div>
   `;
 }
@@ -425,6 +525,7 @@ function renderMonth(state: AppViewState) {
                     @click=${() => {
                       state.calendarOpenDay = day.key;
                       state.calendarOpenEventId = null;
+                      clearEventCancellation(state);
                     }}
                   >
                     ${events.length - CHIPS_PER_DAY} more
@@ -1208,7 +1309,7 @@ function renderInvitePanel(state: AppViewState) {
  */
 function renderNotice(state: AppViewState) {
   const notice = state.adminBotNotice;
-  if (!notice) {
+  if (!notice || (state.calendarOpenEventId && state.calendarCancelError === notice.text)) {
     return nothing;
   }
   return html`

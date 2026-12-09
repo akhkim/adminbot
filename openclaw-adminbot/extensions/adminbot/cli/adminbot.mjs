@@ -36,6 +36,17 @@ for (const [words, alias] of Object.entries(aliases)) {
   }
   commandIndex.set(words, alias);
 }
+function reportedCommand(operation) {
+  const generated = commandWords(operation);
+  if (commandIndex.get(generated)?.operation === operation.operationId) {
+    return generated;
+  }
+  // A convenience alias can resolve a collision without changing the inferred command rules.
+  return (
+    Object.keys(aliases).find((name) => aliases[name].operation === operation.operationId) ??
+    generated
+  );
+}
 const help = `AdminBot CLI — commands derived from OpenAPI (${Object.keys(operations).length} operations)
 
 adminbot permissions                         Show your role, scope and commands (pilot login)
@@ -392,7 +403,7 @@ export async function run(
         `${JSON.stringify(
           Object.values(operations).map((operation) => ({
             operationId: operation.operationId,
-            command: commandWords(operation),
+            command: reportedCommand(operation),
             method: operation.method.toUpperCase(),
             path: operation.path,
           })),

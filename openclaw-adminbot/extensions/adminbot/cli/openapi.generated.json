@@ -4041,16 +4041,15 @@
                   "summary": {
                     "type": "string"
                   },
-                  "timezone": {
-                    "type": "string"
-                  },
                   "start": {
                     "type": "string"
                   },
                   "end": {
                     "type": "string"
                   },
-                  "attendees": {},
+                  "timezone": {
+                    "type": "string"
+                  },
                   "calendar_id": {
                     "type": "string"
                   },
@@ -4059,10 +4058,20 @@
                   },
                   "description": {
                     "type": "string"
+                  },
+                  "attendees": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
-                "additionalProperties": true,
-                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+                "required": [
+                  "summary",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": true
               }
             }
           }
@@ -4144,13 +4153,13 @@
                   "summary": {
                     "type": "string"
                   },
-                  "timezone": {
-                    "type": "string"
-                  },
                   "start": {
                     "type": "string"
                   },
                   "end": {
+                    "type": "string"
+                  },
+                  "timezone": {
                     "type": "string"
                   },
                   "calendar_id": {
@@ -4166,14 +4175,139 @@
                     "type": "string"
                   }
                 },
-                "additionalProperties": true,
-                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+                "required": [
+                  "summary",
+                  "start",
+                  "end"
+                ],
+                "additionalProperties": true
               }
             }
           }
         },
         "responses": {
           "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/calendar/events/{events_id}/cancel": {
+      "post": {
+        "operationId": "post-calendar-events-by-events-id-cancel",
+        "summary": "POST /calendar/events/{events_id}/cancel",
+        "tags": [
+          "calendar"
+        ],
+        "x-source": "src/api/routes/calendar.ts",
+        "parameters": [
+          {
+            "name": "events_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "confirm": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "calendar_id": {
+                    "type": "string"
+                  },
+                  "rationale": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "confirm"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
             "description": "Server response",
             "content": {
               "application/json": {
@@ -4246,9 +4380,24 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "attendees": {},
-                  "remove": {},
-                  "remaining_attendees": {},
+                  "attendees": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "remove": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "remaining_attendees": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "calendar_id": {
                     "type": "string"
                   },
@@ -4259,8 +4408,7 @@
                     "type": "string"
                   }
                 },
-                "additionalProperties": true,
-                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+                "additionalProperties": true
               }
             }
           }
@@ -52782,9 +52930,6 @@
               "rejected"
             ]
           },
-          "summary": {
-            "type": "string"
-          },
           "payload_hash": {
             "type": "string"
           },
@@ -52856,6 +53001,9 @@
               "slides.sync_working_groups"
             ]
           },
+          "summary": {
+            "type": "string"
+          },
           "risk_tier": {
             "type": "string",
             "enum": [
@@ -52891,11 +53039,11 @@
         "required": [
           "id",
           "status",
-          "summary",
           "payload_hash",
           "created_at",
           "updated_at",
           "type",
+          "summary",
           "risk_tier",
           "approval_requirement",
           "approvals"

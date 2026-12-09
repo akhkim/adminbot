@@ -64,8 +64,8 @@ export const calendarRoutes: readonly Route[] = [
       }
     }),
   ),
-  // The three writes. Each one creates the typed action, records the signed-in admin as its
-  // approver, and executes it in the same call.
+  // Calendar writes create the typed action, record the signed-in admin as its
+  // approver, and execute it in the same call.
   //
   // This is a deliberate exception to "propose, then approve on the Actions tab", made because the
   // tab is admin-only and the person clicking is the person who would have approved it anyway. The
@@ -78,7 +78,16 @@ export const calendarRoutes: readonly Route[] = [
     if (!requireMemberPrivileged(res, principal) || principal.kind !== "member") {
       return;
     }
-    const body = readRecord(await readJson(req));
+    const body = readRecord(await readJson(req)) as {
+      summary: string;
+      start: string;
+      end: string;
+      timezone?: string;
+      calendar_id?: string;
+      location?: string;
+      description?: string;
+      attendees?: string[];
+    };
     const summary = asString(body.summary);
     const timezone = normalizeCalendarTimezone(asString(body.timezone) || ctx.labCalendar.timezone);
     if (!timezone) {
@@ -124,7 +133,16 @@ export const calendarRoutes: readonly Route[] = [
       return;
     }
     const eventId = decodeURIComponent(params[1]);
-    const body = readRecord(await readJson(req));
+    const body = readRecord(await readJson(req)) as {
+      summary: string;
+      start: string;
+      end: string;
+      timezone?: string;
+      calendar_id?: string;
+      location?: string;
+      description?: string;
+      rationale?: string;
+    };
     const summary = asString(body.summary);
     const timezone = normalizeCalendarTimezone(asString(body.timezone) || ctx.labCalendar.timezone);
     if (!timezone) {
@@ -162,13 +180,60 @@ export const calendarRoutes: readonly Route[] = [
       rationale: asString(body.rationale) || "Edited from the Calendar tab by an admin.",
     });
   }),
+  post(/^\/calendar\/events\/([^/]+)\/cancel$/u, async ({ req, res, ctx, principal, params }) => {
+    if (!requireMemberPrivileged(res, principal) || principal.kind !== "member") {
+      return;
+    }
+    if (principal.impersonator) {
+      sendJson(res, 403, {
+        error: { message: "cancel calendar events from your own admin session" },
+      });
+      return;
+    }
+    const eventId = readSingleCalendarEventId(params[1]);
+    if (!eventId) {
+      sendJson(res, 400, { error: { message: "a valid single calendar event ID is required" } });
+      return;
+    }
+    const body = readRecord(await readJsonOrEmpty(req)) as {
+      confirm: true;
+      calendar_id?: string;
+      rationale?: string;
+    };
+    if (body.confirm !== true) {
+      sendJson(res, 400, { error: { message: "set confirm to true to cancel this event" } });
+      return;
+    }
+    const calendarId = ctx.labCalendar.id;
+    if (body.calendar_id !== undefined && body.calendar_id !== calendarId) {
+      sendJson(res, 403, { error: { message: "only the configured lab calendar is supported" } });
+      return;
+    }
+    await runCalendarAction(res, ctx.service, principal, {
+      type: "calendar.cancel",
+      summary: `Cancel calendar event ${eventId}`,
+      // The executor checks the exact provider record immediately before deleting. A valid ID
+      // alone is not proof that it identifies a single event rather than an entire series.
+      payload: { calendar_id: calendarId, event_id: eventId, single_event_only: true },
+      rationale: asString(body.rationale).trim() || "Admin explicitly confirmed cancellation.",
+      undo_plan: "Recreate the event if needed; the original ID and RSVPs may not be restored.",
+      approval_note: "Admin explicitly confirmed cancellation of one event.",
+    });
+  }),
   post(/^\/calendar\/events\/([^/]+)\/invite$/u, async ({ req, res, ctx, principal, params }) => {
     const { service } = ctx;
     if (!requireMemberPrivileged(res, principal) || principal.kind !== "member") {
       return;
     }
     const eventId = decodeURIComponent(params[1]);
-    const body = readRecord(await readJson(req));
+    const body = readRecord(await readJson(req)) as {
+      attendees?: string[];
+      remove?: string[];
+      remaining_attendees?: string[];
+      calendar_id?: string;
+      summary?: string;
+      rationale?: string;
+    };
     const attendees = readStringList(body.attendees);
     // An exclusive send: the Calendar tab's filters are the whole guest list, so roster members on
     // the event that the filters exclude come off it in the same call.
@@ -464,6 +529,16 @@ export const calendarRoutes: readonly Route[] = [
   ),
 ];
 
+function readSingleCalendarEventId(value: string): string | undefined {
+  try {
+    const id = decodeURIComponent(value);
+    // Allow Google occurrence IDs without allowing paths, whitespace or positional CLI flags.
+    return /^[A-Za-z0-9][A-Za-z0-9_-]{0,1023}$/u.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function readStringList(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -490,6 +565,7 @@ export async function executeCalendarAction(
     rationale: string;
     /** How to reverse it, for the ledger. Worth carrying on anything that takes something away. */
     undo_plan?: string;
+    approval_note?: string;
   },
 ): Promise<AdminBotServiceResponse<{ action_id: string; status: string; executed_at?: string }>> {
   const created = service.createProposal({
@@ -506,7 +582,7 @@ export async function executeCalendarAction(
     payload_hash: created.payload.payload_hash,
     approver_role: "admin",
     approver_id: principal.member.id,
-    note: "Admin acted directly from the Calendar tab.",
+    note: action.approval_note ?? "Admin acted directly from the Calendar tab.",
   });
   if (!approved.ok) {
     return approved;
@@ -536,6 +612,7 @@ export async function runCalendarAction(
     payload: Record<string, unknown>;
     rationale: string;
     undo_plan?: string;
+    approval_note?: string;
   },
 ): Promise<void> {
   const result = await executeCalendarAction(service, principal, action);
