@@ -242,7 +242,9 @@ export function parseGogDrivePermissions(output: string): GogDrivePermission[] {
   }
   // A second page would hold grants this read never saw, so the list cannot prove the file private.
   if (JSON.stringify(parsed).includes('"nextPageToken"')) {
-    throw new Error("gog drive permissions returned more than one page; sharing could not be checked");
+    throw new Error(
+      "gog drive permissions returned more than one page; sharing could not be checked",
+    );
   }
   const found = findPermissions(parsed);
   if (!found) {

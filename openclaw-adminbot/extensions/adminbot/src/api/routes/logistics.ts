@@ -218,9 +218,7 @@ export const logisticsRoutes: readonly Route[] = [
       }
       sendServiceResult(
         res,
-        ctx.service
-          .recLetterEligibility()
-          .createAttestation(input, principalActor(principal)),
+        ctx.service.recLetterEligibility().createAttestation(input, principalActor(principal)),
       );
     }),
   ),
@@ -235,9 +233,7 @@ export const logisticsRoutes: readonly Route[] = [
       }
       sendServiceResult(
         res,
-        ctx.service
-          .recLetterEligibility()
-          .deleteAttestation(id, principalActor(principal)),
+        ctx.service.recLetterEligibility().deleteAttestation(id, principalActor(principal)),
       );
     }),
   ),
