@@ -520,15 +520,6 @@ const FUNDER_RULES: AdminBotReimbursementRule[] = [
     trigger: "Always.",
     remedy: "Choose the reimbursement institute — UofT DCS or MPI IS — before preparing anything.",
   },
-  {
-    id: "R0.3",
-    severity: "warn",
-    funders: BOTH,
-    title: "Grant category still open",
-    trigger: "The expense category is grant-restricted.",
-    remedy:
-      "Confirm the grant category is still open as of the submission date. Grant categories expire independently of the trip date.",
-  },
 ];
 
 export const adminBotReimbursementRules: readonly AdminBotReimbursementRule[] = [
@@ -576,7 +567,8 @@ export type AdminBotReimbursementEvidence = {
   funder?: AdminBotReimbursementFunder;
   amounts: AdminBotReimbursementAmount[];
 
-  // §0
+  // §0. No longer asked or checked (R0.3 was retired); kept so claims that already answered them
+  // still parse.
   grant_restricted?: boolean;
   grant_category_open?: boolean;
 
