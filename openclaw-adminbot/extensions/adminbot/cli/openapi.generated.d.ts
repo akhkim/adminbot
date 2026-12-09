@@ -6403,8 +6403,9 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotLabMember: {
-      id: string;
       name: string;
+      email?: string;
+      id: string;
       preferred_name?: string;
       member_type?: string;
       test_onboard_batch?: number;
@@ -6418,7 +6419,6 @@ export interface components {
       };
       do_not_contact?: boolean;
       slack_stop_at?: string;
-      email?: string;
       calendar_email?: string;
       slack_user_id?: string;
       merch_requests?: string;
@@ -6782,8 +6782,8 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotBadgeDefinition: {
-      id: string;
       name: string;
+      id: string;
       category: string;
       description: string;
       criteria_url?: string;
@@ -7310,8 +7310,9 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotLabMemberView: {
-      id: string;
       name: string;
+      email?: string;
+      id: string;
       preferred_name?: string;
       member_type?: string;
       test_onboard_batch?: number;
@@ -7325,7 +7326,6 @@ export interface components {
       };
       do_not_contact?: boolean;
       slack_stop_at?: string;
-      email?: string;
       calendar_email?: string;
       slack_user_id?: string;
       merch_requests?: string;
@@ -7458,10 +7458,11 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotLabMemberSummary: {
+      name: string;
+      email?: string;
       /** @enum {string} */
       privilege_level: "member" | "admin" | "external_collaborator" | "trial";
       id: string;
-      name: string;
       preferred_name?: string;
       member_type?: string;
       test_onboard_batch?: number;
@@ -7475,7 +7476,6 @@ export interface components {
       };
       do_not_contact?: boolean;
       slack_stop_at?: string;
-      email?: string;
       calendar_email?: string;
       slack_user_id?: string;
       merch_requests?: string;
@@ -8294,12 +8294,12 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotLogisticsListRow: {
-      id: string;
-      /** @enum {string} */
-      status: "withdrawn" | "declined" | "completed" | "submitted" | "in_progress";
       member_id: string;
       /** @enum {string} */
       kind: "document_signature" | "recommendation_letters" | "book_meeting";
+      id: string;
+      /** @enum {string} */
+      status: "withdrawn" | "declined" | "completed" | "submitted" | "in_progress";
       updated_at: string;
       deadline_at?: string;
       member_name: string;
@@ -9312,7 +9312,6 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotNotificationFeedItem: {
-      id: string;
       /** @enum {string} */
       kind:
         | "profile"
@@ -9324,6 +9323,7 @@ export interface components {
         | "automation"
         | "papermentor"
         | "rec_letter";
+      id: string;
       body: string;
       title: string;
       created_at: string;
@@ -9682,8 +9682,8 @@ export interface components {
       [key: string]: unknown;
     };
     OpportunityWire: {
-      id: string;
       name: string;
+      id: string;
       /** @enum {string} */
       status: "pending" | "approved" | "rejected";
       /** @enum {string} */
@@ -10219,8 +10219,8 @@ export interface components {
     };
     ConferenceRosterWirePerson: {
       name: string;
-      avatar_url?: string;
       member_id?: string;
+      avatar_url?: string;
       /** @enum {string} */
       attending: "unknown" | "yes" | "no";
       attendee_key: string;
@@ -12386,10 +12386,10 @@ export interface operations {
         };
         content: {
           "application/json": {
-            tokens: components["schemas"]["AdminBotApiTokenView"][];
-            /** @constant */
-            token_role?: "power_user";
             allowed: boolean;
+            /** @constant */
+            token_role: "power_user";
+            tokens: components["schemas"]["AdminBotApiTokenView"][];
           } & {
             [key: string]: unknown;
           };
@@ -19787,8 +19787,8 @@ export interface operations {
         content: {
           "application/json": {
             members: ({
-              id: string;
               name: string;
+              id: string;
               hours_per_week?: number;
               availability?: components["schemas"]["AdminBotAvailabilityRow"][];
               time_off?: components["schemas"]["AdminBotTimeOffRow"][];
@@ -20234,8 +20234,9 @@ export interface operations {
         content: {
           "application/json": {
             members: ({
-              id: string;
               name: string;
+              email?: string;
+              id: string;
               preferred_name?: string;
               member_type?: string;
               test_onboard_batch?: number;
@@ -20249,7 +20250,6 @@ export interface operations {
               };
               do_not_contact?: boolean;
               slack_stop_at?: string;
-              email?: string;
               calendar_email?: string;
               slack_user_id?: string;
               merch_requests?: string;
@@ -29178,9 +29178,9 @@ export interface operations {
         content: {
           "application/json": {
             excluded: ({
-              id: string;
               /** @enum {string} */
               reason: "no_date" | "out_of_range" | "not_accepted";
+              id: string;
               title: string;
             } & {
               [key: string]: unknown;

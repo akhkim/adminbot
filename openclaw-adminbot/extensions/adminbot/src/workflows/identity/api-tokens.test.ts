@@ -129,7 +129,12 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
       return;
     }
     expect(resolved.principal.member.id).toBe("admin-a");
-    expect(resolved.principal.apiToken).toEqual({ id: api_token.id, name: "claude-laptop" });
+    // Scoped by the owner's web role even though it is a wildcard-format token.
+    expect(resolved.principal.apiToken).toEqual({
+      id: api_token.id,
+      name: "claude-laptop",
+      role: "power_user",
+    });
     expect(resolved.principal.session.expires_at).toBe(api_token.expires_at);
     expect(store.listAuditEvents().map((e) => e.type)).toContain("auth.api_token.created");
   });
@@ -148,15 +153,11 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
     }
   });
 
-  it("lets a token mint another, as a signed-in browser can, and audits it as such", async () => {
+  it("refuses to let any token mint another: credentials stay behind browser sign-in", async () => {
     const { store, tokens, principal } = setup();
     const viaToken = principal("admin-a", { apiToken: { id: "tok_x", name: "x" } });
-    expect(await tokens.create(viaToken, { name: "y" })).toMatchObject({ ok: true, status: 201 });
-    expect(
-      store
-        .listAuditEvents()
-        .some((e) => e.type === "auth.api_token.created" && e.details?.via === "api_token"),
-    ).toBe(true);
+    expect(await tokens.create(viaToken, { name: "y" })).toMatchObject({ ok: false, status: 403 });
+    expect(store.listAuditEvents().some((e) => e.type === "auth.api_token.created")).toBe(false);
   });
 
   it("refuses minting while impersonating, and for ineligible members", async () => {
@@ -243,6 +244,34 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
     vi.spyOn(store, "getApiTokenByHash").mockReturnValue({ ...row, scopes: ["*"] });
     store.saveLabMember(member("plain-c", { cli_role: "power_user" }));
     expect((await tokens.resolve(first, undefined)).ok).toBe(false);
+  });
+
+  it("needs no cli_role: an unenrolled member signs in, and the pilot flag only picks the format", async () => {
+    const { tokens, store, principal } = setup();
+    expect(store.getLabMember("plain-c")?.cli_role).toBeUndefined();
+    expect(tokens.allowedFor(principal("plain-c"))).toBe(true);
+    const started = await tokens.startDeviceLogin({ name: "laptop" });
+    if (!started.ok) throw new Error("start failed");
+    // The code is typed in the browser by an unenrolled member: no 403 about enrolment.
+    const described = await tokens.describeDeviceLogin(
+      principal("plain-c"),
+      started.payload.user_code,
+    );
+    expect(described).toMatchObject({ ok: true, payload: { web_role: "member" } });
+    // An older CLI still sends the flag; it is accepted and gives the fixed-lifetime format.
+    const legacy = await tokens.startDeviceLogin({ name: "old cli", token_role: "power_user" });
+    if (!legacy.ok) throw new Error("start failed");
+    expect(
+      await tokens.approveDeviceLogin(principal("plain-c"), {
+        user_code: legacy.payload.user_code,
+      }),
+    ).toMatchObject({ ok: true });
+    const polled = await tokens.pollDeviceLogin(legacy.payload.device_code);
+    expect(polled).toMatchObject({ ok: true, payload: { status: "approved" } });
+    if (polled.ok && polled.payload.status === "approved") {
+      expect(polled.payload.token).toMatch(/^abt_p1_/u);
+      expect(polled.payload.api_token.token_role).toBe("power_user");
+    }
   });
 
   it("rate-limits per token", async () => {

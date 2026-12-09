@@ -657,16 +657,23 @@ await test("browser login keeps polling through a server error", async (t) => {
   assert.equal(result.api_token.id, approved.api_token.id);
 });
 
-await test("pilot login stops before browser approval on an older server", async () => {
+await test("login needs no enrolment flag, and the old --power-user flag is accepted but not sent", async () => {
+  const bodies = [];
   const result = await invoke(["login", "--power-user", "--no-browser"], {
     fetchImpl: async (request) => {
-      assert.equal((await request.json()).token_role, "power_user");
+      bodies.push(await request.json());
       return new Response(JSON.stringify({ device_code: "sample", user_code: "BCDF-GHJK" }));
     },
   });
-  assert.equal(result.code, 3);
-  assert.match(result.err, /does not support restricted CLI sign-in/u);
-  assert.doesNotMatch(result.err, /BCDF-GHJK/u);
+  assert.equal(bodies[0].token_role, undefined);
+  assert.doesNotMatch(result.err, /Unknown login option|restricted CLI sign-in/u);
+  const plain = await invoke(["login", "--no-browser"], {
+    fetchImpl: async (request) => {
+      assert.equal((await request.json()).token_role, undefined);
+      return new Response(JSON.stringify({ device_code: "sample", user_code: "BCDF-GHJK" }));
+    },
+  });
+  assert.doesNotMatch(plain.err, /Unknown login option|restricted CLI sign-in/u);
 });
 
 await test("browser login refuses unknown flags and redacts tokens from errors", async () => {

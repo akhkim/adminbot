@@ -10,31 +10,32 @@ description: Use when the user asks to do anything in AdminBot (admin.safe.eu) �
 Run `adminbot whoami` to identify the caller and token role. The packaged catalog
 describes the service. The server decides which operations this credential can use.
 
-## Power-user pilot
+## Member access
 
-For pilot setup use `adminbot login --power-user --no-browser`. Show the user the link
-and code. They approve in their own browser. Check for `token_role: "power_user"` in
-`adminbot whoami`. If the role is missing, stop before reading data. The login lasts
-up to 30 days. Other agents can read this Markdown directly.
+Any lab member can sign in with `adminbot login --no-browser`; no admin enrolment is needed.
+Show the user the link and code. They approve in their own browser. Every token is scoped by
+the owner's website role: it can read and edit their own work but cannot message others, run
+paid or model features, file reimbursements or change access. Check `adminbot permissions` for
+the live list. Other agents can read this Markdown directly.
 
-| User wants | Command |
-| --- | --- |
-| Their active projects, deadlines and open checklist items | `adminbot my projects` |
-| Their own weekly notes for one project | `adminbot my notes PAPER_ID` |
-| Record a weekly note | `adminbot work update PAPER_ID --note "Revised the evaluation"` |
-| Check or complete a checklist item | `adminbot tasks list PAPER_ID`, then `adminbot tasks update PAPER_ID SLOT --done` |
-| Change an authored project’s stage | `adminbot papers progress PAPER_ID --step overleaf_writing` |
-| Arrange printing for an authored project | `adminbot call get-papers-by-papers-id-poster-print PAPER_ID`, then inspect `adminbot call put-papers-by-papers-id-poster-print --help` |
-| Check their role, available operations and expiry | `adminbot permissions` |
-| Find input fields for a permitted operation | `adminbot call OPERATION_ID --help` |
-| Fetch their logistics requests or profile | `adminbot call get-logistics-requests` or `adminbot call get-lab-members-self` |
-| To revoke this machine's pilot token | `adminbot logout` |
+| User wants                                                | Command                                                                                                                                 |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Their active projects, deadlines and open checklist items | `adminbot my projects`                                                                                                                  |
+| Their own weekly notes for one project                    | `adminbot my notes PAPER_ID`                                                                                                            |
+| Record a weekly note                                      | `adminbot work update PAPER_ID --note "Revised the evaluation"`                                                                         |
+| Check or complete a checklist item                        | `adminbot tasks list PAPER_ID`, then `adminbot tasks update PAPER_ID SLOT --done`                                                       |
+| Change an authored project’s stage                        | `adminbot papers progress PAPER_ID --step overleaf_writing`                                                                             |
+| Arrange printing for an authored project                  | `adminbot call get-papers-by-papers-id-poster-print PAPER_ID`, then inspect `adminbot call put-papers-by-papers-id-poster-print --help` |
+| Check their role, available operations and expiry         | `adminbot permissions`                                                                                                                  |
+| Find input fields for a permitted operation               | `adminbot call OPERATION_ID --help`                                                                                                     |
+| Fetch their logistics requests or profile                 | `adminbot call get-logistics-requests` or `adminbot call get-lab-members-self`                                                          |
+| To revoke this machine's token                            | `adminbot logout`                                                                                                                       |
 
 Use a paper ID from their project list. A 403 ends that request. Do not switch to a
 password, browser session, admin token or database. All machines share 30 requests
 per minute per person. On 429 wait the reported retry interval. Manage tokens in
-**My Profile → API tokens**. Read `member.privilege_level` in the permissions response. An enrolled admin keeps
-their admin role. A member can create projects and edit ones they own or coauthor.
+**My Profile → API tokens**. Read `member.privilege_level` in the permissions response. An admin keeps
+their admin role, minus the routes that stay browser-only. A member can create projects and edit ones they own or coauthor.
 Use the returned operation IDs to discover the member directory, opportunities, meetings,
 Lab Sharing, events, travel and requests. The server checks each target record and field.
 For a PaperMentor upload, obtain the author's consent to the model provider before using
@@ -49,8 +50,9 @@ improvise another client. `operations` and `schema` are offline. Start with
 `adminbot whoami`; exit 3 means you're not signed in.
 
 Not signed in → run `adminbot login --no-browser` in the background, show the user the
-printed link and code, and tell them to open the link and type the code there. The login then lasts until
-revoked or unused for 90 days, so this happens once per machine.
+printed link and code, and tell them to open the link and type the code there. The login lasts
+until revoked or unused for 90 days (pilot-format tokens up to 30 days), so this happens
+once per machine.
 
 Every error is one JSON line on stderr: `{"error":{code, message, exit_code, retryable,
 hint, operation, status, details}}`. Read `message`, then run `hint`. `details.suggestions`
@@ -62,7 +64,7 @@ command only if `retryable` is true (wait `details.retry_after_seconds` if given
   `ADMINBOT_TOKEN` in the environment.
 - Never print, copy or echo the token. Don't run `adminbot auth token` into a transcript.
   Don't ask for, type or pipe the user's password.
-- An unenrolled member can use the website. Pilot enrollment is managed by an admin.
+- Anything outside the member scope (messaging others, model or paid runs, filing reimbursements, access changes) stays on the website; a 403 means use the website.
 
 ## Finding the operation
 

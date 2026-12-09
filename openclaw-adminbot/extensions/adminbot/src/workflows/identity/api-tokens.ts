@@ -5,7 +5,6 @@
 // store and the principal shape, and nothing else.
 import { randomUUID } from "node:crypto";
 import {
-  adminBotIsAlumniMember,
   type AdminBotAuditEvent,
   type AdminBotLabMember,
   type AdminBotPrivilegeLevel,
@@ -178,17 +177,15 @@ export class AdminBotApiTokenService {
 
   /** Whether this member could hold a token at all; the UI uses it to show or hide the section. */
   allowedFor(principal: AdminBotMemberPrincipal): boolean {
-    return principal.member.cli_role === "power_user"
-      ? this.isPowerUser(principal.member)
-      : apiTokensAllowed(principal.member, this.levels);
+    return apiTokensAllowed(principal.member, this.levels);
   }
 
-  private isPowerUser(member: AdminBotMemberPrincipal["member"]): boolean {
-    return (
-      member.cli_role === "power_user" &&
-      !adminBotIsAlumniMember(member) &&
-      (member.privilege_level === "member" || member.privilege_level === "admin")
-    );
+  // `cli_role` no longer gates anything: every member whose level may hold a token can sign the
+  // CLI in, and every token is scoped by its owner's web role (authorizePersonalTokenRequest). The
+  // field stays readable, and an already-enrolled member keeps getting the fixed-lifetime pilot
+  // token format, which an older server refuses rather than reading as a wildcard.
+  private prefersPilotFormat(member: AdminBotMemberPrincipal["member"]): boolean {
+    return member.cli_role === "power_user";
   }
 
   // ---- Resolving a request ------------------------------------------------------------------
@@ -226,7 +223,8 @@ export class AdminBotApiTokenService {
     if (
       !member ||
       powerUser !== isPowerUserToken(raw) ||
-      !(powerUser ? this.isPowerUser(member) : wildcard && apiTokensAllowed(member, this.levels))
+      !(powerUser || wildcard) ||
+      !apiTokensAllowed(member, this.levels)
     ) {
       return { ok: false, status: 401 };
     }
@@ -254,7 +252,8 @@ export class AdminBotApiTokenService {
         apiToken: {
           id: token.id,
           name: token.name,
-          ...(powerUser ? { role: "power_user" as const } : {}),
+          // Wildcard tokens issued before member scoping are scoped the same way.
+          role: "power_user" as const,
         },
       },
     };
@@ -514,23 +513,18 @@ export class AdminBotApiTokenService {
       return found;
     }
     const login = found.payload;
-    if (this.isPowerUser(principal.member)) login.power_user = true;
-    if (login.power_user && !this.isPowerUser(principal.member)) {
-      return fail(403, "this account is not enrolled in the CLI pilot");
-    }
+    const pilot = login.power_user || this.prefersPilotFormat(principal.member);
     return {
       ok: true,
       status: 200,
       payload: {
         user_code: formatUserCode(login.user_code),
         name: login.name,
-        ...(this.isPowerUser(principal.member)
+        web_role:
+          principal.member.privilege_level === "admin" ? ("admin" as const) : ("member" as const),
+        ...(pilot
           ? {
               token_role: "power_user" as const,
-              web_role:
-                principal.member.privilege_level === "admin"
-                  ? ("admin" as const)
-                  : ("member" as const),
               expires_in_days: Math.min(login.expires_in_days ?? 30, 30),
             }
           : login.expires_in_days
@@ -559,10 +553,7 @@ export class AdminBotApiTokenService {
     if (!found.ok) {
       return found;
     }
-    if (found.payload.power_user && !this.isPowerUser(principal.member)) {
-      return fail(403, "this account is not enrolled in the CLI pilot");
-    }
-    const powerUser = this.isPowerUser(principal.member);
+    const powerUser = found.payload.power_user || this.prefersPilotFormat(principal.member);
     // Who approved, and the address that asked: if the approval was a mistake, this is the trail.
     // Written before the login flips to approved, so a failed audit write cannot leave a token
     // ready to mint with no record of who allowed it. The request is reserved first (synchronously,
@@ -637,17 +628,13 @@ export class AdminBotApiTokenService {
     this.deviceLogins.remove(hash);
     const member = login.member_id ? await this.store.getLabMember(login.member_id) : undefined;
     // Demoted or removed between approving and collecting: the approval no longer stands.
-    if (
-      !member ||
-      (login.power_user || member.cli_role === "power_user"
-        ? !this.isPowerUser(member)
-        : !apiTokensAllowed(member, this.levels))
-    ) {
+    if (!member || !apiTokensAllowed(member, this.levels)) {
       return ok({ status: "access_denied" });
     }
     const { secret, token } = await this.mint(member, login.name, login.expires_in_days, {
       ...(login.requested_ip ? { ip: login.requested_ip } : {}),
       via: "cli_login",
+      pilot: login.power_user,
     });
     return ok({
       status: "approved",
@@ -666,7 +653,7 @@ export class AdminBotApiTokenService {
     if (principal.impersonator) {
       return fail(403, "stop viewing as this member before creating tokens");
     }
-    if (principal.apiToken?.role === "power_user" || !this.allowedFor(principal)) {
+    if (principal.apiToken || !this.allowedFor(principal)) {
       return fail(403, "API tokens are not available for your account");
     }
     return undefined;
@@ -690,11 +677,11 @@ export class AdminBotApiTokenService {
     member: AdminBotMemberPrincipal["member"],
     name: string,
     days: unknown,
-    origin: { ip?: string; via: "profile" | "api_token" | "cli_login" },
+    origin: { ip?: string; via: "profile" | "api_token" | "cli_login"; pilot?: boolean },
   ): Promise<{ secret: string; token: AdminBotApiToken }> {
     const created = this.now();
     const memberId = member.id;
-    const powerUser = this.isPowerUser(member);
+    const powerUser = origin.pilot ?? this.prefersPilotFormat(member);
     const secret = mintApiTokenSecret(powerUser);
     const requestedDays = clampApiTokenDays(days);
     const fixedDays = powerUser ? Math.min(requestedDays ?? 30, 30) : requestedDays;

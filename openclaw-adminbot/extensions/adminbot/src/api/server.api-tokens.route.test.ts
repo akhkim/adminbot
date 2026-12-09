@@ -106,17 +106,18 @@ describe("personal API tokens over HTTP", () => {
       if (id === "plain-c") {
         expect((await setRole(session, "power_user")).status).toBe(400);
       }
+      // No enrolment is needed to approve a login; cli_role only picks the token format.
       const prerequest = await call(baseUrl, "POST", "/auth/device/start", {
         body: { name: "explicit pilot", token_role: "power_user" },
       });
       expect(
         (
           await call(baseUrl, "POST", "/auth/device/approve", {
-            bearer: admin,
+            bearer: session,
             body: { user_code: prerequest.body.user_code },
           })
         ).status,
-      ).toBe(403);
+      ).toBe(200);
       expect((await setRole(admin, "power_user")).status).toBe(200);
       expect(mock.store.getLabMember(id)?.privilege_level).toBe(
         id === "admin-a" ? "admin" : "member",
@@ -288,8 +289,9 @@ describe("personal API tokens over HTTP", () => {
         expect((await call(baseUrl, "GET", "/settings", { bearer })).status).toBe(403);
         mock.store.saveLabMember(member);
       }
+      // Clearing cli_role does not end the token: it is scoped by the web role, not the field.
       expect((await setRole(admin, "default")).status).toBe(200);
-      expect((await call(baseUrl, "GET", "/auth/session", { bearer })).status).toBe(401);
+      expect((await call(baseUrl, "GET", "/auth/session", { bearer })).status).toBe(200);
     },
   );
 
@@ -297,10 +299,12 @@ describe("personal API tokens over HTTP", () => {
     const { baseUrl, mock } = await start();
     const admin = await signIn(baseUrl, "admin-a");
     expect(
-      (await call(baseUrl, "PUT", "/lab/members/admin-a", {
-        bearer: admin,
-        body: { cli_role: "power_user" },
-      })).status,
+      (
+        await call(baseUrl, "PUT", "/lab/members/admin-a", {
+          bearer: admin,
+          body: { cli_role: "power_user" },
+        })
+      ).status,
     ).toBe(200);
     const started = await call(baseUrl, "POST", "/auth/device/start", {
       body: { name: "pilot", token_role: "power_user" },
@@ -360,10 +364,12 @@ describe("personal API tokens over HTTP", () => {
     expect(unchanged.status).toBe(200);
     // The browser session is untouched by any of this.
     expect(
-      (await call(baseUrl, "PUT", "/lab/members/plain-c", {
-        bearer: admin,
-        body: { cli_role: "power_user" },
-      })).status,
+      (
+        await call(baseUrl, "PUT", "/lab/members/plain-c", {
+          bearer: admin,
+          body: { cli_role: "power_user" },
+        })
+      ).status,
     ).toBe(200);
   });
 
@@ -385,7 +391,11 @@ describe("personal API tokens over HTTP", () => {
         .status,
     ).toBe(401);
 
-    const listed = await call(baseUrl, "GET", "/auth/api-tokens", { bearer: token });
+    // Managing tokens needs the browser session, not a token.
+    expect((await call(baseUrl, "GET", "/auth/api-tokens", { bearer: token })).status).toBe(403);
+    const listed = await call(baseUrl, "GET", "/auth/api-tokens", {
+      bearer: await signIn(baseUrl, "admin-a"),
+    });
     expect(listed.body.allowed).toBe(true);
     expect(listed.body.tokens).toHaveLength(1);
     expect(JSON.stringify(listed.body)).not.toContain(token);
@@ -432,71 +442,135 @@ describe("personal API tokens over HTTP", () => {
     expect(created.body.api_token.expires_at.startsWith("9999-")).toBe(true);
   });
 
-  it("keeps a token away from credentials and impersonation, but lets it mint and pair", async () => {
+  it("keeps a token away from credentials, impersonation, minting and pairing", async () => {
     const { baseUrl } = await start();
     const token = await mint(baseUrl, await signIn(baseUrl, "admin-a"));
     for (const [path, body] of [
       ["/auth/password", { current_password: PASSWORD, new_password: "another-password-2" }],
       ["/auth/email", { email: "new@example.invalid", password: PASSWORD }],
       ["/auth/impersonate", { member_id: "plain-c" }],
+      ["/auth/api-tokens", { name: "child" }],
+      ["/auth/pair-device", { user_code: "BCDF-GHJK" }],
+      ["/auth/device/lookup", { user_code: "BCDF-GHJK" }],
     ] as const) {
       const response = await call(baseUrl, "POST", path, { bearer: token, body });
       expect([path, response.status]).toEqual([path, 403]);
     }
-    const minted = await call(baseUrl, "POST", "/auth/api-tokens", {
-      bearer: token,
-      body: { name: "child" },
-    });
-    expect(minted.status).toBe(201);
-    for (const path of ["/auth/pair-device", "/auth/device/lookup"]) {
-      const response = await call(baseUrl, "POST", path, {
-        bearer: token,
-        body: { user_code: "BCDF-GHJK" },
-      });
-      expect([path, response.status]).not.toEqual([path, 403]);
-    }
   });
 
-  it("lets an admin token move someone else's sign-in email, never its own holder's", async () => {
+  it("keeps an admin's wildcard token from changing anyone's sign-in email", async () => {
     const { baseUrl, mock } = await start();
     const token = await mint(baseUrl, await signIn(baseUrl, "admin-a"));
-    const moved = await call(baseUrl, "POST", "/lab/members/plain-c/email", {
-      bearer: token,
-      body: { new_email: "moved@example.invalid" },
-    });
-    expect(moved.status).toBe(200);
-    expect(mock.store.getCredentialByMemberId("plain-c")?.email).toBe("moved@example.invalid");
-    const own = await call(baseUrl, "POST", "/lab/members/admin-a/email", {
-      bearer: token,
-      body: { new_email: "elsewhere@example.invalid" },
-    });
-    expect(own.status).toBe(403);
+    expect(token).not.toMatch(/^abt_p1_/u);
+    for (const target of ["plain-c", "admin-a"]) {
+      const response = await call(baseUrl, "POST", `/lab/members/${target}/email`, {
+        bearer: token,
+        body: { new_email: "moved@example.invalid" },
+      });
+      expect(response.status, target).toBe(403);
+    }
+    expect(mock.store.getCredentialByMemberId("plain-c")?.email).toBe("plain-c@example.invalid");
     expect(mock.store.getCredentialByMemberId("admin-a")?.email).toBe("admin-a@example.invalid");
   });
 
-  it("logs out by revoking the token, and attributes its actions in the audit", async () => {
+  it("scopes a plain member's wildcard token like a pilot: own work yes, messaging and paid runs no", async () => {
     const { baseUrl, mock } = await start();
+    mock.store.saveLabMember(withCompleteProfile(mock.store.getLabMember("plain-c")!));
+    const token = await mint(baseUrl, await signIn(baseUrl, "plain-c"));
+    expect(token).not.toMatch(/^abt_p1_/u);
+    for (const [method, path] of [
+      ["POST", "/events/say-hi"],
+      ["POST", "/lab-sharing/invites"],
+      ["POST", "/papers/linkedin-draft"],
+      ["POST", "/papers/x-draft"],
+      ["POST", "/privacy/tasks"],
+      ["POST", "/papermentor/reviews"],
+      ["POST", "/reimbursement-claims"],
+      ["POST", "/reimbursement-claims/c1/submit"],
+      ["GET", "/settings"],
+      ["GET", "/lab/projects"],
+      ["POST", "/lab/members/merge"],
+      ["POST", "/proposals"],
+    ] as const) {
+      const refused = await call(baseUrl, method, path, {
+        bearer: token,
+        ...(method === "GET" ? {} : { body: {} }),
+      });
+      expect([method, path, refused.status]).toEqual([method, path, 403]);
+    }
+    // No access fields either, and the GPTZero upload is paid.
+    expect(
+      (
+        await call(baseUrl, "PUT", "/lab/members/plain-c", {
+          bearer: token,
+          body: { privilege_level: "admin" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await call(baseUrl, "POST", "/reference-check/pdf?checker=gptzero", { bearer: token }))
+        .status,
+    ).toBe(403);
+    // Own records stay available, including the routes the member allowlist gained.
+    for (const [method, path] of [
+      ["GET", "/auth/session"],
+      ["GET", "/my/projects"],
+      ["GET", "/me/practice"],
+      ["GET", "/reimbursement-claims"],
+      ["GET", "/lab-sharing/status"],
+    ] as const) {
+      const allowed = await call(baseUrl, method, path, { bearer: token });
+      expect([method, path, allowed.status]).toEqual([method, path, 200]);
+    }
+    const snoozed = await call(baseUrl, "POST", "/nudges/snooze", { bearer: token, body: {} });
+    expect(snoozed.status).not.toBe(403);
+    const view = await call(baseUrl, "GET", "/auth/session", { bearer: token });
+    expect(view.body).toMatchObject({ token_role: "power_user", member: { id: "plain-c" } });
+    expect(view.body.operations).toContain("get-reimbursement-claims");
+    expect(view.body.operations).not.toContain("post-papers-linkedin-draft");
+    expect(view.body.operations).not.toContain("post-privacy-tasks");
+  });
+
+  it("keeps an admin's wildcard token on the admin scope minus the browser-only admin routes", async () => {
+    const { baseUrl } = await start();
+    const token = await mint(baseUrl, await signIn(baseUrl, "admin-a"));
+    expect((await call(baseUrl, "GET", "/settings", { bearer: token })).status).toBe(200);
+    expect((await call(baseUrl, "GET", "/lab/projects", { bearer: token })).status).toBe(200);
+    for (const [method, path] of [
+      ["POST", "/lab/members/merge"],
+      ["POST", "/lab/members/plain-c/id"],
+      ["PUT", "/settings"],
+      ["POST", "/membership/sheet/onboard"],
+    ] as const) {
+      const refused = await call(baseUrl, method, path, { bearer: token, body: {} });
+      expect([method, path, refused.status]).toEqual([method, path, 403]);
+    }
+    const forged = await call(baseUrl, "POST", "/proposals", {
+      bearer: token,
+      body: { type: "lab_member.enroll", summary: "x", payload: {} },
+    });
+    expect(forged.status).toBe(403);
+  });
+
+  it("logs out by revoking the token; revoking others needs the browser session", async () => {
+    const { baseUrl } = await start();
     const session = await signIn(baseUrl, "admin-a");
     const one = await mint(baseUrl, session, "one");
     const two = await mint(baseUrl, session, "two");
     const tokens = (await call(baseUrl, "GET", "/auth/api-tokens", { bearer: session })).body
       .tokens as Array<{ id: string; name: string }>;
-    const idOne = tokens.find((t) => t.name === "one")!.id;
     const idTwo = tokens.find((t) => t.name === "two")!.id;
 
     expect(
       (await call(baseUrl, "DELETE", `/auth/api-tokens/${idTwo}`, { bearer: one })).status,
+    ).toBe(403);
+    expect(
+      (await call(baseUrl, "DELETE", `/auth/api-tokens/${idTwo}`, { bearer: session })).status,
     ).toBe(200);
-    const revoked = mock.store
-      .listAuditEvents()
-      .find((e) => e.type === "auth.api_token.revoked" && e.details?.token_id === idTwo);
-    expect(revoked?.details?.via_api_token).toEqual({ id: idOne, name: "one" });
-    expect((await call(baseUrl, "GET", "/auth/session", { bearer: two })).body).not.toHaveProperty(
-      "member",
-    );
+    expect((await call(baseUrl, "GET", "/auth/session", { bearer: two })).status).toBe(401);
 
     expect((await call(baseUrl, "POST", "/auth/logout", { bearer: one })).status).toBe(200);
-    expect((await call(baseUrl, "GET", "/auth/api-tokens", { bearer: one })).status).toBe(401);
+    expect((await call(baseUrl, "GET", "/auth/session", { bearer: one })).status).toBe(401);
     // The browser session that minted them is untouched.
     expect((await call(baseUrl, "GET", "/auth/api-tokens", { bearer: session })).status).toBe(200);
   });

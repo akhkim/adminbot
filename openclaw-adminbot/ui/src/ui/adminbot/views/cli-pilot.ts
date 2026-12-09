@@ -3,14 +3,27 @@ import { property, state } from "lit/decorators.js";
 import { adminBotFeedbackCommentMax } from "../../../../../extensions/adminbot/src/contracts/feedback.ts";
 import { submitFeedback } from "../api/workspace.ts";
 import { loadStoredMemberSession } from "../auth/session.ts";
+import { fetchApiTokenAvailability } from "./api-tokens.ts";
 
 const setupGuide =
   "https://github.com/akhkim/adminbot/blob/adminbot-cli-pilot-v2/openclaw-adminbot/extensions/adminbot/cli/README.md";
 
 export class CliPilotNotice extends LitElement {
   @property({ attribute: false }) baseUrl = "";
+  /** Keep the notice (and its feedback form) for members who already hold a token. */
+  @property({ type: Boolean }) always = false;
+  // Undecided until the token list is read: a member who may sign in and has not yet is shown the
+  // notice; one who already has a token, or may not hold one, is not.
+  @state() private fresh = false;
   @state() private saving = false;
   @state() private status = "";
+
+  override connectedCallback() {
+    super.connectedCallback();
+    void fetchApiTokenAvailability().then((result) => {
+      this.fresh = result.allowed && result.tokenCount === 0;
+    });
+  }
 
   private async sendFeedback(event: SubmitEvent) {
     event.preventDefault();
@@ -101,11 +114,13 @@ export class CliPilotNotice extends LitElement {
   `;
 
   override render() {
+    if (!this.always && !this.fresh) return nothing;
     return html`<section aria-labelledby="cli-pilot-heading">
       <h3 id="cli-pilot-heading">You can now use the AdminBot CLI.</h3>
       <p>
-        Set it up to update your projects, post weekly notes and manage requests with your existing
-        permissions.
+        Run <code>adminbot login</code> to update your projects, post weekly notes and manage
+        requests with your existing permissions. Anything that messages others or spends model time
+        stays on the website.
       </p>
       <a href=${setupGuide} target="_blank" rel="noopener noreferrer">Setup guide</a>
       <details>

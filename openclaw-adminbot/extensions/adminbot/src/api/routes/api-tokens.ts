@@ -74,7 +74,7 @@ async function handleMemberRoute(
   if (req.method === "GET" && url.pathname === "/auth/api-tokens") {
     sendJson(res, 200, {
       allowed: ctx.apiTokens.allowedFor(principal),
-      ...(principal.member.cli_role === "power_user" ? { token_role: "power_user" as const } : {}),
+      token_role: "power_user" as const,
       tokens: await ctx.apiTokens.list(principal),
     });
     return;

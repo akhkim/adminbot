@@ -38,7 +38,7 @@ for (const [words, alias] of Object.entries(aliases)) {
 }
 const help = `AdminBot CLI — commands derived from OpenAPI (${Object.keys(operations).length} operations)
 
-adminbot permissions                         Show your role, scope and commands (pilot login)
+adminbot permissions                         Show your role, scope and commands
 adminbot operations                          List API operations and generated commands
 adminbot schema [OPERATION_ID]                Show OpenAPI, or one operation's contract
 adminbot call OPERATION_ID [flags]            Call any documented operation
@@ -49,11 +49,10 @@ adminbot update check                         Check for a newer CLI release
 
 Sign-in (type the code in the browser, like gh):
   adminbot login                              Approve access in your browser
-  adminbot login --power-user                 Request an enrolled pilot credential
   adminbot login --no-browser                 Print the link instead of opening it (agents, SSH)
   adminbot login --insecure-storage           Keep the token in the credentials file, not the Keychain
   adminbot whoami                             Who you are signed in as (also: auth status)
-  adminbot auth token [--reveal]              Print the token (pilot tokens: --reveal, terminal only)
+  adminbot auth token [--reveal]              Print the token (--reveal, terminal only)
   adminbot logout                             Revoke this machine's token
 
 Examples:
@@ -175,7 +174,7 @@ function findCommand(argv) {
 }
 
 const LOGIN_USAGE =
-  "Usage: adminbot login [--power-user] [--name NAME] [--days 1-365] [--no-browser] [--insecure-storage] [--url ORIGIN] [--timeout MS]";
+  "Usage: adminbot login [--name NAME] [--days 1-365] [--no-browser] [--insecure-storage] [--url ORIGIN] [--timeout MS]";
 // gh-style shortcuts: `adminbot login` is `adminbot auth login`, and so on.
 const TOP_LEVEL = { login: "login", logout: "logout", whoami: "whoami" };
 
@@ -195,8 +194,8 @@ function deviceLoginArgs(argv) {
   const options = { browser: true, insecureStorage: false };
   for (let index = 0; index < args.length; index++) {
     const [flag, inline] = args[index].split(/[=](.*)/su);
+    // Old scripts pass --power-user; every login now gets the same role-scoped token.
     if (flag === "--power-user" && inline === undefined) {
-      options.powerUser = true;
       continue;
     }
     if (flag === "--no-browser" && inline === undefined) {
@@ -411,7 +410,6 @@ export async function run(
         credentials,
         name: browserLogin.name,
         days: browserLogin.days,
-        powerUser: browserLogin.powerUser,
         browser: browserLogin.browser,
         timeout: requestTimeout(browserLogin.timeout),
         env: browserLogin.insecureStorage ? { ...env, ADMINBOT_KEYCHAIN: "0" } : env,
@@ -448,13 +446,13 @@ export async function run(
           401,
         );
       }
-      // A pilot (member) token is printed only to a person at a terminal who asks for it. Agents
+      // A CLI token is printed only to a person at a terminal who asks for it. Agents
       // run with stdout piped into their transcript, so this keeps the secret out of it; the CLI
       // itself never needs the token printed to use it.
       if (saved.startsWith("abt_p1_") && !(reveal && stdout.isTTY)) {
         throw new ApiError(
           "ACCESS_DENIED",
-          "Not printing a CLI pilot token. The adminbot command uses it for you. To see it yourself, run `adminbot auth token --reveal` in a terminal",
+          "Not printing a CLI token. The adminbot command uses it for you. To see it yourself, run `adminbot auth token --reveal` in a terminal",
           403,
         );
       }
@@ -563,8 +561,8 @@ export async function run(
     if (argv[0] === "permissions") {
       if (!Array.isArray(result?.operations)) {
         throw new ApiError(
-          "PILOT_LOGIN_REQUIRED",
-          "To inspect pilot permissions, run adminbot login --power-user first.",
+          "LOGIN_REQUIRED",
+          "To inspect your permissions, sign in with adminbot login first (an ADMINBOT_TOKEN from an older server has no scope list).",
         );
       }
       result = {

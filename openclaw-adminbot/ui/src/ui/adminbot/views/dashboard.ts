@@ -739,11 +739,12 @@ function renderBroadcast(state: AppViewState) {
 export function renderDashboard(state: AppViewState, role: AccessRole, onRetry?: () => void) {
   const ownProfile = findOwnMember(state);
   const cliPilot =
-    role !== "anonymous" && !state.memberImpersonatedBy && ownProfile?.cli_role === "power_user"
+    role !== "anonymous" && !state.memberImpersonatedBy && ownProfile
       ? keyed(
           ownProfile.id,
           html`<adminbot-cli-pilot
             .baseUrl=${resolveAdminBotBaseUrl(state.settings)}
+            .always=${ownProfile.cli_role === "power_user"}
           ></adminbot-cli-pilot>`,
         )
       : nothing;
