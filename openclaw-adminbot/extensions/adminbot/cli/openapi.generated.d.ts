@@ -23758,6 +23758,61 @@ export interface operations {
               [key: string]: unknown;
             })[];
             unclassified: string[];
+            enforced: boolean;
+            preview?: {
+              would_remind: ({
+                member_id: string;
+                /** @enum {string} */
+                audience:
+                  | "interviewee"
+                  | "acquaintance"
+                  | "alumni"
+                  | "part_time"
+                  | "full"
+                  | "coauthor-major"
+                  | "own-pace-advisee"
+                  | "coauthor-minor"
+                  | "disappearing-coauthor"
+                  | "coauthor-discussant-or-designer"
+                  | "slightly-better-than-emails"
+                  | "external-prof"
+                  | "benefit-partner"
+                  | "benefit-direct-relative"
+                  | "adminbot-admin"
+                  | "adminbot-developer"
+                  | "mailing-list";
+                /** @enum {string} */
+                channel: "email" | "slack";
+              } & {
+                [key: string]: unknown;
+              })[];
+              would_escalate: ({
+                member_id: string;
+                /** @enum {string} */
+                audience:
+                  | "interviewee"
+                  | "acquaintance"
+                  | "alumni"
+                  | "part_time"
+                  | "full"
+                  | "coauthor-major"
+                  | "own-pace-advisee"
+                  | "coauthor-minor"
+                  | "disappearing-coauthor"
+                  | "coauthor-discussant-or-designer"
+                  | "slightly-better-than-emails"
+                  | "external-prof"
+                  | "benefit-partner"
+                  | "benefit-direct-relative"
+                  | "adminbot-admin"
+                  | "adminbot-developer"
+                  | "mailing-list";
+              } & {
+                [key: string]: unknown;
+              })[];
+            } & {
+              [key: string]: unknown;
+            };
           } & {
             [key: string]: unknown;
           };
@@ -25090,6 +25145,8 @@ export interface operations {
                 | "profile_field"
                 | "alumni_slack_invite"
                 | "dormant_account"
+                | "engagement_reminder"
+                | "engagement_escalation"
                 | "onboarding_followup"
                 | "long_term_reminder"
                 | "workshop_nudge"
@@ -31065,6 +31122,8 @@ export interface operations {
               | "profile_field"
               | "alumni_slack_invite"
               | "dormant_account"
+              | "engagement_reminder"
+              | "engagement_escalation"
               | "onboarding_followup"
               | "long_term_reminder"
               | "workshop_nudge"

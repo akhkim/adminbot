@@ -19982,6 +19982,103 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "enforced": {
+                      "type": "boolean"
+                    },
+                    "preview": {
+                      "type": "object",
+                      "properties": {
+                        "would_remind": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "interviewee",
+                                  "acquaintance",
+                                  "alumni",
+                                  "part_time",
+                                  "full",
+                                  "coauthor-major",
+                                  "own-pace-advisee",
+                                  "coauthor-minor",
+                                  "disappearing-coauthor",
+                                  "coauthor-discussant-or-designer",
+                                  "slightly-better-than-emails",
+                                  "external-prof",
+                                  "benefit-partner",
+                                  "benefit-direct-relative",
+                                  "adminbot-admin",
+                                  "adminbot-developer",
+                                  "mailing-list"
+                                ]
+                              },
+                              "channel": {
+                                "type": "string",
+                                "enum": [
+                                  "email",
+                                  "slack"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "audience",
+                              "channel"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "would_escalate": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "interviewee",
+                                  "acquaintance",
+                                  "alumni",
+                                  "part_time",
+                                  "full",
+                                  "coauthor-major",
+                                  "own-pace-advisee",
+                                  "coauthor-minor",
+                                  "disappearing-coauthor",
+                                  "coauthor-discussant-or-designer",
+                                  "slightly-better-than-emails",
+                                  "external-prof",
+                                  "benefit-partner",
+                                  "benefit-direct-relative",
+                                  "adminbot-admin",
+                                  "adminbot-developer",
+                                  "mailing-list"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "audience"
+                            ],
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "required": [
+                        "would_remind",
+                        "would_escalate"
+                      ],
+                      "additionalProperties": true
                     }
                   },
                   "required": [
@@ -19991,7 +20088,8 @@
                     "dormant_escalated",
                     "skipped",
                     "flagged",
-                    "unclassified"
+                    "unclassified",
+                    "enforced"
                   ],
                   "additionalProperties": true
                 }
@@ -22327,6 +22425,8 @@
                               "profile_field",
                               "alumni_slack_invite",
                               "dormant_account",
+                              "engagement_reminder",
+                              "engagement_escalation",
                               "onboarding_followup",
                               "long_term_reminder",
                               "workshop_nudge",
@@ -32506,6 +32606,8 @@
                         "profile_field",
                         "alumni_slack_invite",
                         "dormant_account",
+                        "engagement_reminder",
+                        "engagement_escalation",
                         "onboarding_followup",
                         "long_term_reminder",
                         "workshop_nudge",

@@ -156,8 +156,17 @@ export const adminBotNudgeDomains = [
   // from minting a second invitation every night for the same person.
   "alumni_slack_invite",
   // A member who has never signed in, chased on its own clock. Same ledger as the rest so somebody
-  // dormant is not also being Slacked about a poster in the same hour.
+  // dormant is not also being Slacked about a poster in the same hour. The rule behind it has no
+  // end, so its counts are unbounded; the per-group policy counts on `engagement_reminder` instead.
   "dormant_account",
+  // The per-group standing reminder (contracts/engagement.ts), counted per quiet spell against the
+  // group's `max_reminders`. Its own domain rather than `dormant_account` so the policy starts every
+  // member at zero: inheriting the old rule's counts would escalate some members on the first pass
+  // and leave anybody already past the maximum with no reminder and no escalation, ever.
+  "engagement_reminder",
+  // When the standing reminder last put a member on the professor's desk. Read to escalate once
+  // per spell, kept off the count so an escalation never reads as one more reminder sent.
+  "engagement_escalation",
   // The ladder after a manual onboarding email: two Slack reminders, then the professor. Separate
   // from `dormant_account` because it is a bounded sequence with an end, not a standing reminder --
   // and while it is running it owns the member, so the two cannot both chase the same person.

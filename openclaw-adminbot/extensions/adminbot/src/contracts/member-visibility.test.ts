@@ -130,6 +130,7 @@ describe("owner-only member bookkeeping", () => {
       cv_snapshot: { hash: "x" },
       last_login_at: "2026-11-20T10:00:00Z",
       last_seen_at: "2026-11-20",
+      last_cli_at: "2026-11-21T08:00:00Z",
       compute_access: ["H100"],
       cli_role: "power_user",
       merch_requests: "M hoodie",

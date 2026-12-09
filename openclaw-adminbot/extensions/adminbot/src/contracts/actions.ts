@@ -1091,6 +1091,8 @@ export const adminBotStaffOnlyMemberFields = [
   "cv_snapshot",
   "last_login_at",
   "last_seen_at",
+  // When somebody last used an API token: the terminal-side twin of `last_seen_at`.
+  "last_cli_at",
   "compute_access",
   "access_overrides",
   "cli_role",

@@ -1659,11 +1659,34 @@ group, field or channel, a non-integer day count, or a blank template is refused
 reaches the rules: the nudge list (`receives_nudges`), do-not-contact, the head professor, and the
 onboarding ladder, which owns every member it is still chasing so nobody is reminded twice.
 
-A reminder counts only once it reached the member (a portal card or a channel send), and the count
-resets when they come back, so a new quiet spell starts again from one. An email-channel member
-with no address is skipped; one with a malformed address (a stray trailing dot pasted from a
-sentence, say) is skipped and listed under the sweep result's `flagged` for an admin to fix, rather than sent to
-a bounce.
+A reminder counts only once it reached the member (a portal card, or a channel send that went out
+or may have), and the count resets when they come back, so a new quiet spell starts again from one.
+The count lives on its own ledger domain, `engagement_reminder`: the old never-signed-in rule's
+`dormant_account` counts had no end and are not carried over, so every member starts the policy at
+zero. Running out of reminders escalates once per spell, recorded as an `engagement_escalation`
+row; a count already past a lowered `max_reminders` escalates once too rather than going silent. An
+email-channel member with no address is skipped; one with a malformed address (a stray trailing dot
+pasted from a sentence, say) is skipped and listed under the sweep result's `flagged` for an admin
+to fix, rather than sent to a bounce.
+
+**Off until `ADMINBOT_ENGAGEMENT_ENFORCE=1`.** The policy reaches groups the old sweep never
+messaged, so it ships previewing, like the activeness policy. The switch is read by the service
+(set it in the service's env file and restart). Off:
+
+- The disengagement sweep sends what it sent before the policy: the onboarding ladder, reading only
+  sign-ins and self-edits as it always has, and the never-signed-in reminder ("You have never signed
+  in to AdminBot") to full members every three days, on the `dormant_account` ledger.
+- No sweep is held on the shared cycle, and no group is switched off: the profile, weekly-notes and
+  checklist reminders go to exactly whom they went to before. Their sends are still stamped on the
+  `long_term_reminder` clock, so the cycle has real history behind it when the policy is switched on.
+- The sweep's result carries `enforced: false` and `preview: { would_remind, would_escalate }`, the
+  members the policy's standing reminder would have reached this pass (with their group and
+  channel), after the do-not-contact, head-professor, nudge-list and address checks. The audit
+  entry `members.disengagement_swept` names the same ids, and the cron run prints them. Nothing in
+  the preview is sent or written to the ledger.
+
+On the first pass with it on, every member the preview listed gets their group's first reminder
+(subject to the cycle), and nobody is escalated on that pass.
 
 Both run from `scripts/adminbot-disengagement-cron.sh`, which is safe to run daily: the cadences
 live in the service, so a doubled crontab cannot turn either into a daily nag.

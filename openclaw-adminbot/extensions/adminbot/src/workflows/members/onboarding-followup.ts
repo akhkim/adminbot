@@ -11,6 +11,7 @@
 // does the I/O. That split is what lets the ladder's gaps be tested without a clock or a Slack.
 
 import {
+  adminBotDormantChaseIntervalDays,
   adminBotDormantChaseMemberTypes,
   adminBotHasMemberType,
   adminBotIsAlumniMember,
@@ -270,9 +271,14 @@ export function planEngagementReminder(params: {
     "enabled" | "inactive_after_days" | "interval_days" | "max_reminders" | "escalate"
   >;
   lastActiveAt?: string | undefined;
-  /** Reminders already sent in this spell (the ledger's count). */
+  /**
+   * Reminders already sent in this spell: the `engagement_reminder` ledger count, never the legacy
+   * `dormant_account` one, whose unbounded never-signed-in counts mean nothing to this planner.
+   */
   sentCount: number;
   lastNudgedAt?: string | undefined;
+  /** When this member was last escalated by this planner (`engagement_escalation`), if ever. */
+  escalatedAt?: string | undefined;
   now: Date;
   laddered: boolean;
 }): EngagementReminderDecision {
@@ -310,7 +316,14 @@ export function planEngagementReminder(params: {
       ? { due: true, step: "remind", ...flag }
       : { due: false, reason: "too_soon", ...flag };
   }
-  if (sent === params.policy.max_reminders && params.policy.escalate) {
+  // `>=`, not `===`: a count can sit above the maximum when an admin lowers `max_reminders` mid-spell,
+  // and an exact match would then drop the member without ever telling anybody. Whether this spell
+  // has already escalated is read off its own stamp instead of off the count, so the escalation is
+  // not itself a reminder that moves the count past the point where this could see it.
+  const escalatedAt = params.escalatedAt ? Date.parse(params.escalatedAt) : Number.NaN;
+  const escalatedThisSpell =
+    Number.isFinite(escalatedAt) && (!Number.isFinite(activeAt) || escalatedAt >= activeAt);
+  if (params.policy.escalate && !escalatedThisSpell) {
     return elapsed
       ? { due: true, step: "escalate", ...flag }
       : { due: false, reason: "too_soon", ...flag };
@@ -318,4 +331,36 @@ export function planEngagementReminder(params: {
   // Out of asks, and either escalated already or a group the lab never escalates. One escalation per
   // spell, for the reason the ladder gives: a repeat is the lab nagging through its professor.
   return { due: false, reason: "finished", ...flag };
+}
+
+/**
+ * Whether a member who has never signed in is due their standing reminder.
+ *
+ * The rule the disengagement sweep runs while `ADMINBOT_ENGAGEMENT_ENFORCE` is off, unchanged from
+ * before the per-group policy existed: no steps and no end, because the question it asks ("have you
+ * ever been here?") has no deadline attached. The caller is responsible for not running this on
+ * somebody the ladder currently owns -- see the `laddered` flag.
+ */
+export function dormantChaseDue(params: {
+  lastLoginAt?: string | undefined;
+  lastNudgedAt?: string | undefined;
+  now: Date;
+  /** True while the onboarding ladder is still running for this member; it takes precedence. */
+  laddered: boolean;
+  intervalDays?: number;
+}): boolean {
+  if (params.laddered) {
+    return false;
+  }
+  // "Login time == 0". An edit without a sign-in is not enough to clear this one: the reminder is
+  // about the account never having been opened, and an admin editing the record on their behalf is
+  // exactly the case that must not silently count as the member arriving.
+  if (params.lastLoginAt?.trim()) {
+    return false;
+  }
+  if (!params.lastNudgedAt) {
+    return true;
+  }
+  const interval = params.intervalDays ?? adminBotDormantChaseIntervalDays;
+  return calendarDaysBetween(params.lastNudgedAt, params.now) >= interval;
 }

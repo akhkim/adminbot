@@ -391,6 +391,32 @@ describe("personal API tokens over HTTP", () => {
     expect(JSON.stringify(listed.body)).not.toContain(token);
   });
 
+  it("keeps when somebody last used the CLI off other members' view of the roster", async () => {
+    const { baseUrl, mock } = await start();
+    const adminSession = await signIn(baseUrl, "admin-a");
+    const token = await mint(baseUrl, adminSession);
+    // Any token request stamps its owner's last_cli_at.
+    expect((await call(baseUrl, "GET", "/auth/session", { bearer: token })).status).toBe(200);
+    const stamped = mock.store.getLabMember("admin-a")?.last_cli_at;
+    expect(stamped).toBeTruthy();
+
+    const rowFor = (body: { members?: Array<Record<string, unknown>> }, id: string) =>
+      body.members?.find((row) => row.id === id);
+    // The roster is behind a complete profile for a plain member.
+    mock.store.saveLabMember(withCompleteProfile(mock.store.getLabMember("plain-c")!));
+    const plain = await signIn(baseUrl, "plain-c");
+    for (const path of ["/lab/members", "/lab/members?view=summary"]) {
+      const seen = await call(baseUrl, "GET", path, { bearer: plain });
+      expect(seen.status, path).toBe(200);
+      const row = rowFor(seen.body, "admin-a");
+      expect(row, path).toBeDefined();
+      expect(row && "last_cli_at" in row, path).toBe(false);
+    }
+    // An admin still sees it: it is what tells them a terminal-only member is around.
+    const asAdmin = await call(baseUrl, "GET", "/lab/members", { bearer: adminSession });
+    expect(rowFor(asAdmin.body, "admin-a")?.last_cli_at).toBe(stamped);
+  });
+
   it("lets a plain member see tokens, and mints for an admin with one click", async () => {
     const { baseUrl } = await start();
     const plain = await signIn(baseUrl, "plain-c");

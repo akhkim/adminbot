@@ -6,6 +6,7 @@ import {
 } from "../../contracts/actions.js";
 import {
   businessDaysBetween,
+  dormantChaseDue,
   engagedSince,
   hasEverEngaged,
   isChaseableMember,
@@ -254,8 +255,30 @@ describe("the standing engagement reminder", () => {
   it("escalates once after the last reminder, then stops", () => {
     const spent = { sentCount: 2, lastActiveAt: DAYS_AGO(30), lastNudgedAt: DAYS_AGO(3) };
     expect(plan(spent)).toEqual({ due: true, step: "escalate" });
-    // The ledger counts the escalation too, so the next pass sees max + 1.
-    expect(plan({ ...spent, sentCount: 3 })).toEqual({ due: false, reason: "finished" });
+    // The escalation is stamped on its own row, so the next pass knows this spell has had it.
+    expect(plan({ ...spent, escalatedAt: DAYS_AGO(0) })).toEqual({
+      due: false,
+      reason: "finished",
+    });
+  });
+
+  it("escalates a count already past the maximum rather than dropping the member", () => {
+    // An admin lowered max_reminders mid-spell: `===` would never fire again for this member.
+    const over = { sentCount: 4, lastActiveAt: DAYS_AGO(30), lastNudgedAt: DAYS_AGO(3) };
+    expect(plan(over)).toEqual({ due: true, step: "escalate" });
+    expect(plan({ ...over, escalatedAt: DAYS_AGO(1) })).toEqual({ due: false, reason: "finished" });
+  });
+
+  it("does not let an escalation from an earlier spell stand in for this one", () => {
+    // Escalated, came back (day 40-ago), went quiet again and ran out of reminders once more.
+    expect(
+      plan({
+        sentCount: 2,
+        lastActiveAt: DAYS_AGO(40),
+        lastNudgedAt: DAYS_AGO(3),
+        escalatedAt: DAYS_AGO(60),
+      }),
+    ).toEqual({ due: true, step: "escalate" });
   });
 
   it("stops without escalating for a group that never escalates", () => {
@@ -288,6 +311,37 @@ describe("the standing engagement reminder", () => {
 
   it("reads an unparseable sighting as no sighting", () => {
     expect(plan({ lastActiveAt: "whenever" })).toEqual({ due: true, step: "remind" });
+  });
+});
+
+// What the sweep runs while ADMINBOT_ENGAGEMENT_ENFORCE is off, unchanged from before the policy.
+describe("the never-signed-in reminder", () => {
+  it("chases somebody who has never signed in, every three days", () => {
+    expect(dormantChaseDue({ laddered: false, now: at(MONDAY) })).toBe(true);
+    expect(
+      dormantChaseDue({
+        laddered: false,
+        lastNudgedAt: MONDAY,
+        now: at("2026-03-04T09:00:00.000Z"),
+      }),
+    ).toBe(false);
+    expect(
+      dormantChaseDue({
+        laddered: false,
+        lastNudgedAt: MONDAY,
+        now: at("2026-03-05T09:00:00.000Z"),
+      }),
+    ).toBe(true);
+  });
+
+  it("stops once they have signed in", () => {
+    expect(
+      dormantChaseDue({ laddered: false, lastLoginAt: MONDAY, now: at("2026-04-01T00:00:00Z") }),
+    ).toBe(false);
+  });
+
+  it("stands aside while the onboarding ladder owns the member", () => {
+    expect(dormantChaseDue({ laddered: true, now: at(MONDAY) })).toBe(false);
   });
 });
 

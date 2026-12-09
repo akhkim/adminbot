@@ -32,13 +32,15 @@ function lab(
     extra?: Record<string, unknown>;
     /** A live Slack executor, for the sweeps that count a member reached only by a sent proposal. */
     executor?: boolean;
+    /** ADMINBOT_ENGAGEMENT_ENFORCE: whether the per-group policy acts or only previews. */
+    enforce?: boolean;
   } = {},
 ) {
   const store = new AdminBotMemoryStore();
-  const service = new AdminBotService(
-    store,
-    options.executor ? { executor: { execute: async () => ({ handled: true }) } } : undefined,
-  );
+  const service = new AdminBotService(store, {
+    ...(options.executor ? { executor: { execute: async () => ({ handled: true }) } } : {}),
+    engagementEnforce: options.enforce ?? false,
+  });
   unwrap(
     service.upsertLabMember({
       id: "ada",
@@ -53,6 +55,9 @@ function lab(
   );
   return { store, service };
 }
+
+/** A lab with the engagement policy switched on (ADMINBOT_ENGAGEMENT_ENFORCE=1). */
+const labOn = (options: Parameters<typeof lab>[0] = {}) => lab({ ...options, enforce: true });
 
 /** The manual onboarding email, as the sender records it. */
 function welcome(service: AdminBotService, at = WELCOME_AT) {
@@ -368,7 +373,7 @@ describe("the engagement policy", () => {
     store.listMemberNotifications("ada").map((entry) => entry.title);
 
   it("counts CLI use as being here, and says when it last saw them", async () => {
-    const { service, store } = lab();
+    const { service, store } = labOn();
     // A member who only ever uses an API token: no login event, no web sighting.
     store.patchLabMemberAuthFields("ada", { last_cli_at: "2026-03-01T09:00:00.000Z" });
     expect(unwrap(await run(service, WELCOME_AT)).dormant).toEqual([]);
@@ -382,7 +387,7 @@ describe("the engagement policy", () => {
   });
 
   it("emails a minor coauthor on a slow clock, and never escalates them", async () => {
-    const { service, store } = lab({ memberType: "coauthor-minor", slack: false });
+    const { service, store } = labOn({ memberType: "coauthor-minor", slack: false });
     expect(unwrap(await run(service, WELCOME_AT)).dormant).toEqual(["ada"]);
     expect(unwrap(await run(service, after(13))).dormant).toEqual([]);
     expect(unwrap(await run(service, after(14))).dormant).toEqual(["ada"]);
@@ -395,7 +400,7 @@ describe("the engagement policy", () => {
   });
 
   it("chases a part-time member gently, without the full member's escalation", async () => {
-    const { service, store } = lab({ extra: { status: "part_time" } });
+    const { service, store } = labOn({ extra: { status: "part_time" } });
     expect(unwrap(await run(service, WELCOME_AT)).dormant).toEqual(["ada"]);
     expect(unwrap(await run(service, after(6))).dormant).toEqual([]);
     expect(unwrap(await run(service, after(7))).dormant).toEqual(["ada"]);
@@ -404,7 +409,7 @@ describe("the engagement policy", () => {
   });
 
   it("sends somebody who has left one gentle email, not the full member's Slack chase", async () => {
-    const { service, store } = lab({ extra: { status: "alumni" } });
+    const { service, store } = labOn({ extra: { status: "alumni" } });
     welcome(service);
     // The ladder never owns an alumnus, however their row is typed.
     const first = unwrap(await run(service, ESCALATE_DUE));
@@ -418,7 +423,7 @@ describe("the engagement policy", () => {
   });
 
   it("reaches an alumnus whose only address left is the calendar Gmail", async () => {
-    const { service, store } = lab({
+    const { service, store } = labOn({
       extra: { status: "alumni", email: undefined, calendar_email: "ada.personal@example.test" },
     });
     expect(unwrap(await run(service, ESCALATE_DUE)).dormant).toEqual(["ada"]);
@@ -429,7 +434,7 @@ describe("the engagement policy", () => {
   });
 
   it("keeps the calendar fallback to the check-in, not an admin's override send", async () => {
-    const { service, store } = lab({
+    const { service, store } = labOn({
       extra: { status: "alumni", email: undefined, calendar_email: "ada.personal@example.test" },
     });
     const result = unwrap(
@@ -446,7 +451,7 @@ describe("the engagement policy", () => {
   });
 
   it("does not mail a current member at their calendar address", async () => {
-    const { service, store } = lab({
+    const { service, store } = labOn({
       memberType: "coauthor-minor",
       extra: { email: undefined, calendar_email: "ada.personal@example.test" },
     });
@@ -456,7 +461,7 @@ describe("the engagement policy", () => {
   });
 
   it("puts a full member on the professor's desk once the reminders run out", async () => {
-    const { service } = lab();
+    const { service } = labOn();
     unwrap(
       service.updateSettings({
         engagement_policy: { full: { max_reminders: 1 } },
@@ -475,7 +480,7 @@ describe("the engagement policy", () => {
   });
 
   it("starts a fresh spell when the member comes back and goes quiet again", async () => {
-    const { service, store } = lab();
+    const { service, store } = labOn();
     unwrap(service.updateSettings({ engagement_policy: { full: { max_reminders: 1 } } } as never));
     await run(service, WELCOME_AT);
     store.patchLabMemberAuthFields("ada", { last_cli_at: after(1) });
@@ -488,7 +493,7 @@ describe("the engagement policy", () => {
   });
 
   it("flags a broken address instead of mailing it, and keeps flagging until it is fixed", async () => {
-    const { service, store } = lab({
+    const { service, store } = labOn({
       memberType: "coauthor-minor",
       extra: { email: "ada@lab.test." },
     });
@@ -503,7 +508,7 @@ describe("the engagement policy", () => {
   });
 
   it("skips a member with no address at all on the email policy", async () => {
-    const { service } = lab({ memberType: "coauthor-minor", extra: { email: "" } });
+    const { service } = labOn({ memberType: "coauthor-minor", extra: { email: "" } });
     const result = unwrap(await run(service, WELCOME_AT));
     expect(result.dormant).toEqual([]);
     expect(result.flagged).toEqual([]);
@@ -514,7 +519,7 @@ describe("the engagement policy", () => {
 
   it("respects do-not-contact and the nudge list", async () => {
     for (const extra of [{ name: "Ada, do not contact" }, { receives_nudges: false }]) {
-      const { service, store } = lab({ extra });
+      const { service, store } = labOn({ extra });
       const result = unwrap(await run(service, WELCOME_AT));
       expect(result.dormant).toEqual([]);
       expect(store.listMemberNotifications("ada")).toEqual([]);
@@ -522,7 +527,7 @@ describe("the engagement policy", () => {
   });
 
   it("does not count a reminder the member never got towards escalating them", async () => {
-    const { service } = lab({ extra: { receives_nudges: false } });
+    const { service } = labOn({ extra: { receives_nudges: false } });
     unwrap(service.updateSettings({ engagement_policy: { full: { max_reminders: 1 } } } as never));
     await run(service, WELCOME_AT);
     unwrap(service.upsertLabMember({ id: "ada", name: "Ada Lovelace", receives_nudges: true }));
@@ -533,7 +538,7 @@ describe("the engagement policy", () => {
   });
 
   it("switches a group off through settings", async () => {
-    const { service } = lab();
+    const { service } = labOn();
     unwrap(service.updateSettings({ engagement_policy: { full: { enabled: false } } } as never));
     expect(unwrap(await run(service, WELCOME_AT)).dormant).toEqual([]);
     // And `{}` puts the shipped policy back.
@@ -542,7 +547,7 @@ describe("the engagement policy", () => {
   });
 
   it("refuses a policy setting it cannot honor, rather than dropping the bad field", () => {
-    const { service } = lab();
+    const { service } = labOn();
     for (const engagement_policy of [
       { full: { interval_days: 0 } },
       { full: { channel: "sms" } },
@@ -562,7 +567,7 @@ describe("one long-term reminder per cycle, across every sweep", () => {
     });
 
   it("holds the dormant reminder on the day the profile reminder reached the member", async () => {
-    const { service } = lab({ executor: true });
+    const { service } = labOn({ executor: true });
     // Ada is a full member with an empty profile who has never signed in: both sweeps want her.
     expect(unwrap(await profile(service, WELCOME_AT)).created).not.toEqual([]);
     const sameDay = unwrap(await run(service, "2026-03-02T10:50:00.000Z"));
@@ -576,7 +581,7 @@ describe("one long-term reminder per cycle, across every sweep", () => {
   });
 
   it("holds the profile reminder after the dormant reminder, the other way round", async () => {
-    const { service } = lab({ executor: true });
+    const { service } = labOn({ executor: true });
     expect(unwrap(await run(service, WELCOME_AT)).dormant).toEqual(["ada"]);
     const held = unwrap(await profile(service, "2026-03-03T09:20:00.000Z"));
     expect(held.created).toEqual([]);
@@ -587,7 +592,7 @@ describe("one long-term reminder per cycle, across every sweep", () => {
   });
 
   it("still sends what an admin picked by hand, and backs the timers off after it", async () => {
-    const { service } = lab({ executor: true });
+    const { service } = labOn({ executor: true });
     expect(unwrap(await run(service, WELCOME_AT)).dormant).toEqual(["ada"]);
     // A person deciding today outranks the cycle the timers approximate.
     expect(unwrap(await profile(service, "2026-03-03T09:20:00.000Z", ["ada"])).created).not.toEqual(
@@ -598,16 +603,177 @@ describe("one long-term reminder per cycle, across every sweep", () => {
   });
 
   it("sends a mailing-list member no profile reminder and does not report it", async () => {
-    const { service } = lab({ memberType: "mailing-list", executor: true });
+    const { service } = labOn({ memberType: "mailing-list", executor: true });
     expect(unwrap(await profile(service, WELCOME_AT))).toEqual({ created: [], skipped: [] });
   });
 
   it("reports an untyped member instead of sending them the dormant reminder", async () => {
-    const { service } = lab({ memberType: null, executor: true });
+    const { service } = labOn({ memberType: null, executor: true });
     const result = unwrap(await run(service, WELCOME_AT));
     expect(result.dormant).toEqual([]);
     expect(result.unclassified).toEqual(["ada"]);
     // The profile reminder stands on the empty fields rather than the type, so it still goes.
     expect(unwrap(await profile(service, WELCOME_AT)).created).not.toEqual([]);
+  });
+
+  it("holds nobody while the policy is off: both sweeps send as they always did", async () => {
+    const { service } = lab({ executor: true });
+    expect(unwrap(await profile(service, WELCOME_AT)).created).not.toEqual([]);
+    expect(unwrap(await run(service, "2026-03-02T10:50:00.000Z")).dormant).toEqual(["ada"]);
+    // A mailing-list row is not switched off either: that is the policy's call, and it is off.
+    const { service: list } = lab({ memberType: "mailing-list", executor: true });
+    expect(unwrap(await profile(list, WELCOME_AT)).created).not.toEqual([]);
+  });
+});
+
+describe("with the engagement policy off (the default)", () => {
+  const DAY = 86_400_000;
+  const after = (days: number) => new Date(Date.parse(WELCOME_AT) + days * DAY).toISOString();
+
+  it("previews the policy's wider reach and sends it nothing", async () => {
+    const { service, store } = lab({ memberType: "coauthor-minor" });
+    const result = unwrap(await run(service, WELCOME_AT));
+    expect(result.enforced).toBe(false);
+    expect(result.dormant).toEqual([]);
+    expect(result.preview).toEqual({
+      would_remind: [{ member_id: "ada", audience: "coauthor-minor", channel: "email" }],
+      would_escalate: [],
+    });
+    expect(store.listMemberNotifications("ada")).toEqual([]);
+    expect(store.listProposalsByType("member_nudge.send")).toEqual([]);
+    // Previewing writes nothing the live policy would count from.
+    expect(store.listNudgeLedger()).toEqual([]);
+  });
+
+  it("keeps the never-signed-in reminder exactly as before, and previews alongside it", async () => {
+    const { service, store } = lab();
+    const result = unwrap(await run(service, WELCOME_AT));
+    expect(result.dormant).toEqual(["ada"]);
+    expect(store.listMemberNotifications("ada").map((entry) => entry.title)).toEqual([
+      "You have never signed in to AdminBot",
+    ]);
+    expect(store.listMemberNotifications("ada")[0]?.body).toContain(
+      "set up but has never been signed into",
+    );
+    expect(result.preview?.would_remind).toEqual([
+      { member_id: "ada", audience: "full", channel: "slack" },
+    ]);
+  });
+
+  it("sends nothing to a full member who signed in once and went quiet, but lists them", async () => {
+    const { service, store } = lab();
+    store.appendLoginEvent({ id: "l1", member_id: "ada", at: "2026-01-01T09:00:00.000Z" });
+    const result = unwrap(await run(service, WELCOME_AT));
+    expect(result.dormant).toEqual([]);
+    expect(store.listMemberNotifications("ada")).toEqual([]);
+    expect(result.preview?.would_remind).toMatchObject([{ member_id: "ada", audience: "full" }]);
+  });
+
+  it("keeps the old ladder's view of who has arrived: CLI use does not stop it", async () => {
+    const { service, store } = lab();
+    welcome(service);
+    store.patchLabMemberAuthFields("ada", { last_cli_at: "2026-03-05T09:00:00.000Z" });
+    expect(unwrap(await run(service, FIRST_DUE)).reminded).toMatchObject([{ member_id: "ada" }]);
+    // With the policy on, the same CLI use is a sign of life and the ladder lets go.
+    const { service: on, store: onStore } = labOn();
+    welcome(on);
+    onStore.patchLabMemberAuthFields("ada", { last_cli_at: "2026-03-05T09:00:00.000Z" });
+    expect(unwrap(await run(on, FIRST_DUE)).reminded).toEqual([]);
+  });
+
+  it("previews an escalation without raising anything", async () => {
+    const { service, store } = lab();
+    store.appendLoginEvent({ id: "l1", member_id: "ada", at: "2026-01-01T09:00:00.000Z" });
+    store.saveNudgeLedgerEntry({
+      domain: "engagement_reminder",
+      subject_id: "ada",
+      member_id: "ada",
+      last_nudged_at: after(-3),
+      nudge_count: 5,
+    });
+    const result = unwrap(await run(service, WELCOME_AT));
+    expect(result.preview?.would_escalate).toEqual([{ member_id: "ada", audience: "full" }]);
+    expect(result.dormant_escalated).toEqual([]);
+    expect(
+      store.listNudgeLedger().filter((entry) => entry.domain === "engagement_escalation"),
+    ).toEqual([]);
+  });
+
+  it("leaves a member the live pass would refuse out of the preview", async () => {
+    for (const extra of [{ name: "Ada, do not contact" }, { receives_nudges: false }]) {
+      const { service } = lab({ memberType: "coauthor-major", extra });
+      expect(unwrap(await run(service, WELCOME_AT)).preview?.would_remind).toEqual([]);
+    }
+    const { service } = lab({ memberType: "coauthor-minor", extra: { email: "ada@lab.test." } });
+    const result = unwrap(await run(service, WELCOME_AT));
+    expect(result.preview?.would_remind).toEqual([]);
+    expect(result.flagged).toEqual([
+      { member_id: "ada", address: "ada@lab.test.", problem: "trailing_dot" },
+    ]);
+  });
+
+  it("reports no preview once the policy acts", async () => {
+    const { service } = labOn();
+    const result = unwrap(await run(service, WELCOME_AT));
+    expect(result.enforced).toBe(true);
+    expect(result.preview).toBeUndefined();
+  });
+});
+
+describe("the policy's count starts at zero, whatever the old rule left behind", () => {
+  const DAY = 86_400_000;
+  const after = (days: number) => new Date(Date.parse(WELCOME_AT) + days * DAY).toISOString();
+  const ledgerRow = (store: AdminBotMemoryStore, domain: string) =>
+    store.listNudgeLedger().find((entry) => entry.domain === domain && entry.member_id === "ada");
+
+  // The never-signed-in rule had no end, so its `dormant_account` counts run as high as the number
+  // of three-day windows a member has been ignoring it for.
+  for (const legacyCount of [5, 9]) {
+    it(`sends a first reminder, not an escalation, over a legacy count of ${legacyCount}`, async () => {
+      const { service, store } = labOn();
+      store.saveNudgeLedgerEntry({
+        domain: "dormant_account",
+        subject_id: "ada",
+        member_id: "ada",
+        last_nudged_at: after(-3),
+        nudge_count: legacyCount,
+      });
+      const result = unwrap(await run(service, WELCOME_AT));
+      expect(result.dormant).toEqual(["ada"]);
+      expect(result.dormant_escalated).toEqual([]);
+      expect(ledgerRow(store, "engagement_reminder")?.nudge_count).toBe(1);
+      // The old row is left as it was: it is history, not this policy's state.
+      expect(ledgerRow(store, "dormant_account")?.nudge_count).toBe(legacyCount);
+    });
+  }
+
+  it("sends a fresh member their first reminder", async () => {
+    const { service, store } = labOn();
+    const result = unwrap(await run(service, WELCOME_AT));
+    expect(result.dormant).toEqual(["ada"]);
+    expect(ledgerRow(store, "engagement_reminder")?.nudge_count).toBe(1);
+  });
+
+  it("escalates once when the count is already past a lowered maximum, then stops", async () => {
+    const { service, store } = labOn();
+    unwrap(service.updateSettings({ engagement_policy: { full: { max_reminders: 2 } } } as never));
+    store.saveNudgeLedgerEntry({
+      domain: "engagement_reminder",
+      subject_id: "ada",
+      member_id: "ada",
+      last_nudged_at: after(-3),
+      nudge_count: 4,
+    });
+    const first = unwrap(await run(service, WELCOME_AT));
+    expect(first.dormant).toEqual([]);
+    expect(first.dormant_escalated).toMatchObject([{ member_id: "ada" }]);
+    // Recorded on its own row; the count is untouched, so the escalation is not a reminder.
+    expect(ledgerRow(store, "engagement_escalation")?.last_nudged_at).toBe(WELCOME_AT);
+    expect(ledgerRow(store, "engagement_reminder")?.nudge_count).toBe(4);
+    for (const day of [3, 30]) {
+      const later = unwrap(await run(service, after(day)));
+      expect(later.dormant).toEqual([]);
+      expect(later.dormant_escalated).toEqual([]);
+    }
   });
 });
