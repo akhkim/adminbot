@@ -80,7 +80,8 @@ and again on every request, so demoting a member stops their tokens at once.
 Every token a member holds is scoped by the owner's current website role and the pilot route
 rules in `src/api/routes/pilot-access.ts`. There is no enrolment step: any member the deployment
 allows tokens for (`ADMINBOT_API_TOKEN_LEVELS`, default admin and member) can run
-`adminbot login` and approve it. Trial and external members follow that same setting.
+`adminbot login` and approve it. Alumni, trial members and external collaborators cannot use
+tokens, whatever that setting says.
 
 - A member's token is limited to the member allowlist (`memberPaths`) plus the handler-level
   blocks below. An admin's token keeps admin scope minus the browser-only admin routes
@@ -90,8 +91,9 @@ allows tokens for (`ADMINBOT_API_TOKEN_LEVELS`, default admin and member) can ru
   both formats: `abt_p1_` (the 30-day, 30 requests a minute pilot format) and the older
   `abt_` wildcard format (no fixed expiry, 600 requests a minute). The format is a lifetime and
   rate-limit choice, not a scope choice.
-- A token never mints, lists or revokes tokens, pairs a device, or changes a password. Those need
-  the browser session.
+- A token can list and revoke its owner's own tokens (`adminbot auth tokens list` and `revoke`),
+  but never mints tokens, revokes them all, pairs a device or changes a password. Those need the
+  browser session.
 - `cli_role` stays readable on the member record. It no longer gates sign-in. A member with
   `cli_role=power_user` still gets the `abt_p1_` format; clearing it does not end a token.
 - The member allowlist also covers `/me/practice`, `/nudges/snooze`, reading and editing own
@@ -148,7 +150,7 @@ is unchanged. It cannot:
 - change the owner's password or email,
 - change anyone's sign-in email (`POST /lab/members/{id}/email`),
 - start or stop impersonation,
-- create, list or revoke tokens, or approve a CLI sign-in or pair a device.
+- create tokens, revoke them all, approve a CLI sign-in or pair a device.
 
 So a leaked token cannot lock its owner out, act as somebody else or mint more tokens, and
 changing the password revokes every token. Impersonation sessions cannot create tokens.
@@ -252,7 +254,7 @@ commit stays in history: revoke it, which is what makes it harmless.
 - Responses that carry a secret (token creation, the approved poll) are `Cache-Control: no-store`.
 - `POST /auth/logout` with a token revokes that token.
 - A token is refused (403) on changing the password or email, on any change of a member's
-  sign-in email, on impersonation, and on managing tokens.
+  sign-in email, on impersonation, and on creating tokens or pairing devices.
 
 ## Code map
 

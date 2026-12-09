@@ -45,6 +45,21 @@ describe("CLI pilot tokens", () => {
     }
   });
 
+  it("let a token list and revoke its owner's tokens, but not mint, revoke all or pair", () => {
+    for (const admin of [false, true]) {
+      expect(pilotOperation("/auth/api-tokens", "GET", admin)).toBeDefined();
+      expect(pilotOperation("/auth/api-tokens/tok_1", "DELETE", admin)).toBeDefined();
+      for (const [path, method] of [
+        ["/auth/api-tokens", "POST"],
+        ["/auth/api-tokens/revoke-all", "POST"],
+        ["/auth/pair-device", "POST"],
+        ["/auth/device/approve", "POST"],
+      ]) {
+        expect(pilotOperation(path, method, admin), `${method} ${path}`).toBeUndefined();
+      }
+    }
+  });
+
   it("still let a member read and edit their own work", () => {
     for (const [path, method] of [
       ["/lab-sharing/invites", "GET"],

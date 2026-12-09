@@ -391,11 +391,9 @@ describe("personal API tokens over HTTP", () => {
         .status,
     ).toBe(401);
 
-    // Managing tokens needs the browser session, not a token.
-    expect((await call(baseUrl, "GET", "/auth/api-tokens", { bearer: token })).status).toBe(403);
-    const listed = await call(baseUrl, "GET", "/auth/api-tokens", {
-      bearer: await signIn(baseUrl, "admin-a"),
-    });
+    // A token may list its owner's own tokens (never the secrets).
+    const listed = await call(baseUrl, "GET", "/auth/api-tokens", { bearer: token });
+    expect(listed.status).toBe(200);
     expect(listed.body.allowed).toBe(true);
     expect(listed.body.tokens).toHaveLength(1);
     expect(JSON.stringify(listed.body)).not.toContain(token);
@@ -531,6 +529,39 @@ describe("personal API tokens over HTTP", () => {
     expect(view.body.operations).not.toContain("post-privacy-tasks");
   });
 
+  it("refuses alumni, trial members and external collaborators a token, at login and on use", async () => {
+    const { baseUrl, mock } = await start();
+    const token = await mint(baseUrl, await signIn(baseUrl, "plain-c"));
+    expect((await call(baseUrl, "GET", "/auth/session", { bearer: token })).status).toBe(200);
+    const row = mock.store.getLabMember("plain-c")!;
+    for (const change of [
+      { member_type: "alumni" },
+      { status: "alumni" },
+      { privilege_level: "external_collaborator" },
+      { privilege_level: "trial" },
+    ] as const) {
+      mock.store.saveLabMember({ ...row, ...change });
+      // A token held from before is refused on use ...
+      expect(
+        (await call(baseUrl, "GET", "/auth/session", { bearer: token })).status,
+        JSON.stringify(change),
+      ).toBe(401);
+      // ... and a fresh browser login cannot approve a new one.
+      const session = await signIn(baseUrl, "plain-c");
+      const started = await call(baseUrl, "POST", "/auth/device/start", { body: { name: "cli" } });
+      await call(baseUrl, "POST", "/auth/device/approve", {
+        bearer: session,
+        body: { user_code: started.body.user_code },
+      });
+      const polled = await call(baseUrl, "POST", "/auth/device/poll", {
+        body: { device_code: started.body.device_code },
+      });
+      expect(polled.body.token, JSON.stringify(change)).toBeUndefined();
+    }
+    mock.store.saveLabMember(row);
+    expect((await call(baseUrl, "GET", "/auth/session", { bearer: token })).status).toBe(200);
+  });
+
   it("keeps an admin's wildcard token on the admin scope minus the browser-only admin routes", async () => {
     const { baseUrl } = await start();
     const token = await mint(baseUrl, await signIn(baseUrl, "admin-a"));
@@ -552,7 +583,7 @@ describe("personal API tokens over HTTP", () => {
     expect(forged.status).toBe(403);
   });
 
-  it("logs out by revoking the token; revoking others needs the browser session", async () => {
+  it("logs out by revoking the token; a token may revoke its owner's own tokens but not mint", async () => {
     const { baseUrl } = await start();
     const session = await signIn(baseUrl, "admin-a");
     const one = await mint(baseUrl, session, "one");
@@ -562,10 +593,11 @@ describe("personal API tokens over HTTP", () => {
     const idTwo = tokens.find((t) => t.name === "two")!.id;
 
     expect(
-      (await call(baseUrl, "DELETE", `/auth/api-tokens/${idTwo}`, { bearer: one })).status,
+      (await call(baseUrl, "POST", "/auth/api-tokens/revoke-all", { bearer: one, body: {} }))
+        .status,
     ).toBe(403);
     expect(
-      (await call(baseUrl, "DELETE", `/auth/api-tokens/${idTwo}`, { bearer: session })).status,
+      (await call(baseUrl, "DELETE", `/auth/api-tokens/${idTwo}`, { bearer: one })).status,
     ).toBe(200);
     expect((await call(baseUrl, "GET", "/auth/session", { bearer: two })).status).toBe(401);
 

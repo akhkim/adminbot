@@ -5,6 +5,7 @@
 // store and the principal shape, and nothing else.
 import { randomUUID } from "node:crypto";
 import {
+  adminBotIsAlumniMember,
   type AdminBotAuditEvent,
   type AdminBotLabMember,
   type AdminBotPrivilegeLevel,
@@ -177,13 +178,26 @@ export class AdminBotApiTokenService {
 
   /** Whether this member could hold a token at all; the UI uses it to show or hide the section. */
   allowedFor(principal: AdminBotMemberPrincipal): boolean {
-    return apiTokensAllowed(principal.member, this.levels);
+    return this.eligible(principal.member);
   }
 
   // `cli_role` no longer gates anything: every member whose level may hold a token can sign the
   // CLI in, and every token is scoped by its owner's web role (authorizePersonalTokenRequest). The
   // field stays readable, and an already-enrolled member keeps getting the fixed-lifetime pilot
   // token format, which an older server refuses rather than reading as a wildcard.
+  /**
+   * Who may hold a token: the deployment's levels, and never alumni, trial members or external
+   * collaborators, whatever ADMINBOT_API_TOKEN_LEVELS says. Checked at login, minting and on
+   * every request.
+   */
+  private eligible(member: AdminBotMemberPrincipal["member"]): boolean {
+    return (
+      apiTokensAllowed(member, this.levels) &&
+      !adminBotIsAlumniMember(member) &&
+      (member.privilege_level === "member" || member.privilege_level === "admin")
+    );
+  }
+
   private prefersPilotFormat(member: AdminBotMemberPrincipal["member"]): boolean {
     return member.cli_role === "power_user";
   }
@@ -224,7 +238,7 @@ export class AdminBotApiTokenService {
       !member ||
       powerUser !== isPowerUserToken(raw) ||
       !(powerUser || wildcard) ||
-      !apiTokensAllowed(member, this.levels)
+      !this.eligible(member)
     ) {
       return { ok: false, status: 401 };
     }
@@ -628,7 +642,7 @@ export class AdminBotApiTokenService {
     this.deviceLogins.remove(hash);
     const member = login.member_id ? await this.store.getLabMember(login.member_id) : undefined;
     // Demoted or removed between approving and collecting: the approval no longer stands.
-    if (!member || !apiTokensAllowed(member, this.levels)) {
+    if (!member || !this.eligible(member)) {
       return ok({ status: "access_denied" });
     }
     const { secret, token } = await this.mint(member, login.name, login.expires_in_days, {

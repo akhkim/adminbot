@@ -15,6 +15,10 @@ import contract from "../../../cli/openapi.generated.json" with { type: "json" }
 const memberPaths: Record<string, string> = {
   "/auth/session": "GET",
   "/auth/logout": "POST",
+  // List and revoke only the owner's own tokens (the service checks ownership). Creating, revoke-all,
+  // pairing and device approval stay behind the browser session.
+  "/auth/api-tokens": "GET",
+  "/auth/api-tokens/{api_tokens_id}": "DELETE",
   "/my/projects": "GET",
   "/my/projects/{projects_id}/weekly-updates": "GET",
   "/papers": "GET",
