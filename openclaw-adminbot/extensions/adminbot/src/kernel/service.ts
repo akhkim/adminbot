@@ -4307,6 +4307,15 @@ export class AdminBotService {
       return serviceError(400, validation);
     }
     const current = this.resolveSettings();
+    const activenessExemptIds = settings.activeness_exempt_member_ids
+      ? [...new Set(settings.activeness_exempt_member_ids.map((id) => id.trim()).filter(Boolean))]
+      : undefined;
+    // Refused rather than stored: an id that matches nobody would look like an exemption while
+    // exempting nobody, and the member it was meant for would be warned.
+    const unknownExempt = activenessExemptIds?.filter((id) => !this.store.getLabMember(id));
+    if (unknownExempt?.length) {
+      return serviceError(400, `activeness exemption names unknown member: ${unknownExempt[0]}`);
+    }
     const headProfessorMemberId = normalizeOptionalString(settings.head_professor_member_id);
     const headProfessorWhatsapp = normalizeOptionalString(settings.head_professor_whatsapp);
     const labManagerMemberId = normalizeOptionalString(settings.lab_manager_member_id);
@@ -4421,8 +4430,16 @@ export class AdminBotService {
       // and a merge could only ever add overrides. Validated above, so what lands here is exactly
       // what the admin sent.
       ...(settings.engagement_policy ? { engagement_policy: settings.engagement_policy } : {}),
+      ...(typeof settings.activeness_enabled === "boolean"
+        ? { activeness_enabled: settings.activeness_enabled }
+        : {}),
+      // Replaced wholesale, like the venue list: taking somebody off has to be expressible.
+      ...(activenessExemptIds ? { activeness_exempt_member_ids: activenessExemptIds } : {}),
       updated_at: new Date().toISOString(),
     };
+    if (activenessExemptIds?.length === 0) {
+      delete next.activeness_exempt_member_ids;
+    }
     if (settings.engagement_policy && Object.keys(settings.engagement_policy).length === 0) {
       delete next.engagement_policy;
     }
@@ -4450,6 +4467,8 @@ export class AdminBotService {
         // Which groups the lab has moved off the defaults: a change to who gets chased is the one
         // part of this row a member would ask about later.
         engagement_policy_groups: Object.keys(next.engagement_policy ?? {}),
+        activeness_enabled: next.activeness_enabled === true,
+        activeness_exempt_member_ids: next.activeness_exempt_member_ids ?? [],
         ...(next.applicant_last_reviewed_at
           ? { applicant_last_reviewed_at: next.applicant_last_reviewed_at }
           : {}),
@@ -21269,6 +21288,19 @@ function normalizeVenueSources(sources: AdminBotVenueSource[]): AdminBotVenueSou
 }
 
 function validateSettings(settings: AdminBotSettingsInput): string | undefined {
+  if (
+    settings.activeness_enabled !== undefined &&
+    typeof settings.activeness_enabled !== "boolean"
+  ) {
+    return "activeness enabled must be true or false";
+  }
+  if (
+    settings.activeness_exempt_member_ids !== undefined &&
+    (!Array.isArray(settings.activeness_exempt_member_ids) ||
+      settings.activeness_exempt_member_ids.some((id) => typeof id !== "string"))
+  ) {
+    return "activeness exempt member ids must be a list of member ids";
+  }
   const policyProblem = validateEngagementPolicyOverrides(settings.engagement_policy);
   if (policyProblem) {
     return policyProblem;

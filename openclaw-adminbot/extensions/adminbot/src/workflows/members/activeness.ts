@@ -43,9 +43,14 @@ export type ActivenessVerdict = {
 const DAY_MS = 86_400_000;
 const daysAgo = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS).toISOString();
 
-/** Admins are always active; the policy is about full members who are still here. */
-export function isSubjectToActiveness(member: AdminBotLabMember): boolean {
+/**
+ * Admins are always active; the policy is about full members who are still here. A member an
+ * admin has exempted (settings `activeness_exempt_member_ids`) is outside it too, and that beats
+ * everything else: `exempt` is checked first, whatever the member's type, status or history.
+ */
+export function isSubjectToActiveness(member: AdminBotLabMember, exempt = false): boolean {
   return (
+    !exempt &&
     member.privilege_level !== "admin" &&
     member.status !== "external" &&
     !adminBotIsAlumniMember(member) &&
@@ -83,15 +88,15 @@ export function judgeActiveness(input: {
   lastUpdateAt?: string;
   state: ActivenessState;
   now: Date;
+  /** The member is on the lab's exemption list. */
+  exempt?: boolean;
 }): ActivenessVerdict {
   const { member, state, now } = input;
-  // Somebody made an admin or alumnus after a pause is simply let back in.
-  if (!isSubjectToActiveness(member)) {
-    return {
-      reasons: [],
-      missing_fields: [],
-      ...(state.paused_at ? { step: "restore" as const } : {}),
-    };
+  // Somebody made an admin, alumnus or exempt after a pause is simply let back in.
+  if (!isSubjectToActiveness(member, input.exempt === true)) {
+    // A warning left over from before the exemption would otherwise count the day it is lifted.
+    const step = state.paused_at ? "restore" : state.warned_at ? "clear" : undefined;
+    return { reasons: [], missing_fields: [], ...(step ? { step } : {}) };
   }
   const missing = missingMandatoryProfileFields(member);
   const reasons: ActivenessReason[] = [];

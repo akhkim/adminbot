@@ -793,6 +793,10 @@ function submitSettingsForm(event: Event, props: AdminBotProps): void {
     head_professor_whatsapp: getFormValue(data, "headProfessorWhatsapp"),
     applicant_sheet_id: getFormValue(data, "applicantSheetId"),
     applicant_last_reviewed_at: getFormValue(data, "applicantLastReviewedAt"),
+    activeness_enabled: data.get("activenessEnabled") === "on",
+    activeness_exempt_member_ids: getFormValue(data, "activenessExemptIds")
+      .split(/[\s,]+/u)
+      .filter(Boolean),
   });
 }
 
@@ -873,6 +877,21 @@ function renderSettings(
                 name="applicantLastReviewedAt"
                 placeholder="2026-07-24T00:00:00.000Z"
                 .value=${settings.applicant_last_reviewed_at ?? ""}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Activeness sweep enabled</span>
+              <input
+                name="activenessEnabled"
+                type="checkbox"
+                .checked=${settings.activeness_enabled === true}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Exempt from the activeness sweep (member ids, comma separated)</span>
+              <input
+                name="activenessExemptIds"
+                .value=${(settings.activeness_exempt_member_ids ?? []).join(", ")}
               />
             </label>
           </div>

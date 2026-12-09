@@ -446,6 +446,10 @@ export type AdminBotSettings = {
   /** Recordings shorter than this are filed but not listed on the Meeting Recordings tab. */
   meeting_minimum_minutes?: number;
   venue_sources?: AdminBotVenueSource[];
+  /** Lab-wide switch for the activeness sweep; it acts live only when this is true. */
+  activeness_enabled?: boolean;
+  /** Members the activeness sweep never warns or pauses. */
+  activeness_exempt_member_ids?: string[];
   updated_at: string;
 };
 
