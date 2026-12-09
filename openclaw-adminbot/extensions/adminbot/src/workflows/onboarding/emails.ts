@@ -458,11 +458,13 @@ Thank you for your interest in joining the Jinesis Lab with Prof. Zhijing Jin! W
 
 5. Lab guidebook: it answers most questions about how the lab works, so please read it early and check it first when something comes up: {guidebook_link}
 
-6. What to expect: Our lab's expectations for you and an example project cycle that you can expect from us can be found in [What to Expect]({what_to_expect_link})
+6. Command line (optional): you can also do much of your lab admin from the terminal with the AdminBot CLI. The install steps are in the CLI notice on your portal dashboard; the short version is to install it, run "adminbot login", and approve the matching code in your browser. "adminbot whoami" confirms who you are signed in as.
 
-7. Meetings: You may sometimes receive calendar invites for lab events. Two habits worth adopting early: (a) always RSVP on Google Calendar events, and (b) use the graphical interface of your calendar app (and we suggest Google Calendar), as meeting times may move spontaneously and might need time-zone conversion, including daylight saving time.
+7. What to expect: Our lab's expectations for you and an example project cycle that you can expect from us can be found in [What to Expect]({what_to_expect_link})
 
-8. Keep updated by following our social media accounts:
+8. Meetings: You may sometimes receive calendar invites for lab events. Two habits worth adopting early: (a) always RSVP on Google Calendar events, and (b) use the graphical interface of your calendar app (and we suggest Google Calendar), as meeting times may move spontaneously and might need time-zone conversion, including daylight saving time.
+
+9. Keep updated by following our social media accounts:
 
 - LinkedIn: [Zhijing-Jin](https://www.linkedin.com/in/zhijing-jin/), [Jinesis-Lab](https://www.linkedin.com/company/jinesis-lab/), [EuroSafeAI](https://www.linkedin.com/company/eurosafeai)
 - X / Twitter: [ZhijingJin](https://x.com/ZhijingJin), [JinesisLab](https://x.com/JinesisLab), [EuroSafeAI](https://x.com/EuroSafeAI)
