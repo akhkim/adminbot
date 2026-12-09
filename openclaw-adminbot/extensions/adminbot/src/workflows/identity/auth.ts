@@ -685,7 +685,7 @@ export class AdminBotAuthService {
             against: verdict.against,
             kept: "previous_reading",
           });
-          await this.appendIpObservation(memberId, location, nowIso, true);
+          await this.appendIpObservation(memberId, location, nowIso, true, remoteIp);
           return;
         }
         // The time and the flag only: the member's place stays whatever the last trusted reading
@@ -704,7 +704,7 @@ export class AdminBotAuthService {
           hours: verdict.hours,
           against: verdict.against,
         });
-        await this.appendIpObservation(memberId, location, nowIso, true);
+        await this.appendIpObservation(memberId, location, nowIso, true, remoteIp);
         return;
       }
       const cityChanged =
@@ -719,6 +719,11 @@ export class AdminBotAuthService {
       ) {
         // The live check on a request: same city as the reading already taken today, so nothing
         // to write. A new city writes at once; the same city writes once per UTC day.
+        // The one exception is the travel-history subject, whose rows keep the address: a new IP
+        // the same day is still logged for her (appendIpObservation skips an unchanged one).
+        if (isTravelHistorySubject(memberId, await this.store.getSettings())) {
+          await this.appendIpObservation(memberId, location, nowIso, false, remoteIp);
+        }
         return;
       }
       // The sign-in row first, before the member row: it is the only one of the two that is a
@@ -789,7 +794,7 @@ export class AdminBotAuthService {
           this.warn(`adminbot: meetup hook after IP location failed: ${errorText(error)}`);
         }
       }
-      await this.appendIpObservation(memberId, location, nowIso, false);
+      await this.appendIpObservation(memberId, location, nowIso, false, remoteIp);
     } catch (error) {
       // Best-effort, per the option's own contract: logged, never thrown into a request. The
       // address is not in the message on purpose.
@@ -806,10 +811,14 @@ export class AdminBotAuthService {
     location: { country?: string; timezone?: string },
     observedAt: string,
     suspectedVpn: boolean,
+    remoteIp?: string,
   ): Promise<void> {
     if (!location.country) {
       return;
     }
+    // The address itself is kept only on the travel-history subject's rows (see the `ip` field).
+    const ip = remoteIp?.trim();
+    const keepIp = Boolean(ip) && isTravelHistorySubject(memberId, await this.store.getSettings());
     const entry = observationFor({
       memberId,
       source: "login_ip",
@@ -823,11 +832,20 @@ export class AdminBotAuthService {
     if (!entry) {
       return;
     }
-    const candidate = suspectedVpn ? { ...entry, suspected_vpn: true } : entry;
+    const candidate = {
+      ...entry,
+      ...(suspectedVpn ? { suspected_vpn: true } : {}),
+      ...(keepIp && ip ? { ip } : {}),
+    };
     const latest = latestBySource(await this.store.listMemberLocations(memberId, 20)).get(
       "login_ip",
     );
-    if (isNewDailyObservation(latest, candidate)) {
+    // For her rows a new address is also news, so the log holds every IP she signed in from, not
+    // only the first of each day. Nobody else's rows carry `ip`, so their rule is unchanged.
+    if (
+      isNewDailyObservation(latest, candidate) ||
+      (candidate.ip !== undefined && latest?.ip !== candidate.ip)
+    ) {
       await this.store.appendMemberLocation(candidate);
     }
   }

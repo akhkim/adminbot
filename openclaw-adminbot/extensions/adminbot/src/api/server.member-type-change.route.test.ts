@@ -34,7 +34,9 @@ afterEach(async () => {
   }
 });
 
-async function startService(options: { sheetRows?: string[][]; meeting?: string[] } = {}) {
+async function startService(
+  options: { header?: string[]; sheetRows?: string[][]; meeting?: string[] } = {},
+) {
   const executed: AdminBotStoredProposal[] = [];
   const mailed: Array<{ email: string; template?: string }> = [];
   const calendarShares: string[] = [];
@@ -73,7 +75,7 @@ async function startService(options: { sheetRows?: string[][]; meeting?: string[
     memberSheet: {
       spreadsheetId: "sheet-1",
       tab: "Roster",
-      read: vi.fn(async () => [HEADER, ...(options.sheetRows ?? [])]),
+      read: vi.fn(async () => [options.header ?? HEADER, ...(options.sheetRows ?? [])]),
     },
   });
   await new Promise<void>((resolve, reject) => {
@@ -246,6 +248,26 @@ describe("PUT /lab/members/:id changing Member Type", () => {
       status: "done",
       target: "cora@lab.test",
     });
+  });
+
+  it("writes the type back to the PeopleList tab, whose column is headed Membership", async () => {
+    // The live roster's headings. The nightly sync reads this column, so a write-back that cannot
+    // find it leaves the old type there and the change is undone the next morning.
+    const { baseUrl, mock, executed } = await startService({
+      header: ["Name", "Email", "Correspondence email", "Membership", "AdminBot ID"],
+      sheetRows: [["Cora Coauthor", "cora@lab.test", "", "coauthor-major", "cora"]],
+    });
+    const token = await adminToken(mock, baseUrl);
+
+    const body = (await (
+      await save(baseUrl, token, "cora", { member_type: "full" })
+    ).json()) as ChangeBody;
+
+    expect(body.member_type_change?.steps.find((step) => step.step === "sheet")).toMatchObject({
+      status: "done",
+    });
+    const sheet = executed.find((proposal) => proposal.type === "sheet.update_cells");
+    expect(JSON.stringify(sheet?.proposed_payload)).toContain("D2");
   });
 
   it("sends nothing when the new type onboards with the same guide", async () => {

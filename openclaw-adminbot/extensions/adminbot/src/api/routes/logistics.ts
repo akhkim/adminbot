@@ -1,4 +1,4 @@
-import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import { resolveRecLetterOverdueConfig } from "../../kernel/service.rec-letter-overdue.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 // Requests to the PI: signatures, rec letters, meeting requests, and the call sheet.
@@ -12,10 +12,19 @@ import {
 } from "../server.call-sheet.js";
 import { readJsonOrEmpty, sendJson, sendServiceResult } from "../server.http.js";
 import { handleLogisticsRoute } from "../server.logistics.js";
-import type { AdminBotRouteContext } from "./context.js";
+import type { AdminBotPrincipal, AdminBotRouteContext } from "./context.js";
 import { adminSessionOnly, memberOnly, principalActor, privilegedOnly } from "./guards.js";
 import { del, get, post, route, type Route, under } from "./router.js";
 import { principalRole, sendNotModified, versionEtag } from "./version-etag.js";
+
+function canManageLetterSpecialCases(principal: AdminBotPrincipal): boolean {
+  return (
+    principal.kind === "member" &&
+    adminBotIsMaintainer(principal.member.privilege_level) &&
+    Boolean(principal.apiToken) &&
+    !principal.impersonator
+  );
+}
 
 /**
  * GET /logistics/requests is the stored rows, scoped to the caller unless they are an admin,
@@ -101,9 +110,13 @@ export const logisticsRoutes: readonly Route[] = [
           ? ((await readJsonOrEmpty(req)) as { request_ids?: string[] }).request_ids
           : undefined;
       const options = requestIds?.length ? { request_ids: requestIds } : {};
+      const source = ctx.callSheet;
+      const preview = () => previewCallSheetPush(service, source, options);
       const callResult =
         req.method === "GET"
-          ? await previewCallSheetPush(service, ctx.callSheet, options)
+          ? await (ctx.sheetPageReads && !requestIds?.length
+              ? ctx.sheetPageReads.callSheet(preview, (value) => !("error" in value))
+              : preview())
           : await proposeCallSheetPush(service, ctx.callSheet, principalActor(principal), options);
       if ("error" in callResult) {
         sendJson(res, callResult.error.status, { error: { message: callResult.error.message } });
@@ -188,22 +201,39 @@ export const logisticsRoutes: readonly Route[] = [
         );
         return;
       }
+      const input = await readJsonOrEmpty(req);
+      if (
+        input &&
+        typeof input === "object" &&
+        !Array.isArray(input) &&
+        (input as { criterion?: unknown }).criterion === "special_case" &&
+        !canManageLetterSpecialCases(principal)
+      ) {
+        sendJson(res, 403, { error: { message: "maintainer CLI token required" } });
+        return;
+      }
       sendServiceResult(
         res,
         ctx.service
           .recLetterEligibility()
-          .createAttestation(await readJsonOrEmpty(req), principalActor(principal)),
+          .createAttestation(input, principalActor(principal)),
       );
     }),
   ),
   del(
     /^\/logistics\/eligibility-attestations\/([^/]+)$/,
     adminSessionOnly(({ res, ctx, principal, params }) => {
+      const id = decodeURIComponent(params[1] ?? "");
+      const existing = ctx.store.listRecLetterAttestations().find((entry) => entry.id === id);
+      if (existing?.criterion === "special_case" && !canManageLetterSpecialCases(principal)) {
+        sendJson(res, 403, { error: { message: "maintainer CLI token required" } });
+        return;
+      }
       sendServiceResult(
         res,
         ctx.service
           .recLetterEligibility()
-          .deleteAttestation(decodeURIComponent(params[1] ?? ""), principalActor(principal)),
+          .deleteAttestation(id, principalActor(principal)),
       );
     }),
   ),

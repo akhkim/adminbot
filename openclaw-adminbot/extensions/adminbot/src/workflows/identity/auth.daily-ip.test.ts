@@ -508,3 +508,38 @@ describe("requests that send no device headers", () => {
     expect(introIpPlace(member, at)).toBeUndefined();
   });
 });
+
+describe("IP address on the travel-history subject's rows", () => {
+  it("keeps the address for the head professor, including a new address the same day", async () => {
+    const geolocateIp = vi.fn(async () => TORONTO);
+    const { auth, store, principal, ipRows } = setup({ geolocateIp });
+    store.saveSettings({ ...(store.getSettings() ?? {}), head_professor_member_id: "m_daily" } as never);
+
+    auth.noteAccountUse(principal(), "198.51.100.7");
+    await vi.waitFor(() => expect(ipRows()).toHaveLength(1));
+    expect(ipRows()[0]?.ip).toBe("198.51.100.7");
+
+    // Same city, same day, same address: nothing new.
+    auth.noteAccountUse(principal(), "198.51.100.7");
+    await settle();
+    expect(ipRows()).toHaveLength(1);
+
+    // Same city, same day, new address: logged for her.
+    auth.noteAccountUse(principal(), "203.0.113.9");
+    await vi.waitFor(() => expect(ipRows()).toHaveLength(2));
+    expect(ipRows().map((row) => row.ip).toSorted()).toEqual(["198.51.100.7", "203.0.113.9"]);
+  });
+
+  it("never keeps the address for anyone else", async () => {
+    const geolocateIp = vi.fn(async () => TORONTO);
+    const { auth, store, principal, ipRows } = setup({ geolocateIp });
+    store.saveSettings({ ...(store.getSettings() ?? {}), head_professor_member_id: "someone_else" } as never);
+
+    auth.noteAccountUse(principal(), "198.51.100.7");
+    await vi.waitFor(() => expect(ipRows()).toHaveLength(1));
+    auth.noteAccountUse(principal(), "203.0.113.9");
+    await settle();
+    expect(ipRows()).toHaveLength(1);
+    expect(ipRows()[0]).not.toHaveProperty("ip");
+  });
+});

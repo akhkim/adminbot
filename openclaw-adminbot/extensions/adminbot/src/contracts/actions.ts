@@ -128,6 +128,15 @@ export const adminBotActionTypes = [
    * What is being approved is the resolution, not merely the reading.
    */
   "email_review.resolve",
+  // A member's reply to a reminder, applied without a reviewer because the reading was confident
+  // and the sender is the member who was nudged. In-service (the write is to this store); its
+  // artifacts carry what the store looked like before, which is what `reminder_reply.undo` puts
+  // back. Separate types so the audit log can answer "what did a reply change, and was it undone".
+  "reminder_reply.apply",
+  "reminder_reply.undo",
+  // The one-line confirmation on the member's own thread ("I've marked ... Reply 'undo' if that's
+  // wrong"). A Gmail reply from the bot mailbox, so a connector performs it.
+  "reminder_reply.confirm",
   "member_nudge.send",
   // The three-way Slack DM that asks the head professor to chase what AdminBot could not. Its own
   // type rather than a member_nudge.send with two targets: the audit trail should be able to
@@ -2923,6 +2932,10 @@ export type AdminBotAuditEvent = {
     | "automation_health.alerted"
     | "paperflow_stage.evidenced"
     | "email_review.resolved"
+    // A reminder reply applied without a reviewer, and the member's "undo" taking it back.
+    | "reminder_reply.applied"
+    | "reminder_reply.undone"
+    | "email_review.reminder_reply"
     | "paper_social_draft.saved"
     | "paper_social_draft.circulated"
     | "paper_social_consent.recorded"
@@ -2974,6 +2987,7 @@ export type AdminBotAuditEvent = {
     // One pass of the Slack users.list roster sync: counts, refusal reason, dry-run flag.
     | "slack_roster_sync.completed"
     | "project_channels.swept"
+    | "project_channel.opened"
     | "topic_channels.swept"
     | "themed_meeting_invites.swept"
     // The same calendar, reached from the other direction: `themed_meeting_invites` fills a theme
@@ -3145,6 +3159,8 @@ export type AdminBotAuditEvent = {
     | "paper_outreach.failed"
     | "acceptance_sheet.rows_added"
     | "acceptance_sheet.failed"
+    | "location_sheet.synced"
+    | "location_sheet.sync_failed"
     // The admins told that a venue's acceptances are in and its outreach drafts are waiting, or the
     // reason they could not be (no recipient configured, the Slack send refused). One row per
     // venue: `details` carries the venue, the paper ids and where the note went.
@@ -3320,6 +3336,13 @@ export type AdminBotMemberLocationEntry = {
    * the history shows what the address said, but it places nobody and drift detection skips it.
    */
   suspected_vpn?: boolean;
+  /**
+   * The sign-in's IP address, on a `login_ip` row. Kept for the travel-history subject (the head
+   * professor, who asked for her own IP history for cross-border tax and residency records) and
+   * for nobody else: every other member's row still holds only the country the address resolved
+   * to. Gated at the write by `isTravelHistorySubject`, the same gate as the rest of her history.
+   */
+  ip?: string;
 };
 
 export type AdminBotLocationCheckinOutcome = "answered" | "snoozed" | "declined";

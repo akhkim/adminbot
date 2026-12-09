@@ -329,7 +329,7 @@ export class PracticeSwitch extends PracticeAware {
         <input
           type="checkbox"
           role="switch"
-          aria-label=${`Practice mode for ${who}`}
+          aria-label="Practice mode for your account"
           data-testid="practice-switch-input"
           .checked=${current.enabled}
           ?disabled=${this.busy || !current.can_toggle}

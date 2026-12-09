@@ -88,6 +88,41 @@ describe("createGogAdminBotExecutor", () => {
     ]);
   });
 
+  it("sends a reminder-reply receipt to the roster address as a fresh send, never a reply", async () => {
+    const run = vi.fn(async () => {});
+    const executor = createGogAdminBotExecutor({ run });
+    await expect(
+      executor.execute({
+        // Only the kernel files reminder_reply actions (createProposal refuses them), so this test
+        // takes a stored proposal and relabels it: the mapping is what is under test here.
+        ...proposal("email.send", {
+          account: "bot@example.org",
+          source_action_id: "act_apply",
+          to: "member@example.org",
+          subject: "Re: Camera ready",
+          body: "Thanks.",
+        }),
+        type: "reminder_reply.confirm",
+      }),
+    ).resolves.toMatchObject({ handled: true });
+    expect(run).toHaveBeenCalledWith([
+      "--json",
+      "--no-input",
+      "--enable-commands-exact",
+      "gmail.send",
+      "--account",
+      "bot@example.org",
+      "gmail",
+      "send",
+      "--to",
+      "member@example.org",
+      "--subject",
+      "Re: Camera ready",
+      "--body",
+      "Thanks.",
+    ]);
+  });
+
   it("threads an approved reply onto the message it answers, on the gmail.send path", async () => {
     const run = vi.fn(async () => {});
     const executor = createGogAdminBotExecutor({ run });
@@ -512,6 +547,85 @@ describe("createGogAdminBotExecutor", () => {
       ),
     ).resolves.toEqual({ handled: false });
   });
+
+  // A reply to a reminder is tied back to it by the Gmail thread, so the send has to keep the ids
+  // gog prints. Output it cannot read is not a failed send: the mail went, and the reply falls back
+  // to matching by subject.
+  it("keeps the Gmail thread and message ids a send prints", async () => {
+    const send = proposal("member_nudge.send", {
+      channel: "email",
+      to: "person@example.test",
+      subject: "Camera ready: Paper",
+      body: "Has the camera ready gone in?",
+    });
+    const printed = createGogAdminBotExecutor({
+      run: async () => JSON.stringify({ id: "msg-1", threadId: "thread-1" }),
+      capture: async () => {
+        throw new Error("gog raw failed");
+      },
+    });
+    await expect(printed.execute(send)).resolves.toEqual({
+      handled: true,
+      artifacts: { gmail_thread_id: "thread-1", gmail_message_id: "msg-1" },
+    });
+
+    const garbled = createGogAdminBotExecutor({
+      run: async () => "sent!",
+      capture: async () => {
+        throw new Error("never called");
+      },
+    });
+    await expect(garbled.execute(send)).resolves.toEqual({ handled: true });
+  });
+
+  // A reply is tied to the exact reminder by the Message-ID it names in In-Reply-To or References,
+  // and gog's send prints only Gmail's API ids, so the header is read back from the sent mail.
+  it("reads the sent reminder's Message-ID header back from Gmail", async () => {
+    const send = proposal("member_nudge.send", {
+      channel: "email",
+      to: "person@example.test",
+      subject: "Camera ready: Paper",
+      body: "Has the camera ready gone in?",
+    });
+    const reads: string[][] = [];
+    const executor = createGogAdminBotExecutor({
+      run: async () => JSON.stringify({ id: "msg-1", threadId: "thread-1" }),
+      capture: async (args) => {
+        reads.push(args);
+        return JSON.stringify({
+          id: "msg-1",
+          payload: {
+            headers: [
+              { name: "From", value: "AdminBot <bot@example.test>" },
+              { name: "Message-ID", value: "<CAB123@mail.gmail.com>" },
+            ],
+          },
+        });
+      },
+    });
+    await expect(executor.execute(send)).resolves.toEqual({
+      handled: true,
+      artifacts: {
+        gmail_thread_id: "thread-1",
+        gmail_message_id: "msg-1",
+        rfc_message_id: "<CAB123@mail.gmail.com>",
+      },
+    });
+    expect(reads).toEqual([
+      [
+        "--json",
+        "--no-input",
+        "--enable-commands-exact",
+        "gmail.raw",
+        "gmail",
+        "raw",
+        "msg-1",
+        "--format",
+        "metadata",
+        "--results-only",
+      ],
+    ]);
+  });
 });
 
 describe("appendGogSheetRows", () => {
@@ -557,12 +671,15 @@ describe("appendGogSheetRows", () => {
 
 describe("readGogSheetRows", () => {
   it("allows a larger capture for wide roster reads without raising the default for other calls", async () => {
-    const exec = vi.fn(async (_command: string, _args: string[], _options: { maxBuffer: number }) => ({
-      stdout: JSON.stringify({ values: [["Name"], ["Ada"]] }),
-    }));
+    const exec = vi.fn(
+      async (_command: string, _args: string[], _options: { maxBuffer: number }) => ({
+        stdout: JSON.stringify({ values: [["Name"], ["Ada"]] }),
+      }),
+    );
     const args = ["--readonly", "sheets", "get", "sheet-1", "PeopleList!A:ZZ"];
-    await expect(createGogCaptureWith({ env: {}, exec, maxOutputBytes: 16 * 1024 * 1024 })(args))
-      .resolves.toContain("Ada");
+    await expect(
+      createGogCaptureWith({ env: {}, exec, maxOutputBytes: 16 * 1024 * 1024 })(args),
+    ).resolves.toContain("Ada");
     expect(exec.mock.calls[0]?.[2]?.maxBuffer).toBe(16 * 1024 * 1024);
     await createGogCaptureWith({ env: {}, exec })(args);
     expect(exec.mock.calls[1]?.[2]?.maxBuffer).toBe(1024 * 1024);
@@ -1210,5 +1327,29 @@ describe("runGogPaced", () => {
       Array.from({ length: 4 }, () => runGogPaced("gog", ["gmail", "send"], { ...options, exec })),
     );
     expect(peak).toBe(1);
+  });
+});
+
+describe("parseGogDrivePermissions", () => {
+  it("reads the permissions list, wrapped or not", async () => {
+    const { parseGogDrivePermissions } = await import("./gog.js");
+    const list = [
+      { type: "user", role: "owner", emailAddress: "a@example.test" },
+      { type: "domain", role: "reader", domain: "example.test" },
+    ];
+    expect(parseGogDrivePermissions(JSON.stringify({ permissions: list }))).toEqual(list);
+    expect(parseGogDrivePermissions(JSON.stringify({ result: { permissions: list } }))).toEqual(list);
+  });
+
+  it("throws rather than reading a bad answer as 'shared with nobody'", async () => {
+    const { parseGogDrivePermissions } = await import("./gog.js");
+    expect(() => parseGogDrivePermissions("not json")).toThrow(/JSON/);
+    expect(() => parseGogDrivePermissions("{}")).toThrow(/no permissions list/);
+    expect(() => parseGogDrivePermissions(JSON.stringify({ permissions: [{ role: "reader" }] }))).toThrow(
+      /without type or role/,
+    );
+    expect(() =>
+      parseGogDrivePermissions(JSON.stringify({ permissions: [], nextPageToken: "abc" })),
+    ).toThrow(/more than one page/);
   });
 });

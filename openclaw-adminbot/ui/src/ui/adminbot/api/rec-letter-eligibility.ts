@@ -91,6 +91,7 @@ export type RecLetterEligibility = {
     windows_assessed: number;
     windows_considered: number;
   };
+  special_case?: RecLetterAttested;
   missing: RecLetterEligibilityGap[];
 };
 
@@ -154,7 +155,7 @@ export type RecLetterFreezeIncidentInput = {
   note?: string;
 };
 
-export type RecLetterAttestationCriterion = "hours" | "attendance";
+export type RecLetterAttestationCriterion = "hours" | "attendance" | "special_case";
 
 export type RecLetterAttestation = {
   id: string;
