@@ -472,7 +472,7 @@ export function renderMeetingCheckinFull(
     options.nonce,
     `  <p class="topic">${escapeHtml(link.topic)}</p>
   <h1 role="alert"><span class="mark late" aria-hidden="true"></span>Your check-in was not recorded</h1>
-  <p class="detail">Today's list is full at ${ADMINBOT_CHECKIN_DAILY_CAP}. Tell a lab admin you were here.</p>
+  <p class="detail">Today's guest list is full at ${ADMINBOT_CHECKIN_DAILY_CAP}. Lab members can still sign in to AdminBot to check in, or tell a lab admin you were here.</p>
   <a class="primary" href="${escapeHtml(options.zoomJoinUrl)}" rel="noreferrer">Join Zoom</a>`,
   );
 }

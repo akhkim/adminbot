@@ -2593,6 +2593,12 @@ the browser holding the cookie. The session cookie it sets is HttpOnly and is ac
 `/m/` pages. `ADMINBOT_CONTROL_UI_URL` must be the portal's address. Behind a proxy,
 `ADMINBOT_TRUST_PROXY=1` is required, or signed-in check-ins are refused as coming from another site.
 
+Only the sign-in credits a member. A typed name or email is never looked up in the member store: it
+is kept as a guest row for an admin to map, whoever it names, and the page answers it exactly as it
+answers a stranger's, inside the check-in window or outside it. So a forwarded link cannot be used
+to ask whether somebody is in the lab. Guest rows are capped at 300 a day per link; signed-in
+members are recorded past that cap.
+
 Sharing a location is optional. The page asks when the person presses the button, and after 8
 seconds checks them in without it. A refusal or a failure does not stop the check-in. Admins see
 the reported coordinates and accuracy, which do not prove that anybody was there.

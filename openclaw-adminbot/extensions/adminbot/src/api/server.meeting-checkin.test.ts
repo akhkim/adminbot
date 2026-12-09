@@ -371,7 +371,7 @@ describe("meeting check-in link", () => {
     expect(attendees).toHaveLength(2);
   });
 
-  it("credits only the signed-in AdminBot member and rejects a typed member email", async () => {
+  it("credits only the signed-in AdminBot member", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
     const cookie = `adminbot_session=${lab.tokens.ada}`;
@@ -438,21 +438,97 @@ describe("meeting check-in link", () => {
     // A minute on, so the day's list has one order (ties fall back to random ids).
     lab.clock.at = MEETING_START + minutes(1);
     const byEmail = await checkInTyped(lab, link.id, "Zhijing@CS.Toronto.edu");
-    expect(byEmail.status).toBe(403);
-    expect(await byEmail.text()).toContain("must sign in to AdminBot");
+    expect(byEmail.status).toBe(200);
+    expect(await byEmail.text()).toContain("Guest check-in recorded for admin review");
+    lab.clock.at = MEETING_START + minutes(2);
     const spoof = await checkInTyped(lab, link.id, "Ada Lovelace");
-    expect(spoof.status).toBe(403);
-    expect(await spoof.text()).toContain("must sign in to AdminBot");
+    expect(spoof.status).toBe(200);
+    expect(await spoof.text()).not.toContain("You were on time");
     const bad = await checkIn(lab, link.id, "nobody@");
     expect(bad.status).toBe(400);
 
+    // Typing a member's name or address is a guest row: it credits nobody.
     const day = await overview(lab);
-    expect(day.checkins.map((row) => [row.member_id, row.via])).toEqual([["ada", "account"]]);
+    expect(day.checkins.map((row) => [row.member_id, row.via, row.display_name])).toEqual([
+      ["ada", "account", "Ada Lovelace"],
+      [undefined, "email", "zhijing@cs.toronto.edu"],
+      [undefined, "name", "Ada Lovelace"],
+    ]);
+    expect(day.unmatched).toHaveLength(2);
     expect(day.checkins[0]?.location).toEqual({
       latitude: 43.6629,
       longitude: -79.3957,
       accuracy_m: 25,
     });
+  });
+
+  it("answers a typed member name or email exactly as it answers a stranger's, at any hour", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const checkins = lab.mock.service.meetingCheckins();
+    // What the page answers, with what was typed and the per-response nonce taken out.
+    const answer = async (typed: string) => {
+      const response = await checkInTyped(lab, link.id, typed);
+      const body = (await response.text())
+        .replaceAll(typed.toLowerCase(), "<typed>")
+        .replaceAll(typed, "<typed>")
+        .replace(/nonce="[^"]*"/gu, 'nonce=""');
+      return { status: response.status, body };
+    };
+    // And the service's own answer, the same way.
+    const serviceAnswer = (typed: string) => {
+      const result = checkins.checkIn(link.id, { typed });
+      return JSON.parse(
+        JSON.stringify(result)
+          .replaceAll(typed.toLowerCase(), "<typed>")
+          .replaceAll(typed, "<typed>"),
+      ) as unknown;
+    };
+    const pairs = [
+      ["Ada Lovelace", "Grace Hopper"],
+      ["ada@cs.toronto.edu", "grace@example.org"],
+    ] as const;
+    const compare = async (label: string) => {
+      for (const [member, stranger] of pairs) {
+        const forMember = await answer(member);
+        const forStranger = await answer(stranger);
+        expect(forMember.status, `${label}: ${member}`).toBe(forStranger.status);
+        expect(forMember.body, `${label}: ${member}`).toBe(forStranger.body);
+        expect(forMember.body).not.toContain("must sign in to AdminBot to check in");
+        // A repeat, too.
+        const repeatMember = await answer(member);
+        const repeatStranger = await answer(stranger);
+        expect(repeatMember.status).toBe(repeatStranger.status);
+        expect(repeatMember.body).toBe(repeatStranger.body);
+      }
+      expect(serviceAnswer("Zhijing Jin")).toEqual(serviceAnswer("Alan Turing"));
+      expect(serviceAnswer("zhijing@cs.toronto.edu")).toEqual(serviceAnswer("alan@example.org"));
+    };
+
+    // Before the window opens, and on a day with no meeting: nothing is recorded either way.
+    lab.clock.at = MEETING_START - minutes(30);
+    await compare("early");
+    lab.clock.at = MEETING_START + minutes(24 * 60);
+    await compare("no meeting");
+    expect((await overview(lab, "2026-11-30")).checkins).toEqual([]);
+
+    // Inside the window: every one is a guest row, and none credits the member it names.
+    lab.clock.at = MEETING_START;
+    await compare("open");
+    const day = await overview(lab, "2026-11-30");
+    expect(day.checkins.every((row) => row.member_id === undefined)).toBe(true);
+    expect(day.unmatched.map((row) => row.display_name).toSorted()).toEqual(
+      [
+        "Ada Lovelace",
+        "Alan Turing",
+        "Grace Hopper",
+        "Zhijing Jin",
+        "ada@cs.toronto.edu",
+        "alan@example.org",
+        "grace@example.org",
+        "zhijing@cs.toronto.edu",
+      ].toSorted(),
+    );
   });
 
   it("remembers what was typed on this device, and repeats it back without looking it up", async () => {
@@ -572,14 +648,14 @@ describe("meeting check-in link", () => {
     expect((await fetch(`${lab.baseUrl}/m/NoSuchLink`)).status).toBe(404);
   });
 
-  it("says a check-in was not recorded once the day's list is full", async () => {
+  it("says a guest check-in was not recorded once the day's guest list is full", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
     const checkins = lab.mock.service.meetingCheckins();
     for (let n = 0; n < ADMINBOT_CHECKIN_DAILY_CAP; n++) {
       checkins.checkIn(link.id, { typed: `Visitor ${n}` });
     }
-    const full = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
+    const full = await (await checkIn(lab, link.id, "Late Visitor")).text();
     expect(full).toContain("Your check-in was not recorded");
     expect(full).toContain(`href="${ZOOM}"`);
     // It has to be read, so it does not forward by itself.
@@ -587,6 +663,31 @@ describe("meeting check-in link", () => {
     expect((await overview(lab)).checkins).toHaveLength(ADMINBOT_CHECKIN_DAILY_CAP);
     // Somebody already on the list is still told so.
     expect(await (await checkIn(lab, link.id, "Visitor 3")).text()).toContain("already checked in");
+  });
+
+  it("never holds a signed-in member back with the guest cap", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const checkins = lab.mock.service.meetingCheckins();
+    for (let n = 0; n < ADMINBOT_CHECKIN_DAILY_CAP; n++) {
+      checkins.checkIn(link.id, { typed: `Visitor ${n}` });
+    }
+    // Outsiders filled the guest list; members signing in are still recorded.
+    const ada = await checkIn(lab, link.id, "Ada Lovelace");
+    expect(ada.status).toBe(200);
+    expect(await ada.text()).toContain("Checked in with your AdminBot account");
+    const zhijing = lab.mock.store.getLabMember("zhijing");
+    expect(zhijing).toBeDefined();
+    const direct = checkins.checkIn(link.id, { member: zhijing! });
+    expect(direct.ok && direct.payload.recorded).toBe(true);
+    const day = await overview(lab);
+    expect(day.checkins).toHaveLength(ADMINBOT_CHECKIN_DAILY_CAP + 2);
+    expect(
+      day.checkins.flatMap((row) => (row.member_id ? [row.member_id] : [])).toSorted(),
+    ).toEqual(["ada", "zhijing"]);
+    // Guests are still turned away.
+    const guest = checkins.checkIn(link.id, { typed: "One More Visitor" });
+    expect(guest.ok && guest.payload).toMatchObject({ recorded: false, reason: "full" });
   });
 
   it("lets an admin remove a check-in, and takes it out of the meeting's record", async () => {

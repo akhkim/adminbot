@@ -290,5 +290,8 @@ export const ADMINBOT_CHECKIN_WINDOW_BEFORE_MIN = 10;
 export const ADMINBOT_CHECKIN_WINDOW_AFTER_MIN = 5;
 /** What a typed name may be. Longer than any real name, short enough to keep junk bounded. */
 export const ADMINBOT_CHECKIN_NAME_MAX = 80;
-/** One day's check-ins per link. Far above any lab meeting; a ceiling on a public write. */
+/**
+ * One day's guest (typed) check-ins per link. Far above any lab meeting; a ceiling on a public
+ * write. Signed-in members are never held back by it, so visitors cannot fill it to block them.
+ */
 export const ADMINBOT_CHECKIN_DAILY_CAP = 300;

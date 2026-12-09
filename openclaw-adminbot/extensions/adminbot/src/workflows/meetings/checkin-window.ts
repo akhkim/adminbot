@@ -11,7 +11,7 @@ import type {
   AdminBotMeetingCheckinStatus,
   AdminBotMeetingCheckinWindow,
 } from "../../contracts/meeting-checkins.js";
-import { matchMember, mergeAttendance, normalizeName } from "./attendance.js";
+import { mergeAttendance, normalizeName } from "./attendance.js";
 
 /** A wall clock in `timezone`: the local day, its weekday and minutes past midnight. */
 export function zonedClock(
@@ -405,14 +405,6 @@ export function inferCheckinSchedule(
     ...(everyOther ? { anchor_date: clocks[0].date } : {}),
     ...(zoomId ? { zoom_meeting_id: zoomId } : {}),
   };
-}
-
-/** The member a typed name is, when it is exactly one. */
-export function memberForCheckinName(
-  name: string,
-  members: readonly AdminBotLabMember[],
-): AdminBotLabMember | undefined {
-  return matchMember({ name }, members);
 }
 
 /**

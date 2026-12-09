@@ -41,7 +41,6 @@ import {
   isMeetingDay,
   linkWeekdays,
   meetingDaysBetween,
-  memberForCheckinName,
   occurrencesBetween,
   occurrencesOn,
   scheduleFor,
@@ -107,22 +106,6 @@ function cleanName(raw: unknown): string {
 function shiftDate(date: string, days: number): string {
   const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
-}
-
-/** A typed member identity must use its own authenticated session. */
-function typedMember(
-  typed: string,
-  members: readonly AdminBotLabMember[],
-): AdminBotLabMember | undefined {
-  if (!typed.includes("@")) {
-    return memberForCheckinName(typed, members);
-  }
-  const wanted = typed.toLowerCase();
-  return members.find((member) =>
-    [member.email, member.calendar_email, member.correspondence_email].some(
-      (address) => address?.trim().toLowerCase() === wanted,
-    ),
-  );
 }
 
 export type AdminBotMeetingCheckinLinkInput = {
@@ -316,8 +299,13 @@ export class MeetingCheckinService {
    * signed-in member gets those about themselves.
    *
    * A member is identified only by their AdminBot session (resolved by the route). A typed name
-   * or email cannot credit a roster member; a visitor who is not on the roster is recorded for
-   * admin review.
+   * or email is never looked up on the roster: it is recorded as a guest row for admin review,
+   * whoever it names. Looking it up -- to refuse a member's name, say -- would let anybody holding
+   * a forwarded link ask whether a name or address is in the member store, so nothing a typed
+   * check-in answers (status, body, or whether the window is checked first) depends on it.
+   *
+   * Only guest rows count toward the day's cap, so visitors cannot fill the list and keep signed-in
+   * members from being recorded.
    */
   checkIn(
     token: string,
@@ -326,6 +314,11 @@ export class MeetingCheckinService {
     const link = this.linkForToken(token);
     if (!link) {
       return fail(404, "This check-in link does not exist.");
+    }
+    const now = this.now();
+    const window = checkinWindow(now, link);
+    if (window.state !== "open") {
+      return ok({ zoom_join_url: zoomForWindow(window, link), recorded: false, reason: "closed" });
     }
     let member: AdminBotLabMember | undefined;
     let typed: string;
@@ -351,14 +344,6 @@ export class MeetingCheckinService {
       } else {
         via = "name";
       }
-      if (typedMember(typed, this.store.listLabMembers())) {
-        return fail(403, "Lab members must sign in to AdminBot to check in.");
-      }
-    }
-    const now = this.now();
-    const window = checkinWindow(now, link);
-    if (window.state !== "open") {
-      return ok({ zoom_join_url: zoomForWindow(window, link), recorded: false, reason: "closed" });
     }
     // A meeting moved to another Zoom room for that one day forwards there.
     const zoomJoinUrl = window.zoom_join_url ?? link.zoom_join_url;
@@ -369,7 +354,11 @@ export class MeetingCheckinService {
         ? row.member_id === member.id
         : !row.member_id && normalizeName(row.display_name) === key,
     );
-    if (!earlier && day.length >= ADMINBOT_CHECKIN_DAILY_CAP) {
+    if (
+      !member &&
+      !earlier &&
+      day.filter((row) => !row.member_id).length >= ADMINBOT_CHECKIN_DAILY_CAP
+    ) {
       return ok({ zoom_join_url: zoomJoinUrl, recorded: false, reason: "full" });
     }
     const personKey = member?.id ?? `${via === "email" ? "email" : "name"}:${key}`;
