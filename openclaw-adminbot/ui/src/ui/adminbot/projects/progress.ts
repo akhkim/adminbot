@@ -381,12 +381,15 @@ export function renderCompletion(paper: AdminBotPaperRecord, props: PaperWorkspa
  * an empty `missing_slots`: the service chases nothing on a rejected paper, which is how a paper
  * with nothing on file once announced that everything was in.
  */
-export function renderOutstanding(row: PaperSlotOverviewRow) {
+export function renderOutstanding(row: PaperSlotOverviewRow, completed = false) {
   const outstanding = row.missing_slots.length;
   if (row.dormant) {
     return html`<span class="pill">Dormant</span>`;
   }
   if (row.closed) {
+    if (completed) {
+      return html`<span class="my-work-item__outstanding is-complete">Completed</span>`;
+    }
     return html`<span class="my-work-item__outstanding is-closed"
       >Rejected — pick a new venue to reopen it</span
     >`;

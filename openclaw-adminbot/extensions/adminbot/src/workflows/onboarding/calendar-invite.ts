@@ -20,8 +20,9 @@ export const ADMINBOT_LAB_EMAIL_ENV = "ADMINBOT_LAB_EMAIL";
  * Grants reader access to the lab calendar, silently.
  *
  * Google's "shared a calendar with you" email is never sent: AdminBot's calendar writes do not
- * email anyone (see CALENDAR_SEND_UPDATES in connectors/gog.ts). The calendar still appears in the
- * member's calendar list; the onboarding checklist is what tells them it is there.
+ * email anyone (see CALENDAR_SEND_UPDATES in connectors/gog.ts). Nor does the
+ * grant put the calendar in the member's own list: Google leaves that to them, so the onboarding
+ * checklist carries the link that adds it (`labCalendarAddUrl`).
  */
 export type CalendarInviteRunner = (email: string) => Promise<void>;
 

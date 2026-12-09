@@ -422,6 +422,14 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
     return { proposal, created: true };
   }
 
+  getDeadlineProposalSubmission(
+    submitterMemberId: string,
+    idempotencyKey: string,
+  ): AdminBotStoredProposal | undefined {
+    const id = this.deadlineSubmissionActions.get(`${submitterMemberId}\u0000${idempotencyKey}`);
+    return id ? this.proposals.get(id) : undefined;
+  }
+
   replaceDeadlineProposalRevision(
     previous: AdminBotStoredProposal,
     next: AdminBotStoredProposal,
@@ -1328,6 +1336,10 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
       return;
     }
     this.paperflowEvidence.set(key, record);
+  }
+
+  deletePaperflowEvidence(paperId: string, stage: string): boolean {
+    return this.paperflowEvidence.delete(`${paperId}\u0000${stage}`);
   }
 
   listPaperflowEvidence(paperId?: string): AdminBotPaperflowEvidenceRecord[] {

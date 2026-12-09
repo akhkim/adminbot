@@ -1,4 +1,5 @@
 import type { CheckinCalendarReader } from "../../connectors/calendar-checkin.js";
+import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
@@ -86,6 +87,8 @@ export type AdminBotRouteContext = {
   fetchSlackLocations?: (slackUserIds: string[]) => Promise<ReadonlyMap<string, string>>;
   cvScanDeps?: AdminBotCvScanDeps;
   cvDigestPublisher?: AdminBotCvDigestPublisher;
+  /** Mirrors one member's location history into a private sheet. Absent when not configured. */
+  locationSheetSync?: LocationSheetSyncConfig;
   /** The IP geolocation provider's required credit, sent with the member map. Absent when off. */
   ipGeolocationAttribution?: import("../../connectors/ip-geolocation.js").IpGeolocationAttribution;
   /**
@@ -150,6 +153,8 @@ export type AdminBotRouteContext = {
   /** The DCS roster sheet a role change files a row on. Absent: the step reports it unconfigured. */
   dcsRoster?: DcsRosterSheetSource;
   callSheet?: CallSheetSource;
+  /** The Membership grid and call-queue preview, kept between page views. */
+  sheetPageReads?: import("../sheet-page-reads.js").SheetPageReads;
   /** Resolved switch: does a submitted meeting request propose its own call-sheet row? */
   autoQueueMeetingRequests: boolean;
   labCalendar: import("../../workflows/calendar/lab-calendar.js").AdminBotLabCalendar;
@@ -315,6 +320,8 @@ export type AdminBotMockServiceOptions = {
   // `gog`, and so a deployment without a configured document simply has no job rather than a
   // button that fails at the CLI.
   cvDigestPublisher?: AdminBotCvDigestPublisher;
+  // The private location-history sheet. Injected so tests never shell out to `gog`.
+  locationSheetSync?: LocationSheetSyncConfig;
   /** Sends the publication digest. Absent leaves /papers/mailing-list/send answering 503. */
   publicationMailingRunner?: PublicationMailingRunner;
   // Research outreach recipients, otherwise parsed from ADMINBOT_OUTREACH_CONFIG. Injected so a
@@ -496,12 +503,17 @@ export type AdminBotMockServiceOptions = {
   slackChannelNamingSweepIntervalMs?: number;
   // Hourly in the host: retries meetup intros held for quiet hours. Disabled when unset.
   meetupSweepIntervalMs?: number;
+  // How often the Membership grid and call queue re-read their sheet behind the page (the host
+  // sets it). Disabled when unset.
+  sheetViewWarmIntervalMs?: number;
   // How often the host checks whether the daily CV sweep is due (hourly in the host); the sweep
   // itself runs at most once per 24 hours. Disabled when unset.
   cvSweepCheckIntervalMs?: number;
   // How often check-in links are made to match the lab calendar (hourly in the host). Disabled when
   // unset.
   checkinCalendarIntervalMs?: number;
+  // How often the location sheet sync runs (hourly in the host). Disabled when unset.
+  locationSheetSyncIntervalMs?: number;
   reviewSlackProfilePhoto?: NonNullable<AdminBotServiceOptions["reviewSlackProfilePhoto"]>;
   polishSlackProfilePhoto?: NonNullable<AdminBotServiceOptions["polishSlackProfilePhoto"]>;
 };

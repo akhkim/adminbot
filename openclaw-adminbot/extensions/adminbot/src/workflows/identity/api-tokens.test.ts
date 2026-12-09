@@ -160,7 +160,7 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
   });
 
   it("refuses minting while impersonating, and for ineligible members", async () => {
-    const { tokens, principal } = setup();
+    const { tokens, principal } = setup({ levels: "admin" });
     const viewing = principal("admin-a", { impersonator: member("admin-b") });
     expect(await tokens.create(viewing, { name: "y", expires_in_days: 1 })).toMatchObject({
       ok: false,
@@ -172,8 +172,8 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
     expect(tokens.allowedFor(principal("plain-c"))).toBe(false);
   });
 
-  it("widens eligibility through ADMINBOT_API_TOKEN_LEVELS", async () => {
-    const { tokens, principal } = setup({ levels: "admin,member" });
+  it("lets members hold tokens by default", async () => {
+    const { tokens, principal } = setup();
     expect(tokens.allowedFor(principal("plain-c"))).toBe(true);
     await expect(mint(tokens, principal("plain-c"))).resolves.toMatch(/^abt_/u);
   });
@@ -219,7 +219,7 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
   });
 
   it("stops a demoted owner's tokens at once and restores them with the level", async () => {
-    const { store, tokens, principal } = setup();
+    const { store, tokens, principal } = setup({ levels: "admin" });
     const token = await mint(tokens, principal("admin-a"));
     store.saveLabMember(member("admin-a", { privilege_level: "member" }));
     expect(await tokens.resolve(token, undefined)).toEqual({ ok: false, status: 401 });
@@ -478,7 +478,7 @@ describe("AdminBotApiTokenService: adminbot login", () => {
   });
 
   it("refuses the approval if the approver lost eligibility before the CLI collected it", async () => {
-    const { store, tokens, principal } = setup();
+    const { store, tokens, principal } = setup({ levels: "admin" });
     const started = await tokens.startDeviceLogin({ name: "a", expires_in_days: 1 });
     if (!started.ok) {
       throw new Error("start failed");

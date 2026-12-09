@@ -46,6 +46,7 @@ function gogCapability(type: string): GogCapability | undefined {
     type === "logistics.rec_letter_reminder" ||
     type === "professor.escalation_digest" ||
     type === "logistics.rec_letter_overdue_check" ||
+    type === "reminder_reply.confirm" ||
     type === "logistics.send_signed_document" ||
     type === "reimbursement.submit"
   ) {
@@ -385,6 +386,17 @@ export function staleAfterMinutes(expression: string): number | undefined {
 // The check
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Jobs removed on purpose. Their old heartbeats stay in the audit trail, and without this they are
+ * reported as stopped or failing for good. Must match `retired` in config/adminbot-cron.json.
+ */
+export const RETIRED_CRON_JOBS: ReadonlySet<string> = new Set([
+  "Vector roster sync",
+  "adminbot-email-automation",
+  "adminbot-papermentor-reviews",
+  "adminbot-papermentor-runs",
+]);
+
 type Heartbeat = { job: string; ok: boolean; at: string; cron?: string; detail?: string };
 
 function heartbeatOf(event: AdminBotAuditEvent): Heartbeat | undefined {
@@ -432,7 +444,7 @@ export function automationHealthIssues(
   const byJob = new Map<string, Heartbeat[]>();
   for (const event of events) {
     const beat = heartbeatOf(event);
-    if (beat) {
+    if (beat && !RETIRED_CRON_JOBS.has(beat.job)) {
       byJob.set(beat.job, [...(byJob.get(beat.job) ?? []), beat]);
     }
   }

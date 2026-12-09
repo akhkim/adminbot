@@ -303,6 +303,13 @@
       "timeoutSeconds": 900
     },
     {
+      "name": "adminbot-activeness",
+      "description": "Activeness policy: warn, pause or restore active-channel access (preview until ADMINBOT_ACTIVENESS_ENFORCE=1)",
+      "cron": "20 11 * * 1-5",
+      "argv": ["bash", "scripts/adminbot-activeness-cron.sh"],
+      "timeoutSeconds": 900
+    },
+    {
       "name": "adminbot-disengagement",
       "description": "Onboarding follow-up ladder, and the standing reminder for accounts never signed into",
       "cron": "50 10 * * 1-5",

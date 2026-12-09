@@ -2684,7 +2684,12 @@
                       "type": "string",
                       "enum": [
                         "dismissed",
-                        "paperflow_evidence"
+                        "paperflow_evidence",
+                        "paperflow_skipped",
+                        "paper_slot_waived",
+                        "rec_letter_submitted",
+                        "rec_letter_confirmed",
+                        "reminder_snoozed"
                       ]
                     },
                     "evidence_recorded": {
@@ -14182,24 +14187,6 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "research_topics": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "projects": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "location": {
-                            "type": "string"
-                          },
-                          "joined_month": {
-                            "type": "string"
-                          },
                           "id": {
                             "type": "string"
                           },
@@ -14315,11 +14302,26 @@
                           "research_branch": {
                             "type": "string"
                           },
+                          "research_topics": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "elevator_pitch": {
                             "type": "string"
                           },
+                          "projects": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "hours_per_week": {
                             "type": "number"
+                          },
+                          "location": {
+                            "type": "string"
                           },
                           "current_city": {
                             "type": "string"
@@ -14411,6 +14413,9 @@
                           },
                           "reviewer_exempt": {
                             "type": "boolean"
+                          },
+                          "joined_month": {
+                            "type": "string"
                           },
                           "graduated_month": {
                             "type": "string"
@@ -14652,6 +14657,12 @@
                           "updated_at": {
                             "type": "string"
                           },
+                          "roster_papers": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/MemberRosterPaper"
+                            }
+                          },
                           "assigned_badges": {
                             "type": "array",
                             "items": {
@@ -14660,10 +14671,6 @@
                           }
                         },
                         "required": [
-                          "research_topics",
-                          "projects",
-                          "location",
-                          "joined_month",
                           "id",
                           "name",
                           "privilege_level",
@@ -16034,6 +16041,34 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -16081,7 +16116,9 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "properties": {},
+                "properties": {
+                  "criterion": {}
+                },
                 "additionalProperties": true,
                 "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
               }
@@ -16089,6 +16126,34 @@
           }
         },
         "responses": {
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -16135,6 +16200,34 @@
           }
         ],
         "responses": {
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -18073,6 +18166,9 @@
                               "automation_health.alerted",
                               "paperflow_stage.evidenced",
                               "email_review.resolved",
+                              "reminder_reply.applied",
+                              "reminder_reply.undone",
+                              "email_review.reminder_reply",
                               "paper_social_draft.saved",
                               "paper_social_draft.circulated",
                               "paper_social_consent.recorded",
@@ -18099,6 +18195,7 @@
                               "roster_sync.completed",
                               "slack_roster_sync.completed",
                               "project_channels.swept",
+                              "project_channel.opened",
                               "topic_channels.swept",
                               "themed_meeting_invites.swept",
                               "research_theme_invites.swept",
@@ -18108,6 +18205,11 @@
                               "onboarding.guide_sent",
                               "onboarding_sweep.ran",
                               "members.disengagement_swept",
+                              "members.activeness_warned",
+                              "members.activeness_cleared",
+                              "members.activeness_paused",
+                              "members.activeness_restored",
+                              "members.activeness_review_requested",
                               "settings.updated",
                               "feedback.recorded",
                               "auth.login_succeeded",
@@ -18231,6 +18333,8 @@
                               "paper_outreach.failed",
                               "acceptance_sheet.rows_added",
                               "acceptance_sheet.failed",
+                              "location_sheet.synced",
+                              "location_sheet.sync_failed",
                               "outreach_ready.notified",
                               "outreach_ready.skipped",
                               "practice.blocked",
@@ -20269,6 +20373,94 @@
               }
             }
           },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/activeness/restore": {
+      "post": {
+        "operationId": "post-members-activeness-restore",
+        "summary": "POST /members/activeness/restore",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/activeness/run": {
+      "post": {
+        "operationId": "post-members-activeness-run",
+        "summary": "POST /members/activeness/run",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "live": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
           "2XX": {
             "description": "Success; response shape is validated by the server"
           },
@@ -24141,6 +24333,9 @@
                         "professor.escalation_digest",
                         "logistics.rec_letter_overdue_check",
                         "email_review.resolve",
+                        "reminder_reply.apply",
+                        "reminder_reply.undo",
+                        "reminder_reply.confirm",
                         "member_nudge.send",
                         "member_nudge.escalate",
                         "paper_integrity.alert",
@@ -24693,6 +24888,13 @@
         "x-source": "src/api/routes/reviews.ts",
         "parameters": [
           {
+            "name": "submission_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "view",
             "in": "query",
             "schema": {
@@ -24711,20 +24913,10 @@
                       "type": "object",
                       "properties": {
                         "checks": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheck"
-                              }
-                            },
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheckSummary"
-                              }
-                            }
-                          ]
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/OpenReviewCitationCheck"
+                          }
                         },
                         "notify_email": {
                           "anyOf": [
@@ -24823,20 +25015,10 @@
                       "type": "object",
                       "properties": {
                         "checks": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheck"
-                              }
-                            },
-                            {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/OpenReviewCitationCheckSummary"
-                              }
-                            }
-                          ]
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/OpenReviewCitationCheck"
+                          }
                         },
                         "running": {
                           "type": "boolean"
@@ -25340,25 +25522,22 @@
           "openreview"
         ],
         "x-source": "src/api/routes/reviews.ts",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "forms": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/BridgeResult"
-                      }
-                    }
-                  },
-                  "required": [
-                    "forms"
-                  ],
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/AdminBotOpenReviewFormsSnapshot"
                 }
               }
             }
@@ -33649,6 +33828,9 @@
                       "professor.escalation_digest",
                       "logistics.rec_letter_overdue_check",
                       "email_review.resolve",
+                      "reminder_reply.apply",
+                      "reminder_reply.undo",
+                      "reminder_reply.confirm",
                       "member_nudge.send",
                       "member_nudge.escalate",
                       "paper_integrity.alert",
@@ -36493,6 +36675,71 @@
                   },
                   "required": [
                     "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slack/channels/open": {
+      "post": {
+        "operationId": "post-slack-channels-open",
+        "summary": "POST /slack/channels/open",
+        "tags": [
+          "slack"
+        ],
+        "x-source": "src/api/routes/directory.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "string"
+                    },
+                    "proposal_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "channel",
+                    "proposal_id"
                   ],
                   "additionalProperties": true
                 }
@@ -39380,6 +39627,9 @@
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",
+              "reminder_reply.apply",
+              "reminder_reply.undo",
+              "reminder_reply.confirm",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -39615,6 +39865,9 @@
               "automation_health.alerted",
               "paperflow_stage.evidenced",
               "email_review.resolved",
+              "reminder_reply.applied",
+              "reminder_reply.undone",
+              "email_review.reminder_reply",
               "paper_social_draft.saved",
               "paper_social_draft.circulated",
               "paper_social_consent.recorded",
@@ -39641,6 +39894,7 @@
               "roster_sync.completed",
               "slack_roster_sync.completed",
               "project_channels.swept",
+              "project_channel.opened",
               "topic_channels.swept",
               "themed_meeting_invites.swept",
               "research_theme_invites.swept",
@@ -39650,6 +39904,11 @@
               "onboarding.guide_sent",
               "onboarding_sweep.ran",
               "members.disengagement_swept",
+              "members.activeness_warned",
+              "members.activeness_cleared",
+              "members.activeness_paused",
+              "members.activeness_restored",
+              "members.activeness_review_requested",
               "settings.updated",
               "feedback.recorded",
               "auth.login_succeeded",
@@ -39773,6 +40032,8 @@
               "paper_outreach.failed",
               "acceptance_sheet.rows_added",
               "acceptance_sheet.failed",
+              "location_sheet.synced",
+              "location_sheet.sync_failed",
               "outreach_ready.notified",
               "outreach_ready.skipped",
               "practice.blocked",
@@ -40999,7 +41260,12 @@
             "type": "string",
             "enum": [
               "dismissed",
-              "paperflow_evidence"
+              "paperflow_evidence",
+              "paperflow_skipped",
+              "paper_slot_waived",
+              "rec_letter_submitted",
+              "rec_letter_confirmed",
+              "reminder_snoozed"
             ]
           },
           "resolved_at": {
@@ -44354,6 +44620,9 @@
           },
           "suspected_vpn": {
             "type": "boolean"
+          },
+          "ip": {
+            "type": "string"
           }
         },
         "required": [
@@ -44569,6 +44838,22 @@
           "profile",
           "created_at",
           "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "MemberRosterPaper": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "conference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "conference"
         ],
         "additionalProperties": true
       },
@@ -45312,6 +45597,9 @@
           "attendance": {
             "$ref": "#/components/schemas/RecLetterAttendanceResult"
           },
+          "special_case": {
+            "$ref": "#/components/schemas/RecLetterAttested"
+          },
           "missing": {
             "type": "array",
             "items": {
@@ -45745,7 +46033,8 @@
             "type": "string",
             "enum": [
               "hours",
-              "attendance"
+              "attendance",
+              "special_case"
             ]
           },
           "note": {
@@ -50333,6 +50622,97 @@
         ],
         "additionalProperties": true
       },
+      "FlaggedCitationFinding": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_found",
+              "unavailable",
+              "matched",
+              "review"
+            ]
+          },
+          "citation": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "citation",
+          "explanation"
+        ],
+        "additionalProperties": true
+      },
+      "OpenReviewCitationCheckSummary": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "completed",
+              "unreadable"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "submission_id": {
+            "type": "string"
+          },
+          "pdf_sha256": {
+            "type": "string"
+          },
+          "venue_id": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "notification_proposal_id": {
+            "type": "string"
+          },
+          "extractor_version": {
+            "type": "number"
+          },
+          "finding_count": {
+            "type": "number"
+          },
+          "flagged_count": {
+            "type": "number"
+          },
+          "not_found_count": {
+            "type": "number"
+          },
+          "version_count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "title",
+          "submission_id",
+          "venue_id",
+          "checked_at",
+          "attempts",
+          "finding_count",
+          "flagged_count",
+          "not_found_count",
+          "version_count"
+        ],
+        "additionalProperties": true
+      },
       "OpenReviewCitationCheck": {
         "type": "object",
         "properties": {
@@ -50427,96 +50807,6 @@
           "citation",
           "status",
           "explanation"
-        ],
-        "additionalProperties": true
-      },
-      "OpenReviewCitationCheckSummary": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "failed",
-              "completed",
-              "unreadable"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "error": {
-            "type": "string"
-          },
-          "submission_id": {
-            "type": "string"
-          },
-          "pdf_path": {
-            "type": "string"
-          },
-          "pdf_sha256": {
-            "type": "string"
-          },
-          "venue_id": {
-            "type": "string"
-          },
-          "checked_at": {
-            "type": "string"
-          },
-          "attempts": {
-            "type": "number"
-          },
-          "notification_proposal_id": {
-            "type": "string"
-          },
-          "extractor_version": {
-            "type": "number"
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "not_found",
-                    "unavailable",
-                    "matched",
-                    "review"
-                  ]
-                },
-                "citation": {
-                  "type": "string"
-                },
-                "explanation": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "status",
-                "citation",
-                "explanation"
-              ],
-              "additionalProperties": true
-            }
-          },
-          "finding_count": {
-            "type": "number"
-          },
-          "version_count": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "status",
-          "title",
-          "submission_id",
-          "pdf_path",
-          "venue_id",
-          "checked_at",
-          "attempts",
-          "finding_count",
-          "version_count"
         ],
         "additionalProperties": true
       },
@@ -50896,6 +51186,28 @@
       "BridgeResult": {
         "type": "object",
         "additionalProperties": {}
+      },
+      "AdminBotOpenReviewFormsSnapshot": {
+        "type": "object",
+        "properties": {
+          "forms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BridgeResult"
+            }
+          },
+          "fetched_at": {
+            "type": "string"
+          },
+          "refreshing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "forms",
+          "refreshing"
+        ],
+        "additionalProperties": true
       },
       "AdminBotOpenReviewCycleRecord": {
         "type": "object",
@@ -52517,7 +52829,8 @@
             "enum": [
               "admin",
               "openreview",
-              "email_bcc"
+              "email_bcc",
+              "reply"
             ]
           }
         },
@@ -53288,11 +53601,15 @@
             "enum": [
               "admin",
               "openreview",
-              "email_bcc"
+              "email_bcc",
+              "reply"
             ]
           },
           "confidence": {
             "type": "number"
+          },
+          "note": {
+            "type": "string"
           }
         },
         "required": [
@@ -54095,6 +54412,9 @@
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",
+              "reminder_reply.apply",
+              "reminder_reply.undo",
+              "reminder_reply.confirm",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -54225,6 +54545,9 @@
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",
+              "reminder_reply.apply",
+              "reminder_reply.undo",
+              "reminder_reply.confirm",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -57024,8 +57347,8 @@
             "type": "string",
             "enum": [
               "conference",
-              "trip",
               "live",
+              "trip",
               "home"
             ]
           },

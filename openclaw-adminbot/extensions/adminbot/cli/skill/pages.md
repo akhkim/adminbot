@@ -159,6 +159,8 @@ Website: `/members` · Who: member (edits: admin)
 | `post-lab-scheduled-member-changes`                                  | POST `/lab/scheduled-member-changes`                                 |
 | `post-member-map-refresh`                                            | POST `/member-map/refresh`                                           |
 | `post-members-active-channels-sync`                                  | POST `/members/active-channels/sync`                                 |
+| `post-members-activeness-restore`                                    | POST `/members/activeness/restore`                                   |
+| `post-members-activeness-run`                                        | POST `/members/activeness/run`                                       |
 | `post-members-calendar-membership-sync`                              | POST `/members/calendar-membership/sync`                             |
 | `post-members-city-channels-sync`                                    | POST `/members/city-channels/sync`                                   |
 | `post-members-directory-refresh-slack`                               | POST `/members/directory/refresh-slack`                              |
@@ -264,6 +266,7 @@ Website: `/settings` · Who: admin
 | `post-ops-errors-by-errors-id-resolve`      | POST `/ops/errors/{errors_id}/resolve`      |
 | `post-slack-channel-naming-events`          | POST `/slack/channel-naming/events`         |
 | `post-slack-channel-naming-sweep-run`       | POST `/slack/channel-naming/sweep/run`      |
+| `post-slack-channels-open`                  | POST `/slack/channels/open`                 |
 | `post-slack-conversations-reply`            | POST `/slack/conversations/reply`           |
 | `post-ui-errors`                            | POST `/ui/errors`                           |
 | `post-ui-tab-visits`                        | POST `/ui/tab-visits`                       |

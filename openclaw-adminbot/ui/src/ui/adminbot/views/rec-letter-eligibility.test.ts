@@ -370,6 +370,29 @@ describe("data gaps, attestations and the attendance flag", () => {
       ],
     });
 
+  it("labels an admin-approved special case without saying the hours were met", () => {
+    const value = {
+      ...thinHistory(),
+      status: "eligible" as const,
+      special_case: { attestation_id: "special", at: "2026-12-08T09:00:00Z" },
+    };
+    const member = draw(renderRecLetterAdvisory({ value, loading: false, error: null }));
+    expect(byTestId(member, "rec-eligibility-special-case")?.textContent).toContain(
+      "Special case approved",
+    );
+    expect(byTestId(member, "rec-eligibility-advisory")?.textContent).toContain("1 of 5 months");
+    const panel = draw(
+      renderRecLetterDetailPanel({
+        value: admin(value),
+        loading: false,
+        error: null,
+      }),
+    );
+    expect(byTestId(panel, "rec-eligibility-attested-special_case")?.textContent).toContain(
+      "Special case approved",
+    );
+  });
+
   it("compresses consecutive months into runs, across a year end", () => {
     expect(formatMonthRuns(["2025-12", "2025-11", "2026-01", "2026-03"])).toBe(
       "2025-11 to 2026-01, 2026-03",
@@ -406,6 +429,25 @@ describe("data gaps, attestations and the attendance flag", () => {
     expect(text).not.toContain("meeting rosters");
     // Attendance is not counted, so the member is not told about it at all.
     expect(text).not.toContain("attendance");
+  });
+
+  it("does not show an unfilled template when the service has no month list", () => {
+    const empty = result({
+      status: "insufficient_data",
+      hours: {
+        ...result().hours,
+        status: "insufficient_data",
+        qualifying_months: 0,
+        months: [],
+        months_without_data: [],
+      },
+    });
+    const root = draw(
+      renderRecLetterAdvisory({ value: empty, loading: false, error: null }),
+    );
+    const text = byTestId(root, "rec-eligibility-hours-unknown")?.textContent;
+    expect(text).toContain("No past months are on file.");
+    expect(text).not.toContain("{months}");
   });
 
   it("leaves attendance out of the member's 'Still to reach' while it is not counted", () => {

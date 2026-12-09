@@ -509,8 +509,8 @@ least-privileged tier. Set `privilege_level` explicitly to grant more.
 
 The **Membership** tab's Onboarding section reads the lab's own Google spreadsheet live over
 `GET /membership/sheet`. It needs no configuration: it defaults to spreadsheet
-`1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68`, gid `764749323`, which is the
-`Full Slack Member List` tab.
+`1ZqdaRzev6fFHxGbaAn_NDAPgv-Wi-hklHrT5jB68m68`, gid `1516467851`, which is the
+`PeopleList` tab.
 
 Point it somewhere else with any of:
 
@@ -1647,6 +1647,90 @@ deliberately drops `important`. The reason the escalation can auto-execute is th
 server-computed sweep can raise the flag, so "AdminBot escalated this" cannot come to mean "an
 admin typed something and waited".
 
+## Replies to reminders
+
+When a member answers one of AdminBot's own reminders (a PaperFlow stage, a paper slot, a
+rec-letter reminder or any other nudge-ledger domain), the hourly email pass matches the reply to
+the send by Gmail thread, falling back to the subject. It only does this when the sender is the
+member who was nudged. The model then reads the reply as done, not applicable, needs time,
+submitted or a question.
+
+**With `ADMINBOT_REMINDER_REPLY_AUTO_ENABLED=1`**, a reply is applied without an admin only when
+all of these hold:
+
+- Gmail's own `Authentication-Results` header shows an aligned SPF, DKIM or DMARC pass for the
+  From domain, and From is the nudged member's roster address. Only the first header in the
+  message's ordered header list is read, and only when its authserv-id is `mx.google.com`. The
+  parser respects quoted strings and comments, so a `dmarc=pass` hidden inside one does not count.
+- It is a direct reply on the reminder's own Gmail thread, and its `In-Reply-To` or `References`
+  header contains exactly the Message-ID AdminBot stored when it sent that reminder. A match by
+  subject alone never qualifies.
+- It is not forwarded, there is no Reply-To pointing elsewhere, and only the text the member wrote
+  above the quote is read. Forward and quote markers are recognized in English, French, German,
+  Spanish, Italian, Portuguese and Chinese. A quote whose structure is not recognized makes the
+  reply a proposal. So does anything left below a signature ("--", "Sent from my iPhone" and its
+  translations) other than sign-offs and a name, such as a quote header in another language or more
+  text.
+- The model reads it as a plain "done" for that one open PaperFlow stage, at confidence at least
+  0.8, with no later stages and no "moved elsewhere". A fixed check must agree: the member's own
+  text is only a short "done" phrase, an optional greeting and thanks, and a sign-off. If the model
+  and the check disagree, the reply becomes a proposal.
+
+The model only chooses between this path and an admin proposal. Nothing it writes, neither a note
+nor a URL, goes into the record.
+
+- `reminder_reply.apply` (T1) closes that one stage as `recorded_by: "reply"`, with the reply's
+  message id and a fixed note. Its audit row is `reminder_reply.applied`. It is keyed on the Gmail
+  message id across all statuses, so the same reply is applied and mailed at most once, even when
+  two passes run at the same time. In one store transaction with the stage write, it withdraws
+  any review proposal still pending or approved for the same reply. On SQLite this is a single
+  `BEGIN IMMEDIATE` transaction, so a crash between the two leaves neither, and another process
+  executing an approved review proposal for the reply either waits for the commit and is refused,
+  or runs first, after which the apply is refused. An apply filed but never executed (for example, the process stopped
+  in between) is executed by the next pass rather than treated as a duplicate.
+- `reminder_reply.confirm` (T1) then sends one receipt from the bot mailbox (`ADMINBOT_BOT_EMAIL`).
+  The receipt is a fresh `gmail send` to the roster address, never a reply. It uses a fixed
+  template naming the stage and ends with how to undo it.
+- An authenticated reply from the same member whose first own line starts with "undo" runs
+  `reminder_reply.undo` (T1) and sends a second fixed receipt. Anyone else gets a 403 or a 404.
+  The undo removes only the evidence row this reply wrote, so a row an admin recorded since is
+  kept. It puts the reply back in Needs Review and is audited as `reminder_reply.undone`.
+- All three types are internal: `createProposal` refuses them, and each execute re-checks the
+  match, the authentication and the receipt against the record.
+
+Every other reply becomes an `email_review.resolve` proposal (T3) and changes nothing until a named
+admin approves it. That includes questions, low-confidence readings, "not applicable" or "moved
+elsewhere", and unauthenticated, forwarded or subject-matched mail. The proposal sends no receipt
+and does not quiet the nudge: the chase is snoozed only when the approved proposal executes, so a
+rejection leaves the reminders as they were. Approving a resolution that dismisses the reply (for
+example, a question) does not snooze anything, and the snooze leaves alone any target the resolution
+itself already set as `reminder_snoozed`, so a member's own "until" date is kept.
+
+With the flag off, every reply takes that review path. This covers email only; Slack replies to
+reminders are not read.
+
+Once an accepted paper's conference has been held, the conference stage and its attendance
+roll-call are no longer asked about. The same applies once the deadline dataset lists only a later
+edition of the venue (for example, an ICML 2026 workshop once ICML 2027 is listed).
+
+Replies already waiting in review can be settled the same way. The command below is a dry run by
+default: it writes nothing and sends nothing.
+
+```bash
+node --import tsx scripts/adminbot-reminder-replies-backfill.ts --database <path>
+```
+
+For each reply it prints either:
+
+- "would apply", with the exact receipt and its recipient; or
+- "stays in review", with the reason.
+
+A held reply with no recorded sender authentication stays in review. Sender authentication is read
+only from the review proposal the service filed itself under its internal key; a proposal filed by
+anyone else for the same reply stays in review whatever it claims. The output then lists the
+papers whose conference questions stop. `--apply` runs the same checks and actions as the live
+path, and rejects the stale review proposal of any reply it applies.
+
 ## Scheduled passes
 
 Every recurring AdminBot job is declared in [`config/adminbot-cron.json`](../../config/adminbot-cron.json)
@@ -2376,6 +2460,22 @@ An empty SQLite member roster, failed/incomplete Slack read, or unavailable conn
 closed. Run only against the intended production member database. Local tests use synthetic
 Slack responses and never contact Slack or remove live users.
 
+### Adding the lab calendar
+
+Calendar access is a silent reader grant on the lab calendar. It sends no email, and Google does
+not put a newly shared calendar in the recipient's own list, so a member with access sees nothing
+until they add it. The **Add the lab calendar** step in Getting started carries the link:
+`https://calendar.google.com/calendar/r?cid=<ADMINBOT_LAB_EMAIL, URL-encoded>`. It adds the calendar
+to whichever Google account is signed in, which must be the address the calendar was shared with:
+the profile's calendar email, else a Gmail on the profile.
+
+The step is optional, because only full members and major coauthors hold access and the onboarding
+follow-up messages people about required steps. It used to be completed for everyone at approval;
+those members keep it as done, with the link on its row under **Already done**. Where
+`ADMINBOT_LAB_EMAIL` is unset it starts done and has no link.
+
+If someone says they cannot see the calendar, send them that link rather than granting again.
+
 ### Daily lab calendar event membership
 
 The same daily 08:00 `adminbot-active-channels` job also calls
@@ -2514,3 +2614,20 @@ After this change is released, a signed-in browser with an older read-only devic
 its credential once on a scope mismatch. If recovery fails, sign out and back in. Do not grant
 broad write scope manually to repair member chat. Both the gateway and the Control UI must be
 updated; this code change does not approve or deploy a production device by itself.
+
+## Activeness policy
+
+Applies to full members. Admins and alumni are exempt.
+
+- Active means: attended a lab meeting, or wrote a project update, in the last 30 days. Nobody is
+  called quiet unless at least two meetings with recorded attendance fall in that window.
+- A quiet member, or one with required profile fields missing, gets a warning by Slack and email. The 7 days start only once one of them is
+  delivered; otherwise they are listed under `needs_person`.
+- Seven days later, if still open, they are removed from `#jinesis-active` and `#random-active`.
+  Email and other accounts are not touched.
+- They are added back automatically once it is sorted. An admin can do it at once with
+  `POST /members/activeness/restore` (`member_id`).
+- Still quiet 30 days after the pause: listed for an admin to decide. Nothing automatic.
+
+The daily job only previews until `ADMINBOT_ACTIVENESS_ENFORCE=1` is set. Preview by hand with
+`adminbot call post-members-activeness-run`; `--live true` carries it out.

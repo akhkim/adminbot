@@ -125,4 +125,39 @@ describe("gmail threads", () => {
     expect(await read([])).toEqual([]);
     expect(calls).toHaveLength(1);
   });
+
+  // gog leaves to/cc out of its JSON unless asked; without them a thread AdminBot wrote last had
+  // no one to reply to.
+  it("asks gog for the recipients", async () => {
+    const calls: string[][] = [];
+    const read = createGogMailThreadReader({
+      env: { GOG_ACCOUNT: "bot@lab.example" },
+      capture: async (args) => {
+        calls.push(args);
+        return "[]";
+      },
+    });
+    await read(["ada@example.com"]);
+    expect(calls[0]).toContain("--include-recipients");
+  });
+
+  it("replies to the last outside writer when our own message carries no recipients", () => {
+    const thread = groupThreads(
+      parseMessages(
+        JSON.stringify([
+          { id: "a", threadId: "t", from: "Ada <ada@example.com>", internalDate: "1000" },
+          { id: "b", threadId: "t", from: "bot@lab.example", internalDate: "2000" },
+        ]),
+        OWN,
+      ),
+    )[0];
+    expect(thread && replyCounterparty(thread)).toBe("ada@example.com");
+  });
+
+  it("has no one to reply to when only we wrote and no recipient is known", () => {
+    const thread = groupThreads(
+      parseMessages(JSON.stringify([{ id: "b", threadId: "t", from: "bot@lab.example" }]), OWN),
+    )[0];
+    expect(thread && replyCounterparty(thread)).toBeUndefined();
+  });
 });

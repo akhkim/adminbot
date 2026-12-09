@@ -1,7 +1,5 @@
 const input = document.querySelector("#url");
 const status = document.querySelector("#status");
-const stored = await chrome.storage.local.get("portalUrl").catch(() => ({}));
-input.value = stored.portalUrl || "";
 document.querySelector("#workspace").addEventListener("submit", async (event) => {
   event.preventDefault();
   try {
@@ -17,3 +15,7 @@ document.querySelector("#workspace").addEventListener("submit", async (event) =>
     status.textContent = error.message || "Could not open the workspace.";
   }
 });
+// Read last: the form must already be handled while storage is loading, or a quick click submits
+// it natively and a late value overwrites what was typed.
+const stored = await chrome.storage.local.get("portalUrl").catch(() => ({}));
+input.value ||= stored.portalUrl || "";

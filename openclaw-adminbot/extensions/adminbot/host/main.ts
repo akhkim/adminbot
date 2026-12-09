@@ -28,7 +28,11 @@ import {
   readDriveFileBase64,
   createGogAdminBotExecutor,
   writeGogDocMarkdown,
+  appendGogSheetRows,
+  readGogDrivePermissions,
+  readGogSheetRows,
 } from "../src/connectors/gog.js";
+import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
 import { createAdminBotMessageExecutor } from "../src/connectors/message.js";
@@ -861,11 +865,45 @@ function createCvDigestPublisher(): AdminBotCvDigestPublisher | undefined {
   };
 }
 
+/**
+ * The private location-history sheet, or undefined when not configured.
+ *
+ * ADMINBOT_LOCATION_SHEET_ID names the spreadsheet and ADMINBOT_LOCATION_SHEET_TAB its tab.
+ * ADMINBOT_LOCATION_SHEET_ALLOWED_EMAILS lists every account allowed any access to the file; the
+ * sync refuses to write while anyone else can open it. ADMINBOT_LOCATION_SHEET_GOG_ACCOUNT picks
+ * the Google account gog writes as (it must be on the allowlist), defaulting to GOG_ACCOUNT.
+ * All three of id, tab and allowlist are required: a partial configuration is no job at all.
+ */
+function locationSheetSyncFromEnv(env: NodeJS.ProcessEnv): LocationSheetSyncConfig | undefined {
+  const spreadsheetId = env.ADMINBOT_LOCATION_SHEET_ID?.trim();
+  const tab = env.ADMINBOT_LOCATION_SHEET_TAB?.trim();
+  const allowedEmails = (env.ADMINBOT_LOCATION_SHEET_ALLOWED_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  if (!spreadsheetId || !tab || allowedEmails.length === 0) {
+    return undefined;
+  }
+  const account = env.ADMINBOT_LOCATION_SHEET_GOG_ACCOUNT?.trim();
+  const gogEnv = account ? { ...env, GOG_ACCOUNT: account } : env;
+  // A tab title can hold spaces and parentheses, so it is always quoted in the A1 range.
+  const range = `'${tab.replaceAll("'", "''")}'!A:I`;
+  return {
+    allowedEmails,
+    io: {
+      readRows: () => readGogSheetRows(spreadsheetId, { env: gogEnv, range }),
+      appendRows: (rows) => appendGogSheetRows(spreadsheetId, rows, { env: gogEnv, range }),
+      readPermissions: () => readGogDrivePermissions(spreadsheetId, { env: gogEnv }),
+    },
+  };
+}
+
 /** Builds the AdminBot service with every executor wired. */
 export function createAdminBotHost(deps: AdminBotHostDeps) {
   const { repoRoot } = deps;
   const profilePhotoUpdateExecutor = createSlackProfilePhotoUpdateExecutor();
   const cvDigestPublisher = createCvDigestPublisher();
+  const locationSheetSync = locationSheetSyncFromEnv(process.env);
   // The working-groups slide (docs/operations/slides-working-groups.md). Absent unless a deck is
   // named; ADMINBOT_SLIDES_WRITE=1 is the separate switch that lets approved plans reach it.
   const slidesWorkingGroups = slidesWorkingGroupsFromEnv(process.env);
@@ -919,6 +957,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
       extractScriptPath: path.join(repoRoot, "scripts/adminbot-cv-extract.py"),
     }),
     ...(cvDigestPublisher ? { cvDigestPublisher } : {}),
+    ...(locationSheetSync ? { locationSheetSync } : {}),
     notificationDraftScriptPath: path.join(
       repoRoot,
       "scripts/openreview-notifications/adminbot_bridge.py",
@@ -964,8 +1003,11 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // else wants a city-level lookup.
     slackChannelNamingSweepIntervalMs: 60 * 60 * 1000,
     meetupSweepIntervalMs: 60 * 60 * 1000,
+    // Under the views' one-minute freshness, so a viewer is always handed a kept view.
+    sheetViewWarmIntervalMs: 50 * 1000,
     cvSweepCheckIntervalMs: 60 * 60 * 1000,
     checkinCalendarIntervalMs: 60 * 60 * 1000,
+    locationSheetSyncIntervalMs: 60 * 60 * 1000,
     deviceTokenIssuer: createDeviceTokenIssuer(deps),
     devicePairingApprover: createDevicePairingApprover(deps),
   });

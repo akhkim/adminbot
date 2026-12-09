@@ -3074,6 +3074,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/members/activeness/restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/activeness/restore */
+    post: operations["post-members-activeness-restore"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/members/activeness/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/activeness/run */
+    post: operations["post-members-activeness-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/members/calendar-membership/sync": {
     parameters: {
       query?: never;
@@ -5640,6 +5674,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/slack/channels/open": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /slack/channels/open */
+    post: operations["post-slack-channels-open"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/slack/conversations": {
     parameters: {
       query?: never;
@@ -6199,6 +6250,9 @@ export interface components {
         | "professor.escalation_digest"
         | "logistics.rec_letter_overdue_check"
         | "email_review.resolve"
+        | "reminder_reply.apply"
+        | "reminder_reply.undo"
+        | "reminder_reply.confirm"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -6322,6 +6376,9 @@ export interface components {
         | "automation_health.alerted"
         | "paperflow_stage.evidenced"
         | "email_review.resolved"
+        | "reminder_reply.applied"
+        | "reminder_reply.undone"
+        | "email_review.reminder_reply"
         | "paper_social_draft.saved"
         | "paper_social_draft.circulated"
         | "paper_social_consent.recorded"
@@ -6348,6 +6405,7 @@ export interface components {
         | "roster_sync.completed"
         | "slack_roster_sync.completed"
         | "project_channels.swept"
+        | "project_channel.opened"
         | "topic_channels.swept"
         | "themed_meeting_invites.swept"
         | "research_theme_invites.swept"
@@ -6357,6 +6415,11 @@ export interface components {
         | "onboarding.guide_sent"
         | "onboarding_sweep.ran"
         | "members.disengagement_swept"
+        | "members.activeness_warned"
+        | "members.activeness_cleared"
+        | "members.activeness_paused"
+        | "members.activeness_restored"
+        | "members.activeness_review_requested"
         | "settings.updated"
         | "feedback.recorded"
         | "auth.login_succeeded"
@@ -6480,6 +6543,8 @@ export interface components {
         | "paper_outreach.failed"
         | "acceptance_sheet.rows_added"
         | "acceptance_sheet.failed"
+        | "location_sheet.synced"
+        | "location_sheet.sync_failed"
         | "outreach_ready.notified"
         | "outreach_ready.skipped"
         | "practice.blocked"
@@ -6879,7 +6944,14 @@ export interface components {
       received_at?: string;
       updated_at: string;
       /** @enum {string} */
-      resolution: "dismissed" | "paperflow_evidence";
+      resolution:
+        | "dismissed"
+        | "paperflow_evidence"
+        | "paperflow_skipped"
+        | "paper_slot_waived"
+        | "rec_letter_submitted"
+        | "rec_letter_confirmed"
+        | "reminder_snoozed";
       resolved_at: string;
       resolved_by: string;
       resolved_by_name?: string;
@@ -7907,6 +7979,7 @@ export interface components {
       /** @enum {string} */
       checkin_via?: "device" | "text" | "picker";
       suspected_vpn?: boolean;
+      ip?: string;
     } & {
       [key: string]: unknown;
     };
@@ -7971,6 +8044,12 @@ export interface components {
       decided_by?: string;
       decision_note?: string;
       member_id?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    MemberRosterPaper: {
+      title: string;
+      conference: string;
     } & {
       [key: string]: unknown;
     };
@@ -8212,6 +8291,7 @@ export interface components {
       freeze: components["schemas"]["RecLetterFreezeResult"];
       hours: components["schemas"]["RecLetterHoursResult"];
       attendance: components["schemas"]["RecLetterAttendanceResult"];
+      special_case?: components["schemas"]["RecLetterAttested"];
       missing: (
         | ({
             /** @constant */
@@ -8338,7 +8418,7 @@ export interface components {
     AdminBotRecLetterAttestation: {
       member_id: string;
       /** @enum {string} */
-      criterion: "hours" | "attendance";
+      criterion: "hours" | "attendance" | "special_case";
       note?: string;
       id: string;
       created_by: string;
@@ -9788,6 +9868,33 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    FlaggedCitationFinding: {
+      /** @enum {string} */
+      status: "not_found" | "unavailable" | "matched" | "review";
+      citation: string;
+      explanation: string;
+    } & {
+      [key: string]: unknown;
+    };
+    OpenReviewCitationCheckSummary: {
+      /** @enum {string} */
+      status: "failed" | "completed" | "unreadable";
+      title: string;
+      error?: string;
+      submission_id: string;
+      pdf_sha256?: string;
+      venue_id: string;
+      checked_at: string;
+      attempts: number;
+      notification_proposal_id?: string;
+      extractor_version?: number;
+      finding_count: number;
+      flagged_count: number;
+      not_found_count: number;
+      version_count: number;
+    } & {
+      [key: string]: unknown;
+    };
     OpenReviewCitationCheck: {
       submission_id: string;
       pdf_path: string;
@@ -9814,32 +9921,6 @@ export interface components {
       title?: string;
       url?: string;
       oversized_chars?: number;
-    } & {
-      [key: string]: unknown;
-    };
-    OpenReviewCitationCheckSummary: {
-      /** @enum {string} */
-      status: "failed" | "completed" | "unreadable";
-      title: string;
-      error?: string;
-      submission_id: string;
-      pdf_path: string;
-      pdf_sha256?: string;
-      venue_id: string;
-      checked_at: string;
-      attempts: number;
-      notification_proposal_id?: string;
-      extractor_version?: number;
-      findings?: ({
-        /** @enum {string} */
-        status: "not_found" | "unavailable" | "matched" | "review";
-        citation: string;
-        explanation: string;
-      } & {
-        [key: string]: unknown;
-      })[];
-      finding_count: number;
-      version_count: number;
     } & {
       [key: string]: unknown;
     };
@@ -9955,6 +10036,13 @@ export interface components {
       [key: string]: unknown;
     };
     BridgeResult: {
+      [key: string]: unknown;
+    };
+    AdminBotOpenReviewFormsSnapshot: {
+      forms: components["schemas"]["BridgeResult"][];
+      fetched_at?: string;
+      refreshing: boolean;
+    } & {
       [key: string]: unknown;
     };
     AdminBotOpenReviewCycleRecord: {
@@ -10489,7 +10577,7 @@ export interface components {
       closed_at?: string;
       closed_by_subject?: string;
       /** @enum {string} */
-      closed_by?: "admin" | "openreview" | "email_bcc";
+      closed_by?: "admin" | "openreview" | "email_bcc" | "reply";
     } & {
       [key: string]: unknown;
     };
@@ -10727,8 +10815,9 @@ export interface components {
       sender?: string;
       recorded_at: string;
       /** @enum {string} */
-      recorded_by: "admin" | "openreview" | "email_bcc";
+      recorded_by: "admin" | "openreview" | "email_bcc" | "reply";
       confidence?: number;
+      note?: string;
     } & {
       [key: string]: unknown;
     };
@@ -11028,6 +11117,9 @@ export interface components {
         | "professor.escalation_digest"
         | "logistics.rec_letter_overdue_check"
         | "email_review.resolve"
+        | "reminder_reply.apply"
+        | "reminder_reply.undo"
+        | "reminder_reply.confirm"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -11110,6 +11202,9 @@ export interface components {
         | "professor.escalation_digest"
         | "logistics.rec_letter_overdue_check"
         | "email_review.resolve"
+        | "reminder_reply.apply"
+        | "reminder_reply.undo"
+        | "reminder_reply.confirm"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -12071,7 +12166,7 @@ export interface components {
       name: string;
       avatar_url?: string;
       /** @enum {string} */
-      basis: "conference" | "trip" | "live" | "home";
+      basis: "conference" | "live" | "trip" | "home";
       place: components["schemas"]["AdminBotTravelPlace"];
       from?: string;
       to?: string;
@@ -14164,7 +14259,14 @@ export interface operations {
         content: {
           "application/json": {
             /** @enum {string} */
-            resolution: "dismissed" | "paperflow_evidence";
+            resolution:
+              | "dismissed"
+              | "paperflow_evidence"
+              | "paperflow_skipped"
+              | "paper_slot_waived"
+              | "rec_letter_submitted"
+              | "rec_letter_confirmed"
+              | "reminder_snoozed";
             evidence_recorded: boolean;
           } & {
             [key: string]: unknown;
@@ -20643,10 +20745,6 @@ export interface operations {
         content: {
           "application/json": {
             members: ({
-              research_topics: string[];
-              projects: string[];
-              location: string;
-              joined_month: string;
               id: string;
               name: string;
               preferred_name?: string;
@@ -20693,8 +20791,11 @@ export interface operations {
               /** @enum {string} */
               status?: "alumni" | "active" | "part_time" | "on_leave" | "external";
               research_branch?: string;
+              research_topics?: string[];
               elevator_pitch?: string;
+              projects?: string[];
               hours_per_week?: number;
+              location?: string;
               current_city?: string;
               city_channel_invited_at?: string;
               city_channels_invited?: string[];
@@ -20718,6 +20819,7 @@ export interface operations {
               scholar_url?: string;
               acl_anthology_url?: string;
               reviewer_exempt?: boolean;
+              joined_month?: string;
               graduated_month?: string;
               birthday?: string;
               whatsapp?: string;
@@ -20784,6 +20886,7 @@ export interface operations {
               };
               created_at: string;
               updated_at: string;
+              roster_papers?: components["schemas"]["MemberRosterPaper"][];
               assigned_badges?: components["schemas"]["AdminBotAssignedBadge"][];
             } & {
               [key: string]: unknown;
@@ -21611,6 +21714,23 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -21645,11 +21765,30 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
+          criterion?: unknown;
+        } & {
           [key: string]: unknown;
         };
       };
     };
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -21683,6 +21822,23 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -22863,6 +23019,9 @@ export interface operations {
                 | "automation_health.alerted"
                 | "paperflow_stage.evidenced"
                 | "email_review.resolved"
+                | "reminder_reply.applied"
+                | "reminder_reply.undone"
+                | "email_review.reminder_reply"
                 | "paper_social_draft.saved"
                 | "paper_social_draft.circulated"
                 | "paper_social_consent.recorded"
@@ -22889,6 +23048,7 @@ export interface operations {
                 | "roster_sync.completed"
                 | "slack_roster_sync.completed"
                 | "project_channels.swept"
+                | "project_channel.opened"
                 | "topic_channels.swept"
                 | "themed_meeting_invites.swept"
                 | "research_theme_invites.swept"
@@ -22898,6 +23058,11 @@ export interface operations {
                 | "onboarding.guide_sent"
                 | "onboarding_sweep.ran"
                 | "members.disengagement_swept"
+                | "members.activeness_warned"
+                | "members.activeness_cleared"
+                | "members.activeness_paused"
+                | "members.activeness_restored"
+                | "members.activeness_review_requested"
                 | "settings.updated"
                 | "feedback.recorded"
                 | "auth.login_succeeded"
@@ -23021,6 +23186,8 @@ export interface operations {
                 | "paper_outreach.failed"
                 | "acceptance_sheet.rows_added"
                 | "acceptance_sheet.failed"
+                | "location_sheet.synced"
+                | "location_sheet.sync_failed"
                 | "outreach_ready.notified"
                 | "outreach_ready.skipped"
                 | "practice.blocked"
@@ -24257,6 +24424,80 @@ export interface operations {
           };
         };
       };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-activeness-restore": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-activeness-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          live?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
       /** @description Success; response shape is validated by the server */
       "2XX": {
         headers: {
@@ -26533,6 +26774,9 @@ export interface operations {
               | "professor.escalation_digest"
               | "logistics.rec_letter_overdue_check"
               | "email_review.resolve"
+              | "reminder_reply.apply"
+              | "reminder_reply.undo"
+              | "reminder_reply.confirm"
               | "member_nudge.send"
               | "member_nudge.escalate"
               | "paper_integrity.alert"
@@ -26855,6 +27099,7 @@ export interface operations {
   "get-openreview-citation-checks": {
     parameters: {
       query?: {
+        submission_id?: string;
         view?: string;
       };
       header?: never;
@@ -26871,9 +27116,7 @@ export interface operations {
         content: {
           "application/json":
             | ({
-                checks:
-                  | components["schemas"]["OpenReviewCitationCheck"][]
-                  | components["schemas"]["OpenReviewCitationCheckSummary"][];
+                checks: components["schemas"]["OpenReviewCitationCheck"][];
                 notify_email: null | string;
                 last_sweep?: {
                   started_at: string;
@@ -26903,9 +27146,7 @@ export interface operations {
                 [key: string]: unknown;
               })
             | ({
-                checks:
-                  | components["schemas"]["OpenReviewCitationCheck"][]
-                  | components["schemas"]["OpenReviewCitationCheckSummary"][];
+                checks: components["schemas"]["OpenReviewCitationCheck"][];
                 running: boolean;
                 enabled: boolean;
               } & {
@@ -27194,7 +27435,9 @@ export interface operations {
   };
   "get-openreview-load-forms": {
     parameters: {
-      query?: never;
+      query?: {
+        wait?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -27207,11 +27450,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": {
-            forms: components["schemas"]["BridgeResult"][];
-          } & {
-            [key: string]: unknown;
-          };
+          "application/json": components["schemas"]["AdminBotOpenReviewFormsSnapshot"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -32120,6 +32359,9 @@ export interface operations {
             | "professor.escalation_digest"
             | "logistics.rec_letter_overdue_check"
             | "email_review.resolve"
+            | "reminder_reply.apply"
+            | "reminder_reply.undo"
+            | "reminder_reply.confirm"
             | "member_nudge.send"
             | "member_nudge.escalate"
             | "paper_integrity.alert"
@@ -33892,6 +34134,50 @@ export interface operations {
             } & {
               [key: string]: unknown;
             };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-slack-channels-open": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          name?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            channel: string;
+            proposal_id: string;
           } & {
             [key: string]: unknown;
           };

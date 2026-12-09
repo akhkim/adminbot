@@ -8,6 +8,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   type AdminBotLabMember,
   type AdminBotLabMemberInput,
+  type AdminBotMemberLocationEntry,
   redactConfidentialMemberFields,
 } from "../../contracts/actions.js";
 import { ADMIN_LIST_PAGE_SIZE, pageOf, readAdminListPage } from "../../contracts/list-page.js";
@@ -16,6 +17,7 @@ import {
   adminBotMemberRequestStatuses,
 } from "../../contracts/member-requests.js";
 import { ADMINBOT_ALUMNI_TEMPLATE_ID } from "../../contracts/paper-cycle.js";
+import { restoreActiveness, runActivenessSweep } from "../../kernel/service.activeness.js";
 import { memberAttends } from "../../workflows/calendar/standing-meetings.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 import type { AdminBotWriteOrigin } from "../../workflows/members/adoption.js";
@@ -394,9 +396,23 @@ export const membersRoutes: readonly Route[] = [
     }
     const rawLimit = url.searchParams.get("limit");
     const limit = rawLimit ? Number(rawLimit) : undefined;
+    const result = service.listMemberLocations(
+      memberId,
+      Number.isFinite(limit) ? limit : undefined,
+    );
+    // An IP address is kept only on the travel-history subject's rows, for her own records (the
+    // private location sheet). An admin who may see her timeline still never sees the addresses,
+    // including through "view as", where the session reads as hers.
     sendServiceResult(
       res,
-      service.listMemberLocations(memberId, Number.isFinite(limit) ? limit : undefined),
+      (isSelf && !principal.impersonator) || !result.ok
+        ? result
+        : {
+            ...result,
+            payload: {
+              locations: result.payload.locations.map(withoutIp),
+            },
+          },
     );
   }),
   post("/lab/members", async ({ req, res, ctx, principal }) => {
@@ -817,6 +833,32 @@ export const membersRoutes: readonly Route[] = [
       sendServiceResult(res, await service.syncCityChannels(principalActor(principal)));
     }),
   ),
+  // A preview unless the body says `live`: this one messages people and takes channels away.
+  post(
+    "/members/activeness/run",
+    privilegedOnly(async ({ req, res, principal, ctx }) => {
+      const body = readRecord(await readJsonOrEmpty(req));
+      const result = await runActivenessSweep(ctx.service, ctx.store, {
+        actor: principalActor(principal),
+        live: body.live === true,
+      });
+      sendJson(res, result.failed.length ? 502 : 200, result);
+    }),
+  ),
+  post(
+    "/members/activeness/restore",
+    privilegedOnly(async ({ req, res, principal, ctx }) => {
+      const body = readRecord(await readJsonOrEmpty(req));
+      const memberId = typeof body.member_id === "string" ? body.member_id : "";
+      const result = await restoreActiveness(
+        ctx.service,
+        ctx.store,
+        memberId,
+        principalActor(principal),
+      );
+      sendJson(res, result ? 200 : 404, result ?? { error: { message: "Member not found" } });
+    }),
+  ),
   post(
     "/members/disengagement/run",
     privilegedOnly(async ({ res, principal, ctx }) => {
@@ -1165,4 +1207,9 @@ export async function saveLabMemberAsAdmin(
           );
   }
   return { status: 200, body: response };
+}
+
+function withoutIp(entry: AdminBotMemberLocationEntry): AdminBotMemberLocationEntry {
+  const { ip: _ip, ...rest } = entry;
+  return rest;
 }

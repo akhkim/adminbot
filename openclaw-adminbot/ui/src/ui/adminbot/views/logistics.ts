@@ -516,15 +516,7 @@ function renderRequestActions(props: RequestSaveProps) {
         class="btn btn--sm"
         type="button"
         ?disabled=${!props.hasContent || props.saving || props.submitting}
-        @click=${(event: Event) => {
-          const confirmation = (event.currentTarget as HTMLButtonElement)
-            .closest(".logistics-request")
-            ?.querySelector<HTMLInputElement>("[data-testid='logistics-email-confirmation']");
-          if (confirmation) {
-            confirmation.checked = false;
-          }
-          props.onDiscard();
-        }}
+        @click=${props.onDiscard}
       >
         ${t("logistics.request.discard")}
       </button>
@@ -544,16 +536,7 @@ function renderRequestActions(props: RequestSaveProps) {
         type="button"
         data-testid="logistics-submit"
         ?disabled=${props.submitting}
-        @click=${(event: Event) => {
-          const button = event.currentTarget as HTMLButtonElement;
-          const confirmation = button
-            .closest(".logistics-request")
-            ?.querySelector<HTMLInputElement>("[data-testid='logistics-email-confirmation']");
-          if (confirmation && !confirmation.reportValidity()) {
-            return;
-          }
-          props.onSubmit();
-        }}
+        @click=${props.onSubmit}
       >
         ${props.submitting
           ? t("logistics.request.submitting")
@@ -1332,9 +1315,8 @@ const GUIDEBOOK_RECOMMENDER_URL =
   "https://docs.google.com/document/d/1H9Bt4z9uvDtieujh8Wp9YXDeLDhkq7vsKYGUvPnktN8/edit?tab=t.0#heading=h.ypvr8psn5zdy";
 
 /**
- * The eligibility meter, folded behind one line that already says where the member stands. It is
- * advice and never disables Submit; a freeze is the one state worth reading before writing, so a
- * frozen member finds it open.
+ * The eligibility meter is advice and never disables Submit. Keep it visible when the member
+ * opens the request form, regardless of eligibility status.
  */
 function renderEligibilityFold(eligibility: NonNullable<LettersProps["eligibility"]>) {
   const value = eligibility.value as { status?: string } | null | undefined;
@@ -1343,11 +1325,7 @@ function renderEligibilityFold(eligibility: NonNullable<LettersProps["eligibilit
   const summary = status
     ? `${title} · ${t(`logistics.eligibility.readiness.title.${status}`)}`
     : title;
-  return html`<details
-    class="logistics-fold"
-    data-testid="logistics-eligibility-fold"
-    ?open=${status === "frozen"}
-  >
+  return html`<details class="logistics-fold" data-testid="logistics-eligibility-fold" open>
     <summary>${summary}</summary>
     ${renderRecLetterAdvisory(eligibility)}
   </details>`;
@@ -1363,8 +1341,8 @@ function renderLettersRequest(props: LettersProps) {
       data-testid="logistics-letters"
     >
       ${props.eligibility ? renderEligibilityFold(props.eligibility) : nothing}
-      <!-- Reference for a first request, so it stays folded; the confirmation sits by Submit. -->
-      <details class="logistics-fold" data-testid="logistics-letters-guide">
+      <!-- Preparation guidance is visible before the member fills in the request. -->
+      <details class="logistics-fold" data-testid="logistics-letters-guide" open>
         <summary>${t("logistics.lettersGuide.title")}</summary>
         <ul class="logistics-letters__checklist" data-testid="logistics-letters-checklist">
           <li>${t("logistics.lettersGuide.folder")}</li>
@@ -1390,19 +1368,10 @@ function renderLettersRequest(props: LettersProps) {
       </details>
       ${renderSchoolsSection(props)} ${renderFactsSection(props)} ${renderCvOverleafSection(props)}
       ${renderDriveFolderSection(props)}
-      <!-- Beside Submit, because it is the last thing to check before pressing it. Submit finds it
-           through .closest(".logistics-request"), and Discard clears it. -->
-      <label class="logistics-letters__confirm">
-        <input type="checkbox" required data-testid="logistics-email-confirmation" />
-        <span
-          >I confirm that I have sent all application-portal invitations for this request to
-          <strong>zjin.admin@cs.toronto.edu</strong>, not Zhijing's main email.<span
-            class="cron-required-marker"
-            aria-hidden="true"
-            >*</span
-          ></span
-        >
-      </label>
+      <p class="logistics-letters__confirm" data-testid="logistics-portal-email-guidance">
+        Send application-portal invitations to <strong>zjin.admin@cs.toronto.edu</strong>, not
+        Zhijing's main email. You can file this request before the invitations are sent.
+      </p>
       ${renderRequestActions(props)}
     </div>
   `;

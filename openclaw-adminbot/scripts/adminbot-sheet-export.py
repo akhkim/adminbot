@@ -310,7 +310,7 @@ last_ip_suspected_vpn'''.split())
 # as much as on a laptop. Contact details follow, since they are what most people open the sheet for.
 # Each section gets its own header colour; columns no section lists sit behind one collapsed [+] group.
 PEOPLE_SECTIONS = (
-    ('Contact', ('name', 'calendar_email', 'whatsapp', 'email', 'correspondence_email',
+    ('Contact', ('name', 'one_on_one_folder_url', 'calendar_email', 'whatsapp', 'email', 'correspondence_email',
                  'timezone', 'current_city', 'preferred_name', 'alternate_emails', 'birthday')),
     ('Lab', ('active_member', 'status', 'member_type', 'role', 'collaborator_subgroup', 'privilege_level', 'join_date',
              'affiliation', 'at_uoft', 'hours_per_week', 'membership_review', 'receives_nudges',
@@ -320,7 +320,7 @@ PEOPLE_SECTIONS = (
                   'recommendation_letter_window')),
     ('Links & socials', ('personal_website', 'linkedin_url', 'twitter_url', 'github_url', 'scholar_url',
                          'openreview_id', 'acl_anthology_url', 'lesswrong_url', 'other_socials', 'cv_url',
-                         'linkedin_followers', 'twitter_followers', 'one_on_one_folder_url')),
+                         'linkedin_followers', 'twitter_followers')),
     ('Location & availability', ('location', 'map_visibility', 'availability', 'availability_notes', 'time_off',
                                  'trips', 'milestones', 'last_login_at', 'slack_messages_7d')),
     ('Funding', ('financial_support_needs', 'financial_support_totals')),
