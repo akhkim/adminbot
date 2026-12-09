@@ -255,8 +255,8 @@ describe("composeOnboardingGuide", () => {
     // it survives compose verbatim while the worked example beside it is configurable.
     expect(result.guide.body).toContain("{first_letter_of_first_name}{full_last_name}");
     expect(result.guide.body).toContain("Hi Ada,");
-    // Both routes to an account are described: already have a DCS address, or waiting on one.
-    expect(result.guide.body).toContain("If you already have an @cs.toronto.edu email");
+    // Both routes to an account are described: sign in with a DCS address, or wait for one.
+    expect(result.guide.body).toContain("with your @cs.toronto.edu email address");
     expect(result.guide.body).toContain("If you do not have an @cs.toronto.edu email yet");
     // Accounts are pre-created for the roster right now, so the mail hands over a sign-in and a
     // temporary password rather than a signup link.

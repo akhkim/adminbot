@@ -5,7 +5,9 @@ import { adminBotOutreachEmail } from "../../contracts/member-outreach-email.js"
 // the same code to preview, and the route calls it again before touching Gmail. A placeholder that
 // survives into a delivered email is the failure this exists to prevent -- "{contact_name}" reaching
 // a collaborator is worse than the send not happening.
+import { labCalendarAddUrl, resolveLabCalendar } from "../calendar/lab-calendar.js";
 import { ADMINBOT_SEEDED_PORTAL_PASSWORD } from "../identity/auth.js";
+import { adminBotLabCalendarId } from "./calendar-invite.js";
 import { findOnboardingTemplate, type AdminBotOnboardingTemplate } from "./emails.js";
 
 // Written into the DCS-address example in the member template as literal copy, not as a value the
@@ -84,6 +86,13 @@ const DEFAULTED_DEPLOYMENT_TOKENS = {
   },
 } as const;
 
+// The link that puts the lab calendar in the reader's own Google Calendar. Derived from the
+// calendar id rather than configured as a URL of its own, so it cannot drift from the calendar
+// members are actually granted. Optional, and keyed to the same variable that gates the grant:
+// with ADMINBOT_LAB_EMAIL unset nobody is shared on the calendar, so a link that opens "calendar
+// not found" is worse than the line being absent.
+const LAB_CALENDAR_ADD_LINK_TOKEN = "lab_calendar_add_link";
+
 /**
  * Every placeholder filled from the environment. Templates deliberately leave these out of
  * `required` -- the sender never types them -- so the "no undeclared placeholder" guard needs this
@@ -93,6 +102,7 @@ export const ADMINBOT_DEPLOYMENT_TOKENS: readonly string[] = [
   ...Object.keys(REQUIRED_DEPLOYMENT_TOKENS),
   ...Object.keys(OPTIONAL_DEPLOYMENT_TOKENS),
   ...Object.keys(DEFAULTED_DEPLOYMENT_TOKENS),
+  LAB_CALENDAR_ADD_LINK_TOKEN,
 ];
 
 /**
@@ -171,6 +181,13 @@ function resolveDeploymentTokens(text: string, env: NodeJS.ProcessEnv): Deployme
     values[token] = configuredEnvValue(env[varName]) ?? fallback;
   }
   const unresolvedOptional = new Set<string>();
+  if (text.includes(`{${LAB_CALENDAR_ADD_LINK_TOKEN}}`)) {
+    if (adminBotLabCalendarId(env)) {
+      values[LAB_CALENDAR_ADD_LINK_TOKEN] = labCalendarAddUrl(resolveLabCalendar(env).id);
+    } else {
+      unresolvedOptional.add(LAB_CALENDAR_ADD_LINK_TOKEN);
+    }
+  }
   for (const [token, varName] of Object.entries(OPTIONAL_DEPLOYMENT_TOKENS)) {
     if (!text.includes(`{${token}}`)) {
       continue;
@@ -190,9 +207,29 @@ function dropUnresolvedLines(body: string, unresolved: ReadonlySet<string>): str
   if (unresolved.size === 0) {
     return body;
   }
-  const kept = body
-    .split("\n")
-    .filter((line) => ![...unresolved].some((token) => line.includes(`{${token}}`)));
+  const lines: string[] = [];
+  // Dropping a numbered step must not leave a hole ("1, 2, 4"): later steps in the same list shift
+  // up. The list ends at the first line that is neither blank, numbered nor a "- " sub-bullet.
+  let shift = 0;
+  for (const line of body.split("\n")) {
+    const dropped = [...unresolved].some((token) => line.includes(`{${token}}`));
+    const numbered = /^(\d+)\. /u.exec(line);
+    if (dropped) {
+      if (numbered) {
+        shift += 1;
+      }
+      continue;
+    }
+    if (shift > 0 && numbered) {
+      lines.push(line.replace(/^\d+/u, String(Number(numbered[1]) - shift)));
+      continue;
+    }
+    if (shift > 0 && line.trim() !== "" && !line.startsWith("- ")) {
+      shift = 0;
+    }
+    lines.push(line);
+  }
+  const kept = lines;
   // A dropped bullet can leave a run of blank lines behind; collapse so the mail still reads.
   return kept.join("\n").replaceAll(/\n{3,}/gu, "\n\n");
 }

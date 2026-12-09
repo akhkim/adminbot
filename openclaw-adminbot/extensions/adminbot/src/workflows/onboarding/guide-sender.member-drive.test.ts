@@ -60,6 +60,74 @@ describe("the full-member welcome", () => {
   });
 });
 
+describe("the full-member welcome's lab calendar line", () => {
+  const send = async (env: NodeJS.ProcessEnv) => {
+    const { send: run } = sender(env);
+    const result = await run({
+      template_id: "member",
+      name: "Ada Lovelace",
+      email: "ada@example.test",
+    });
+    expect(result.ok).toBe(true);
+    return result.ok ? result.payload.body : "";
+  };
+
+  it("links the one-click add when the lab calendar is configured", async () => {
+    const body = await send({ ...ENV, ADMINBOT_LAB_EMAIL: "lab@example.test" });
+    expect(body).toContain("https://calendar.google.com/calendar/r?cid=jinesis.lab%40gmail.com");
+    expect(body).not.toContain("{lab_calendar_add_link}");
+  });
+
+  it("follows a deployment's own calendar id", async () => {
+    const body = await send({
+      ...ENV,
+      ADMINBOT_LAB_EMAIL: "lab@example.test",
+      ADMINBOT_LAB_CALENDAR_ID: "cal@example.test",
+    });
+    expect(body).toContain("cid=cal%40example.test");
+  });
+
+  it("leaves the line out, not a dead link, when nobody was shared on the calendar", async () => {
+    const body = await send(ENV);
+    expect(body).not.toContain("calendar.google.com");
+    expect(body).not.toContain("Lab calendar:");
+    expect(body).not.toContain("{lab_calendar_add_link}");
+    // The neighbouring paragraphs survive intact.
+    expect(body).toContain("1:1 Google Drive folder");
+    expect(body).toContain("preferred email username");
+  });
+
+  it("numbers the first steps 1..8 in order when the calendar is configured", async () => {
+    const body = await send({ ...ENV, ADMINBOT_LAB_EMAIL: "lab@example.test" });
+    expect(numberedSteps(body)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    const order = [
+      "1. Member portal",
+      "2. Your 1:1 Google Drive folder",
+      "3. Lab calendar",
+      "4. Slack",
+      "5. Lab guidebook",
+      "6. What to expect",
+      "7. Meetings",
+      "8. Keep updated",
+    ].map((marker) => body.indexOf(marker));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect(order).toEqual(order.toSorted((a, b) => a - b));
+    expect(body).toContain("linkedin.com/in/zhijing-jin");
+  });
+
+  it("renumbers the later steps, leaving no gap, when the calendar step is dropped", async () => {
+    const body = await send(ENV);
+    expect(numberedSteps(body)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(body).toContain("3. Slack");
+    expect(body).toContain("4. Lab guidebook");
+    expect(body).toContain("7. Keep updated");
+  });
+});
+
+function numberedSteps(body: string): number[] {
+  return [...body.matchAll(/^(\d+)\. /gmu)].map((m) => Number(m[1]));
+}
+
 describe("the Drive-folder catch-up mail", () => {
   it("provisions the same full-member folder and links it with the guidebook", async () => {
     const { send, provisionDriveWorkspace } = sender();
