@@ -126,7 +126,9 @@ function renderAttested(
     class="rec-eligibility__attested"
     data-testid="rec-eligibility-attested-${criterion}"
   >
-    <strong>${t(`logistics.eligibility.attested.${criterion}`)}</strong>
+    <strong>${criterion === "special_case"
+      ? "Special case approved by admin"
+      : t(`logistics.eligibility.attested.${criterion}`)}</strong>
     <span class="muted">
       ${t("logistics.eligibility.attested.on", {
         date: formatRecLetterDay(attested.at.slice(0, 10)),
@@ -264,7 +266,9 @@ function renderAttestControls(controls: RecLetterAttestControls, result: RecLett
     >
       ${controls.saving === criterion
         ? t("logistics.eligibility.attest.saving")
-        : t(`logistics.eligibility.attest.${criterion}`)}
+        : criterion === "special_case"
+          ? "Approve special case"
+          : t(`logistics.eligibility.attest.${criterion}`)}
     </button>`;
   return html`
     <section class="rec-eligibility__attest" data-testid="rec-eligibility-attest">
@@ -287,6 +291,7 @@ function renderAttestControls(controls: RecLetterAttestControls, result: RecLett
           ? button("attendance", Boolean(result.attendance.attested))
           : nothing}
       </div>
+      <p class="muted">Special cases are managed by the maintainer through the CLI. They do not claim the hours or attendance targets were met, and do not lift a citation freeze.</p>
       ${controls.error
         ? html`<p class="logistics-requests__error" role="alert">${controls.error}</p>`
         : nothing}
@@ -298,7 +303,9 @@ function renderAttestControls(controls: RecLetterAttestControls, result: RecLett
                 data-testid="rec-eligibility-attestation"
               >
                 <div class="rec-eligibility-admin__item-body">
-                  <strong>${t(`logistics.eligibility.attested.${entry.criterion}`)}</strong>
+                  <strong>${entry.criterion === "special_case"
+                    ? "Special case approved by admin"
+                    : t(`logistics.eligibility.attested.${entry.criterion}`)}</strong>
                   <span class="muted">
                     ${t("logistics.eligibility.attested.on", {
                       date: formatRecLetterDay(entry.created_at.slice(0, 10)),
@@ -309,16 +316,18 @@ function renderAttestControls(controls: RecLetterAttestControls, result: RecLett
                     ? html`<span class="rec-eligibility-admin__item-note">${entry.note}</span>`
                     : nothing}
                 </div>
-                <button
-                  class="btn btn--sm"
-                  type="button"
-                  ?disabled=${controls.removingId === entry.id}
-                  @click=${() => controls.onRemove(entry.id)}
-                >
-                  ${controls.removingId === entry.id
-                    ? t("logistics.eligibility.incidents.deleting")
-                    : t("logistics.eligibility.attest.remove")}
-                </button>
+                ${entry.criterion === "special_case"
+                  ? nothing
+                  : html`<button
+                      class="btn btn--sm"
+                      type="button"
+                      ?disabled=${controls.removingId === entry.id}
+                      @click=${() => controls.onRemove(entry.id)}
+                    >
+                      ${controls.removingId === entry.id
+                        ? t("logistics.eligibility.incidents.deleting")
+                        : t("logistics.eligibility.attest.remove")}
+                    </button>`}
               </li>`,
             )}
           </ul>`
@@ -392,6 +401,7 @@ export function renderRecLetterDetailPanel(props: RecLetterDetailPanelProps) {
       <div class="rec-eligibility__criteria">
         ${renderHours(result)} ${renderAttendance(result)}
       </div>
+      ${result.special_case ? renderAttested(result.special_case, "special_case", true) : nothing}
       ${props.attest
         ? renderAttestControls(
             { ...props.attest, attestations: props.value?.attestations ?? [] },
@@ -527,9 +537,11 @@ export function renderRecLetterAdvisory(props: RecLetterAdvisoryProps) {
                 : nothing}
             >
               ${hours.status === "insufficient_data"
-                ? t("logistics.eligibility.readiness.blankMonths", {
-                    months: formatMonthRuns(unknown),
-                  })
+                ? unknown.length
+                  ? t("logistics.eligibility.readiness.blankMonths", {
+                      months: formatMonthRuns(unknown),
+                    })
+                  : "No past months are on file."
                 : t("logistics.eligibility.readiness.workedMore")}
               ${addMonths}
             </span>`,
@@ -567,6 +579,9 @@ export function renderRecLetterAdvisory(props: RecLetterAdvisoryProps) {
             : readinessChip(result)}
         </span>
       </div>
+      ${result.special_case
+        ? html`<p data-testid="rec-eligibility-special-case">Special case approved by admin. Your recorded hours are shown below for context.</p>`
+        : nothing}
       ${frozenUntil
         ? html`<p class="rec-eligibility__frozen" data-testid="rec-eligibility-frozen">
             ${t("logistics.eligibility.readiness.frozenExplain", {

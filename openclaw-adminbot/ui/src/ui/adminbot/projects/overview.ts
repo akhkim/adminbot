@@ -120,7 +120,7 @@ function renderOtherRow(
       html`<span class="projects__other-title">${paper.title}</span>`,
     )}
     <span class="projects__other-meta">${stepLabel(paper.current_step)}</span>
-    ${row ? renderOutstanding(row) : nothing}
+    ${row ? renderOutstanding(row, Boolean(paper.artifacts?.completed_at)) : nothing}
   </li>`;
 }
 

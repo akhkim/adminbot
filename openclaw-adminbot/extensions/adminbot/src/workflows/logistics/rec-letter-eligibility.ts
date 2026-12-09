@@ -193,6 +193,8 @@ export type RecLetterEligibility = {
   freeze: RecLetterFreezeResult;
   hours: RecLetterHoursResult;
   attendance: RecLetterAttendanceResult;
+  /** An explicit admin approval; it does not claim the hours or attendance criteria were met. */
+  special_case?: RecLetterAttested;
   missing: RecLetterEligibilityGap[];
 };
 
@@ -691,6 +693,7 @@ export function recLetterEligibility(input: RecLetterEligibilityInput): RecLette
     recLetterAttendance(member, input.meetings, today),
     attestedFor(member.id, "attendance", attestations),
   );
+  const specialCase = attestedFor(member.id, "special_case", attestations);
 
   const missing: RecLetterEligibilityGap[] = [];
   if (freeze.frozen && freeze.frozen_until) {
@@ -721,13 +724,14 @@ export function recLetterEligibility(input: RecLetterEligibilityInput): RecLette
   const counted = attendance.counted ? [hours.status, attendance.status] : [hours.status];
   return {
     member_id: member.id,
-    status: recLetterHeadline(freeze, counted),
+    status: !freeze.frozen && specialCase ? "eligible" : recLetterHeadline(freeze, counted),
     as_of: today,
     advisory: true,
     is_alumni: adminBotIsAlumniMember(member),
     freeze,
     hours,
     attendance,
+    ...(specialCase ? { special_case: specialCase } : {}),
     missing,
   };
 }
@@ -752,11 +756,20 @@ export function redactRecLetterEligibilityForMember(
     : { frozen: false };
   const { attested: hoursAttested, ...hours } = result.hours;
   const { attested: attendanceAttested, ...attendance } = result.attendance;
+  const { special_case: specialCase, ...rest } = result;
   return {
-    ...result,
+    ...rest,
     freeze,
     hours: { ...hours, ...redactAttested(hoursAttested) },
     attendance: { ...attendance, ...redactAttested(attendanceAttested) },
+    ...(specialCase
+      ? {
+          special_case: {
+            attestation_id: specialCase.attestation_id,
+            at: specialCase.at,
+          },
+        }
+      : {}),
   };
 }
 
@@ -854,6 +867,9 @@ export function parseRecLetterAttestationInput(
     return { ok: false, error: `note must be text of at most ${NOTE_MAX} characters` };
   }
   const trimmed = typeof note === "string" ? note.trim() : "";
+  if (criterion === "special_case" && !trimmed) {
+    return { ok: false, error: "an admin reason is required for a special case" };
+  }
   return {
     ok: true,
     value: {

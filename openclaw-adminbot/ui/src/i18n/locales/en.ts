@@ -1509,6 +1509,7 @@ export const en: TranslationMap = {
     notifications: {
       open: "Open",
       history: "Earlier notifications ({count})",
+      noLongerOpen: "No longer open",
     },
     attention: {
       title: "Needs you",

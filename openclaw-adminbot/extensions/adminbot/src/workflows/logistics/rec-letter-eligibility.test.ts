@@ -706,6 +706,24 @@ describe("recLetterEligibility", () => {
     expect(result.status).toBe("frozen");
   });
 
+  it("records a special approval without claiming the hours were met or lifting a freeze", () => {
+    const input = {
+      member: member({ id: "m-alpha", joined_month: "2026-01" }),
+      incidents: [],
+      meetings: [],
+      attestations: [attestation("special", "special_case", "2026-10-01T12:00:00.000Z")],
+      now: NOW,
+    };
+    const approved = recLetterEligibility(input);
+    expect(approved.status).toBe("eligible");
+    expect(approved.special_case).toMatchObject({ attestation_id: "special" });
+    expect(approved.hours.status).not.toBe("met");
+    expect(approved.missing.some((gap) => gap.code === "hours_not_enough_history")).toBe(true);
+    expect(recLetterEligibility({ ...input, incidents: [incident("i1", "2026-05-01")] }).status).toBe(
+      "frozen",
+    );
+  });
+
   it("leaves attendance out of the headline while it is not counted", () => {
     expect(adminBotRecLetterAttendanceEnabled).toBe(false);
     const allDates = [
@@ -772,6 +790,18 @@ describe("recLetterHeadline", () => {
 });
 
 describe("parseRecLetterAttestationInput", () => {
+  it("requires a reason for a special approval", () => {
+    expect(
+      parseRecLetterAttestationInput({ member_id: "m-alpha", criterion: "special_case" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      parseRecLetterAttestationInput({
+        member_id: "m-alpha",
+        criterion: "special_case",
+        note: "Professor approved an exception to the months criterion.",
+      }),
+    ).toMatchObject({ ok: true });
+  });
   it("accepts a criterion with a trimmed note", () => {
     expect(
       parseRecLetterAttestationInput({ member_id: " m-alpha ", criterion: "hours", note: " ok " }),
