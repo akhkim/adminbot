@@ -4556,7 +4556,7 @@ describe("the member location timeline", () => {
     baseUrl: string,
     id: string,
     name: string,
-    privilege: "member" | "admin" = "member",
+    privilege: "member" | "admin" | "maintainer" = "member",
     profile: Record<string, unknown> = {},
   ): Promise<string> {
     seedMember(baseUrl, id, {
@@ -4649,10 +4649,12 @@ describe("the member location timeline", () => {
     expect(seenByAdmin).toBeDefined();
     expect(seenByAdmin).not.toHaveProperty("ip");
 
-    // "View as" makes the admin look like her to every self check. The addresses are still not theirs.
+    // "View as" makes the viewer look like her to every self check. The addresses are still not
+    // theirs. Only a maintainer may view as somebody.
+    const maintainer = await memberToken(baseUrl, "keeper", "Keeper Maintainer", "maintainer");
     const viewing = await fetch(`${baseUrl}/auth/impersonate`, {
       method: "POST",
-      headers: jsonHeaders({ Authorization: `Bearer ${admin}` }),
+      headers: jsonHeaders({ Authorization: `Bearer ${maintainer}` }),
       body: JSON.stringify({ member_id: "ada" }),
     });
     expect(viewing.status).toBe(200);
