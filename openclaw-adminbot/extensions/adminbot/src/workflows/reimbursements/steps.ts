@@ -85,13 +85,10 @@ export const REIMBURSEMENT_STEPS: readonly ReimbursementStepDefinition[] = [
     intro:
       "DCS and MPI IS have different rules, and some contradict each other. Pick the one paying.",
     fields: [],
-    questions: [
-      {
-        flag: "grant_restricted",
-        question: "Is the grant restricted to certain spending categories?",
-      },
-    ],
-    rules: [{ rule: "R0.3", answer: "grant_category_open", gate: "grant_restricted" }],
+    // The grant-restriction question (R0.3) was dropped: claimants are not the ones who track
+    // whether a grant category is open, so it only ever got a guessed answer.
+    questions: [],
+    rules: [],
   },
   {
     id: "trip",
