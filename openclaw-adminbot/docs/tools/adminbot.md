@@ -1353,8 +1353,10 @@ already gates. The cost is that a wrong Member Type in the spreadsheet reaches t
 a second look -- fix the type, then delete the row before the department acts on it.
 Before adding a full member or major coauthor, ask whether they want their new CS mailbox forwarded
 to Gmail. If they do, put the destination in the optional **CS email forwarding to Gmail** member
-field. The row writer places that exact address under `gmail_forwarding_address`; otherwise the
-cell stays blank. The general contact and calendar addresses do not imply forwarding consent.
+field. The row writer places that exact address under `gmail_forwarding_address` and writes `yes`
+under `gmail_forwarding_requested`; without it, the cells are blank and `no` respectively. The
+general contact and calendar addresses do not imply forwarding consent. Proposed DCS usernames
+are limited to eight characters, including when a longer name or stale stored username is present.
 The department applies its forwarding workaround when creating the account. For an account that
 already exists, the account holder must contact Eugenia directly; editing this sheet alone does
 not apply the workaround retroactively.

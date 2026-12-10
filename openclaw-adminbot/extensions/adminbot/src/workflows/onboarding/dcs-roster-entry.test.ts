@@ -24,6 +24,7 @@ const HEADER = [
   "UTORid",
   "date_of_this_row_change",
   "gmail_forwarding_address",
+  "gmail_forwarding_requested",
 ];
 
 const member = (overrides: Partial<AdminBotLabMember> = {}): AdminBotLabMember =>
@@ -84,7 +85,7 @@ describe("what the row says", () => {
           member_type: "coauthor-major",
           role: "PhD Student",
           at_uoft: true,
-          dcs_username: " ALovelace ",
+          dcs_username: " ALovelac ",
           compute_access: ["UofT-AI-Slurm", "UofT-slack-only"],
         }),
         now,
@@ -92,9 +93,10 @@ describe("what the row says", () => {
     ).toEqual({
       full_name: "Ada Lovelace",
       adminbot_internal_id: "ada-lovelace",
-      dcs_username: "alovelace",
+      dcs_username: "alovelac",
       non_dcs_email: "ada@example.test",
       gmail_forwarding_address: "",
+      gmail_forwarding_requested: "no",
       career_stage: "grad student (at uoft)",
       at_uoft_or_not: "yes",
       permission: "UofT-CSlab-noDiskusage-justSlack, UofT-AI-Slurm",
@@ -135,9 +137,19 @@ describe("what the row says", () => {
   });
 
   it("offers username candidates only when none is stored", () => {
-    expect(dcsRosterUsernameCandidates(member())).toEqual(["ada", "lovelace", "alovelace"]);
+    expect(dcsRosterUsernameCandidates(member())).toEqual(["ada", "lovelace", "alovelac"]);
     expect(dcsRosterUsernameCandidates(member({ dcs_username: "ada" }))).toEqual([]);
     expect(dcsRosterUsernameCandidates(member({ name: "Ada" }))).toEqual([]);
+  });
+
+  it("replaces an overlong stored username with candidates that DCS accepts", () => {
+    const person = member({ name: "Teodora Stoyanova Kamova", dcs_username: "teodorastoyanova" });
+    const values = dcsRosterEntryValues(person, now);
+    expect(values.dcs_username).toBe("");
+    expect(dcsRosterUsernameCandidates(person)).toEqual(["teodora", "kamova", "tkamova"]);
+    expect(resolveDcsRosterUsername(values, dcsRosterUsernameCandidates(person), [])).toBe(
+      "teodora",
+    );
   });
 });
 
@@ -156,18 +168,26 @@ describe("laying the row out under the live header", () => {
       "UofT-CSlab-noDiskusage-justSlack",
       "",
       "2026-10-20",
+      "",
+      "no",
     ]);
   });
 
   it("writes a confirmed Gmail destination under its named column", () => {
-    const values = dcsRosterEntryValues(
+    const forwardingValues = dcsRosterEntryValues(
       member({ gmail_forwarding_address: " ada@gmail.com " }),
       new Date("2026-10-20T00:00:00Z"),
     );
-    expect(dcsRosterRowForHeader([HEADER], values).at(-1)).toBe("ada@gmail.com");
+    expect(dcsRosterRowForHeader([HEADER], forwardingValues).slice(-2)).toEqual([
+      "ada@gmail.com",
+      "yes",
+    ]);
     expect(
       dcsRosterEntryValues(member({ calendar_email: "ada@gmail.com" })).gmail_forwarding_address,
     ).toBe("");
+    expect(
+      dcsRosterEntryValues(member({ calendar_email: "ada@gmail.com" })).gmail_forwarding_requested,
+    ).toBe("no");
   });
 
   // The failure positional appends had: a column inserted on the sheet moves every later value.
