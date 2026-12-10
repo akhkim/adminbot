@@ -346,12 +346,29 @@ describe("a Lab Members tab save that makes somebody a major coauthor or a full 
       name: "Nova Newcomer",
       email: "nova@lab.test",
       member_type: "full",
-      dcs_username: "nnewcomer",
+      dcs_username: "nnewcom",
     });
 
     expect(dcsStep(steps)?.status).toBe("done");
-    expect(appended.map((row) => row[2])).toEqual(["nnewcomer"]);
+    expect(appended.map((row) => row[2])).toEqual(["nnewcom"]);
     expect(departmentUsernames).not.toHaveBeenCalled();
+  });
+
+  it("does not file an overlong stored account name", async () => {
+    const departmentUsernames = vi.fn(async (): Promise<string[]> => []);
+    const { baseUrl, mock, appended } = await startService({ dcsRows: [], departmentUsernames });
+    const token = await adminToken(mock, baseUrl);
+
+    const steps = await save(baseUrl, token, "nova-newcomer", {
+      name: "Nova Newcomer",
+      email: "nova@lab.test",
+      member_type: "full",
+      dcs_username: "novanewcomer",
+    });
+
+    expect(dcsStep(steps)?.status).toBe("done");
+    expect(appended.map((row) => row[2])).toEqual(["nova"]);
+    expect(departmentUsernames).toHaveBeenCalledOnce();
   });
 
   it("files a major coauthor's row again when they become a full member", async () => {

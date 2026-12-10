@@ -31,6 +31,7 @@ import {
   dcsCareerStage,
   DCS_DEFAULT_PERMISSION,
   dcsUsernameCandidates,
+  DCS_USERNAME_MAX_LENGTH,
   normalizeDcsUsername,
 } from "./dcs-roster-sheet.js";
 
@@ -80,6 +81,7 @@ export const DCS_ROSTER_ENTRY_COLUMNS = [
   "dcs_username",
   "non_dcs_email",
   "gmail_forwarding_address",
+  "gmail_forwarding_requested",
   "career_stage",
   "at_uoft_or_not",
   "permission",
@@ -129,7 +131,7 @@ function permissionCell(member: AdminBotLabMember): string {
  * `career_stage` is one of the sheet's four dropdown values, derived from the member's roles and
  * UofT affiliation (see `dcsCareerStage`), and blank when the record cannot back one. It used to
  * carry the Member Type (`full`, `coauthor-major`), which the sheet no longer accepts there.
- * `dcs_username` is the stored account name when there is one and blank otherwise -- the candidates
+ * `dcs_username` is the stored account name when it fits DCS's limit and blank otherwise -- candidates
  * travel separately, because which one is free can only be answered against the sheet at the
  * moment the row is written.
  */
@@ -138,12 +140,14 @@ export function dcsRosterEntryValues(
   now: Date = new Date(),
 ): DcsRosterEntryValues {
   const atUoft = member.at_uoft === undefined ? "" : member.at_uoft ? "yes" : "no";
+  const storedUsername = normalizeDcsUsername(member.dcs_username ?? "");
   return {
     full_name: member.name.trim(),
     adminbot_internal_id: member.id,
-    dcs_username: normalizeDcsUsername(member.dcs_username ?? ""),
+    dcs_username: storedUsername.length <= DCS_USERNAME_MAX_LENGTH ? storedUsername : "",
     non_dcs_email: nonDcsEmail(member),
     gmail_forwarding_address: member.gmail_forwarding_address?.trim() ?? "",
+    gmail_forwarding_requested: member.gmail_forwarding_address?.trim() ? "yes" : "no",
     career_stage: dcsCareerStage(member),
     at_uoft_or_not: atUoft,
     permission: permissionCell(member),
@@ -153,7 +157,10 @@ export function dcsRosterEntryValues(
 
 /** The account names to try, best first, when the member has none stored. */
 export function dcsRosterUsernameCandidates(member: AdminBotLabMember): string[] {
-  return member.dcs_username?.trim() ? [] : dcsUsernameCandidates(member.name);
+  return normalizeDcsUsername(member.dcs_username ?? "").length <= DCS_USERNAME_MAX_LENGTH &&
+    member.dcs_username?.trim()
+    ? []
+    : dcsUsernameCandidates(member.name);
 }
 
 function headerOf(rows: readonly (readonly string[])[]): string[] {
@@ -282,5 +289,9 @@ export function resolveDcsRosterUsername(
   candidates: readonly string[],
   taken: Iterable<string>,
 ): string {
-  return values.dcs_username || chooseDcsUsername(candidates, taken) || "";
+  return (
+    (values.dcs_username.length <= DCS_USERNAME_MAX_LENGTH ? values.dcs_username : "") ||
+    chooseDcsUsername(candidates, taken) ||
+    ""
+  );
 }

@@ -52,6 +52,7 @@ export const DCS_ROSTER_SHEET_COLUMNS = [
  * stored in `dcs_username`: see `dcsUsernameCandidates`.
  */
 export const DCS_USERNAME_DOMAIN = "cs.toronto.edu";
+export const DCS_USERNAME_MAX_LENGTH = 8;
 
 /** The full address a bare account name corresponds to. */
 export function dcsAddressOf(username: string): string {
@@ -136,12 +137,18 @@ export function dcsUsernameCandidates(name: string): string[] {
   if (!parts) {
     return [];
   }
-  const first = usernamePart(parts.firstName);
+  const first = usernamePart(parts.firstName.split(/\s+/u)[0] ?? "");
   const last = usernamePart(parts.lastName);
   if (!first || !last) {
     return [];
   }
-  return [...new Set([first, last, `${first.slice(0, 1)}${last}`])];
+  return [
+    ...new Set(
+      [first, last, `${first.slice(0, 1)}${last}`].map((candidate) =>
+        candidate.slice(0, DCS_USERNAME_MAX_LENGTH),
+      ),
+    ),
+  ];
 }
 
 /**
@@ -161,7 +168,12 @@ export function chooseDcsUsername(
   taken: Iterable<string>,
 ): string | undefined {
   const used = new Set([...taken].map(normalizeDcsUsername).filter(Boolean));
-  return candidates.find((candidate) => !used.has(normalizeDcsUsername(candidate)));
+  return candidates.find(
+    (candidate) =>
+      candidate.length > 0 &&
+      candidate.length <= DCS_USERNAME_MAX_LENGTH &&
+      !used.has(normalizeDcsUsername(candidate)),
+  );
 }
 
 /**

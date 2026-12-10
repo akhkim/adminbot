@@ -76,6 +76,15 @@ describe("dcsUsernameCandidates", () => {
     expect(dcsUsernameCandidates("Andrew Kim")).toEqual(["andrew", "kim", "akim"]);
   });
 
+  it("keeps every proposed account name within DCS's eight-character limit", () => {
+    expect(dcsUsernameCandidates("Alexandria Montgomery")).toEqual([
+      "alexandr",
+      "montgome",
+      "amontgom",
+    ]);
+    expect(chooseDcsUsername(["alexandria", "alexandr"], [])).toBe("alexandr");
+  });
+
   // Bare account names, not addresses: dcs_username is the unix account the sysadmin's roster is
   // keyed on, and the rows already on the sheet are bare. The address is the mail's business.
   it("gives bare account names, never addresses", () => {
