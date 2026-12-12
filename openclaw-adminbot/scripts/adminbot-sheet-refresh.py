@@ -24,6 +24,23 @@ acceptances = importlib.util.module_from_spec(acceptance_spec)
 acceptance_spec.loader.exec_module(acceptances)
 ACCEPTANCE_SHEET_ID = 1274660812
 PROTECTION_NOTE = 'Written by AdminBot every 6 hours; edits here are overwritten'
+MAX_DATABASE_AGE = datetime.timedelta(hours=24)
+
+
+class StaleDatabaseError(RuntimeError):
+    pass
+
+
+def require_fresh_database(database, now):
+    """Refuse to publish a snapshot from a database no longer receiving writes."""
+    path = Path(database)
+    latest = path.stat().st_mtime
+    wal = Path(str(path) + '-wal')
+    if wal.exists():
+        latest = max(latest, wal.stat().st_mtime)
+    modified = datetime.datetime.fromtimestamp(latest, datetime.timezone.utc)
+    if modified > now + datetime.timedelta(minutes=5) or now - modified > MAX_DATABASE_AGE:
+        raise StaleDatabaseError('AdminBot database is stale or has a future modification time')
 
 URGENCY_COLOURS = {'⛔': {'red': .96, 'green': .73, 'blue': .73}, '🔴': {'red': .99, 'green': .87, 'blue': .87}, '🟠': {'red': 1, 'green': .92, 'blue': .82},
                    '🟡': {'red': 1, 'green': .97, 'blue': .80}, '🟢': {'red': .89, 'green': .96, 'blue': .89}}
@@ -538,6 +555,7 @@ def main():
     parser.add_argument('--status', required=True)
     args = parser.parse_args()
     os.umask(0o077)
+    require_fresh_database(args.database, datetime.datetime.now(datetime.timezone.utc))
     config = json.loads(Path(args.config).read_text())
     env = os.environ.copy()
     # Only Google identity/keyring variables reach the child, not other service secrets.

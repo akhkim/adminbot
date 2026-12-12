@@ -3,8 +3,10 @@
 import datetime
 import importlib.util
 import json
+import os
 from collections import defaultdict
 import sqlite3
+import tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -191,6 +193,30 @@ print('PASS: direct database roster, all approved columns, explicit-ID aggregate
 refresh_spec = importlib.util.spec_from_file_location('refresh', Path(__file__).with_name('adminbot-sheet-refresh.py'))
 refresh = importlib.util.module_from_spec(refresh_spec)
 refresh_spec.loader.exec_module(refresh)
+with tempfile.TemporaryDirectory() as tmp:
+    db = Path(tmp) / 'adminbot.sqlite'
+    db.touch()
+    now = datetime.datetime(2026, 12, 12, tzinfo=datetime.timezone.utc)
+    os.utime(db, (now.timestamp(), now.timestamp()))
+    refresh.require_fresh_database(db, now)
+    old = (now - datetime.timedelta(days=15)).timestamp()
+    os.utime(db, (old, old))
+    try:
+        refresh.require_fresh_database(db, now)
+        raise AssertionError('stale database accepted for sheet publication')
+    except refresh.StaleDatabaseError:
+        pass
+    wal = Path(str(db) + '-wal')
+    wal.touch()
+    os.utime(wal, (now.timestamp(), now.timestamp()))
+    refresh.require_fresh_database(db, now)
+    os.utime(wal, (old, old))
+    try:
+        refresh.require_fresh_database(db, now)
+        raise AssertionError('stale WAL accepted for sheet publication')
+    except refresh.StaleDatabaseError:
+        pass
+print('PASS: stale database export stops before any Google write')
 # The shared PeopleList drops the 1:1 folders (2026-12-04); only the private workbook gets every column.
 full = direct
 direct = refresh.shared_batch(full)
