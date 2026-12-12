@@ -2182,6 +2182,10 @@ export type AdminBotSettingsInput = {
   venue_sources?: AdminBotVenueSource[];
   /** See AdminBotSettings.engagement_policy. `{}` goes back to the shipped defaults. */
   engagement_policy?: AdminBotEngagementPolicyOverrides;
+  /** See AdminBotSettings.activeness_enabled. */
+  activeness_enabled?: boolean;
+  /** See AdminBotSettings.activeness_exempt_member_ids. `[]` clears the list. */
+  activeness_exempt_member_ids?: string[];
 };
 
 /** One member's practice-mode switch. */
@@ -2299,6 +2303,18 @@ export type AdminBotSettings = {
    * a default that improves in a later release reaches every group nobody has customized.
    */
   engagement_policy?: AdminBotEngagementPolicyOverrides;
+  /**
+   * The lab-wide switch for the activeness sweep (workflows/members/activeness.ts). The sweep acts
+   * live only when this is `true` AND the cron job has ADMINBOT_ACTIVENESS_ENFORCE=1; absent or
+   * `false` leaves it a preview, so a settings row that predates the field cannot turn it on.
+   */
+  activeness_enabled?: boolean;
+  /**
+   * Members the activeness sweep never warns or pauses, by member id. Beats every other rule: an
+   * exempt member who is already paused is let back in on the next run. Admins are exempt by
+   * privilege already, but may be listed too (so removing admin rights later does not expose them).
+   */
+  activeness_exempt_member_ids?: string[];
   updated_at: string;
 };
 

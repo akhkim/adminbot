@@ -11377,6 +11377,8 @@ export interface components {
       engagement_policy?: {
         [key: string]: unknown;
       };
+      activeness_enabled?: boolean;
+      activeness_exempt_member_ids?: string[];
       updated_at: string;
     } & {
       [key: string]: unknown;
@@ -11424,6 +11426,8 @@ export interface components {
       engagement_policy?: {
         [key: string]: unknown;
       };
+      activeness_enabled?: boolean;
+      activeness_exempt_member_ids?: string[];
     } & {
       [key: string]: unknown;
     };
@@ -32983,6 +32987,8 @@ export interface operations {
           engagement_policy?: {
             [key: string]: unknown;
           };
+          activeness_enabled?: boolean;
+          activeness_exempt_member_ids?: string[];
         } & {
           [key: string]: unknown;
         };

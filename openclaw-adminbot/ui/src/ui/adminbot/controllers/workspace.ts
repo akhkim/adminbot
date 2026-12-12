@@ -22,6 +22,8 @@ export type AdminBotSettingsSaveInput = {
   applicant_sheet_id?: string;
   applicant_last_reviewed_at?: string;
   venue_sources?: AdminBotVenueSource[];
+  activeness_enabled?: boolean;
+  activeness_exempt_member_ids?: string[];
 };
 
 export async function saveAdminBotSettings(

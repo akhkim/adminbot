@@ -35561,6 +35561,15 @@
                   "engagement_policy": {
                     "type": "object",
                     "additionalProperties": true
+                  },
+                  "activeness_enabled": {
+                    "type": "boolean"
+                  },
+                  "activeness_exempt_member_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 },
                 "additionalProperties": true
@@ -54524,6 +54533,15 @@
             "type": "object",
             "additionalProperties": true
           },
+          "activeness_enabled": {
+            "type": "boolean"
+          },
+          "activeness_exempt_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "updated_at": {
             "type": "string"
           }
@@ -54665,6 +54683,15 @@
           "engagement_policy": {
             "type": "object",
             "additionalProperties": true
+          },
+          "activeness_enabled": {
+            "type": "boolean"
+          },
+          "activeness_exempt_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": true

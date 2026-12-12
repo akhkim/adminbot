@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Daily activeness sweep. Preview only until ADMINBOT_ACTIVENESS_ENFORCE=1 is set: review the
-# preview first (`adminbot call post-members-activeness-run`), then turn it on.
+# preview first (`adminbot call post-members-activeness-run`), then turn it on. Acting live also
+# needs the lab setting `activeness_enabled` (Admin > Settings); either one off keeps it a preview.
 set -euo pipefail
 
 # shellcheck source=scripts/lib/adminbot-cron-env.sh
