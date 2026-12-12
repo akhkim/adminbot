@@ -217,6 +217,10 @@ describe("evaluateClaim", () => {
     expect(evaluateClaimStep(mpi, "claimant", CONTEXT).items.map((item) => item.key)).not.toContain(
       "field:claimant_route",
     );
+    const remedy = claimant.items[0]!.remedy ?? "";
+    expect(remedy).toContain("University of Toronto payroll");
+    expect(remedy).toContain("cs.toronto");
+    expect(remedy).toContain("lab admin");
   });
 
   it("checks the wire form only when the member wants a wire (R-DCS.14, a warning)", () => {

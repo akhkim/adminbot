@@ -18,6 +18,7 @@ import {
   type AdminBotReimbursementFunder,
 } from "../../../../../extensions/adminbot/src/contracts/reimbursement-rules.js";
 import {
+  CLAIMANT_ROUTE_HINT,
   REIMBURSEMENT_STEP_IDS,
   type ReimbursementAnswerFlag,
   type ReimbursementClaim,
@@ -1010,7 +1011,12 @@ export class ReimbursementStepsView extends LitElement {
 
   private renderRoute(claim: ReimbursementClaim) {
     return html`<div class="question">
-      <span>Are you paid through UofT payroll (an internal claimant)?</span>
+      <span
+        >Does the university hire you (are you paid through University of Toronto payroll, as a
+        master's, PhD or undergraduate student, RA, postdoc or staff member)? If so you are an
+        internal claimant; everyone else is external.</span
+      >
+      <span class="muted" data-testid="reimbursement-route-hint">${CLAIMANT_ROUTE_HINT}</span>
       <span class="segmented" role="group" aria-label="Internal or external claimant">
         ${(
           [
@@ -1442,7 +1448,7 @@ export class ReimbursementStepsView extends LitElement {
     return html`<div data-testid="reimbursement-concur">
       <h3>File it in Concur</h3>
       <p class="muted">
-        You are paid through UofT payroll, so this claim goes through Concur, not by email.
+        The university hires you (UofT payroll), so this claim goes through Concur, not by email.
       </p>
       <ol class="plain">
         ${CONCUR_STEPS.map((line) => html`<li>${line}</li>`)}

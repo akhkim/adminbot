@@ -17,6 +17,8 @@ import {
   type AdminBotReimbursementRule,
 } from "../../contracts/reimbursement-rules.js";
 import {
+  CLAIMANT_ROUTE_HINT,
+  CLAIMANT_ROUTE_RULE,
   REIMBURSEMENT_CLAIM_FIELDS,
   REIMBURSEMENT_STEP_IDS,
   isReimbursementExpenseCategory,
@@ -649,12 +651,11 @@ export function evaluateClaim(
           title: "Internal or external claimant",
           detail:
             claim.claimant_route === "internal"
-              ? "Internal (UofT payroll): you file this claim in Concur yourself."
+              ? "Internal (the university hires you, on UofT payroll): you file this claim in Concur yourself."
               : claim.claimant_route === "external"
                 ? "External: AdminBot prepares the email to the finance office."
                 : "Not answered yet.",
-          remedy:
-            "Internal means you are paid through UofT payroll; everyone else is external. Ask the lab admin if unsure.",
+          remedy: `${CLAIMANT_ROUTE_RULE} ${CLAIMANT_ROUTE_HINT}`,
           field: "claimant_route",
           justifiable: false,
           passes: claim.claimant_route !== undefined,
