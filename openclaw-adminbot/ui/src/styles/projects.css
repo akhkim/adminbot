@@ -63,8 +63,8 @@
 
 /* ---- sidebar ---- */
 
-.projects-nav-disclosure > summary {
-  margin-left: 38px;
+.projects-nav__toggle > .nav-item {
+  flex: 1;
 }
 
 .projects-nav {
@@ -98,9 +98,10 @@
 }
 
 .projects-nav__toggle {
-  justify-self: start;
-  margin: 2px 8px;
-  padding: 0;
+  display: flex;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px 0 0;
   border: 0;
   background: none;
   color: var(--muted);
@@ -110,7 +111,6 @@
 
 .projects-nav__toggle:hover {
   color: var(--text-strong);
-  text-decoration: underline;
 }
 
 /* ---- card list ---- */

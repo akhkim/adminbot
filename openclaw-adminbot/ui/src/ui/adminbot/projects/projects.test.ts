@@ -1,5 +1,6 @@
 import { render } from "lit";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderTab } from "../../app-render.helpers.ts";
 import { toggleHiddenPaper } from "../hidden-papers.ts";
 import {
   openLanes,
@@ -94,8 +95,32 @@ describe("sidebar project list", () => {
     } as unknown as ProjectsNavState;
   }
 
+  function renderNav(host: ProjectsNavState) {
+    return renderProjectsNav(host, renderTab(host, "myWork"));
+  }
+
+  it("uses the label to navigate and the disclosure arrow to expand papers", () => {
+    const host = state({ setTab: vi.fn() });
+    render(renderNav(host), container);
+    const disclosure = container.querySelector("details")!;
+    const link = disclosure.querySelector<HTMLAnchorElement>("summary a")!;
+    expect(link.textContent).toContain("My Projects & Papers");
+    link.click();
+    expect(host.setTab).toHaveBeenCalledWith("myWork");
+    expect(disclosure.open).toBe(false);
+    container.querySelector("summary")!.click();
+    expect(disclosure.open).toBe(true);
+    expect(host.setTab).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([null, []])("keeps the page link when there are no loaded papers (%j)", (projects) => {
+    render(renderNav(state({ myProjects: projects })), container);
+    expect(container.querySelector('a[href="/my-work"]')).not.toBeNull();
+    expect(container.querySelector("details")).toBeNull();
+  });
+
   it("lists each project with a legend on every dot, and a ring where nothing can start yet", () => {
-    render(renderProjectsNav(state()), container);
+    render(renderNav(state()), container);
     const row = container.querySelector('[data-testid="projects-nav-p1"]');
     expect(row?.textContent).toContain("Synthetic Paper");
     const dots = [...(row?.querySelectorAll(".lane-dot") ?? [])];
@@ -112,20 +137,20 @@ describe("sidebar project list", () => {
 
   it("keeps the paper disclosure open across list updates", () => {
     const host = state();
-    render(renderProjectsNav(host), container);
+    render(renderNav(host), container);
     const disclosure = container.querySelector("details")!;
     expect(disclosure.open).toBe(false);
     container.querySelector("summary")!.click();
     expect(disclosure.open).toBe(true);
     host.myProjects = [...(host.myProjects ?? [])];
-    render(renderProjectsNav(host), container);
+    render(renderNav(host), container);
     expect(container.querySelector("details")).toBe(disclosure);
     expect(disclosure.open).toBe(true);
   });
 
   it("leaves out a paper hidden on My Work, and has no hiding control of its own", () => {
     toggleHiddenPaper("viewer", "p1");
-    render(renderProjectsNav(state()), container);
+    render(renderNav(state()), container);
     expect(container.querySelector('[data-testid="projects-nav-p1"]')).toBeNull();
     expect(container.querySelector('[data-testid="projects-nav-p2"]')).not.toBeNull();
     expect(container.querySelector('input[type="checkbox"]')).toBeNull();
@@ -157,7 +182,7 @@ describe("sidebar project list", () => {
       summary({ paper_id: "older", title: "Older", started_on: "2026-09-30" }),
     ];
     const originalOrder = projects.map((p) => p.paper_id);
-    render(renderProjectsNav(state({ myProjects: projects })), container);
+    render(renderNav(state({ myProjects: projects })), container);
     const labels = container.querySelectorAll(".projects-nav__name");
     expect([...labels].map((el) => el.textContent?.trim())).toEqual([
       "Newest",
