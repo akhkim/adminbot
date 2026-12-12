@@ -23,6 +23,7 @@ import { createGogMailThreadReader } from "../src/connectors/gmail-threads.js";
 import {
   createGogCalendarMembershipReader,
   createGogCalendarAccessReader,
+  createGogCheckinCalendarReader,
   createGogDriveProbe,
   readDriveFileBase64,
   createGogAdminBotExecutor,
@@ -979,6 +980,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // the form can explain rather than a silent pass.
     readCalendarMembership: createGogCalendarMembershipReader(),
     readCalendarAccess: createGogCalendarAccessReader(),
+    readCheckinCalendar: createGogCheckinCalendarReader(),
     readActiveChannels: createActiveChannelReader(),
     readSlackDirectory: createSlackUserDirectoryReader(),
     readMailThreads: createGogMailThreadReader(),
@@ -1004,6 +1006,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // Under the views' one-minute freshness, so a viewer is always handed a kept view.
     sheetViewWarmIntervalMs: 50 * 1000,
     cvSweepCheckIntervalMs: 60 * 60 * 1000,
+    checkinCalendarIntervalMs: 60 * 60 * 1000,
     locationSheetSyncIntervalMs: 60 * 60 * 1000,
     deviceTokenIssuer: createDeviceTokenIssuer(deps),
     devicePairingApprover: createDevicePairingApprover(deps),

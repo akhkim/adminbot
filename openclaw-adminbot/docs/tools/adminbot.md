@@ -2059,7 +2059,7 @@ and to admins in the Members table.
 Behind a reverse proxy (the Aurora Cloudflare tunnel, Render, Fly, etc.) the
 caller's real IP only reaches AdminBot in a header, since the proxy terminates
 the actual connection -- set `ADMINBOT_TRUST_PROXY=1` in that environment
-(Aurora deploys append it when it is missing) so `remoteIp()` reads it,
+(Aurora deploys and the AWS `render-env.sh` append it when it is missing) so `remoteIp()` reads it,
 otherwise every login resolves to the proxy's own (private, unroutable)
 address and nothing ever gets recorded. With it set, `remoteIp()` takes
 `CF-Connecting-IP` when present, which Cloudflare writes and overwrites, and
@@ -2068,6 +2068,14 @@ proxy appended. It never takes the left-most entry, which the client wrote. Leav
 for any deployment where the app might be reached directly: trusting the
 header there would let a caller spoof both this and IP-based rate limiting by
 hand-writing it.
+
+The public meeting check-in page (`/m/<id>`) limits by the same address: 60
+check-ins and 600 name lookups per 10 minutes. People on one campus network
+usually share one public address, so the limit has to fit a whole meeting
+arriving at once. If a larger meeting is turned away with "Too many check-ins
+from this network", raise `POSTS_PER_WINDOW` in
+`extensions/adminbot/src/api/server.meeting-checkin.ts`. Without
+`ADMINBOT_TRUST_PROXY=1` behind a tunnel, every visitor shares that one limit.
 
 Names are gated on read, not the map itself: the brainstorming doc describes
 this as a public website function, and publishing 144 people's names and
@@ -2603,6 +2611,82 @@ through the existing gog credentials. Event updates remain silent (`sendUpdates=
 The endpoint is restricted to service tokens/admins and accepts no calendar or recipient
 overrides. ACL deletion uses Google's deletion endpoint,
 which has no notification parameter. This does not repair invitations removed by older runs.
+
+### Meeting check-in links that follow the lab calendar
+
+Every hour, and one minute after a start, the host reads the shared lab calendar
+(`ADMINBOT_LAB_CALENDAR_ID`) and makes the check-in links agree with it. An admin does not
+create, copy or sync anything. `POST /meeting-checkins/sync` runs the same pass at once.
+
+A meeting is followed when it repeats weekly or every two weeks at a set time, the lab
+calendar organizes it, it is not private, and its invite names one Zoom room. A new series
+gets a link. A changed day, time or room, "this and following" edits, moved weeks and
+cancelled weeks change the link, which keeps its address for good. One-off events, all-day
+events and anybody's personal calendar are not read into links.
+
+Anything unclear is listed under Meetings, "Check-in links and attendance", and left as it
+was: two new series with one title, two Zoom rooms in one invite, a repeat rule a link cannot
+express, or an invite another calendar organizes. The link carries the calendar's title, never
+a recording's. A link an admin made earlier is taken over only when it has that title, or the
+same Zoom room at the same day and time. A series with an end
+date stops taking check-ins after its last meeting, and starts again if the calendar extends it. A
+series deleted from the calendar is listed, and its link keeps its last schedule until an admin
+changes that by hand. While a link follows the calendar, its schedule and Zoom room
+are changed on the calendar; AdminBot refuses the edit (409) rather than undoing it an hour later.
+
+**Calendar invites are off until switched on.** `ADMINBOT_MEETING_CHECKIN_INVITES` is
+
+- unset or `off`: no invite is ever changed;
+- a comma list of calendar series ids: only those, which is how to try one test meeting;
+- `all`: every followed meeting, including ones added later.
+
+`ADMINBOT_PUBLIC_URL` must also be a plain https address. Before the first write of a pass the
+host opens a check-in link as a signed-out guest. Unless AdminBot's own check-in page answers
+(not a login redirect, a 404 or another page), nothing is written and the next pass tries again.
+
+A switched-on invite gets three lines at the top of its description: the check-in link, and
+the original Zoom link to use if check-in does not work. The rest of the description, the
+location, the guests and their replies are not sent, so they cannot be changed. Google is
+asked for no emails (`sendUpdates=none`). A second pass finds the lines in place and writes
+nothing. Each write is a T3 `calendar.set_checkin_note` action, approved by
+`system:meeting-checkin-calendar-policy` with the hash of the exact description it was planned
+against. The executor reads the invite again first, refuses if anybody edited it since the plan,
+and reads it back afterward. An edit saved in the moment between that read and the write can
+still be lost, because the calendar connector cannot make a write conditional. A write Google
+refuses is tried again once an hour and audited each time. At execution the service also refuses another calendar, a series
+that is not switched on, and any address other than that series' own link.
+
+To undo it, set the variable to `off`, then delete the three lines from the invite. Switching
+off alone stops new writes but does not edit invites again. Anyone who can see the invite can
+open the link. It is not an access control, and a browser-reported location is not proof of
+presence.
+
+### Signing in from a meeting check-in page
+
+The portal and the check-in page can be on different sites, so the page cannot see a portal
+sign-in by itself. "Sign in to AdminBot" goes to the portal and comes back to the meeting:
+
+- A member who is already signed in to the portal comes straight back, with no password.
+- Anyone else signs in there first, then returns to the same meeting.
+- After that, every check-in page on that device shows "Welcome back" and one button, until the
+  portal session ends or the member signs out.
+
+`GET /m/<id>?signin=1` sets a state cookie and opens the portal. The portal asks
+`POST /auth/checkin-code` for a code with the member's own session. Service tokens, API tokens and
+"view as" sessions are refused. The code works once, for 60 seconds, for that meeting, and only in
+the browser holding the cookie. The session cookie it sets is HttpOnly and is accepted only on
+`/m/` pages. `ADMINBOT_CONTROL_UI_URL` must be the portal's address. Behind a proxy,
+`ADMINBOT_TRUST_PROXY=1` is required, or signed-in check-ins are refused as coming from another site.
+
+Only the sign-in credits a member. A typed name or email is never looked up in the member store: it
+is kept as a guest row for an admin to map, whoever it names, and the page answers it exactly as it
+answers a stranger's, inside the check-in window or outside it. So a forwarded link cannot be used
+to ask whether somebody is in the lab. Guest rows are capped at 300 a day per link; signed-in
+members are recorded past that cap.
+
+Sharing a location is optional. The page asks when the person presses the button, and after 8
+seconds checks them in without it. A refusal or a failure does not stop the check-in. Admins see
+the reported coordinates and accuracy, which do not prove that anybody was there.
 
 ### Member chat permissions
 

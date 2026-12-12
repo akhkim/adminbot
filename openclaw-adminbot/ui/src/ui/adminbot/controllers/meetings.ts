@@ -12,6 +12,16 @@
 import {
   createMeeting,
   fetchMeeting,
+  createAllMeetingCheckinLinks,
+  fetchMeetingCheckinAttendance,
+  fetchMeetingCheckinSeries,
+  fetchMeetingCheckins,
+  clearMeetingCheckinException,
+  deleteMeetingCheckin,
+  mapMeetingCheckin,
+  saveMeetingCheckinLink,
+  setMeetingCheckinException,
+  syncMeetingCheckins,
   fetchMeetingAttendanceNudges,
   fetchMeetings,
   fetchMeetingSeries,
@@ -19,6 +29,10 @@ import {
   saveMeetingAttendance,
   sendMeetingAttendanceNudges,
   type MeetingAttendee,
+  type MeetingCheckinBoard,
+  type MeetingCheckinEntries,
+  type MeetingCheckinExceptionInput,
+  type MeetingCheckinLinkInput,
   type MeetingRecord,
   type MeetingRosters,
   type MeetingSeriesPages,
@@ -407,4 +421,294 @@ export async function sendAdminBotMeetingNudges(host: AdminBotHost): Promise<voi
     return;
   }
   await loadAdminBotMeetingNudges(host);
+}
+
+// ---------------------------------------------------------------------------
+// Check-in links (admin)
+//
+// One link per series. Read when an admin opens the series, and replaced from each write's reply,
+// so the list of who checked in is never older than the last thing the admin did.
+// ---------------------------------------------------------------------------
+
+function setCheckins(
+  host: AdminBotHost,
+  topic: string,
+  entry: MeetingCheckinEntries[string] | undefined,
+): void {
+  const { [topic]: _previous, ...rest } = host.adminBotMeetingCheckins ?? {};
+  host.adminBotMeetingCheckins = entry ? { ...rest, [topic]: entry } : rest;
+  host.requestUpdate?.();
+}
+
+/** Read a series' check-in link and its latest meeting day's check-ins. */
+export async function loadAdminBotMeetingCheckins(
+  host: AdminBotHost,
+  topic: string,
+): Promise<void> {
+  const stored = loadStoredMemberSession();
+  if (!stored || host.adminBotMeetingCheckins?.[topic]?.loading) {
+    return;
+  }
+  const held = host.adminBotMeetingCheckins?.[topic];
+  const pending = { ...held, loading: true };
+  setCheckins(host, topic, pending);
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await fetchMeetingCheckins(topic, stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken) || host.adminBotMeetingCheckins?.[topic] !== pending) {
+    return;
+  }
+  setCheckins(
+    host,
+    topic,
+    result.ok
+      ? { overview: result.value }
+      : { ...held, error: failureText(result, "Could not load check-ins.", baseUrl) },
+  );
+}
+
+/** Create or change a series' link, then re-read the series so the page shows the saved link. */
+export async function saveAdminBotMeetingCheckinLink(
+  host: AdminBotHost,
+  input: MeetingCheckinLinkInput,
+): Promise<boolean> {
+  const stored = loadStoredMemberSession();
+  if (!stored) {
+    return false;
+  }
+  const held = host.adminBotMeetingCheckins?.[input.topic];
+  setCheckins(host, input.topic, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await saveMeetingCheckinLink(input, stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return false;
+  }
+  if (!result.ok) {
+    setCheckins(host, input.topic, {
+      ...held,
+      error: failureText(result, "Could not save the check-in link.", baseUrl),
+    });
+    return false;
+  }
+  setCheckins(host, input.topic, {
+    overview: {
+      checkins: [],
+      unmatched: [],
+      occurrence_date: null,
+      ...held?.overview,
+      link: result.value,
+    },
+  });
+  await loadAdminBotMeetingCheckins(host, input.topic);
+  return true;
+}
+
+/** Say which member an unmatched name was; the reply is the day's refreshed list. */
+export async function mapAdminBotMeetingCheckin(
+  host: AdminBotHost,
+  topic: string,
+  checkinId: string,
+  memberId: string,
+): Promise<void> {
+  if (memberId) {
+    await changeCheckin(host, topic, "Could not map that name.", (token, baseUrl) =>
+      mapMeetingCheckin(checkinId, memberId, token, baseUrl),
+    );
+  }
+}
+
+/** Remove a junk or mistaken check-in; the reply is the day's refreshed list. */
+export async function deleteAdminBotMeetingCheckin(
+  host: AdminBotHost,
+  topic: string,
+  checkinId: string,
+): Promise<void> {
+  await changeCheckin(host, topic, "Could not remove that check-in.", (token, baseUrl) =>
+    deleteMeetingCheckin(checkinId, token, baseUrl),
+  );
+}
+
+async function changeCheckin(
+  host: AdminBotHost,
+  topic: string,
+  fallback: string,
+  call: (sessionToken: string, baseUrl: string) => ReturnType<typeof mapMeetingCheckin>,
+): Promise<void> {
+  const stored = loadStoredMemberSession();
+  if (!stored) {
+    return;
+  }
+  const held = host.adminBotMeetingCheckins?.[topic];
+  setCheckins(host, topic, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await call(stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return;
+  }
+  setCheckins(
+    host,
+    topic,
+    result.ok
+      ? { overview: result.value }
+      : { ...held, error: failureText(result, fallback, baseUrl) },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Every series at once (admin): which have a link, drafts for the rest, and attendance
+//
+// Read when the panel is first opened, not with the tab: it reads every series' check-ins, and
+// most visits to Meetings are somebody catching up on a recording.
+// ---------------------------------------------------------------------------
+
+/** How far back the attendance summary looks. */
+export const CHECKIN_ATTENDANCE_WEEKS = 8;
+
+function setBoard(host: AdminBotHost, board: MeetingCheckinBoard): void {
+  host.adminBotMeetingCheckinBoard = board;
+  host.requestUpdate?.();
+}
+
+/** Read every series' link state and the attendance summary, side by side. */
+export async function loadAdminBotMeetingCheckinBoard(host: AdminBotHost): Promise<void> {
+  const stored = loadStoredMemberSession();
+  if (!stored || host.adminBotMeetingCheckinBoard?.loading) {
+    return;
+  }
+  const held = host.adminBotMeetingCheckinBoard;
+  const pending = { ...held, loading: true, error: undefined };
+  setBoard(host, pending);
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const [series, attendance] = await Promise.all([
+    fetchMeetingCheckinSeries(stored.sessionToken, baseUrl),
+    fetchMeetingCheckinAttendance(CHECKIN_ATTENDANCE_WEEKS, stored.sessionToken, baseUrl),
+  ]);
+  if (!sameSession(stored.sessionToken) || host.adminBotMeetingCheckinBoard !== pending) {
+    return;
+  }
+  const failed = !series.ok ? series : !attendance.ok ? attendance : undefined;
+  setBoard(host, {
+    ...held,
+    series: series.ok ? series.value.series : held?.series,
+    calendar: series.ok ? series.value.calendar : held?.calendar,
+    attendance: attendance.ok ? attendance.value : held?.attendance,
+    error: failed ? failureText(failed, "Could not load check-in links.", baseUrl) : undefined,
+  });
+}
+
+/**
+ * Create a link for every series that has none, then re-read the board and drop each series'
+ * cached overview, so an opened series shows its new link.
+ */
+export async function createAllAdminBotMeetingCheckinLinks(host: AdminBotHost): Promise<void> {
+  const stored = loadStoredMemberSession();
+  const held = host.adminBotMeetingCheckinBoard;
+  if (!stored || held?.busy) {
+    return;
+  }
+  setBoard(host, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await createAllMeetingCheckinLinks(stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return;
+  }
+  if (!result.ok) {
+    setBoard(host, {
+      ...held,
+      error: failureText(result, "Could not create the check-in links.", baseUrl),
+    });
+    return;
+  }
+  host.adminBotMeetingCheckins = {};
+  setBoard(host, { ...held, lastCreate: result.value });
+  await loadAdminBotMeetingCheckinBoard(host);
+}
+
+/**
+ * Move or cancel one meeting, or put it back (`input.kind` absent). The reply is the series'
+ * refreshed overview; a calendar flag about that meeting is dropped from the board, since the admin
+ * has now answered it.
+ */
+export async function setAdminBotMeetingCheckinException(
+  host: AdminBotHost,
+  topic: string,
+  occurrenceDate: string,
+  input?: Omit<MeetingCheckinExceptionInput, "topic" | "occurrence_date">,
+): Promise<boolean> {
+  const stored = loadStoredMemberSession();
+  const held = host.adminBotMeetingCheckins?.[topic];
+  if (!stored || held?.busy) {
+    return false;
+  }
+  setCheckins(host, topic, { ...held, busy: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = input
+    ? await setMeetingCheckinException(
+        { ...input, topic, occurrence_date: occurrenceDate },
+        stored.sessionToken,
+        baseUrl,
+      )
+    : await clearMeetingCheckinException(topic, occurrenceDate, stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return false;
+  }
+  if (!result.ok) {
+    setCheckins(host, topic, {
+      ...held,
+      error: failureText(result, "Could not change that meeting.", baseUrl),
+    });
+    return false;
+  }
+  setCheckins(host, topic, { overview: result.value });
+  const board = host.adminBotMeetingCheckinBoard;
+  if (board?.sync) {
+    setBoard(host, {
+      ...board,
+      sync: {
+        ...board.sync,
+        flags: board.sync.flags.filter(
+          (flag) => flag.topic !== topic || flag.occurrence_date !== occurrenceDate,
+        ),
+      },
+    });
+  }
+  return true;
+}
+
+/**
+ * Read the lab calendar against every link: moves it can trust are applied, the rest come back
+ * as flags for the board.
+ */
+export async function syncAdminBotMeetingCheckins(host: AdminBotHost): Promise<void> {
+  const stored = loadStoredMemberSession();
+  const held = host.adminBotMeetingCheckinBoard;
+  if (!stored || held?.syncing) {
+    return;
+  }
+  setBoard(host, { ...held, syncing: true, error: undefined });
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  const result = await syncMeetingCheckins(stored.sessionToken, baseUrl);
+  if (!sameSession(stored.sessionToken)) {
+    return;
+  }
+  const latest = host.adminBotMeetingCheckinBoard;
+  if (!result.ok) {
+    setBoard(host, {
+      ...latest,
+      syncing: false,
+      error: failureText(result, "Could not check the lab calendar.", baseUrl),
+    });
+    return;
+  }
+  setBoard(host, { ...latest, syncing: false, sync: result.value });
+  if (result.value.followed) {
+    // The check may have made or changed links, which the rows above it show.
+    await loadAdminBotMeetingCheckinBoard(host);
+  }
+  // Series already shown re-read their upcoming meetings; the rest read when opened.
+  const moved = new Set(result.value.applied.map((entry) => entry.topic));
+  await Promise.all(
+    [...moved]
+      .filter((topic) => host.adminBotMeetingCheckins?.[topic])
+      .map((topic) => loadAdminBotMeetingCheckins(host, topic)),
+  );
 }

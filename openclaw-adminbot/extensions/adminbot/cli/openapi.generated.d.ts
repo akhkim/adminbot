@@ -172,6 +172,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/auth/checkin-code": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /auth/checkin-code */
+    post: operations["post-auth-checkin-code"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/auth/claim": {
     parameters: {
       query?: never;
@@ -2659,6 +2676,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/m/{m_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /m/{m_id} */
+    get: operations["get-m-by-m-id"];
+    put?: never;
+    /** POST /m/{m_id} */
+    post: operations["post-m-by-m-id"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/m/{m_id}/names": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /m/{m_id}/names */
+    get: operations["get-m-by-m-id-names"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me/practice": {
     parameters: {
       query?: never;
@@ -2671,6 +2723,160 @@ export interface paths {
     /** PUT /me/practice */
     put: operations["put-me-practice"];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /meeting-checkins */
+    get: operations["get-meeting-checkins"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/{meeting_checkins_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** DELETE /meeting-checkins/{meeting_checkins_id} */
+    delete: operations["delete-meeting-checkins-by-meeting-checkins-id"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/{meeting_checkins_id}/member": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /meeting-checkins/{meeting_checkins_id}/member */
+    put: operations["put-meeting-checkins-by-meeting-checkins-id-member"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/attendance": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /meeting-checkins/attendance */
+    get: operations["get-meeting-checkins-attendance"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/exceptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** PUT /meeting-checkins/exceptions */
+    put: operations["put-meeting-checkins-exceptions"];
+    post?: never;
+    /** DELETE /meeting-checkins/exceptions */
+    delete: operations["delete-meeting-checkins-exceptions"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /meeting-checkins/links */
+    post: operations["post-meeting-checkins-links"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/links/all": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /meeting-checkins/links/all */
+    post: operations["post-meeting-checkins-links-all"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /meeting-checkins/series */
+    get: operations["get-meeting-checkins-series"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meeting-checkins/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /meeting-checkins/sync */
+    post: operations["post-meeting-checkins-sync"];
     delete?: never;
     options?: never;
     head?: never;
@@ -6021,6 +6227,7 @@ export interface components {
         | "calendar.remove_attendees"
         | "calendar.grant_lab_calendar"
         | "calendar.revoke_lab_calendar"
+        | "calendar.set_checkin_note"
         | "calendar.reschedule"
         | "calendar.cancel"
         | "email.draft"
@@ -6314,6 +6521,13 @@ export interface components {
         | "meeting.recorded"
         | "meeting.updated"
         | "meeting.attendance_updated"
+        | "meeting_checkin.link_saved"
+        | "meeting_checkin.mapped"
+        | "meeting_checkin.deleted"
+        | "meeting_checkin.exception_set"
+        | "meeting_checkin.exception_cleared"
+        | "meeting_checkin.calendar_synced"
+        | "meeting_checkin.calendar_unavailable"
         | "meeting_attendance.nudged"
         | "meeting.deleted"
         | "slack.channel_naming_checked"
@@ -8418,16 +8632,224 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AdminBotMeetingCheckinOverview: {
+      link: null | components["schemas"]["AdminBotMeetingCheckinLink"];
+      occurrence_date: null | string;
+      exception?: components["schemas"]["AdminBotMeetingCheckinException"];
+      checkins: components["schemas"]["AdminBotMeetingCheckin"][];
+      unmatched: components["schemas"]["AdminBotMeetingCheckin"][];
+      upcoming: components["schemas"]["AdminBotMeetingCheckinUpcoming"][];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinLink: {
+      id: string;
+      series_key: string;
+      topic: string;
+      zoom_join_url: string;
+      weekday: number;
+      weekdays: number[];
+      every_weeks: 1 | 2;
+      anchor_date?: string;
+      time: string;
+      timezone: string;
+      window_before_min: number;
+      window_after_min: number;
+      created_by: string;
+      created_at: string;
+      updated_at: string;
+      exceptions?: components["schemas"]["AdminBotMeetingCheckinException"][];
+      history?: components["schemas"]["AdminBotMeetingCheckinScheduleEra"][];
+      calendar?: components["schemas"]["AdminBotMeetingCheckinCalendar"];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinException: {
+      occurrence_date: string;
+      /** @enum {string} */
+      kind: "cancelled" | "moved";
+      date?: string;
+      time?: string;
+      zoom_join_url?: string;
+      /** @enum {string} */
+      source: "admin" | "calendar";
+      created_by: string;
+      created_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinScheduleEra: {
+      until: string;
+      weekday: number;
+      weekdays: number[];
+      every_weeks: 1 | 2;
+      anchor_date?: string;
+      time: string;
+      timezone: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinCalendar: {
+      series_id: string;
+      title: string;
+      following: boolean;
+      last_date?: string;
+      /** @enum {string} */
+      invite: "current" | "off" | "waiting";
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckin: {
+      id: string;
+      link_id: string;
+      occurrence_date: string;
+      display_name: string;
+      member_id?: string;
+      /** @enum {string} */
+      status: "on_time" | "late";
+      checked_in_at: string;
+      /** @enum {string} */
+      via?: "name" | "email" | "account";
+      location?: components["schemas"]["AdminBotMeetingCheckinLocation"];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinLocation: {
+      latitude: number;
+      longitude: number;
+      accuracy_m: number;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinUpcoming: {
+      occurrence_date: string;
+      date: string;
+      weekday: number;
+      time: string;
+      starts_at: string;
+      /** @enum {string} */
+      state: "cancelled" | "moved" | "scheduled";
+      zoom_join_url?: string;
+      /** @enum {string} */
+      source?: "admin" | "calendar";
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinAttendance: {
+      since: string;
+      weeks: number;
+      series: components["schemas"]["AdminBotMeetingCheckinSeriesSummary"][];
+      members: components["schemas"]["AdminBotMeetingCheckinMemberSummary"][];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinSeriesSummary: {
+      link_id: string;
+      topic: string;
+      meeting_dates: string[];
+      checkins: number;
+      on_time: number;
+      late: number;
+      unmatched: number;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinMemberSummary: {
+      member_id: string;
+      name: string;
+      expected: number;
+      attended: number;
+      late: number;
+      rate: null | number;
+      recent: ({
+        date: string;
+        topic: string;
+        /** @enum {string} */
+        status: "on_time" | "late" | "missed";
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    MeetingCheckinCreateAll: {
+      created: components["schemas"]["AdminBotMeetingCheckinLink"][];
+      skipped: ({
+        topic: string;
+        reason: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinSetupRow: {
+      series_key: string;
+      topic: string;
+      count: number;
+      link: null | components["schemas"]["AdminBotMeetingCheckinLink"];
+      draft: {
+        weekdays: number[];
+        time: string;
+        timezone: string;
+        every_weeks: 1 | 2;
+        anchor_date?: string;
+        zoom_join_url?: string;
+        zoom_from_recording: boolean;
+        from_group_meeting: boolean;
+      } & {
+        [key: string]: unknown;
+      };
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinCalendarReport: {
+      checked_at: string;
+      /** @enum {string} */
+      calendar: "read" | "unavailable";
+      created: number;
+      updated: number;
+      invites: {
+        /** @enum {string} */
+        state: "off" | "waiting" | "on";
+        written: number;
+        failed: number;
+      } & {
+        [key: string]: unknown;
+      };
+      problems: ({
+        topic: string;
+        message: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotMeetingCheckinSyncFlag: {
+      link_id: string;
+      topic: string;
+      /** @enum {string} */
+      kind: "unscheduled_event" | "missing_event" | "schedule_mismatch" | "unscheduled_recording";
+      occurrence_date?: string;
+      date: string;
+      time?: string;
+      /** @enum {string} */
+      source: "calendar" | "recording";
+      message: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotMeetingListRow: {
       id: string;
       notes?: string;
       /** @enum {string} */
       source: "manual" | "zoom_email" | "participant_report";
+      recording: components["schemas"]["AdminBotMeetingRecordingLinks"];
       started_at: string;
       topic: string;
       duration_minutes?: number;
       duration_seconds?: number;
-      recording: components["schemas"]["AdminBotMeetingRecordingLinks"];
       snapshots?: components["schemas"]["AdminBotMeetingSnapshotState"];
       attendee_count?: number;
       attendees?: components["schemas"]["AdminBotMeetingListAttendee"][];
@@ -8472,7 +8894,7 @@ export interface components {
     AdminBotMeetingListAttendee: {
       member_id?: string;
       /** @enum {string} */
-      source: "manual" | "transcript" | "participant_report" | "video_snapshot";
+      source: "manual" | "transcript" | "participant_report" | "checkin" | "video_snapshot";
       display_name: string;
       minutes?: number;
       present: boolean;
@@ -8536,7 +8958,7 @@ export interface components {
       joined_at?: string;
       minutes?: number;
       /** @enum {string} */
-      source: "manual" | "transcript" | "participant_report" | "video_snapshot";
+      source: "manual" | "transcript" | "participant_report" | "checkin" | "video_snapshot";
       present: boolean;
     } & {
       [key: string]: unknown;
@@ -8610,7 +9032,7 @@ export interface components {
       member_id: string;
       name: string;
       /** @enum {string} */
-      source: "device" | "slack" | "login" | "roster" | "checkin";
+      source: "device" | "slack" | "checkin" | "login" | "roster";
       /** @enum {string} */
       precision: "timezone" | "city" | "country";
       avatar_url?: string;
@@ -8732,8 +9154,8 @@ export interface components {
     MemberTypeChangeStep: {
       /** @enum {string} */
       step:
-        | "slack"
         | "meeting"
+        | "slack"
         | "lab_calendar"
         | "group_meeting"
         | "sheet"
@@ -9468,7 +9890,7 @@ export interface components {
     };
     FlaggedCitationFinding: {
       /** @enum {string} */
-      status: "not_found" | "matched" | "review" | "unavailable";
+      status: "not_found" | "unavailable" | "matched" | "review";
       citation: string;
       explanation: string;
     } & {
@@ -9513,7 +9935,7 @@ export interface components {
     CitationCheckFinding: {
       citation: string;
       /** @enum {string} */
-      status: "not_found" | "matched" | "review" | "unavailable";
+      status: "not_found" | "unavailable" | "matched" | "review";
       explanation: string;
       source?: string;
       title?: string;
@@ -10692,6 +11114,7 @@ export interface components {
         | "calendar.remove_attendees"
         | "calendar.grant_lab_calendar"
         | "calendar.revoke_lab_calendar"
+        | "calendar.set_checkin_note"
         | "calendar.reschedule"
         | "calendar.cancel"
         | "email.draft"
@@ -10762,10 +11185,6 @@ export interface components {
       id: string;
       /** @enum {string} */
       status: "executed" | "pending" | "approved" | "rejected";
-      summary: string;
-      payload_hash: string;
-      created_at: string;
-      updated_at: string;
       /** @enum {string} */
       type:
         | "reference.scan"
@@ -10780,6 +11199,7 @@ export interface components {
         | "calendar.remove_attendees"
         | "calendar.grant_lab_calendar"
         | "calendar.revoke_lab_calendar"
+        | "calendar.set_checkin_note"
         | "calendar.reschedule"
         | "calendar.cancel"
         | "email.draft"
@@ -10825,6 +11245,10 @@ export interface components {
         | "sheet.update_cells"
         | "sheet.append_rows"
         | "slides.sync_working_groups";
+      summary: string;
+      payload_hash: string;
+      created_at: string;
+      updated_at: string;
       /** @enum {string} */
       risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
       approval_requirement: components["schemas"]["AdminBotApprovalRequirement"];
@@ -12492,6 +12916,121 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-auth-checkin-code": {
+    parameters: {
+      query?: never;
+      header?: {
+        "x-adminbot-device-tz"?: string;
+        "x-adminbot-device-tz-offset"?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          meeting?: string;
+          state?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            path: string;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
       default: {
@@ -22259,6 +22798,135 @@ export interface operations {
       };
     };
   };
+  "get-m-by-m-id": {
+    parameters: {
+      query?: {
+        as?: string;
+        code?: string;
+        signin?: string;
+      };
+      header?: never;
+      path: {
+        m_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-m-by-m-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        m_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-m-by-m-id-names": {
+    parameters: {
+      query?: {
+        q?: string;
+      };
+      header?: never;
+      path: {
+        m_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Server response */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            names: unknown[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-me-practice": {
     parameters: {
       query?: never;
@@ -22526,6 +23194,13 @@ export interface operations {
                 | "meeting.recorded"
                 | "meeting.updated"
                 | "meeting.attendance_updated"
+                | "meeting_checkin.link_saved"
+                | "meeting_checkin.mapped"
+                | "meeting_checkin.deleted"
+                | "meeting_checkin.exception_set"
+                | "meeting_checkin.exception_cleared"
+                | "meeting_checkin.calendar_synced"
+                | "meeting_checkin.calendar_unavailable"
                 | "meeting_attendance.nudged"
                 | "meeting.deleted"
                 | "slack.channel_naming_checked"
@@ -22638,6 +23313,377 @@ export interface operations {
             } & {
               [key: string]: unknown;
             };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-meeting-checkins": {
+    parameters: {
+      query?: {
+        date?: string;
+        series?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-meeting-checkins-by-meeting-checkins-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meeting_checkins_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-meeting-checkins-by-meeting-checkins-id-member": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        meeting_checkins_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-meeting-checkins-attendance": {
+    parameters: {
+      query?: {
+        weeks?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinAttendance"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "put-meeting-checkins-exceptions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "delete-meeting-checkins-exceptions": {
+    parameters: {
+      query?: {
+        date?: string;
+        series?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-meeting-checkins-links": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinLink"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-meeting-checkins-links-all": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeetingCheckinCreateAll"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-meeting-checkins-series": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | ({
+                series: components["schemas"]["AdminBotMeetingCheckinSetupRow"][];
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
+                calendar: components["schemas"]["AdminBotMeetingCheckinCalendarReport"];
+                series: components["schemas"]["AdminBotMeetingCheckinSetupRow"][];
+              } & {
+                [key: string]: unknown;
+              });
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-meeting-checkins-sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            followed?: components["schemas"]["AdminBotMeetingCheckinCalendarReport"];
+            /** @enum {string} */
+            calendar: "read" | "unavailable";
+            applied: ({
+              link_id: string;
+              topic: string;
+              occurrence_date: string;
+              /** @enum {string} */
+              action: "moved" | "restored";
+              date: string;
+              time: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+            flags: components["schemas"]["AdminBotMeetingCheckinSyncFlag"][];
           } & {
             [key: string]: unknown;
           };
@@ -23231,7 +24277,7 @@ export interface operations {
                 ip_geolocation?: {
                   active: boolean;
                   /** @enum {string} */
-                  provider: "mmdb" | "ipinfo" | "off";
+                  provider: "off" | "mmdb" | "ipinfo";
                   trust_proxy: boolean;
                 } & {
                   [key: string]: unknown;
@@ -23250,7 +24296,7 @@ export interface operations {
                   name: string;
                   raw?: string;
                   /** @enum {string} */
-                  source?: "device" | "slack" | "login" | "roster" | "checkin";
+                  source?: "device" | "slack" | "checkin" | "login" | "roster";
                 } & {
                   [key: string]: unknown;
                 })[];
@@ -25808,6 +26854,7 @@ export interface operations {
               | "calendar.remove_attendees"
               | "calendar.grant_lab_calendar"
               | "calendar.revoke_lab_calendar"
+              | "calendar.set_checkin_note"
               | "calendar.reschedule"
               | "calendar.cancel"
               | "email.draft"
@@ -31217,7 +32264,7 @@ export interface operations {
           "application/json": {
             recorded: boolean;
             /** @enum {string} */
-            skipped?: "unplaced" | "unavailable" | "visibility";
+            skipped?: "unavailable" | "unplaced" | "visibility";
             city?: string;
             region?: string;
             country?: string;
@@ -31395,6 +32442,7 @@ export interface operations {
             | "calendar.remove_attendees"
             | "calendar.grant_lab_calendar"
             | "calendar.revoke_lab_calendar"
+            | "calendar.set_checkin_note"
             | "calendar.reschedule"
             | "calendar.cancel"
             | "email.draft"

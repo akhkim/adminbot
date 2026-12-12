@@ -233,8 +233,11 @@ export function mergeAttendance(
   const rank: Record<AdminBotMeetingAttendanceSource, number> = {
     transcript: 0,
     video_snapshot: 1,
-    participant_report: 2,
-    manual: 3,
+    // Someone typing their own name into the meeting's check-in link: a person, not a guess from a
+    // tile, but not proof they stayed either -- so above the vision model, below Zoom's own report.
+    checkin: 2,
+    participant_report: 3,
+    manual: 4,
   };
   const byKey = new Map<string, AdminBotMeetingAttendee>();
   for (const attendee of [...existing, ...incoming]) {
@@ -257,7 +260,7 @@ export function mergeAttendance(
  * "ana ruiz gomez" are one person, and the guest who typed "Ana (phone)" is not matched at all,
  * which is the safe direction to fail.
  */
-function matchMember(
+export function matchMember(
   row: { name: string; email?: string },
   members: readonly AdminBotLabMember[],
 ): AdminBotLabMember | undefined {

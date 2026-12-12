@@ -1,4 +1,5 @@
 // Control UI module implements app lifecycle behavior.
+import { returnToCheckin } from "./adminbot/auth/checkin-return.ts";
 import {
   hasStoredMemberSession,
   loadMemberPrivilege,
@@ -137,6 +138,9 @@ export function handleConnected(host: LifecycleHost) {
     // this and connect directly.
     const memberHost = host as unknown as MemberAuthHost;
     const gatewayTokenPresent = Boolean(memberHost.settings?.token?.trim());
+    // Already signed in and only passing through from a meeting: go straight back. Beside the resume
+    // rather than before it, so an expired session still ends up at the gate.
+    void returnToCheckin(memberHost);
     if (!gatewayTokenPresent && hasStoredMemberSession()) {
       // The bootstrap read only configures the gateway UI. Session verification reads the
       // AdminBot URL from settings already resolved above, so run both requests in parallel.

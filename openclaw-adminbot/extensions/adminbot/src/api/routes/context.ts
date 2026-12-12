@@ -1,3 +1,4 @@
+import type { CheckinCalendarReader } from "../../connectors/calendar-checkin.js";
 import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
 import type {
   CalendarMembershipReader,
@@ -50,8 +51,10 @@ import type { OutreachConfig } from "../../workflows/papers/paper-outreach.js";
 import type { AdminBotReimbursementWorkflow } from "../../workflows/reimbursements/workflow.js";
 import type { AcceptanceSheet } from "../acceptance-sheet.js";
 import type { CallSheetSource } from "../call-sheet-config.js";
+import type { MeetingCheckinSignin } from "../meeting-checkin-signin.js";
 import type { createNotificationDraftHandler } from "../notification-drafts.js";
 import { createPdfReferenceCheckHandler } from "../pdf-reference-check.js";
+import type { MeetingCheckinLimiter } from "../server.meeting-checkin.js";
 import type { MemberSheetSource } from "../server.member-sheet.js";
 import type { DcsRosterSheetSource } from "../server.member-type-change.js";
 import { createPublicDeadlineLimiter } from "../server.public-deadline-proposals.js";
@@ -119,6 +122,10 @@ export type AdminBotRouteContext = {
   resolveSlackUserIdsByEmail?: (emails: string[]) => Promise<ReadonlyMap<string, string>>;
   readCalendarMembership?: CalendarMembershipReader;
   readCalendarAccess?: CalendarAccessReader;
+  // Reads the lab calendar's recurring meetings for check-in links. Unset, links are set by hand.
+  readCheckinCalendar?: CheckinCalendarReader;
+  // Whether a public check-in address answers without a sign-in; tests pass their own.
+  probeCheckinPage?: (url: string) => Promise<boolean>;
   readActiveChannels?: ActiveChannelReader;
   readSlackDirectory?: SlackDirectoryReader;
   readMailThreads?: MailThreadReader;
@@ -168,6 +175,8 @@ export type AdminBotRouteContext = {
   refusedOrigins: Set<string>;
   anonymousRateLimiter: AnonymousRateLimiter;
   publicDeadlineLimiter: ReturnType<typeof createPublicDeadlineLimiter>;
+  meetingCheckinLimiter: MeetingCheckinLimiter;
+  meetingCheckinSignin: MeetingCheckinSignin;
   // Only true when this process is known to sit behind a trusted reverse proxy (Render, Fly,
   // etc.) that sets X-Forwarded-For itself. Otherwise a caller could hand-write that header to
   // spoof the IP rate-limiting and login-location keys off of — see remoteIp().
@@ -245,6 +254,8 @@ export type DevicePairingApprover = (params: {
 export type AnonymousRateLimiter = { check(ip: string | undefined): boolean };
 
 export type AdminBotMockServiceOptions = {
+  /** The service clock (AdminBotServiceOptions.now); tests pin it. */
+  now?: () => Date;
   /** Pause between nudge campaign DMs (AdminBotServiceOptions.nudgeCampaignPaceMs); tests set 0. */
   nudgeCampaignPaceMs?: number;
   databasePath?: string;
@@ -455,6 +466,10 @@ export type AdminBotMockServiceOptions = {
   // Complete future event inventory for the Sunday membership policy.
   readCalendarMembership?: CalendarMembershipReader;
   readCalendarAccess?: CalendarAccessReader;
+  // Reads the lab calendar's recurring meetings for check-in links. Unset, links are set by hand.
+  readCheckinCalendar?: CheckinCalendarReader;
+  // Whether a public check-in address answers without a sign-in; tests pass their own.
+  probeCheckinPage?: (url: string) => Promise<boolean>;
   // Complete human membership of the two active channels; unavailable reads fail closed.
   readActiveChannels?: ActiveChannelReader;
   // The whole Slack workspace (users.list) for the daily roster sync; unset answers 503.
@@ -494,6 +509,9 @@ export type AdminBotMockServiceOptions = {
   // How often the host checks whether the daily CV sweep is due (hourly in the host); the sweep
   // itself runs at most once per 24 hours. Disabled when unset.
   cvSweepCheckIntervalMs?: number;
+  // How often check-in links are made to match the lab calendar (hourly in the host). Disabled when
+  // unset.
+  checkinCalendarIntervalMs?: number;
   // How often the location sheet sync runs (hourly in the host). Disabled when unset.
   locationSheetSyncIntervalMs?: number;
   reviewSlackProfilePhoto?: NonNullable<AdminBotServiceOptions["reviewSlackProfilePhoto"]>;

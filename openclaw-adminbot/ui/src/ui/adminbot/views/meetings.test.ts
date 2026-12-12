@@ -2,7 +2,7 @@
 
 import { render } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MeetingRecord, MeetingSeries } from "../api/meetings.ts";
+import type { MeetingCheckinBoard, MeetingRecord, MeetingSeries } from "../api/meetings.ts";
 import { renderAdminBotMeetings, type AdminBotMeetingsProps } from "./meetings.ts";
 
 afterEach(() => {
@@ -633,5 +633,663 @@ describe("the recordings archive panel", () => {
     );
     // It leaves the app, so it opens in a new tab and does not hand the opener over with it.
     expect(link?.getAttribute("rel")).toContain("noopener");
+  });
+});
+
+describe("meeting check-in link (admin)", () => {
+  const LINK = {
+    id: "k3Xy9Qa",
+    topic: "Weekly Lab Meeting",
+    zoom_join_url: "https://utoronto.zoom.us/j/1234567890?pwd=abc",
+    weekday: 1,
+    weekdays: [1, 4],
+    every_weeks: 1 as const,
+    time: "09:30",
+    timezone: "America/Toronto",
+    window_before_min: 10,
+    window_after_min: 5,
+  };
+  const checkins = (onMap = vi.fn()) => ({
+    entries: {
+      [WEEKLY.topic]: {
+        overview: {
+          link: LINK,
+          occurrence_date: "2026-11-30",
+          checkins: [
+            {
+              id: "c1",
+              occurrence_date: "2026-11-30",
+              // Typed as an email; the row shows the roster name it matched.
+              display_name: "ada@example.org",
+              member_id: "m-ada",
+              status: "on_time" as const,
+              checked_in_at: "2026-11-30T14:27:00.000Z",
+              location: { latitude: 43.6596, longitude: -79.3977, accuracy_m: 20 },
+            },
+            {
+              id: "c2",
+              occurrence_date: "2026-11-30",
+              display_name: "AL (iPad)",
+              status: "late" as const,
+              checked_in_at: "2026-11-30T14:52:00.000Z",
+            },
+          ],
+          unmatched: [],
+        },
+      },
+    },
+    baseUrl: "https://adminbot.example.org/",
+    onLoad: vi.fn(),
+    onSaveLink: vi.fn(),
+    onException: vi.fn(),
+    onMap,
+    onDelete: vi.fn(),
+  });
+
+  it("removes a check-in only after the admin confirms", () => {
+    const entry = checkins();
+    const view = renderView({
+      viewerIsAdmin: true,
+      members: [{ id: "m-ada", name: "Ada Lovelace" }],
+      checkins: entry,
+    });
+    const remove = view.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="meetings-checkin-remove"]',
+    )[1];
+    expect(remove?.getAttribute("aria-label")).toBe("Remove AL (iPad)'s check-in");
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal("confirm", confirm);
+    try {
+      remove?.click();
+      expect(entry.onDelete).not.toHaveBeenCalled();
+      remove?.click();
+      expect(entry.onDelete).toHaveBeenCalledWith(WEEKLY.topic, "c2");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows the link with a copy button, who checked in, and a match control for strangers", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const onMap = vi.fn();
+    const view = renderView({
+      viewerIsAdmin: true,
+      members: [
+        { id: "m-ada", name: "Ada Lovelace" },
+        { id: "m-grace", name: "Grace Hopper" },
+      ],
+      checkins: checkins(onMap),
+    });
+
+    const url = "https://adminbot.example.org/m/k3Xy9Qa";
+    expect(view.querySelector('[data-testid="meetings-checkin-url"]')?.textContent).toBe(url);
+    // The Zoom address is the admin's to see, but it is only in the edit form, never the link row.
+    expect(view.querySelector(".meetings__checkin-link")?.textContent).not.toContain("zoom.us");
+    view.querySelector<HTMLButtonElement>('[data-testid="meetings-checkin-copy"]')?.click();
+    expect(writeText).toHaveBeenCalledWith(url);
+    const windowLine = view
+      .querySelector(".meetings__checkin-window")
+      ?.textContent?.replace(/\s+/gu, " ")
+      .trim();
+    expect(windowLine).toContain("Mondays and Thursdays at 09:30");
+    expect(windowLine).toContain("check-in opens 09:20 · on time until 09:35");
+
+    const rows = [...view.querySelectorAll('[data-testid="meetings-checkin-row"]')];
+    expect(rows.map((row) => row.textContent?.replace(/\s+/gu, " ").trim())).toEqual([
+      expect.stringContaining("Ada Lovelace"),
+      expect.stringContaining("AL (iPad)"),
+    ]);
+    expect(rows[0]?.textContent).not.toContain("ada@example.org");
+    expect(rows[0]?.textContent).toContain("09:27 · on time");
+    expect(rows[1]?.textContent).toContain("09:52 · late");
+    expect(rows[0]?.textContent).toContain("43.6596, -79.3977");
+    expect(rows[1]?.textContent).toContain("Location not shared");
+    expect(
+      view.querySelector('[data-testid="meetings-checkin-location-note"]')?.textContent,
+    ).toContain("do not prove who was there");
+    // The checklist: on time, late, and the roster members nobody has seen yet.
+    const text = (id: string) =>
+      view.querySelector(`[data-testid="${id}"]`)?.textContent?.replace(/\s+/gu, " ").trim();
+    expect(text("meetings-checkin-onTime")).toContain("On time (1)");
+    expect(text("meetings-checkin-onTime")).toContain("Ada Lovelace");
+    expect(text("meetings-checkin-late")).toContain("Late (1)");
+    expect(text("meetings-checkin-late")).toContain("AL (iPad)");
+    expect(text("meetings-checkin-missing")).toBe("Not checked in (1) Grace Hopper");
+    // Only the unmatched name carries a match control.
+    expect(rows[0]?.querySelector("select")).toBeNull();
+    const form = rows[1]?.querySelector<HTMLFormElement>("form");
+    const select = form?.querySelector("select");
+    expect(select).not.toBeNull();
+    select!.value = "m-ada";
+    form!.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(onMap).toHaveBeenCalledWith(WEEKLY.topic, "c2", "m-ada");
+  });
+
+  it("offers to create a link when the series has none", () => {
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkins: {
+        ...checkins(),
+        entries: {
+          [WEEKLY.topic]: {
+            overview: { link: null, occurrence_date: null, checkins: [], unmatched: [] },
+          },
+        },
+      },
+    });
+    expect(view.querySelector('[data-testid="meetings-checkin-url"]')).toBeNull();
+    expect(view.querySelector('[data-testid="meetings-checkin-form"]')).not.toBeNull();
+    expect(view.textContent).toContain("Create a check-in link");
+  });
+
+  it("renders nothing of it for a member", () => {
+    const view = renderView();
+    expect(view.querySelector('[data-testid="meetings-checkin"]')).toBeNull();
+  });
+
+  it("saves every ticked day, and a meeting date for every other week", () => {
+    const base = checkins();
+    const view = renderView({ viewerIsAdmin: true, checkins: base });
+    const form = view.querySelector<HTMLFormElement>('[data-testid="meetings-checkin-form"]')!;
+    const day = (value: string) =>
+      form.querySelector<HTMLInputElement>(`input[name="weekdays"][value="${value}"]`)!;
+    expect(day("1").checked).toBe(true);
+    expect(day("4").checked).toBe(true);
+    expect(form.querySelector<HTMLElement>(".meetings__checkin-anchor")?.hidden).toBe(true);
+    day("4").checked = false;
+    day("3").checked = true;
+    const repeats = form.querySelector<HTMLSelectElement>('select[name="every_weeks"]')!;
+    repeats.value = "2";
+    repeats.dispatchEvent(new Event("change"));
+    expect(form.querySelector<HTMLElement>(".meetings__checkin-anchor")?.hidden).toBe(false);
+    form.querySelector<HTMLInputElement>('input[name="anchor_date"]')!.value = "2026-11-30";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        weekday: 1,
+        weekdays: [1, 3],
+        every_weeks: 2,
+        anchor_date: "2026-11-30",
+        window_before_min: 10,
+        window_after_min: 5,
+      }),
+    );
+
+    // No day ticked: nothing is sent.
+    base.onSaveLink.mockClear();
+    for (const box of form.querySelectorAll<HTMLInputElement>('input[name="weekdays"]')) {
+      box.checked = false;
+    }
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink).not.toHaveBeenCalled();
+  });
+
+  it("lists every series' link, drafts the rest, and shows attendance", () => {
+    const onCreateAll = vi.fn();
+    const onOpen = vi.fn();
+    const board = (state?: MeetingCheckinBoard) => ({
+      board: state,
+      baseUrl: "https://adminbot.example.org",
+      onOpen,
+      onCreateAll,
+      onSync: vi.fn(),
+      onResolve: vi.fn(),
+    });
+    const closed = renderView({ viewerIsAdmin: true, checkinBoard: board() });
+    const fold = closed.querySelector<HTMLDetailsElement>('[data-testid="meetings-board"]')!;
+    fold.open = true;
+    fold.dispatchEvent(new Event("toggle"));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkinBoard: board({
+        series: [
+          {
+            series_key: "weekly lab meeting",
+            topic: "Weekly Lab Meeting",
+            count: 4,
+            link: LINK,
+            draft: {
+              weekdays: [1],
+              time: "09:30",
+              timezone: "America/Toronto",
+              every_weeks: 1,
+              zoom_from_recording: false,
+              from_group_meeting: true,
+            },
+          },
+          {
+            series_key: "reading group",
+            topic: "Reading Group",
+            count: 3,
+            link: null,
+            draft: {
+              weekdays: [3],
+              time: "14:00",
+              timezone: "America/Toronto",
+              every_weeks: 2,
+              anchor_date: "2026-11-25",
+              zoom_join_url: "https://zoom.us/j/99887766554",
+              zoom_from_recording: true,
+              from_group_meeting: false,
+            },
+          },
+          {
+            series_key: "office hours",
+            topic: "Office Hours",
+            count: 1,
+            link: null,
+            draft: {
+              weekdays: [5],
+              time: "11:00",
+              timezone: "America/Toronto",
+              every_weeks: 1,
+              zoom_from_recording: false,
+              from_group_meeting: false,
+            },
+          },
+        ],
+        attendance: {
+          since: "2026-10-05",
+          weeks: 8,
+          series: [
+            {
+              link_id: "k3Xy9Qa",
+              topic: "Weekly Lab Meeting",
+              meeting_dates: ["2026-11-23", "2026-11-30"],
+              checkins: 5,
+              on_time: 4,
+              late: 1,
+              unmatched: 1,
+            },
+          ],
+          members: [
+            {
+              member_id: "m-ada",
+              name: "Ada Lovelace",
+              expected: 2,
+              attended: 2,
+              late: 0,
+              rate: 1,
+              recent: [
+                { date: "2026-11-23", topic: "Weekly Lab Meeting", status: "on_time" },
+                { date: "2026-11-30", topic: "Weekly Lab Meeting", status: "on_time" },
+              ],
+            },
+            {
+              member_id: "m-grace",
+              name: "Grace Hopper",
+              expected: 2,
+              attended: 1,
+              late: 1,
+              rate: 0.5,
+              recent: [
+                { date: "2026-11-23", topic: "Weekly Lab Meeting", status: "missed" },
+                { date: "2026-11-30", topic: "Weekly Lab Meeting", status: "late" },
+              ],
+            },
+          ],
+        },
+      }),
+    });
+    const flat = (node: Element | null | undefined) =>
+      node?.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+    const linked = view.querySelectorAll('[data-testid="meetings-board-linked"]');
+    expect(linked).toHaveLength(1);
+    expect(flat(linked[0])).toContain("Mondays and Thursdays · 09:30");
+    const drafts = [...view.querySelectorAll('[data-testid="meetings-board-draft"]')].map(flat);
+    expect(drafts[0]).toContain("would be Every other Wednesday at 14:00");
+    expect(drafts[0]).toContain("Zoom address read from a recording");
+    expect(drafts[1]).toContain("No Zoom address");
+    // Only the series with a Zoom address can be created in one go.
+    const create = view.querySelector<HTMLButtonElement>(
+      '[data-testid="meetings-board-create-all"]',
+    );
+    expect(flat(create)).toBe("Create check-in links for all series (1)");
+    create!.click();
+    expect(onCreateAll).toHaveBeenCalledTimes(1);
+
+    expect(flat(view.querySelector('[data-testid="meetings-board-series"]'))).toContain(
+      "2 meetings · 5 check-ins · 1 late · 1 to match",
+    );
+    const rows = [...view.querySelectorAll('[data-testid="meetings-board-members"] tbody tr')];
+    // Lowest rate first: who an admin is looking for.
+    expect(rows.map(flat)).toEqual([
+      expect.stringMatching(/^Grace Hopper 50% 1\/2 1/u),
+      expect.stringMatching(/^Ada Lovelace 100% 2\/2 0/u),
+    ]);
+    expect(
+      [...rows[0].querySelectorAll(".meetings__dot")].map((dot) => dot.className.split("--")[1]),
+    ).toEqual(["missed", "late"]);
+  });
+
+  const flat = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+
+  it("lists the next weeks with Move and Cancel, and Undo on a week already changed", () => {
+    const base = checkins();
+    const entry = base.entries[WEEKLY.topic];
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkins: {
+        ...base,
+        entries: {
+          [WEEKLY.topic]: {
+            overview: {
+              ...entry.overview,
+              link: {
+                ...LINK,
+                weekdays: [1],
+                history: [
+                  {
+                    until: "2026-11-25",
+                    weekday: 3,
+                    weekdays: [3],
+                    every_weeks: 1,
+                    time: "14:00",
+                    timezone: "America/Toronto",
+                  },
+                ],
+              },
+              upcoming: [
+                {
+                  occurrence_date: "2026-12-07",
+                  date: "2026-12-08",
+                  weekday: 2,
+                  time: "11:00",
+                  starts_at: "2026-12-08T16:00:00.000Z",
+                  state: "moved",
+                  zoom_join_url: "https://zoom.us/j/9999999999",
+                  source: "admin",
+                },
+                {
+                  occurrence_date: "2026-12-14",
+                  date: "2026-12-14",
+                  weekday: 1,
+                  time: "09:30",
+                  starts_at: "2026-12-14T14:30:00.000Z",
+                  state: "scheduled",
+                },
+                {
+                  occurrence_date: "2026-12-21",
+                  date: "2026-12-21",
+                  weekday: 1,
+                  time: "09:30",
+                  starts_at: "2026-12-21T14:30:00.000Z",
+                  state: "cancelled",
+                  source: "calendar",
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+    // Why older weeks look different: the schedule before the last permanent change.
+    expect(flat(view.querySelector('[data-testid="meetings-checkin-was"]'))).toBe(
+      "Before Wed 25 Nov: Wednesdays at 14:00",
+    );
+    const rows = [...view.querySelectorAll('[data-testid="meetings-upcoming-row"]')];
+    expect(rows.map((row) => row.getAttribute("data-state"))).toEqual([
+      "moved",
+      "scheduled",
+      "cancelled",
+    ]);
+    expect(flat(rows[0])).toContain("Mon 7 Dec Moved to Tue 8 Dec, 11:00");
+    expect(flat(rows[0])).toContain("different Zoom");
+    expect(flat(rows[2])).toContain("from the calendar");
+
+    // Undo clears a change; Cancel week sends a cancellation.
+    rows[0].querySelector<HTMLButtonElement>('[data-testid="meetings-upcoming-undo"]')!.click();
+    expect(base.onException).toHaveBeenLastCalledWith(WEEKLY.topic, "2026-12-07");
+    rows[1].querySelector<HTMLButtonElement>('[data-testid="meetings-upcoming-cancel"]')!.click();
+    expect(base.onException).toHaveBeenLastCalledWith(WEEKLY.topic, "2026-12-14", {
+      kind: "cancelled",
+    });
+    // Move: a new day and time, and a different Zoom room for that week only.
+    const form = rows[1].querySelector<HTMLFormElement>(".meetings__upcoming-move form")!;
+    form.querySelector<HTMLInputElement>('input[name="date"]')!.value = "2026-12-15";
+    form.querySelector<HTMLInputElement>('input[name="time"]')!.value = "11:00";
+    form.querySelector<HTMLInputElement>('input[name="zoom_join_url"]')!.value =
+      "https://zoom.us/j/5555555555";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onException).toHaveBeenLastCalledWith(WEEKLY.topic, "2026-12-14", {
+      kind: "moved",
+      date: "2026-12-15",
+      time: "11:00",
+      zoom_join_url: "https://zoom.us/j/5555555555",
+    });
+  });
+
+  it("shows a cancelled week with no missing list, and a moved week where it was held", () => {
+    const base = checkins();
+    const at = (exception: NonNullable<AdminBotMeetingsProps["checkins"]>["entries"][string]) =>
+      renderView({
+        viewerIsAdmin: true,
+        members: [{ id: "m-grace", name: "Grace Hopper" }],
+        checkins: { ...base, entries: { [WEEKLY.topic]: exception } },
+      });
+    const overview = base.entries[WEEKLY.topic].overview;
+    const cancelled = at({
+      overview: {
+        ...overview,
+        checkins: [],
+        exception: {
+          occurrence_date: "2026-11-30",
+          kind: "cancelled",
+          source: "admin",
+          created_by: "zhijing",
+          created_at: "2026-11-20T00:00:00.000Z",
+        },
+      },
+    });
+    expect(flat(cancelled.querySelector('[data-testid="meetings-checkin-cancelled"]'))).toBe(
+      "Cancelled that week. Nobody is counted missing.",
+    );
+    expect(cancelled.querySelector('[data-testid="meetings-checkin-missing"]')).toBeNull();
+    document.body.innerHTML = "";
+    const moved = at({
+      overview: {
+        ...overview,
+        exception: {
+          occurrence_date: "2026-11-30",
+          kind: "moved",
+          date: "2026-12-01",
+          time: "11:00",
+          source: "admin",
+          created_by: "zhijing",
+          created_at: "2026-11-20T00:00:00.000Z",
+        },
+      },
+    });
+    expect(flat(moved.querySelector('[data-testid="meetings-checkin-moved"]'))).toBe(
+      "Held on Tue 1 Dec at 11:00.",
+    );
+    expect(moved.querySelector('[data-testid="meetings-checkin-missing"]')).not.toBeNull();
+  });
+
+  it("sends the date a permanent change applies from", () => {
+    const base = checkins();
+    const view = renderView({ viewerIsAdmin: true, checkins: base });
+    const form = view.querySelector<HTMLFormElement>('[data-testid="meetings-checkin-form"]')!;
+    form.querySelector<HTMLInputElement>('input[name="effective_from"]')!.value = "2026-12-09";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink).toHaveBeenCalledWith(
+      expect.objectContaining({ effective_from: "2026-12-09" }),
+    );
+    // Left blank, the change is the series' schedule from now on, with no date sent.
+    base.onSaveLink.mockClear();
+    form.querySelector<HTMLInputElement>('input[name="effective_from"]')!.value = "";
+    form.dispatchEvent(new Event("submit", { cancelable: true }));
+    expect(base.onSaveLink.mock.calls[0]?.[0]).not.toHaveProperty("effective_from");
+  });
+
+  it("says which links follow the calendar, which invites carry them, and what needs a look", () => {
+    const row = (
+      topic: string,
+      calendar?: { following: boolean; invite: "off" | "current" | "waiting" },
+    ) => ({
+      series_key: topic.toLowerCase(),
+      topic,
+      count: 0,
+      link: {
+        id: "k3Xy9Qa",
+        topic,
+        zoom_join_url: "https://example.zoom.us/j/1111111111",
+        weekday: 1,
+        weekdays: [1],
+        every_weeks: 1 as const,
+        time: "09:30",
+        timezone: "America/Toronto",
+        window_before_min: 10,
+        window_after_min: 10,
+        ...(calendar ? { calendar: { series_id: topic, title: topic, ...calendar } } : {}),
+      },
+      draft: {
+        weekdays: [1],
+        time: "09:30",
+        timezone: "America/Toronto",
+        every_weeks: 1 as const,
+        zoom_from_recording: false,
+        from_group_meeting: false,
+      },
+    });
+    const board = (calendar: "read" | "unavailable") => ({
+      baseUrl: "https://adminbot.example.org",
+      onOpen: vi.fn(),
+      onCreateAll: vi.fn(),
+      onSync: vi.fn(),
+      onResolve: vi.fn(),
+      board: {
+        series: [
+          row("Monday Lab Meeting", { following: true, invite: "current" }),
+          row("Wednesday Seminar", { following: true, invite: "waiting" }),
+          row("Reading Group", { following: true, invite: "off" }),
+          row("Old Series", { following: false, invite: "off" }),
+          row("Kept By Hand"),
+        ],
+        calendar: {
+          checked_at: "2026-12-03T15:00:00.000Z",
+          calendar,
+          created: 0,
+          updated: 0,
+          invites: { state: "on" as const, written: 0, failed: 0 },
+          problems:
+            calendar === "read"
+              ? [{ topic: "Twins", message: "Another meeting is also called Twins." }]
+              : [],
+        },
+      },
+    });
+    const view = renderView({ viewerIsAdmin: true, checkinBoard: board("read") });
+    const rows = [...view.querySelectorAll('[data-testid="meetings-board-linked"]')];
+    expect(
+      rows.map((entry) => flat(entry.querySelector('[data-testid="meetings-board-calendar"]'))),
+    ).toEqual([
+      "In the calendar invite",
+      "Not in the invite yet",
+      "Follows the calendar",
+      "No longer follows the calendar",
+      "",
+    ]);
+    expect(flat(view.querySelector('[data-testid="meetings-sync-followed"]'))).toContain(
+      "Links follow the lab calendar by themselves. Last checked",
+    );
+    expect(flat(view.querySelector('[data-testid="meetings-sync-problems"]'))).toBe(
+      "Another meeting is also called Twins.",
+    );
+    const down = renderView({ viewerIsAdmin: true, checkinBoard: board("unavailable") });
+    expect(flat(down.querySelector('[data-testid="meetings-sync-followed"]'))).toContain(
+      "could not be read",
+    );
+    expect(down.querySelector('[data-testid="meetings-sync-problems"]')).toBeNull();
+  });
+
+  it("checks the lab calendar and offers one-click answers to what it flags", () => {
+    const onSync = vi.fn();
+    const onResolve = vi.fn();
+    const view = renderView({
+      viewerIsAdmin: true,
+      checkinBoard: {
+        baseUrl: "https://adminbot.example.org",
+        onOpen: vi.fn(),
+        onCreateAll: vi.fn(),
+        onSync,
+        onResolve,
+        board: {
+          series: [],
+          sync: {
+            calendar: "read",
+            applied: [
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                occurrence_date: "2026-12-07",
+                action: "moved",
+                date: "2026-12-08",
+                time: "11:00",
+              },
+            ],
+            flags: [
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                kind: "missing_event",
+                occurrence_date: "2026-12-21",
+                date: "2026-12-21",
+                source: "calendar",
+                message: "No calendar event on Mon 21 Dec.",
+              },
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                kind: "unscheduled_event",
+                occurrence_date: "2026-12-14",
+                date: "2026-12-17",
+                time: "15:00",
+                source: "calendar",
+                message: "A calendar event on Thu 17 Dec at 15:00.",
+              },
+              {
+                link_id: "k3Xy9Qa",
+                topic: "Weekly Lab Meeting",
+                kind: "schedule_mismatch",
+                date: "2026-12-28",
+                source: "calendar",
+                message: "The calendar series is at 10:00.",
+              },
+            ],
+          },
+        },
+      },
+    });
+    view.querySelector<HTMLButtonElement>('[data-testid="meetings-sync-run"]')!.click();
+    expect(onSync).toHaveBeenCalledTimes(1);
+    expect(flat(view.querySelector('[data-testid="meetings-sync-applied"]'))).toBe(
+      "Weekly Lab Meeting: Mon 7 Dec moved to Tue 8 Dec, 11:00 (from the calendar)",
+    );
+    const flags = [...view.querySelectorAll('[data-testid="meetings-sync-flags"] li')];
+    expect(flags).toHaveLength(3);
+    // A mismatch has no one-click answer; it is for an admin to read.
+    expect(flags[2].querySelector("button")).toBeNull();
+    view.querySelector<HTMLButtonElement>('[data-testid="meetings-sync-cancel"]')!.click();
+    expect(onResolve).toHaveBeenLastCalledWith("Weekly Lab Meeting", "2026-12-21", {
+      kind: "cancelled",
+    });
+    const move = view.querySelector<HTMLButtonElement>('[data-testid="meetings-sync-move"]')!;
+    expect(flat(move)).toBe("Move Mon 14 Dec here");
+    move.click();
+    expect(onResolve).toHaveBeenLastCalledWith("Weekly Lab Meeting", "2026-12-14", {
+      kind: "moved",
+      date: "2026-12-17",
+      time: "15:00",
+    });
+  });
+
+  it("shows no board to a member", () => {
+    const view = renderView();
+    expect(view.querySelector('[data-testid="meetings-board"]')).toBeNull();
   });
 });

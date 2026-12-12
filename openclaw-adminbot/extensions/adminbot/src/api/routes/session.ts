@@ -207,7 +207,10 @@ export function bearerToken(req: IncomingMessage): string | undefined {
   return match?.[1]?.trim() || undefined;
 }
 
-export function cookieToken(req: IncomingMessage): string | undefined {
+export function cookieToken(
+  req: IncomingMessage,
+  name: string = SESSION_COOKIE,
+): string | undefined {
   const header = req.headers.cookie;
   if (typeof header !== "string") {
     return undefined;
@@ -217,7 +220,7 @@ export function cookieToken(req: IncomingMessage): string | undefined {
     if (index === -1) {
       continue;
     }
-    if (pair.slice(0, index).trim() === SESSION_COOKIE) {
+    if (pair.slice(0, index).trim() === name) {
       return pair.slice(index + 1).trim() || undefined;
     }
   }

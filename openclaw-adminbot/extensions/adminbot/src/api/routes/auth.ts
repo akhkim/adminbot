@@ -10,6 +10,8 @@ import {
 } from "../../contracts/actions.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 import { allowedGatewayScopesForPrivilege } from "../../workflows/identity/device-pairing-scopes.js";
+import { MEETING_CHECKIN_PREFIX } from "../meeting-checkin-page.js";
+import { isCheckinSecret } from "../meeting-checkin-signin.js";
 import { sendJson, readRecord, readJson, asString } from "../server.http.js";
 import { enrollNewMember, queueNewMemberGuide } from "../server.member-onboarding.js";
 import { handleApiTokenRoute, refuseApiToken } from "./api-tokens.js";
@@ -142,6 +144,41 @@ export async function handleAuthRoute(
       await ctx.auth.startImpersonation({ admin: principal, memberId: asString(body.member_id) }),
       requestIsSecure(req, ctx.trustProxyHeaders),
     );
+    return;
+  }
+  // The Control UI, signed in, sends this member back to a check-in page as themselves.
+  if (req.method === "POST" && url.pathname === "/auth/checkin-code") {
+    const principal = await resolvePrincipal(req, ctx);
+    // The bearer and nothing else: it is what the check-in page will hold, so it has to be the
+    // session that was checked, never a cookie that came along.
+    const session = bearerToken(req);
+    if (!principal || principal.kind !== "member" || !session) {
+      sendJson(res, 401, { error: { message: "authentication required" } });
+      return;
+    }
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
+    if (principal.impersonator) {
+      sendJson(res, 403, {
+        error: { message: "a meeting cannot be checked in to while viewing as another member" },
+      });
+      return;
+    }
+    const body = readRecord(await readJson(req));
+    const link = ctx.service.meetingCheckins().linkForToken(asString(body.meeting));
+    if (!link) {
+      sendJson(res, 404, { error: { message: "meeting check-in link not found" } });
+      return;
+    }
+    const state = asString(body.state);
+    if (!isCheckinSecret(state)) {
+      sendJson(res, 400, { error: { message: "state is required" } });
+      return;
+    }
+    const code = ctx.meetingCheckinSignin.issue({ session, meeting: link.id, state });
+    res.setHeader("Cache-Control", "no-store");
+    sendJson(res, 200, { path: `${MEETING_CHECKIN_PREFIX}${link.id}?code=${code}` });
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/impersonate/stop") {

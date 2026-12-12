@@ -60,6 +60,10 @@ import {
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
 import type {
+  AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinLink,
+} from "../contracts/meeting-checkins.js";
+import type {
   AdminBotMemberRequest,
   AdminBotMemberRequestStatus,
 } from "../contracts/member-requests.js";
@@ -1199,6 +1203,96 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
 
   deleteLocationShare(memberId: string): boolean {
     return this.locationShares.delete(memberId);
+  }
+
+  // Meeting check-ins, mirroring persistence/meeting-checkins.ts. Check-ins are keyed by
+  // link|day|person, which is the SQLite table's unique constraint.
+  private readonly meetingCheckinLinks = new Map<string, AdminBotMeetingCheckinLink>();
+  private readonly meetingCheckins = new Map<
+    string,
+    { checkin: AdminBotMeetingCheckin; personKey: string }
+  >();
+
+  saveMeetingCheckinLink(link: AdminBotMeetingCheckinLink): void {
+    this.meetingCheckinLinks.set(link.id, structuredClone(link));
+  }
+
+  getMeetingCheckinLink(id: string): AdminBotMeetingCheckinLink | undefined {
+    const link = this.meetingCheckinLinks.get(id);
+    return link ? structuredClone(link) : undefined;
+  }
+
+  getMeetingCheckinLinkBySeries(seriesKey: string): AdminBotMeetingCheckinLink | undefined {
+    const link = [...this.meetingCheckinLinks.values()].find((row) => row.series_key === seriesKey);
+    return link ? structuredClone(link) : undefined;
+  }
+
+  insertMeetingCheckin(checkin: AdminBotMeetingCheckin, personKey: string): boolean {
+    const key = `${checkin.link_id}|${checkin.occurrence_date}|${personKey}`;
+    if (this.meetingCheckins.has(key)) {
+      return false;
+    }
+    this.meetingCheckins.set(key, { checkin: structuredClone(checkin), personKey });
+    return true;
+  }
+
+  listMeetingCheckins(linkId: string, occurrenceDate: string): AdminBotMeetingCheckin[] {
+    return [...this.meetingCheckins.values()]
+      .map((row) => row.checkin)
+      .filter((row) => row.link_id === linkId && row.occurrence_date === occurrenceDate)
+      .toSorted(
+        (left, right) =>
+          left.checked_in_at.localeCompare(right.checked_in_at) || left.id.localeCompare(right.id),
+      )
+      .map((row) => structuredClone(row));
+  }
+
+  listMeetingCheckinLinks(): AdminBotMeetingCheckinLink[] {
+    return [...this.meetingCheckinLinks.values()]
+      .toSorted(
+        (left, right) => left.topic.localeCompare(right.topic) || left.id.localeCompare(right.id),
+      )
+      .map((link) => structuredClone(link));
+  }
+
+  listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[] {
+    return [...this.meetingCheckins.values()]
+      .map((row) => row.checkin)
+      .filter((row) => row.link_id === linkId && row.occurrence_date >= fromDate)
+      .toSorted(
+        (left, right) =>
+          left.occurrence_date.localeCompare(right.occurrence_date) ||
+          left.checked_in_at.localeCompare(right.checked_in_at) ||
+          left.id.localeCompare(right.id),
+      )
+      .map((row) => structuredClone(row));
+  }
+
+  getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined {
+    const row = [...this.meetingCheckins.values()].find((entry) => entry.checkin.id === id);
+    return row ? structuredClone(row.checkin) : undefined;
+  }
+
+  deleteMeetingCheckin(id: string): boolean {
+    const entry = [...this.meetingCheckins.entries()].find(([, row]) => row.checkin.id === id);
+    return entry ? this.meetingCheckins.delete(entry[0]) : false;
+  }
+
+  mapMeetingCheckin(id: string, memberId: string): boolean {
+    const entry = [...this.meetingCheckins.entries()].find(([, row]) => row.checkin.id === id);
+    if (!entry) {
+      return false;
+    }
+    const [oldKey, row] = entry;
+    this.meetingCheckins.delete(oldKey);
+    const key = `${row.checkin.link_id}|${row.checkin.occurrence_date}|${memberId}`;
+    if (!this.meetingCheckins.has(key)) {
+      this.meetingCheckins.set(key, {
+        checkin: { ...row.checkin, member_id: memberId },
+        personKey: memberId,
+      });
+    }
+    return true;
   }
 
   saveConferenceAttendee(record: AdminBotConferenceAttendeeRecord): void {

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createArxivProbe } from "../connectors/arxiv.js";
+import { probeCheckinPage } from "../connectors/checkin-page-probe.js";
 import { createOllamaEmbedder } from "../connectors/embeddings.js";
 import { appendGogSheetRows, readGogSheetRows } from "../connectors/gog.js";
 import { selectIpGeolocator } from "../connectors/ip-geolocation.js";
@@ -73,6 +74,8 @@ import { parseOutreachConfig } from "../workflows/papers/paper-outreach.js";
 import { createLocalWorkshopMatcher } from "../workflows/papers/workshop-match-llm.js";
 import { createAcceptanceSheet } from "./acceptance-sheet.js";
 import { defaultCallSheet } from "./call-sheet-config.js";
+import { MEETING_CHECKIN_PREFIX } from "./meeting-checkin-page.js";
+import { CHECKIN_SESSION_COOKIE, createMeetingCheckinSignin } from "./meeting-checkin-signin.js";
 import { memberSheetSource, resolveMemberSheetConfig } from "./member-sheet-config.js";
 import { createNotificationDraftHandler } from "./notification-drafts.js";
 import {
@@ -109,11 +112,14 @@ import { dispatchRoute } from "./routes/router.js";
 import {
   ApiTokenRateLimitedError,
   authorizePersonalTokenRequest,
+  cookieToken,
+  requestIsSecure,
   resolvePrincipal,
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
 import { previewCallSheetPush } from "./server.call-sheet.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
+import { createMeetingCheckinLimiter, serveMeetingCheckin } from "./server.meeting-checkin.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";
 import { readMemberSheet } from "./server.member-sheet.js";
 import {
@@ -127,6 +133,7 @@ import {
 import { servePublicRoute } from "./server.public.js";
 import { createSheetPageReads } from "./sheet-page-reads.js";
 
+const CHECKIN_CALENDAR_FIRST_MS = 60 * 1000;
 // Long enough that a deploy's restart has settled before CVs start downloading.
 const CV_SWEEP_FIRST_CHECK_MS = 2 * 60 * 1000;
 
@@ -640,6 +647,8 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       ? { resolveSlackUserIdsByEmail: options.resolveSlackUserIdsByEmail }
       : {}),
     ...(options.readCalendarAccess ? { readCalendarAccess: options.readCalendarAccess } : {}),
+    ...(options.readCheckinCalendar ? { readCheckinCalendar: options.readCheckinCalendar } : {}),
+    probeCheckinPage: options.probeCheckinPage ?? probeCheckinPage,
     ...(options.readCalendarMembership
       ? { readCalendarMembership: options.readCalendarMembership }
       : {}),
@@ -672,6 +681,10 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     refusedOrigins: new Set<string>(),
     anonymousRateLimiter: createAnonymousRateLimiter(),
     publicDeadlineLimiter: createPublicDeadlineLimiter(),
+    meetingCheckinLimiter: createMeetingCheckinLimiter(),
+    meetingCheckinSignin: createMeetingCheckinSignin(
+      options.now ? () => options.now!().getTime() : undefined,
+    ),
     trustProxyHeaders:
       options.trustProxyHeaders ?? trimmedEnv(process.env.ADMINBOT_TRUST_PROXY) === "1",
     memberApproverIds:
@@ -741,6 +754,32 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         )
       : undefined;
   cvSweepFirstCheck?.unref();
+  // Keeps check-in links, and the invites that carry them, in step with the lab calendar. Soon after
+  // start as well, for the reason the CV sweep is.
+  const { readCheckinCalendar } = options;
+  const checkinCalendarIntervalMs = options.checkinCalendarIntervalMs ?? 0;
+  const syncCheckinCalendar = () => {
+    if (readCheckinCalendar) {
+      void service
+        .syncMeetingCheckinCalendar(
+          readCheckinCalendar,
+          options.probeCheckinPage ?? probeCheckinPage,
+        )
+        .catch((error: unknown) => console.error("adminbot check-in calendar sync failed", error));
+    }
+  };
+  const checkinCalendarOn = Boolean(readCheckinCalendar) && checkinCalendarIntervalMs > 0;
+  const checkinCalendarTimer = checkinCalendarOn
+    ? setInterval(syncCheckinCalendar, checkinCalendarIntervalMs)
+    : undefined;
+  checkinCalendarTimer?.unref();
+  const checkinCalendarFirst = checkinCalendarOn
+    ? setTimeout(
+        syncCheckinCalendar,
+        Math.min(checkinCalendarIntervalMs, CHECKIN_CALENDAR_FIRST_MS),
+      )
+    : undefined;
+  checkinCalendarFirst?.unref();
   // Mirrors the configured member's location history into their private sheet. Each run appends
   // only rows whose id is missing, so running hourly, and once soon after every deploy, is safe.
   const locationSheetSyncIntervalMs = options.locationSheetSyncIntervalMs;
@@ -873,6 +912,8 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         clearInterval(meetupSweepTimer);
       }
       clearTimeout(cvSweepFirstCheck);
+      clearTimeout(checkinCalendarFirst);
+      clearInterval(checkinCalendarTimer);
       clearTimeout(locationSheetFirstCheck);
       if (locationSheetTimer) {
         clearInterval(locationSheetTimer);
@@ -891,6 +932,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
 function serviceOptions(options: AdminBotMockServiceOptions): AdminBotServiceOptions {
   return {
     deadlineDataset: () => readDeadlineDataset(),
+    ...(options.now ? { now: options.now } : {}),
     ...(typeof options.auditRetentionDays === "number"
       ? { auditRetentionDays: options.auditRetentionDays }
       : {}),
@@ -917,7 +959,37 @@ function serviceOptions(options: AdminBotMockServiceOptions): AdminBotServiceOpt
 
 async function routeRequest(req: IncomingMessage, res: ServerResponse, ctx: AdminBotRouteContext) {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
-  if (!applyCors(req, res, ctx.allowedOrigins, ctx.refusedOrigins)) {
+  // The public meeting check-in page (./server.meeting-checkin.ts). Ahead of the CORS gate: its
+  // own form posts carry this service's Origin, and it sends no CORS headers for anyone to read.
+  if (
+    url.pathname.startsWith(MEETING_CHECKIN_PREFIX) &&
+    (await serveMeetingCheckin(
+      req,
+      res,
+      url,
+      ctx.service,
+      ctx.meetingCheckinLimiter,
+      remoteIp(req, ctx.trustProxyHeaders),
+      async (request) => {
+        // Signed in to AdminBot in this browser, either carried over from the Control UI or on
+        // this host: the session names the member, so checking in is one tap. SameSite=Lax keeps
+        // another site's form from posting with it. An admin viewing as somebody is not them.
+        for (const token of [cookieToken(request, CHECKIN_SESSION_COOKIE), cookieToken(request)]) {
+          const principal = token ? await ctx.auth.resolveSession(token) : undefined;
+          if (principal?.kind === "member" && !principal.impersonator) {
+            return principal.member;
+          }
+        }
+        return undefined;
+      },
+      requestIsSecure(req, ctx.trustProxyHeaders),
+      ctx.trustProxyHeaders,
+      ctx.meetingCheckinSignin,
+    ))
+  ) {
+    return;
+  }
+  if (!applyCors(req, res, ctx.allowedOrigins, ctx.refusedOrigins, ctx.trustProxyHeaders)) {
     sendJson(res, 403, { error: { message: "origin is not allowed" } });
     return;
   }

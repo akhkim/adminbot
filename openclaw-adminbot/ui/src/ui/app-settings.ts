@@ -1,4 +1,8 @@
-import { ADMINBOT_PASSWORD_RESET_PATH } from "../../../extensions/adminbot/src/contracts/control-ui.js";
+import {
+  ADMINBOT_CHECKIN_MEETING_PARAM,
+  ADMINBOT_CHECKIN_STATE_PARAM,
+  ADMINBOT_PASSWORD_RESET_PATH,
+} from "../../../extensions/adminbot/src/contracts/control-ui.js";
 // Control UI module implements app settings behavior.
 import { roleScopesAllow } from "../../../src/shared/operator-scope-compat.js";
 import { t } from "../i18n/index.ts";
@@ -130,6 +134,7 @@ type SettingsHost = ProfileGateState & {
   guestReimbursements?: boolean;
   pendingGatewayToken?: string | null;
   passwordResetToken?: string;
+  checkinReturn?: import("./adminbot/auth/checkin-return.ts").CheckinReturn | null;
   // The code from `adminbot auth login`'s link, shown on My Profile for the member to approve.
   cliLoginOpen?: boolean;
   loginMode?: import("./adminbot/auth/flow.ts").LoginMode;
@@ -359,6 +364,18 @@ export function applySettingsFromUrl(host: SettingsHost) {
     }
     params.delete("passwordReset");
     hashParams.delete("passwordReset");
+    shouldCleanUrl = true;
+  }
+
+  // From "Sign in" on a meeting check-in page. Left in the URL, unlike the token above: the state is
+  // worthless without the cookie it is paired with, and a phone that reloads this tab while the
+  // member is in their password manager would otherwise forget which meeting to go back to.
+  const checkinMeeting = normalizeOptionalString(params.get(ADMINBOT_CHECKIN_MEETING_PARAM));
+  const checkinState = normalizeOptionalString(params.get(ADMINBOT_CHECKIN_STATE_PARAM));
+  if (checkinMeeting && checkinState) {
+    host.checkinReturn = { meeting: checkinMeeting, state: checkinState };
+    host.authGateVisible = true;
+    params.set("signedOut", "login");
     shouldCleanUrl = true;
   }
 

@@ -51,6 +51,8 @@ without Access in front of it puts the model on the open internet.
    (`/adminbot/OPENCLAW_GATEWAY_TOKEN`, `/adminbot/VLLM_API_KEY`, …). Include the Access token as
    `/adminbot/TUNNEL_SERVICE_TOKEN_ID` and `/adminbot/TUNNEL_SERVICE_TOKEN_SECRET`, and the two
    hostnames as Strings `/adminbot/ADMINBOT_MODEL_HOST_VLLM` and `/adminbot/ADMINBOT_MODEL_HOST_OLLAMA`.
+   `render-env.sh` adds `ADMINBOT_TRUST_PROXY=1` by itself: behind `cloudflared` the rate limits and
+   sign-in locations need the visitor's address from `CF-Connecting-IP`, not the tunnel's.
 6. **Host account and cloudflared**, as root through Session Manager:
    ```bash
    sudo deploy/aws/bootstrap-host.sh
