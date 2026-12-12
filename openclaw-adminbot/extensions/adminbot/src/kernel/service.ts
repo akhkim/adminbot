@@ -358,6 +358,7 @@ import {
 import {
   absenceStreakKey,
   adminBotMeetingAbsenceStreak,
+  adminBotMeetingNudgeMaxAgeDays,
   buildMeetingAttendanceMessage,
   consecutiveAbsences,
   groupMeetingOccurrences,
@@ -13716,7 +13717,7 @@ export class AdminBotService {
    * nudge rather than stopping it.
    */
   collectMeetingAttendanceNudges(
-    params: { inviteEmails?: readonly string[] } = {},
+    params: { inviteEmails?: readonly string[]; nowIso?: string } = {},
   ): AdminBotServiceResponse<{
     streak: number;
     meeting_label: string;
@@ -13736,18 +13737,26 @@ export class AdminBotService {
     );
     const meetings = groupMeetingOccurrences(records, this.groupMeetingSchedule());
     const counted = streakMeetings(meetings, adminBotMeetingAbsenceStreak);
+    const now = params.nowIso ? new Date(params.nowIso) : new Date();
+    const latestAgeMs = counted.length
+      ? now.getTime() - Date.parse(counted[0]!.started_at)
+      : Number.POSITIVE_INFINITY;
+    const fresh =
+      latestAgeMs >= 0 && latestAgeMs <= adminBotMeetingNudgeMaxAgeDays * 24 * 60 * 60 * 1000;
+    const eligibleMeetings = fresh ? meetings : [];
+    const eligibleCounted = fresh ? counted : [];
     return {
       ok: true,
       status: 200,
       payload: {
         streak: adminBotMeetingAbsenceStreak,
         meeting_label: this.groupMeetingLabel(),
-        meetings: counted.map((meeting) => ({
+        meetings: eligibleCounted.map((meeting) => ({
           id: meeting.representative_id,
           topic: meeting.topic,
           started_at: meeting.started_at,
         })),
-        absent: consecutiveAbsences({ meetings, members, inviteEmails }),
+        absent: consecutiveAbsences({ meetings: eligibleMeetings, members, inviteEmails }),
         invite_resolved: inviteEmails.length > 0,
         audience_size: meetingAudience(members, inviteEmails).length,
       },
