@@ -55,3 +55,22 @@ export function buildPasswordResetUrl(params: { token: string; controlUiUrl?: st
   // before it is clicked, which is the one thing a password link should not be coy about.
   return `${base}${ADMINBOT_PASSWORD_RESET_PATH}?${query.toString()}`;
 }
+
+/**
+ * Where "Sign in" on a meeting check-in page goes, and the parameters the Control UI reads there.
+ * The state is the service's own (api/meeting-checkin-signin.ts); the Control UI only hands it back.
+ */
+export const ADMINBOT_CHECKIN_MEETING_PARAM = "checkin";
+export const ADMINBOT_CHECKIN_STATE_PARAM = "checkinState";
+
+export function buildCheckinSignInUrl(params: {
+  controlUiUrl: string;
+  meeting: string;
+  state: string;
+}): string {
+  const query = new URLSearchParams({
+    [ADMINBOT_CHECKIN_MEETING_PARAM]: params.meeting,
+    [ADMINBOT_CHECKIN_STATE_PARAM]: params.state,
+  });
+  return `${stripTrailingSlashes(params.controlUiUrl)}/?${query.toString()}`;
+}

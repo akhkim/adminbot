@@ -96,6 +96,7 @@ export type AppViewState = {
   memberPasswordConfirm: string;
   loginMode: import("./adminbot/auth/flow.ts").LoginMode;
   passwordResetToken: string;
+  checkinReturn?: import("./adminbot/auth/checkin-return.ts").CheckinReturn | null;
   cliLoginOpen: boolean;
   passwordResetSent: boolean;
   passwordResetDone: boolean;
@@ -535,6 +536,8 @@ export type AppViewState = {
   adminBotMeetingNudgeBusy?: boolean;
   adminBotMeetingNudgeError?: string | null;
   adminBotMeetingRosters?: MeetingRosters;
+  adminBotMeetingCheckins?: import("./adminbot/api/meetings.ts").MeetingCheckinEntries;
+  adminBotMeetingCheckinBoard?: import("./adminbot/api/meetings.ts").MeetingCheckinBoard;
   adminBotMemberDetails?: import("./adminbot/controllers/member-detail.ts").AdminBotMemberDetails;
   adminBotDuplicatePairs?: import("./adminbot/controllers/member-detail.ts").AdminBotDuplicatePairs;
   // What the lab has told this member. Undefined is "not read yet"; [] is a real "nothing".

@@ -309,6 +309,166 @@ export const meetingsRoutes: readonly Route[] = [
       );
     }),
   ),
+  // The meeting check-in link (kernel/service.meeting-checkins.ts). Admin only: who checked in is
+  // a roster, and the link's Zoom address is what the public page withholds until a check-in.
+  get(
+    "/meeting-checkins",
+    adminSessionOnly(({ res, ctx, url }) => {
+      const date = url.searchParams.get("date") ?? undefined;
+      sendServiceResult(
+        res,
+        ctx.service.meetingCheckins().overview(url.searchParams.get("series") ?? "", date),
+      );
+    }),
+  ),
+  post(
+    "/meeting-checkins/links",
+    adminSessionOnly(async ({ req, res, ctx, principal }) => {
+      const body = readRecord(await readJson(req, 16 * 1024));
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .saveLink(body, principal.kind === "member" ? principal.member.id : "service"),
+      );
+    }),
+  ),
+  // Every meeting series with its link, or a draft link inferred from its recordings (weekdays,
+  // time, cadence, Zoom room), so an admin can set them all up at once.
+  get(
+    "/meeting-checkins/series",
+    adminSessionOnly(({ res, ctx }) => {
+      const setup = ctx.service.meetingCheckins().setup();
+      const calendar = ctx.service.meetingCheckinCalendarReport();
+      sendServiceResult(
+        res,
+        setup.ok && calendar ? { ...setup, payload: { ...setup.payload, calendar } } : setup,
+      );
+    }),
+  ),
+  post(
+    "/meeting-checkins/links/all",
+    adminSessionOnly(({ res, ctx, principal }) => {
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .createAll(principal.kind === "member" ? principal.member.id : "service"),
+      );
+    }),
+  ),
+  // Attendance across every series with a link, and per member, over the last `weeks` weeks.
+  get(
+    "/meeting-checkins/attendance",
+    adminSessionOnly(({ res, ctx, url }) => {
+      sendServiceResult(
+        res,
+        ctx.service.meetingCheckins().attendance(url.searchParams.get("weeks") ?? undefined),
+      );
+    }),
+  ),
+  // Move one meeting (another day, time or Zoom room) or cancel it; DELETE puts it back.
+  put(
+    "/meeting-checkins/exceptions",
+    adminSessionOnly(async ({ req, res, ctx, principal }) => {
+      const body = readRecord(await readJson(req, 16 * 1024));
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .setException(body, principal.kind === "member" ? principal.member.id : "service"),
+      );
+    }),
+  ),
+  del(
+    "/meeting-checkins/exceptions",
+    adminSessionOnly(({ res, ctx, url, principal }) => {
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .clearException(
+            url.searchParams.get("series") ?? "",
+            url.searchParams.get("date") ?? "",
+            principal.kind === "member" ? principal.member.id : "service",
+          ),
+      );
+    }),
+  ),
+  // Reads the lab calendar for the next four weeks: applies the moves it can trust, flags the rest.
+  post(
+    "/meeting-checkins/sync",
+    adminSessionOnly(async ({ res, ctx, principal }) => {
+      let events: Awaited<ReturnType<NonNullable<typeof ctx.readCalendarEvents>>> = [];
+      let calendar: "read" | "unavailable" = "read";
+      if (ctx.readCalendarEvents) {
+        try {
+          const from = new Date();
+          events = await ctx.readCalendarEvents({
+            calendarId: ctx.labCalendar.id,
+            from: from.toISOString(),
+            to: new Date(from.getTime() + 29 * 86_400_000).toISOString(),
+            max: 250,
+          });
+        } catch {
+          // Recordings are still checked; the page says the calendar could not be read.
+          calendar = "unavailable";
+        }
+      } else {
+        calendar = "unavailable";
+      }
+      // First, so the links below are already what the calendar says. Its own report says when the
+      // calendar could not be read.
+      const followed = ctx.readCheckinCalendar
+        ? await ctx.service.syncMeetingCheckinCalendar(
+            ctx.readCheckinCalendar,
+            ctx.probeCheckinPage ?? (async () => false),
+          )
+        : undefined;
+      const result = ctx.service
+        .meetingCheckins()
+        .syncFromCalendar(events, principal.kind === "member" ? principal.member.id : "service");
+      sendServiceResult(
+        res,
+        result.ok
+          ? {
+              ...result,
+              payload: { ...result.payload, calendar, ...(followed ? { followed } : {}) },
+            }
+          : result,
+      );
+    }),
+  ),
+  put(
+    /^\/meeting-checkins\/([^/]+)\/member$/u,
+    adminSessionOnly(async ({ req, res, ctx, principal, params }) => {
+      const body = readRecord(await readJson(req, 16 * 1024));
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .mapCheckin(
+            decodeURIComponent(params[1]),
+            asString(body.member_id),
+            principal.kind === "member" ? principal.member.id : "service",
+          ),
+      );
+    }),
+  ),
+  del(
+    /^\/meeting-checkins\/([^/]+)$/u,
+    adminSessionOnly(({ res, ctx, principal, params }) => {
+      sendServiceResult(
+        res,
+        ctx.service
+          .meetingCheckins()
+          .deleteCheckin(
+            decodeURIComponent(params[1]),
+            principal.kind === "member" ? principal.member.id : "service",
+          ),
+      );
+    }),
+  ),
 ];
 
 /**

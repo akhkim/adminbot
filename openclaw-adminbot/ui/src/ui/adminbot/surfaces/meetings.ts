@@ -5,7 +5,18 @@
 
 import { nothing } from "lit";
 import type { AppViewState } from "../../app-view-state.ts";
-import { loadAdminBotMeetingRoster } from "../controllers/meetings.ts";
+import { resolveAdminBotBaseUrl } from "../auth/session.ts";
+import {
+  createAllAdminBotMeetingCheckinLinks,
+  loadAdminBotMeetingCheckinBoard,
+  loadAdminBotMeetingCheckins,
+  loadAdminBotMeetingRoster,
+  deleteAdminBotMeetingCheckin,
+  mapAdminBotMeetingCheckin,
+  saveAdminBotMeetingCheckinLink,
+  setAdminBotMeetingCheckinException,
+  syncAdminBotMeetingCheckins,
+} from "../controllers/meetings.ts";
 import { renderAdminBotMeetings } from "../views/meetings.ts";
 import type { AdminBotSurfaceScope } from "./scope.ts";
 
@@ -46,6 +57,66 @@ export function renderMeetingsSurface(state: AppViewState, scope: AdminBotSurfac
                 void loadAdminBotMeetingRoster(state, meetingId, { report: opened }).finally(() =>
                   requestHostUpdate?.(),
                 );
+              },
+            }
+          : {}),
+        // Admin-only: each series' check-in link (`/m/<id>`), read when the series opens.
+        ...(accessRole === "admin"
+          ? {
+              checkins: {
+                entries: state.adminBotMeetingCheckins ?? {},
+                baseUrl: resolveAdminBotBaseUrl(state.settings),
+                onLoad: (topic: string) => {
+                  void loadAdminBotMeetingCheckins(state, topic).finally(() =>
+                    requestHostUpdate?.(),
+                  );
+                },
+                onSaveLink: (input) => {
+                  void saveAdminBotMeetingCheckinLink(state, input).finally(() =>
+                    requestHostUpdate?.(),
+                  );
+                },
+                onException: (topic, occurrenceDate, input) => {
+                  void setAdminBotMeetingCheckinException(
+                    state,
+                    topic,
+                    occurrenceDate,
+                    input,
+                  ).finally(() => requestHostUpdate?.());
+                },
+                onDelete: (topic: string, checkinId: string) => {
+                  void deleteAdminBotMeetingCheckin(state, topic, checkinId).finally(() =>
+                    requestHostUpdate?.(),
+                  );
+                },
+                onMap: (topic: string, checkinId: string, memberId: string) => {
+                  void mapAdminBotMeetingCheckin(state, topic, checkinId, memberId).finally(() =>
+                    requestHostUpdate?.(),
+                  );
+                },
+              },
+              checkinBoard: {
+                board: state.adminBotMeetingCheckinBoard,
+                baseUrl: resolveAdminBotBaseUrl(state.settings),
+                onOpen: () => {
+                  void loadAdminBotMeetingCheckinBoard(state).finally(() => requestHostUpdate?.());
+                },
+                onCreateAll: () => {
+                  void createAllAdminBotMeetingCheckinLinks(state).finally(() =>
+                    requestHostUpdate?.(),
+                  );
+                },
+                onSync: () => {
+                  void syncAdminBotMeetingCheckins(state).finally(() => requestHostUpdate?.());
+                },
+                onResolve: (topic, occurrenceDate, input) => {
+                  void setAdminBotMeetingCheckinException(
+                    state,
+                    topic,
+                    occurrenceDate,
+                    input,
+                  ).finally(() => requestHostUpdate?.());
+                },
               },
             }
           : {}),

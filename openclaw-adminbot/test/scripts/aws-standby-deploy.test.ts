@@ -187,12 +187,26 @@ describe("render-env.sh", () => {
         "VLLM_API_KEY=synthetic-vllm-key",
         "ADMINBOT_MODEL_HOST_VLLM=vllm.example.test",
         'ADMINBOT_SLACK_INVITE_URL="https://example.test/join?a=1&b=2"',
+        "ADMINBOT_TRUST_PROXY=1",
         "",
       ].join("\n"),
     );
     expect(fs.statSync(envFile).mode & 0o777).toBe(0o600);
     expect(result.stdout).toContain("ADMINBOT_MODEL_HOST_VLLM");
     expect(result.stdout + result.stderr).not.toContain("synthetic-token-123");
+  });
+
+  it("trusts the tunnel's client address by default, once, and keeps an explicit setting", () => {
+    const { run, envFile } = setup([{ name: "/adminbot/OPENCLAW_GATEWAY_TOKEN", value: "t" }]);
+    const trust = () => fs.readFileSync(envFile, "utf8").match(/^ADMINBOT_TRUST_PROXY=.*$/gmu);
+    expect(run().status).toBe(0);
+    expect(run().status).toBe(0);
+    expect(trust()).toEqual(["ADMINBOT_TRUST_PROXY=1"]);
+
+    const off = setup([{ name: "/adminbot/ADMINBOT_TRUST_PROXY", value: "0" }]);
+    expect(off.run().status).toBe(0);
+    expect(fs.readFileSync(off.envFile, "utf8")).toContain("ADMINBOT_TRUST_PROXY=0\n");
+    expect(fs.readFileSync(off.envFile, "utf8")).not.toContain("ADMINBOT_TRUST_PROXY=1");
   });
 
   it("refuses a value neither quoting form can carry, and leaves the file untouched", () => {

@@ -424,6 +424,22 @@ describe("applySettingsFromUrl", () => {
     expect(window.location.search).toBe("?signedOut=login");
   });
 
+  it("remembers the meeting a visitor came from to sign in, across a reload of the tab", () => {
+    setTestWindowUrl("https://control.example/?checkin=abcdefghij&checkinState=the-state");
+    for (const _load of ["first", "reload"]) {
+      const host = createHost("overview") as SettingsHost & {
+        authGateVisible?: boolean;
+        checkinReturn?: unknown;
+      };
+
+      applySettingsFromUrl(host);
+
+      expect(host.checkinReturn).toEqual({ meeting: "abcdefghij", state: "the-state" });
+      expect(host.authGateVisible).toBe(true);
+      expect(new URLSearchParams(window.location.search).get("signedOut")).toBe("login");
+    }
+  });
+
   it("opens the CLI sign-in card from the link and strips the parameter", () => {
     setTestWindowUrl("https://control.example/profile?cliLogin");
     const host = createHost("profile") as SettingsHost & { cliLoginOpen?: boolean };
