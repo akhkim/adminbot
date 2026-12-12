@@ -24,7 +24,7 @@
     "Trial phase begins": "trial_phase",
     "Interview rejection": "rejection",
     "Alumni": "alumni",
-    "H. Outreach Email": "outreach_reply",
+    "G. Outreach Email": "outreach_reply",
     "Own-pace access and setup": "own_pace_advisee",
     "Own-pace communication and working norms": "own_pace_advisee_norms",
     "Coauthor-major access and setup": "coauthor_major",
@@ -34,10 +34,10 @@
     "Disappearing-coauthor status check-in and alumni option": "disappearing_coauthor",
     "Unfinished-paper working arrangement": "disappearing_coauthor_paper",
     "Recommendation-letter request from a disappearing coauthor: automatic decline": "disappearing_coauthor_rec_letter",
-    "Slack Connect invitation: #friends-and-collaborators + project channel": "external_prof_slack_connect",
-    "Project Google Drive folder sharing": "external_prof_drive_folder",
-    "Records confirmation (back-end spreadsheet: email + background)": "external_prof_records_check",
-    "Periodic collaboration check-in (senior \"What to Expect\" variant)": "collaboration_rhythm_reminder"
+    "8. Slack Connect invitation: #friends-and-collaborators + project channel": "external_prof_slack_connect",
+    "9. Project Google Drive folder sharing": "external_prof_drive_folder",
+    "10. Records confirmation (back-end spreadsheet: email + background)": "external_prof_records_check",
+    "11. Periodic collaboration check-in (senior \"What to Expect\" variant)": "collaboration_rhythm_reminder"
   },
 
   "docOnly": {
@@ -60,6 +60,7 @@
   },
 
   "codeOnly": {
+    "welcome": "General Slack and access welcome sent separately from the subgroup-specific onboarding messages; the doc has no matching section.",
     "alumni_slack_connect": "The Slack Connect invitation an alumnus gets ten days after their welcome. Not a doc section: the 2026-08-07 doc puts a standing invitation inside the alumni mail, and this is the per-person invite that mail no longer carries, sent on its own so the link is minted fresh when it goes out.",
     "interviewee": "Subgroup follow-up after a conversation. Written in code before the doc existed; no section covers it yet.",
     "slightly_better_than_emails": "Subgroup onboarding for the lightest collaboration tier. No doc section yet.",
