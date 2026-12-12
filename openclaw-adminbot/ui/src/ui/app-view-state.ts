@@ -153,6 +153,8 @@ export type AppViewState = {
   calendarOpenDay?: string | null;
   /** The event whose detail card is open. */
   calendarOpenEventId?: string | null;
+  calendarCancelConfirmation?: string | null;
+  calendarCancelError?: string | null;
   // Set while the prompt box is being used to change an event rather than compose a new one.
   calendarEditingEventId?: string | null;
   calendarSource?: import("./adminbot/api/calendar.ts").LabCalendar | null;
@@ -188,6 +190,9 @@ export type AppViewState = {
   markNotificationsRead?: (notificationIds?: readonly string[]) => Promise<void>;
   requestCalendarDraft?: () => Promise<void>;
   saveCalendarEvent?: () => Promise<void>;
+  cancelCalendarEvent?: (
+    event: import("./adminbot/api/calendar.ts").CalendarEvent,
+  ) => Promise<void>;
   sendCalendarInvites?: () => Promise<void>;
   rosterMembers: import("./adminbot/auth/session.ts").RosterMember[];
   rosterLoading: boolean;

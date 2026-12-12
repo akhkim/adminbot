@@ -792,6 +792,8 @@ export type AdminBotHost = {
   calendarMonth?: string;
   calendarOpenDay?: string | null;
   calendarOpenEventId?: string | null;
+  calendarCancelConfirmation?: string | null;
+  calendarCancelError?: string | null;
   calendarMessages?: Array<{ role: "user" | "assistant"; content: string }>;
   // Meeting Recordings tab. Written by controllers/meetings.ts, which shares this host so the
   // attendance editor can read the roster the dashboard already loaded. The index of recurring

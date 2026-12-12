@@ -59,13 +59,17 @@ const input = (body) => Readable.from([JSON.stringify(body)]);
 await test("every OpenAPI operation is discoverable and every alias resolves to the contract", async () => {
   const result = await invoke(["operations"]);
   assert.equal(result.code, 0);
+  const listed = JSON.parse(result.out);
   assert.equal(
-    JSON.parse(result.out).length,
+    listed.length,
     Object.values(document.paths).reduce(
       (count, methods) => count + Object.keys(methods).length,
       0,
     ),
   );
+  const commandByOperation = new Map(listed.map((entry) => [entry.operationId, entry.command]));
+  assert.equal(commandByOperation.get("post-calendar-events"), "calendar events create");
+  assert.equal(commandByOperation.get("post-calendar-events-by-events-id"), "calendar events edit");
   assert.ok(Object.keys(operations).length > 200);
   for (const alias of Object.values(aliases)) {
     assert.ok(operations[alias.operation]);

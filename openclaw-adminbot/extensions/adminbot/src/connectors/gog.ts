@@ -242,7 +242,9 @@ export function parseGogDrivePermissions(output: string): GogDrivePermission[] {
   }
   // A second page would hold grants this read never saw, so the list cannot prove the file private.
   if (JSON.stringify(parsed).includes('"nextPageToken"')) {
-    throw new Error("gog drive permissions returned more than one page; sharing could not be checked");
+    throw new Error(
+      "gog drive permissions returned more than one page; sharing could not be checked",
+    );
   }
   const found = findPermissions(parsed);
   if (!found) {
@@ -476,6 +478,12 @@ export function createGogAdminBotExecutor(
       const args = buildGogArgs(proposal);
       if (!args) {
         return { handled: false };
+      }
+      if (
+        proposal.type === "calendar.cancel" &&
+        requirePayload(proposal).single_event_only === true
+      ) {
+        await verifySingleCalendarCancellation(proposal, capture);
       }
       if (proposal.type === "calendar.create_birthday") {
         const response = JSON.parse(await capture(args)) as {
@@ -958,7 +966,11 @@ function buildCalendarUpdateArgs(proposal: AdminBotStoredProposal): string[] {
   appendOptional(args, "--attendees", recipients(payload.attendees));
   appendOptional(args, "--description", optionalString(payload, "description"));
   appendOptional(args, "--location", optionalString(payload, "location"));
-  appendOptional(args, "--timezone", optionalString(payload, "timezone"));
+  // gog's create command accepts --timezone, but update takes a zone for each endpoint.
+  // The RFC3339 instants already encode the chosen times; the IANA zone preserves metadata.
+  const timezone = optionalString(payload, "timezone");
+  appendOptional(args, "--start-timezone", timezone);
+  appendOptional(args, "--end-timezone", timezone);
   return args;
 }
 
@@ -1097,6 +1109,46 @@ function parseEventAttendees(stdout: string, eventId: string, allowEmpty = false
     const email = typeof attendee.email === "string" ? attendee.email.trim() : "";
     return email ? [{ ...attendee, email }] : [];
   });
+}
+
+async function verifySingleCalendarCancellation(
+  proposal: AdminBotStoredProposal,
+  capture: GogCapture,
+): Promise<void> {
+  const payload = requirePayload(proposal);
+  const calendarId = requireString(payload, "calendar_id");
+  const eventId = requireString(payload, "event_id");
+  const readArgs = rootArgs("calendar.event", optionalString(payload, "account"));
+  readArgs.push("calendar", "event", calendarId, eventId);
+
+  // Check Google's exact event rather than trusting a client or cached list to distinguish
+  // a single recurring occurrence from a series. With no recurrence-scope override, gog
+  // deletes the supplied event ID directly; an occurrence ID is not promoted to its parent.
+  // Keep provider output out of error messages.
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await capture(readArgs));
+  } catch {
+    throw new Error("Could not verify this calendar event before cancellation");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Could not verify this calendar event before cancellation");
+  }
+  const record = parsed as Record<string, unknown>;
+  const received = record.event ?? record;
+  if (!received || typeof received !== "object" || Array.isArray(received)) {
+    throw new Error("Could not verify this calendar event before cancellation");
+  }
+  const event = received as Record<string, unknown>;
+  if (event.id !== eventId || event.status === "cancelled") {
+    throw new Error("Could not verify an active calendar event with this ID");
+  }
+  if (
+    event.recurrence !== undefined &&
+    (!Array.isArray(event.recurrence) || event.recurrence.length > 0)
+  ) {
+    throw new Error("Choose one occurrence instead of cancelling a recurring series");
+  }
 }
 
 function buildCalendarDeleteArgs(proposal: AdminBotStoredProposal): string[] {

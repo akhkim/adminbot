@@ -513,6 +513,7 @@ Website: `/calendar` · Who: admin
 | ------------------------------------------ | ------------------------------------------- |
 | `get-calendar-events`                      | GET `/calendar/events`                      |
 | `post-calendar-event-draft`                | POST `/calendar/event-draft`                |
+| `post-calendar-events-by-events-id-cancel` | POST `/calendar/events/{events_id}/cancel`  |
 | `post-calendar-events-by-events-id-invite` | POST `/calendar/events/{events_id}/invite`  |
 | `post-calendar-events-by-events-id`        | POST `/calendar/events/{events_id}`         |
 | `post-calendar-events`                     | POST `/calendar/events`                     |

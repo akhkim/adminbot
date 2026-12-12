@@ -213,7 +213,27 @@ Live gog payloads use these fields:
   `with_meet`.
 - `calendar.reschedule`: `event_id`, `from`, and `to`, plus the optional Calendar
   fields above.
-- `calendar.cancel`: `event_id`; optional `calendar_id` and `account`.
+- `calendar.cancel`: `event_id`; optional `calendar_id` and `account`. The Calendar
+  UI and CLI use `single_event_only` to verify the provider record before cancelling.
+
+### Manage events from Calendar or the CLI
+
+AdminBot admins can create, edit, and cancel individual events. Use an admin session
+or an eligible personal admin API token. Calendar write access in Google is separate:
+AdminBot's configured Google account must be able to edit the target calendar. Neither
+the UI nor the CLI changes those permissions.
+
+Use `adminbot calendar events create --help` or
+`adminbot calendar events edit --help` for event fields. To cancel one event on the
+configured lab calendar, verify its exact ID and then explicitly confirm:
+
+```bash
+adminbot calendar events cancel EVENT_ID --confirm
+```
+
+The service checks the event ID against Google and refuses a whole recurring series.
+Use the ID of an individual occurrence if you want to cancel only that occurrence.
+AdminBot audits confirmed actions and does not ask Google to send notification emails.
 
 ### Connect LinkedIn and X for paper posts
 
