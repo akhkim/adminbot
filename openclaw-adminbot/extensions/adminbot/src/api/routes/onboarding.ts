@@ -7,6 +7,7 @@ import type {
   AdminBotMemberNudgeChannel,
   AdminBotStoredProposal,
 } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
 import { ADMINBOT_ALUMNI_SLACK_CONNECT_TEMPLATE_ID } from "../../contracts/paper-cycle.js";
 import type { AdminBotOnboardingSendRequest } from "../../workflows/onboarding/guide-sender.js";
 import { memberGuideStatus } from "../../workflows/onboarding/guide-status.js";
@@ -20,7 +21,9 @@ import {
 } from "../server.http.js";
 import { prepareInterviewInvitation } from "../server.interview-invitation.js";
 import {
+  ADMIN_GRANT_REFUSAL,
   type NewMemberOnboardingDeps,
+  onboardingGrantsAdmin,
   onboardNewMember,
   queueNewMemberGuide,
 } from "../server.member-onboarding.js";
@@ -42,6 +45,7 @@ import type { AdminBotPrincipal, AdminBotRouteContext } from "./context.js";
 import {
   adminSessionOnly,
   approverIdentityFor,
+  isMaintainerAtKeyboard,
   principalActor,
   privilegedOnly,
   requirePrivileged,
@@ -61,7 +65,7 @@ export const onboardingRoutes: readonly Route[] = [
   // authenticates every agent tool call regardless of who is chatting, so accepting it here
   // would let anyone talking to AdminBot put an onboarding mail in the approval queue.
   get(/^\/lab\/members\/([^/]+)\/onboarding\/guide$/u, ({ res, ctx, principal, params }) => {
-    if (principal.kind !== "member" || principal.member.privilege_level !== "admin") {
+    if (principal.kind !== "member" || !adminBotIsAdminOrAbove(principal.member.privilege_level)) {
       sendJson(res, 403, { error: { message: "An admin member session is required." } });
       return;
     }
@@ -318,6 +322,18 @@ export const onboardingRoutes: readonly Route[] = [
         return;
       }
       const addBody = readRecord(await readJson(req)) as MemberSheetAddRowRequest;
+      // Checked here as well as in onboardNewMember: the sheet row is appended first.
+      if (
+        !isMaintainerAtKeyboard(principal) &&
+        onboardingGrantsAdmin({
+          id: "new",
+          name: "new",
+          member_type: String(addBody.member_type ?? "").trim(),
+        })
+      ) {
+        sendJson(res, 403, { error: { message: ADMIN_GRANT_REFUSAL } });
+        return;
+      }
       let addResult;
       try {
         addResult = await addMemberSheetRow(
@@ -418,7 +434,7 @@ export const onboardingRoutes: readonly Route[] = [
   get("/onboarding/interviewers", ({ res, url, ctx, principal }) => {
     if (
       principal.kind !== "member" ||
-      !["member", "admin"].includes(principal.member.privilege_level)
+      !["member", "admin", "maintainer"].includes(principal.member.privilege_level)
     ) {
       sendJson(res, 403, { error: { message: "A lab member session is required." } });
       return;
@@ -430,7 +446,7 @@ export const onboardingRoutes: readonly Route[] = [
         .filter(
           (member) =>
             member.slack_user_id &&
-            ["member", "admin"].includes(member.privilege_level) &&
+            ["member", "admin", "maintainer"].includes(member.privilege_level) &&
             (!query || member.name.toLowerCase().includes(query)),
         )
         .slice(0, 50)
@@ -446,7 +462,7 @@ export const onboardingRoutes: readonly Route[] = [
     const { service } = ctx;
     if (
       principal.kind !== "member" ||
-      !["member", "admin"].includes(principal.member.privilege_level)
+      !["member", "admin", "maintainer"].includes(principal.member.privilege_level)
     ) {
       sendJson(res, 403, { error: { message: "A lab member session is required." } });
       return;
@@ -596,6 +612,7 @@ export function memberOnboardingDeps(
     ...memberEnrollmentContext(ctx),
     ...(approver ? { approver } : {}),
     actor: principalActor(principal),
+    mayGrantAdmin: isMaintainerAtKeyboard(principal),
   };
 }
 

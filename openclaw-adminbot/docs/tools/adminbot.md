@@ -533,6 +533,38 @@ has expired. A `404` from the route itself is reported as what it is: the Contro
 Vercel and the service from Aurora, so a Membership tab that reports no member-sheet route is
 talking to a service that predates it and needs a deploy, not a broken spreadsheet.
 
+### Maintainers
+
+`maintainer` is the access level above `admin`. A maintainer can do everything an admin can, and
+holds the few powers that could take an account or the roster over: granting or removing admin or
+maintainer, changing another member's sign-in email, correspondence email or access overrides,
+renaming, merging, purging or deleting members, and "view as". A plain admin gets a 403 for those.
+Approval policies that name `admin` accept a maintainer.
+
+The lab always keeps at least one maintainer once it has one. The service refuses, with a 409, any
+change that would leave none: demoting the last maintainer (from the editor, an approval or an
+import), merging the last maintainer's record into someone else's, and deleting or purging it. A
+maintainer also cannot remove their own maintainer access; another maintainer has to.
+
+Nobody is a maintainer on a fresh deployment, and the role cannot be granted from inside the app
+until somebody holds it. Editing the `privilege_level` column does not work either, because members
+are read from the stored record and the column is only an index. Instead, the service promotes the
+first maintainers at startup:
+
+- it runs only while no maintainer exists, and does nothing once any does, so it never re-promotes
+  somebody who was demoted;
+- it promotes the member ids in `ADMINBOT_BOOTSTRAP_MAINTAINERS` (comma-separated, in the service
+  env file), and only those that exist and are currently `admin`. Unknown ids, members and
+  collaborators are skipped and logged;
+- unset or blank, the list defaults to `ayush-nangia`, `andrew-kim` and `zhijing-jin`, so the first
+  deploy needs no env change. `none` promotes nobody;
+- each promotion updates the stored record and the column together, on SQLite and PostgreSQL alike,
+  and one `lab_member.maintainers_bootstrapped` audit event names who was promoted and who was
+  skipped.
+
+The list lives in the host's environment, like `ADMINBOT_MEMBER_APPROVER_IDS`, so that an admin
+cannot add themselves.
+
 ### An admin's click on an admin-only tab is the approval
 
 What an admin does on an admin-only tab -- Members, Membership, the onboarding email panel, member

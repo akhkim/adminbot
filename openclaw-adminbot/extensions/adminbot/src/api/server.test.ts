@@ -948,13 +948,20 @@ describe("AdminBot mock service", () => {
     });
   });
 
-  it("lets an admin set a personal correspondence email on another member", async () => {
+  it("lets a maintainer, not a plain admin, set a personal correspondence email on another member", async () => {
     const { baseUrl } = await startService();
     await seedMember(baseUrl, "email-admin", {
       name: "Email Admin",
       email: "email-admin@cs.toronto.edu",
+      privilege_level: "maintainer",
+    });
+    await seedMember(baseUrl, "email-plain-admin", {
+      name: "Email Plain Admin",
+      email: "email-plain-admin@cs.toronto.edu",
       privilege_level: "admin",
     });
+    await approveClaim(baseUrl, "email-plain-admin", "email-plain-admin@cs.toronto.edu");
+    const plainAdminSession = await loginToken(baseUrl, "email-plain-admin@cs.toronto.edu");
     await seedMember(baseUrl, "email-alum", {
       name: "Email Alum",
       email: "email-alum@cs.toronto.edu",
@@ -963,6 +970,12 @@ describe("AdminBot mock service", () => {
     });
     await approveClaim(baseUrl, "email-admin", "email-admin@cs.toronto.edu");
     const token = await loginToken(baseUrl, "email-admin@cs.toronto.edu");
+    const refused = await fetch(`${baseUrl}/lab/members/email-alum`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${plainAdminSession}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ correspondence_email: "email.alum@gmail.com" }),
+    });
+    expect(refused.status).toBe(403);
     const saved = await fetch(`${baseUrl}/lab/members/email-alum`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -981,13 +994,20 @@ describe("AdminBot mock service", () => {
     expect(swept.ok).toBe(false);
   });
 
-  it("lets only an admin grant a member the lab calendar override", async () => {
+  it("lets only a maintainer grant a member the lab calendar override", async () => {
     const { baseUrl } = await startService();
     await seedMember(baseUrl, "cal-admin", {
       name: "Cal Admin",
       email: "cal-admin@cs.toronto.edu",
+      privilege_level: "maintainer",
+    });
+    await seedMember(baseUrl, "cal-plain-admin", {
+      name: "Cal Plain Admin",
+      email: "cal-plain-admin@cs.toronto.edu",
       privilege_level: "admin",
     });
+    await approveClaim(baseUrl, "cal-plain-admin", "cal-plain-admin@cs.toronto.edu");
+    const plainAdminSession = await loginToken(baseUrl, "cal-plain-admin@cs.toronto.edu");
     await approveClaim(baseUrl, "cal-admin", "cal-admin@cs.toronto.edu");
     const adminSession = await loginToken(baseUrl, "cal-admin@cs.toronto.edu");
     await seedMember(baseUrl, "cal-alum", {
@@ -1007,6 +1027,8 @@ describe("AdminBot mock service", () => {
       });
     const self = await put(memberSession);
     expect(self.status).toBeGreaterThanOrEqual(400);
+    expect(mockFor(baseUrl).store.getLabMember("cal-alum")?.access_overrides).toBeUndefined();
+    expect((await put(plainAdminSession)).status).toBe(403);
     expect(mockFor(baseUrl).store.getLabMember("cal-alum")?.access_overrides).toBeUndefined();
     const admin = await put(adminSession);
     expect(admin.status).toBe(200);
@@ -1649,8 +1671,13 @@ describe("AdminBot service-principal privilege scoping", () => {
   const SERVICE_DENIED =
     "this action requires an admin or core member session and cannot be performed by the service principal";
 
-  async function adminToken(baseUrl: string, id: string, email: string): Promise<string> {
-    seedMember(baseUrl, id, { name: id, email, privilege_level: "admin" });
+  async function adminToken(
+    baseUrl: string,
+    id: string,
+    email: string,
+    privilege_level: "admin" | "maintainer" = "admin",
+  ): Promise<string> {
+    seedMember(baseUrl, id, { name: id, email, privilege_level });
     await approveClaim(baseUrl, id, email);
     return loginToken(baseUrl, email);
   }
@@ -1722,24 +1749,29 @@ describe("AdminBot service-principal privilege scoping", () => {
     expect(target?.privilege_level).toBe("member");
   });
 
-  it("keeps full governance writes for a genuine admin member session", async () => {
+  it("keeps full governance writes for a maintainer session, and refuses them to a plain admin", async () => {
     const { baseUrl } = await startService();
-    const token = await adminToken(baseUrl, "boss", "boss@cs.toronto.edu");
+    const admin = await adminToken(baseUrl, "deputy", "deputy@cs.toronto.edu");
+    const maintainer = await adminToken(baseUrl, "boss", "boss@cs.toronto.edu", "maintainer");
     seedMember(baseUrl, "grantee", {
       name: "Grantee",
       email: "grantee@cs.toronto.edu",
       privilege_level: "member",
     });
-    const res = await fetch(`${baseUrl}/lab/members/grantee`, {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: "Grantee",
-        email: "grantee@cs.toronto.edu",
-        privilege_level: "admin",
-        status: "active",
-      }),
-    });
+    const grant = (token: string) =>
+      fetch(`${baseUrl}/lab/members/grantee`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Grantee",
+          email: "grantee@cs.toronto.edu",
+          privilege_level: "admin",
+          status: "active",
+        }),
+      });
+    const refused = await grant(admin);
+    expect(refused.status).toBe(403);
+    const res = await grant(maintainer);
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toMatchObject({
       id: "grantee",
@@ -4524,7 +4556,7 @@ describe("the member location timeline", () => {
     baseUrl: string,
     id: string,
     name: string,
-    privilege: "member" | "admin" = "member",
+    privilege: "member" | "admin" | "maintainer" = "member",
     profile: Record<string, unknown> = {},
   ): Promise<string> {
     seedMember(baseUrl, id, {
@@ -4617,10 +4649,12 @@ describe("the member location timeline", () => {
     expect(seenByAdmin).toBeDefined();
     expect(seenByAdmin).not.toHaveProperty("ip");
 
-    // "View as" makes the admin look like her to every self check. The addresses are still not theirs.
+    // "View as" makes the viewer look like her to every self check. The addresses are still not
+    // theirs. Only a maintainer may view as somebody.
+    const maintainer = await memberToken(baseUrl, "keeper", "Keeper Maintainer", "maintainer");
     const viewing = await fetch(`${baseUrl}/auth/impersonate`, {
       method: "POST",
-      headers: jsonHeaders({ Authorization: `Bearer ${admin}` }),
+      headers: jsonHeaders({ Authorization: `Bearer ${maintainer}` }),
       body: JSON.stringify({ member_id: "ada" }),
     });
     expect(viewing.status).toBe(200);
@@ -4773,12 +4807,13 @@ describe("GET /nudges/escalated", () => {
 });
 
 describe("viewing the lab as another member", () => {
-  // An admin and a plain member, both with real sessions, which is where every case starts.
+  // A maintainer (the only role that may view as someone) and a plain member, both with real
+  // sessions, which is where every case starts.
   async function twoAccounts(baseUrl: string): Promise<{ adminToken: string }> {
     seedMember(baseUrl, "root", {
       name: "Root",
       email: "root@cs.toronto.edu",
-      privilege_level: "admin",
+      privilege_level: "maintainer",
     });
     seedMember(baseUrl, "ada", { name: "Ada", email: "ada@cs.toronto.edu" });
     await approveClaim(baseUrl, "root", "root@cs.toronto.edu");
@@ -4803,7 +4838,7 @@ describe("viewing the lab as another member", () => {
     seedMember(baseUrl, "root", {
       name: "Root",
       email: "root@cs.toronto.edu",
-      privilege_level: "admin",
+      privilege_level: "maintainer",
     });
     // A member-tier record with its mandatory profile fields unfilled -- the state that locks a
     // real login to the profile page, and that used to answer every feature read with a 403 when
@@ -5711,7 +5746,7 @@ describe("POST /profile/device-location", () => {
       body: JSON.stringify({ lat: 44.7, lon: 10.63 }),
     });
     expect([401, 403]).toContain(service.status);
-    const adminToken = await signedIn(baseUrl, "root", { privilege_level: "admin" });
+    const adminToken = await signedIn(baseUrl, "root", { privilege_level: "maintainer" });
     const viewing = await fetch(`${baseUrl}/auth/impersonate`, {
       method: "POST",
       headers: jsonHeaders({ Authorization: `Bearer ${adminToken}` }),
@@ -5750,7 +5785,7 @@ describe("POST /profile/device-location", () => {
     expect(own).not.toContain("location_permission");
     expect((await answer(token, "maybe")).status).toBe(400);
     expect((await answer(undefined, "granted")).status).toBe(401);
-    const adminToken = await signedIn(baseUrl, "root", { privilege_level: "admin" });
+    const adminToken = await signedIn(baseUrl, "root", { privilege_level: "maintainer" });
     const viewing = await fetch(`${baseUrl}/auth/impersonate`, {
       method: "POST",
       headers: jsonHeaders({ Authorization: `Bearer ${adminToken}` }),

@@ -113,6 +113,7 @@ import {
   adminBotTimeOffKinds,
   isAdminBotTimezone,
 } from "../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../contracts/actions.js";
 import {
   paperRecordSlotId,
   paperSlotId,
@@ -216,6 +217,7 @@ import type { LabHelpInterest } from "../contracts/lab-sharing-interest.js";
 import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
+import { LAST_MAINTAINER_REFUSAL, leavesNoMaintainer } from "../contracts/maintainers.js";
 import {
   findDuplicateMembers,
   absorbedIdentity,
@@ -1719,6 +1721,15 @@ const DEFAULT_ACTION_POLICIES = {
   "slides.sync_working_groups": approvalPolicy("T2", ["admin"]),
 } as const satisfies Record<AdminBotActionType, AdminBotActionPolicy>;
 
+const ADMIN_ACCESS: AdminBotAccessGrant[] = [
+  { service: "slack", access: "admin", scope: "lab workspace" },
+  { service: "google_drive", access: "admin", scope: "lab drive" },
+  { service: "overleaf", access: "admin", scope: "lab projects" },
+  { service: "calendar", access: "admin", scope: "lab calendars" },
+  { service: "github", access: "admin", scope: "lab org" },
+  { service: "paper_pipeline", access: "admin", scope: "all records" },
+];
+
 const PRIVILEGE_ACCESS: Record<AdminBotPrivilegeLevel, AdminBotAccessGrant[]> = {
   external_collaborator: [
     { service: "slack", access: "view", scope: "shared channels" },
@@ -1742,14 +1753,9 @@ const PRIVILEGE_ACCESS: Record<AdminBotPrivilegeLevel, AdminBotAccessGrant[]> = 
     { service: "github", access: "edit", scope: "lab repos" },
     { service: "paper_pipeline", access: "edit", scope: "paper records" },
   ],
-  admin: [
-    { service: "slack", access: "admin", scope: "lab workspace" },
-    { service: "google_drive", access: "admin", scope: "lab drive" },
-    { service: "overleaf", access: "admin", scope: "lab projects" },
-    { service: "calendar", access: "admin", scope: "lab calendars" },
-    { service: "github", access: "admin", scope: "lab org" },
-    { service: "paper_pipeline", access: "admin", scope: "all records" },
-  ],
+  admin: ADMIN_ACCESS,
+  // Same reach into the lab's tools; what sets a maintainer apart is governance on AdminBot itself.
+  maintainer: ADMIN_ACCESS,
 };
 
 // How often the Slack sync re-stamps an unchanged `slack_tz`, so its date says "seen recently".
@@ -4056,7 +4062,10 @@ export class AdminBotService {
   private automationAlertAdmins(): AdminBotLabMember[] {
     return this.store
       .listLabMembers()
-      .filter((member) => member.privilege_level === "admin" && !adminBotIsAlumniMember(member));
+      .filter(
+        (member) =>
+          adminBotIsAdminOrAbove(member.privilege_level) && !adminBotIsAlumniMember(member),
+      );
   }
 
   /**
@@ -4523,6 +4532,19 @@ export class AdminBotService {
     }
     const privilegeLevel =
       member.privilege_level ?? existing?.privilege_level ?? DEFAULT_MEMBER_PRIVILEGE_LEVEL;
+    // Every writer comes through here (the editor, approvals, the importers), so the floor is held
+    // here rather than per route: only a maintainer can grant the role back, and with none left the
+    // recovery is a database edit.
+    if (
+      existing &&
+      adminBotIsMaintainer(existing.privilege_level) &&
+      !adminBotIsMaintainer(privilegeLevel) &&
+      leavesNoMaintainer(this.store.listLabMembers(), {
+        replacement: { ...existing, privilege_level: privilegeLevel },
+      })
+    ) {
+      return serviceError(409, LAST_MAINTAINER_REFUSAL);
+    }
     // This is a patch, not a replace: `stored` below is {...existing, ...member}, and callers send
     // only the fields they are changing. So a *required* field has to be checked against what will
     // actually be stored rather than against the patch -- an admin saving their schedule sends
@@ -6030,7 +6052,7 @@ export class AdminBotService {
     actor: string,
     body: Record<string, unknown>,
   ): AdminBotServiceResponse<{ request: AdminBotMemberRequest }> {
-    if (this.store.getLabMember(actor)?.privilege_level !== "admin") {
+    if (!adminBotIsAdminOrAbove(this.store.getLabMember(actor)?.privilege_level)) {
       return serviceError(403, "only an admin can edit a member request");
     }
     const existing = this.store.getMemberRequest(requestId);
@@ -6651,7 +6673,7 @@ export class AdminBotService {
     if (!member) {
       return serviceError(404, "member not found");
     }
-    if (member.privilege_level !== "admin" && !this.memberOwnsPaper(member, paper)) {
+    if (!adminBotIsAdminOrAbove(member.privilege_level) && !this.memberOwnsPaper(member, paper)) {
       return serviceError(403, "Members can only update projects they authored");
     }
     const body = params.body.trim().slice(0, adminBotWeeklyUpdateBodyMax);
@@ -7168,6 +7190,16 @@ export class AdminBotService {
     // Remembered so the daily imports recognize the retired record's id, addresses and Slack
     // account as this person instead of re-creating the duplicate the next morning.
     const merged: AdminBotLabMember = { ...patched, ...absorbedIdentity(patched, duplicate) };
+    // The duplicate's record is retired, and its privilege does not survive into the merged one,
+    // so folding the last maintainer into anybody else would leave the lab with none.
+    if (
+      leavesNoMaintainer(this.store.listLabMembers(), {
+        removedIds: [duplicate.id],
+        replacement: merged,
+      })
+    ) {
+      return serviceError(409, LAST_MAINTAINER_REFUSAL);
+    }
     reconcileBirthdayEvent(this.calendarProposalDeps, duplicate, true);
     this.store.saveLabMember(merged);
     reconcileBirthdayEvent(this.calendarProposalDeps, merged);
@@ -7480,6 +7512,13 @@ export class AdminBotService {
         status: 409,
         message: "the head professor cannot be deleted while nudge escalation points at them",
       };
+    }
+    // Not liftable with force: the only way back from no maintainer is a database edit.
+    if (
+      adminBotIsMaintainer(member.privilege_level) &&
+      leavesNoMaintainer(this.store.listLabMembers(), { removedIds: [member.id] })
+    ) {
+      return { status: 409, message: LAST_MAINTAINER_REFUSAL };
     }
     if (!force && this.store.getCredentialByMemberId(member.id)) {
       return {
@@ -12969,7 +13008,7 @@ export class AdminBotService {
       }
       case "admin":
         return roster
-          .filter((member) => member.privilege_level === "admin")
+          .filter((member) => adminBotIsAdminOrAbove(member.privilege_level))
           .map((member) => member.id);
     }
   }
@@ -16762,7 +16801,7 @@ export class AdminBotService {
       .listLabMembers()
       .filter(
         (member) =>
-          member.privilege_level === "admin" &&
+          adminBotIsAdminOrAbove(member.privilege_level) &&
           member.slack_user_id &&
           member.status !== "alumni" &&
           member.id !== headProfessorId,

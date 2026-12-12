@@ -56,6 +56,10 @@ import { createAccountApprovedEmailRunner } from "../workflows/identity/account-
 import { runWithApiToken } from "../workflows/identity/api-token-context.js";
 import { AdminBotApiTokenService } from "../workflows/identity/api-tokens.js";
 import { AdminBotAuthService } from "../workflows/identity/auth.js";
+import {
+  bootstrapMaintainers,
+  parseBootstrapMaintainerIds,
+} from "../workflows/identity/maintainer-bootstrap.js";
 import { createPasswordResetEmailRunner } from "../workflows/identity/password-reset-email.js";
 import { createCalendarInviteRunner } from "../workflows/onboarding/calendar-invite.js";
 import { createDcsRosterSheetRecorder } from "../workflows/onboarding/dcs-roster-sheet.js";
@@ -259,6 +263,30 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     store = new AdminBotMemoryStore();
     service = new AdminBotService(store, wiredOptions);
   }
+  // A lab with no maintainer has nobody who can grant the role, so the host's allowlist fills it.
+  // The stores here are synchronous, so this settles in microtasks, before any request is read.
+  void bootstrapMaintainers(
+    store,
+    options.bootstrapMaintainerIds ??
+      parseBootstrapMaintainerIds(process.env.ADMINBOT_BOOTSTRAP_MAINTAINERS),
+  )
+    .then((result) => {
+      if (result.status === "maintainer_exists") {
+        return;
+      }
+      if (result.status === "bootstrapped") {
+        console.info("adminbot: promoted to maintainer:", result.promoted.join(", "));
+      }
+      if (result.skipped.length > 0) {
+        console.warn(
+          "adminbot: maintainer bootstrap skipped:",
+          result.skipped.map((skip) => `${skip.id} (${skip.reason})`).join(", "),
+        );
+      }
+    })
+    .catch((error: unknown) => {
+      console.error("adminbot: maintainer bootstrap failed", error);
+    });
   const memberDrafts =
     store instanceof AdminBotSqliteStore ? store.memberDraftStore() : createMemberDraftStore();
   const failedRequestLedger =

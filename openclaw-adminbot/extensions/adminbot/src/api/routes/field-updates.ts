@@ -12,11 +12,12 @@
 // sender's Slack id (what the gateway saw, never text from the message) and the message; a plan is
 // answered with its diff, and only an exact "yes" from the same admin applies it.
 import { randomUUID } from "node:crypto";
-import type {
-  AdminBotAuthSession,
-  AdminBotLabMember,
-  AdminBotPaperRecord,
-  AdminBotPaperRecordInput,
+import {
+  adminBotIsAdminOrAbove,
+  type AdminBotAuthSession,
+  type AdminBotLabMember,
+  type AdminBotPaperRecord,
+  type AdminBotPaperRecordInput,
 } from "../../contracts/actions.js";
 import { validatePaper } from "../../kernel/service.js";
 import type { FieldUpdateSubjectKind } from "../../workflows/field-updates/catalog.js";
@@ -320,7 +321,9 @@ function slackAdminPrincipal(admin: AdminBotLabMember): AdminBotMemberPrincipal 
     expires_at: now,
     last_seen_at: now,
   };
-  return { kind: "member", member: admin, session };
+  // A Slack DM is not a maintainer's own session or token, so it saves with admin rights only:
+  // the maintainer-only edits stay in the browser and CLI.
+  return { kind: "member", member: { ...admin, privilege_level: "admin" }, session };
 }
 
 function describeApply(result: ApplyResult, label: string): string {
@@ -342,7 +345,8 @@ async function handleSlackFieldUpdate(
     .listLabMembers()
     .find(
       (member) =>
-        member.privilege_level === "admin" && member.slack_user_id?.trim() === slackUserId,
+        adminBotIsAdminOrAbove(member.privilege_level) &&
+        member.slack_user_id?.trim() === slackUserId,
     );
   if (!admin) {
     return { matched: false };

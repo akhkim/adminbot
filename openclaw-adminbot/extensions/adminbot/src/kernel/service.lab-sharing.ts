@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AdminBotLabMember, AdminBotPaperRecord } from "../contracts/actions.js";
+import { adminBotIsAdminOrAbove } from "../contracts/actions.js";
 import {
   decodeDiscoveryCursor,
   encodeDiscoveryCursor,
@@ -39,7 +40,7 @@ export class LabSharingService {
     const paper = this.store.getPaper(paperId);
     const request = this.store.getHelpRequest(paperId);
     const canManage = Boolean(
-      paper && (member.privilege_level === "admin" || this.ownsPaper(member, paper)),
+      paper && (adminBotIsAdminOrAbove(member.privilege_level) || this.ownsPaper(member, paper)),
     );
     if (!paper || !request || (request.status !== "open" && !canManage))
       return failure(404, "Project help request not found.");
@@ -71,7 +72,8 @@ export class LabSharingService {
       return {
         ...request,
         can_manage: Boolean(
-          paper && (member.privilege_level === "admin" || this.ownsPaper(member, paper)),
+          paper &&
+          (adminBotIsAdminOrAbove(member.privilege_level) || this.ownsPaper(member, paper)),
         ),
       };
     });
@@ -115,7 +117,7 @@ export class LabSharingService {
       papers.filter((paper) => this.ownsPaper(member, paper)).map((paper) => paper.id),
     );
     const canManage = (paper: AdminBotPaperRecord) =>
-      member.privilege_level === "admin" || ownedPaperIds.has(paper.id);
+      adminBotIsAdminOrAbove(member.privilege_level) || ownedPaperIds.has(paper.id);
     // Looked up by id below, once per interest and request, instead of scanning every paper.
     const paperById = new Map(papers.map((paper) => [paper.id, paper]));
     // One read of every request, rather than one query per managed paper.
@@ -207,7 +209,10 @@ export class LabSharingService {
     if (!withdraw && request.status !== "open") {
       return failure(409, "This help request is closed.");
     }
-    if (!withdraw && (member.privilege_level === "admin" || this.ownsPaper(member, paper))) {
+    if (
+      !withdraw &&
+      (adminBotIsAdminOrAbove(member.privilege_level) || this.ownsPaper(member, paper))
+    ) {
       return failure(403, "Project managers review offers rather than submitting their own.");
     }
     const draft = withdraw ? existing! : validateHelpInterest(input);
@@ -244,7 +249,7 @@ export class LabSharingService {
     if (!paper) {
       return failure(404, "Project not found.");
     }
-    if (member.privilege_level !== "admin" && !this.ownsPaper(member, paper)) {
+    if (!adminBotIsAdminOrAbove(member.privilege_level) && !this.ownsPaper(member, paper)) {
       return failure(403, "Only a project author or administrator can manage its help request.");
     }
     const existing = this.store.listHelpRequests().find((row) => row.paper_id === paperId);

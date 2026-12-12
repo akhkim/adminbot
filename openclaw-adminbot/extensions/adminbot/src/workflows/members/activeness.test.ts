@@ -43,6 +43,11 @@ describe("activeness policy", () => {
     expect(judge({ lastUpdateAt: "2026-11-20T00:00:00Z" }).step).toBeUndefined();
   });
 
+  it("never applies to a maintainer, who ranks above the admins it already skips", () => {
+    const maintainer = member({ privilege_level: "maintainer", location: "" });
+    expect(judge({ member: maintainer }).step).toBeUndefined();
+  });
+
   it("does not call anybody quiet without enough attendance records", () => {
     expect(judge({ meetings: [missed[0]] }).step).toBeUndefined();
   });

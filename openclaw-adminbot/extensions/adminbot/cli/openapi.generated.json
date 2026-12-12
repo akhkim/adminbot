@@ -2179,7 +2179,8 @@
                                 "member",
                                 "admin",
                                 "external_collaborator",
-                                "trial"
+                                "trial",
+                                "maintainer"
                               ]
                             }
                           },
@@ -11316,7 +11317,8 @@
                       "member",
                       "admin",
                       "external_collaborator",
-                      "trial"
+                      "trial",
+                      "maintainer"
                     ]
                   },
                   "collaborator_subgroup": {
@@ -13485,7 +13487,8 @@
                               "member",
                               "admin",
                               "external_collaborator",
-                              "trial"
+                              "trial",
+                              "maintainer"
                             ]
                           },
                           "id": {
@@ -14453,7 +14456,8 @@
                               "member",
                               "admin",
                               "external_collaborator",
-                              "trial"
+                              "trial",
+                              "maintainer"
                             ]
                           },
                           "access": {
@@ -17771,6 +17775,7 @@
                               "lab_member.id_changed",
                               "lab_member.login_email_changed",
                               "lab_member.deleted",
+                              "lab_member.maintainers_bootstrapped",
                               "lab_members.purged_without_email",
                               "lab_member_request.submitted",
                               "lab_member_request.edited",
@@ -23760,7 +23765,8 @@
                               "member",
                               "admin",
                               "external_collaborator",
-                              "trial"
+                              "trial",
+                              "maintainer"
                             ]
                           }
                         },
@@ -39071,6 +39077,7 @@
               "lab_member.id_changed",
               "lab_member.login_email_changed",
               "lab_member.deleted",
+              "lab_member.maintainers_bootstrapped",
               "lab_members.purged_without_email",
               "lab_member_request.submitted",
               "lab_member_request.edited",
@@ -39898,7 +39905,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "access": {
@@ -42794,7 +42802,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "access": {
@@ -42844,7 +42853,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "id": {
@@ -43412,7 +43422,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "collaborator_subgroup": {
@@ -47041,7 +47052,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "member_type": {

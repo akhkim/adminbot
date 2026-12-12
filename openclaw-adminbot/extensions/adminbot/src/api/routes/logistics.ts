@@ -1,3 +1,4 @@
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import { resolveRecLetterOverdueConfig } from "../../kernel/service.rec-letter-overdue.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 // Requests to the PI: signatures, rec letters, meeting requests, and the call sheet.
@@ -16,15 +17,10 @@ import { adminSessionOnly, memberOnly, principalActor, privilegedOnly } from "./
 import { del, get, post, route, type Route, under } from "./router.js";
 import { principalRole, sendNotModified, versionEtag } from "./version-etag.js";
 
-/** Until the maintainer role lands, use the three maintainers named for its rollout in #700. */
-const letterExceptionMaintainerIds = new Set(["ayush-nangia", "andrew-kim", "zhijing-jin"]);
-
 function canManageLetterSpecialCases(principal: AdminBotPrincipal): boolean {
   return (
     principal.kind === "member" &&
-    ((principal.member.privilege_level as string) === "maintainer" ||
-      (principal.member.privilege_level === "admin" &&
-        letterExceptionMaintainerIds.has(principal.member.id))) &&
+    adminBotIsMaintainer(principal.member.privilege_level) &&
     Boolean(principal.apiToken) &&
     !principal.impersonator
   );
@@ -44,7 +40,7 @@ function logisticsQueueEtag(
   if (version === undefined) {
     return undefined;
   }
-  const isAdmin = principal.member.privilege_level === "admin";
+  const isAdmin = adminBotIsAdminOrAbove(principal.member.privilege_level);
   return versionEtag("logistics.requests", [
     version,
     principalRole(principal),
