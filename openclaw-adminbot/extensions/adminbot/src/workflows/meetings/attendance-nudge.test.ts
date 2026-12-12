@@ -5,6 +5,7 @@ import {
   absenceStreakKey,
   buildMeetingAttendanceMessage,
   consecutiveAbsences,
+  groupMeetingOccurrences,
   groupMeetingInviteEmails,
   hasKnownAttendance,
   meetingAudience,
@@ -59,6 +60,34 @@ describe("hasKnownAttendance", () => {
 
   it("is true once anybody is recorded present", () => {
     expect(hasKnownAttendance(meeting("m1", "2026-08-17T13:30:00.000Z", ["ada"]))).toBe(true);
+  });
+});
+
+describe("groupMeetingOccurrences", () => {
+  it("combines attendance from recordings on the same Toronto day", () => {
+    const records = [
+      meeting("late", "2026-08-17T21:11:00.000Z", ["ada"]),
+      meeting("early", "2026-08-17T17:19:00.000Z", ["mei"]),
+      meeting("previous-week", "2026-08-10T13:30:00.000Z", ["ada"]),
+    ];
+    const occurrences = groupMeetingOccurrences(records, adminBotDefaultGroupMeeting);
+    expect(occurrences).toHaveLength(2);
+    expect(occurrences[0]?.representative_id).toBe("late");
+    expect(occurrences[0]?.id).toBe("group-meeting:2026-08-17");
+    expect(consecutiveAbsences({ meetings: occurrences, members: [ada, mei] })).toEqual([]);
+    expect(occurrences[0]?.attendees?.map((attendee) => attendee.member_id)).toEqual([
+      "ada",
+      "mei",
+    ]);
+  });
+
+  it("keeps the same occurrence key when a newer recording arrives", () => {
+    const early = meeting("early", "2026-08-17T17:19:00.000Z", ["ada"]);
+    const late = meeting("late", "2026-08-17T21:11:00.000Z", ["mei"]);
+    const before = groupMeetingOccurrences([early], adminBotDefaultGroupMeeting);
+    const after = groupMeetingOccurrences([late, early], adminBotDefaultGroupMeeting);
+    expect(after[0]?.id).toBe(before[0]?.id);
+    expect(after[0]?.representative_id).toBe("late");
   });
 });
 
