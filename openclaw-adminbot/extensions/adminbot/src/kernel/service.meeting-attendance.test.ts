@@ -47,7 +47,7 @@ function fileMeetings(service: AdminBotService, present: string[][]): void {
     unwrap(
       service.upsertMeeting({
         id: `m${index + 1}`,
-        topic: `Group meeting ${index + 1}`,
+        topic: "Weekly Jinesis Meeting",
         started_at: `2026-08-${day}T13:30:00.000Z`,
         recording: { share_url: `https://zoom.example/m${index + 1}` },
         source: "manual",
@@ -63,6 +63,46 @@ function fileMeetings(service: AdminBotService, present: string[][]): void {
 }
 
 describe("collectMeetingAttendanceNudges", () => {
+  it("ignores newer recordings from other meeting series", () => {
+    const service = serviceWithMembers();
+    fileMeetings(service, [["ada"], ["ada"]]);
+    for (const [id, topic] of [
+      ["topic-1", "Post-training Weekly"],
+      ["topic-2", "Causality Weekly"],
+    ] as const) {
+      unwrap(
+        service.upsertMeeting({
+          id,
+          topic,
+          started_at: "2026-11-18T16:34:00.000Z",
+          recording: { share_url: `https://zoom.example/${id}` },
+          source: "manual",
+          attendees: [{ member_id: "ada", display_name: "ada", source: "manual", present: true }],
+        }),
+      );
+    }
+    const collected = unwrap(service.collectMeetingAttendanceNudges());
+    expect(collected.meetings.map((row) => row.id)).toEqual(["m2", "m1"]);
+    expect(collected.absent.map((row) => row.member_id)).toEqual(["mei"]);
+  });
+
+  it("does not infer a group-meeting absence from unrelated recordings", () => {
+    const service = serviceWithMembers();
+    unwrap(
+      service.upsertMeeting({
+        id: "topic-1",
+        topic: "Causality Weekly",
+        started_at: "2026-11-18T16:34:00.000Z",
+        recording: { share_url: "https://zoom.example/topic-1" },
+        source: "manual",
+        attendees: [{ member_id: "ada", display_name: "ada", source: "manual", present: true }],
+      }),
+    );
+    const collected = unwrap(service.collectMeetingAttendanceNudges());
+    expect(collected.meetings).toEqual([]);
+    expect(collected.absent).toEqual([]);
+  });
+
   it("names the member who missed both, and nobody else", () => {
     const service = serviceWithMembers();
     fileMeetings(service, [["ada", "mei"], ["ada"], ["ada"]]);
@@ -130,7 +170,7 @@ describe("sendMeetingAttendanceNudges", () => {
     unwrap(
       service.upsertMeeting({
         id: "m3",
-        topic: "Group meeting 3",
+        topic: "Weekly Jinesis Meeting",
         started_at: "2026-08-24T13:30:00.000Z",
         recording: { share_url: "https://zoom.example/m3" },
         source: "manual",
@@ -148,8 +188,22 @@ describe("sendMeetingAttendanceNudges", () => {
     const service = new AdminBotService(undefined, {
       executor: { execute: async () => ({ handled: false }) },
     });
-    unwrap(service.upsertLabMember({ receives_nudges: true, id: "ada", name: "Ada", member_type: "full" } as never));
-    unwrap(service.upsertLabMember({ receives_nudges: true, id: "mei", name: "Mei", member_type: "full" } as never));
+    unwrap(
+      service.upsertLabMember({
+        receives_nudges: true,
+        id: "ada",
+        name: "Ada",
+        member_type: "full",
+      } as never),
+    );
+    unwrap(
+      service.upsertLabMember({
+        receives_nudges: true,
+        id: "mei",
+        name: "Mei",
+        member_type: "full",
+      } as never),
+    );
     fileMeetings(service, [["ada"], ["ada"]]);
 
     const sent = unwrap(await service.sendMeetingAttendanceNudges("admin"));
