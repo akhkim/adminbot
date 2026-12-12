@@ -178,7 +178,7 @@ describe("GET/POST /meetings/attendance-nudges", () => {
     ] as const) {
       const filed = service?.upsertMeeting({
         id,
-        topic: `Group meeting ${id}`,
+        topic: "Weekly Jinesis Meeting",
         started_at,
         duration_minutes: 60,
         recording: { share_url: `https://zoom.example/rec/${id}` },
