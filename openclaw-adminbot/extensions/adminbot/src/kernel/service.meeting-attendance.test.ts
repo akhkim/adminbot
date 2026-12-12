@@ -63,6 +63,28 @@ function fileMeetings(service: AdminBotService, present: string[][]): void {
 }
 
 describe("collectMeetingAttendanceNudges", () => {
+  it("does not count two recordings of one weekly meeting as two absences", () => {
+    const service = serviceWithMembers();
+    for (const [id, started_at] of [
+      ["early", "2026-11-16T17:19:00.000Z"],
+      ["late", "2026-11-16T21:11:00.000Z"],
+    ] as const) {
+      unwrap(
+        service.upsertMeeting({
+          id,
+          topic: "Weekly Jinesis Meeting",
+          started_at,
+          recording: { share_url: `https://zoom.example/${id}` },
+          source: "manual",
+          attendees: [{ member_id: "ada", display_name: "ada", source: "manual", present: true }],
+        }),
+      );
+    }
+    const collected = unwrap(service.collectMeetingAttendanceNudges());
+    expect(collected.meetings.map((row) => row.id)).toEqual(["late"]);
+    expect(collected.absent).toEqual([]);
+  });
+
   it("ignores newer recordings from other meeting series", () => {
     const service = serviceWithMembers();
     fileMeetings(service, [["ada"], ["ada"]]);

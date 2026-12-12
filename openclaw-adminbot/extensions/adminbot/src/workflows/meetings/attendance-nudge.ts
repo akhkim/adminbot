@@ -43,6 +43,45 @@ export function hasKnownAttendance(meeting: AdminBotMeetingRecord): boolean {
   return (meeting.attendees ?? []).some((attendee) => attendee.present);
 }
 
+/** One local day's recordings count as one meeting, with attendance from every recording. */
+export type GroupMeetingOccurrence = AdminBotMeetingRecord & { representative_id: string };
+
+export function groupMeetingOccurrences(
+  meetings: readonly AdminBotMeetingRecord[],
+  schedule: GroupMeetingSchedule,
+): GroupMeetingOccurrence[] {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: schedule.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const byDay = new Map<string, GroupMeetingOccurrence>();
+  for (const meeting of meetings) {
+    const started = new Date(meeting.started_at);
+    if (Number.isNaN(started.getTime())) {
+      continue;
+    }
+    const parts = Object.fromEntries(
+      formatter.formatToParts(started).map((part) => [part.type, part.value]),
+    );
+    const date = `${parts.year}-${parts.month}-${parts.day}`;
+    const existing = byDay.get(date);
+    if (existing) {
+      existing.attendees = [...(existing.attendees ?? []), ...(meeting.attendees ?? [])];
+      continue;
+    }
+    byDay.set(date, {
+      ...meeting,
+      // The date is the stable nudge-ledger key even if another recording of this day arrives.
+      id: `group-meeting:${date}`,
+      representative_id: meeting.id,
+      attendees: [...(meeting.attendees ?? [])],
+    });
+  }
+  return [...byDay.values()];
+}
+
 /**
  * The meetings a streak is measured over: the most recent `streak` with a known roster.
  *

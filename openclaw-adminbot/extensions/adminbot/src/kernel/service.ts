@@ -360,6 +360,7 @@ import {
   adminBotMeetingAbsenceStreak,
   buildMeetingAttendanceMessage,
   consecutiveAbsences,
+  groupMeetingOccurrences,
   meetingAudience,
   streakMeetings,
   type AdminBotMeetingAbsence,
@@ -13730,9 +13731,10 @@ export class AdminBotService {
     // Attendance records cover every Zoom series. Only the configured weekly group meeting can
     // establish a streak for the group-meeting nudge; a newer topic meeting says nothing about it.
     const groupSeries = meetingSeriesKey(resolveGroupMeetingTopic());
-    const meetings = this.listedMeetings(false).filter(
+    const records = this.listedMeetings(false).filter(
       (meeting) => meetingSeriesKey(meeting.topic) === groupSeries,
     );
+    const meetings = groupMeetingOccurrences(records, this.groupMeetingSchedule());
     const counted = streakMeetings(meetings, adminBotMeetingAbsenceStreak);
     return {
       ok: true,
@@ -13741,7 +13743,7 @@ export class AdminBotService {
         streak: adminBotMeetingAbsenceStreak,
         meeting_label: this.groupMeetingLabel(),
         meetings: counted.map((meeting) => ({
-          id: meeting.id,
+          id: meeting.representative_id,
           topic: meeting.topic,
           started_at: meeting.started_at,
         })),
