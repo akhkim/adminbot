@@ -14,8 +14,10 @@ import type {
   AdminBotSheetValueRange,
   AdminBotStoredProposal,
 } from "../contracts/actions.js";
+import { adminBotMemberTypeTokens } from "../contracts/actions.js";
 import { adminBotIsGmailAddress } from "../contracts/member-outreach-email.js";
 import type { AdminBotService, AdminBotServiceResponse } from "../kernel/service.js";
+import { ACTIVE_CHANNEL_TOKENS } from "../workflows/members/active-channel-audit.js";
 import { subgroupForMemberType } from "../workflows/members/collaborator-subgroups.js";
 import {
   planSheetEdits,
@@ -179,6 +181,7 @@ export async function proposeMemberSheetEdits(
   source: MemberSheetSource,
   request: MemberSheetEditRequest,
   actor: string,
+  options?: { allOrNothing?: boolean },
 ): Promise<MemberSheetEditResult | { error: { status: number; message: string } }> {
   const edits: SheetCellEdit[] = (request.edits ?? []).map((edit) => ({
     sheetRow: edit.sheet_row,
@@ -211,7 +214,7 @@ export async function proposeMemberSheetEdits(
   }));
   const accessTouched = touchesAccess(grid.header, edits);
 
-  if (plan.updates.length === 0) {
+  if (plan.updates.length === 0 || (options?.allOrNothing && conflicts.length > 0)) {
     // Nothing to write is not an error: every edit was a conflict, or a no-op. Both are answers
     // the tab has to show rather than a failed request.
     return {
@@ -893,17 +896,51 @@ export async function writeMemberTypeToSheet(
     };
   }
   const value = member.member_type ?? "";
-  if (sameMemberType(row.member_type, value)) {
-    return { status: "skipped", reason: `row ${row.sheet_row} already says "${row.member_type}"` };
+  const cells = grid.rows.find((candidate) => candidate.sheetRow === row.sheet_row)?.cells;
+  if (!cells) {
+    return { status: "failed", reason: `row ${row.sheet_row} disappeared from the sheet` };
+  }
+  const sheetCells = cells;
+  const sheetRow = row.sheet_row;
+  const edits: { sheet_row: number; column: number; value: string }[] = [];
+  const expected: Record<string, string> = {};
+  function add(column: number, next: string): void {
+    if (column < 0 || (sheetCells[column] ?? "") === next) {
+      return;
+    }
+    edits.push({ sheet_row: sheetRow, column, value: next });
+    expected[`${sheetRow}:${column}`] = sheetCells[column] ?? "";
+  }
+  if (!sameMemberType(row.member_type, value)) {
+    add(typeAt, value);
+  }
+  // PeopleList is an export, but an AdminBot member edit reaches its Membership cell before the
+  // next export. Keep the adjacent derived cells in the same approved write so they cannot show
+  // the previous activity state for hours. Older editable roster tabs lack these headings.
+  const activeAt = rosterColumnFor(grid.header, ["Active (1/0)"]);
+  const reviewAt = rosterColumnFor(grid.header, ["Membership review"]);
+  if (activeAt >= 0 && reviewAt >= 0) {
+    const status = (member.status ?? "").trim().toLowerCase();
+    const tokens = adminBotMemberTypeTokens(value);
+    const inactive =
+      ["inactive", "alumni", "removed"].includes(status) || tokens.includes("alumni");
+    const active = !inactive && ACTIVE_CHANNEL_TOKENS.some((token) => tokens.includes(token));
+    add(activeAt, active ? "1" : "0");
+    add(rosterColumnFor(grid.header, ["Status"]), member.status ?? "");
+    add(reviewAt, inactive ? "Review inactive" : status ? `Recorded ${status}` : "Status unknown");
+  }
+  if (edits.length === 0) {
+    return { status: "skipped", reason: `row ${row.sheet_row} already matches the member record` };
   }
   const planned = await proposeMemberSheetEdits(
     service,
     source,
     {
-      edits: [{ sheet_row: row.sheet_row, column: typeAt, value }],
-      expected: { [`${row.sheet_row}:${typeAt}`]: row.member_type },
+      edits,
+      expected,
     },
     actor,
+    { allOrNothing: true },
   );
   if ("error" in planned) {
     return { status: "failed", reason: planned.error.message };

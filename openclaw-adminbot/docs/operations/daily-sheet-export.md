@@ -16,6 +16,15 @@ PI review readiness follows the existing PaperFlow gate: authors' acknowledgment
 
 Run `scripts/adminbot-sheet-export.py --full-people` on Aurora against the configured database for a full prepared snapshot. The generator performs no Google writes. The legacy `--people-export` option can reorder an existing export, and the default mode provides a small allowlist; neither is used by the daily job. `scripts/adminbot-sheet-refresh.py` is the separately authorized operator delivery entry point. It checks the exact Google writer, destination tab IDs and whole-tab protection before publishing. Never copy live rows to a personal machine.
 
+Before contacting Google, the refresh also checks the SQLite database and its WAL modification
+times. If neither has received a write in 24 hours, it refuses to publish. This prevents a
+retired database from overwriting live AdminBot member changes; it does not make that database
+current. The Aurora export cron was paused on December 8, 2026 after its configured database
+stopped changing on November 27. Keep it paused until the export reads the current production
+ledger and a fresh snapshot has been checked against live AdminBot records. A status-only
+correction to a protected PeopleList row must be made by the designated Google writer while
+the export is paused.
+
 Delivery uses one Sheets `spreadsheets.batchUpdate` request to clear old **values** and write both snapshots with literal `stringValue` cells atomically, preserving formatting and protection. Deleted rows cannot linger, and formula-looking text cannot execute. Empty datasets, duplicate IDs, unexpected headers and oversized cells are rejected before writing. Exact readback is compared with the database snapshot before recording a success timestamp. A rejected atomic update leaves the previous export intact; a readback failure records no new success timestamp.
 
 The `# adminbot-protected-sheet-export` cron job runs as `nangia`, uses the authorized AdminBot Google identity, a nonblocking `flock`, and a 300-second timeout. Existing cron lines were preserved and the new line read back exactly once. Code, destination metadata, success metadata and count/error-only logs live under `/h/405/nangia/` with private permissions. Google credentials remain in the private on-host keyring; the job reads only Google account/keyring settings from the approved AdminBot environment file. It requires these existing permissions and Google's APIs to remain available. There is no spreadsheet-to-database path and no Mac runtime dependency.
