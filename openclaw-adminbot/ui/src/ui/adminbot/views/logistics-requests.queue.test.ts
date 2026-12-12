@@ -114,7 +114,7 @@ describe("the queue as a spreadsheet", () => {
         head.querySelector("button")?.getAttribute("aria-label") ?? head.textContent?.trim(),
     );
     expect(headings).toEqual([
-      "Submitted",
+      "Requested on",
       "User",
       "Earliest deadline",
       "Status",
@@ -256,24 +256,25 @@ describe("the queue as a spreadsheet", () => {
     expect(
       [...(select?.options ?? [])].map((option) => [option.value, option.textContent?.trim()]),
     ).toEqual([
-      ["submitted", "To submit"],
+      ["submitted", "Letter to send"],
       ["in_progress", "In progress"],
-      ["completed", "Submitted"],
+      ["completed", "Letter sent"],
       ["declined", "Declined"],
     ]);
     expect(select?.value).toBe("submitted");
   });
 
-  it("leaves the other two kinds saying what they always said", () => {
+  it("names signature and meeting statuses for what they are waiting on", () => {
+    const expected = {
+      document_signature: ["Waiting for signature", "Being signed", "Signed", "Not signed"],
+      book_meeting: ["Requested", "In progress", "Done", "Declined"],
+    } as const;
     for (const kind of ["document_signature", "book_meeting"] as const) {
       const { container } = draw({ requests: [request({ kind, status: "submitted" })] });
       const select = container.querySelector<HTMLSelectElement>(".logistics-queue__status");
-      expect([...(select?.options ?? [])].map((option) => option.textContent?.trim())).toEqual([
-        "Submitted",
-        "In progress",
-        "Done",
-        "Declined",
-      ]);
+      expect([...(select?.options ?? [])].map((option) => option.textContent?.trim())).toEqual(
+        expected[kind],
+      );
     }
   });
 
@@ -314,7 +315,7 @@ it("lists only the tab's own kind, so a meeting request never shows on the lette
   const drawn = draw({ kind: "recommendation_letters", requests: [meeting, letter] });
   const rows = drawn.container.querySelectorAll(".logistics-queue__row");
   expect(rows).toHaveLength(1);
-  expect(rows[0]?.textContent).toContain("To submit");
+  expect(rows[0]?.textContent).toContain("Letter to send");
 });
 
 it("distinguishes no filter matches from an empty queue", () => {

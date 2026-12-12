@@ -17508,10 +17508,15 @@
                     {
                       "type": "object",
                       "properties": {
+                        "urgent_notice_error": {
+                          "type": "string"
+                        },
+                        "urgent_notified": {
+                          "type": "boolean"
+                        },
                         "request_id": {
                           "type": "string"
                         },
-                        "tracking_error": {},
                         "submitted": {
                           "type": "boolean"
                         }
@@ -17525,10 +17530,15 @@
                     {
                       "type": "object",
                       "properties": {
+                        "urgent_notice_error": {
+                          "type": "string"
+                        },
+                        "urgent_notified": {
+                          "type": "boolean"
+                        },
                         "tracking_error": {
                           "type": "string"
                         },
-                        "request_id": {},
                         "submitted": {
                           "type": "boolean"
                         }
@@ -17566,6 +17576,96 @@
                   },
                   "required": [
                     "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logistics/urgent-signatures/run": {
+      "post": {
+        "operationId": "post-logistics-urgent-signatures-run",
+        "summary": "POST /logistics/urgent-signatures/run",
+        "tags": [
+          "logistics"
+        ],
+        "x-source": "src/api/routes/logistics.ts",
+        "parameters": [
+          {
+            "name": "send",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "notified": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "request_id": {
+                            "type": "string"
+                          },
+                          "member_name": {
+                            "type": "string"
+                          },
+                          "deadline_at": {
+                            "type": "string"
+                          },
+                          "days_until": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "request_id",
+                          "member_name",
+                          "deadline_at",
+                          "days_until"
+                        ],
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "notified"
                   ],
                   "additionalProperties": true
                 }
@@ -17807,6 +17907,8 @@
                               "rec_letter_channel.swept",
                               "reference_check.pdf_checked",
                               "rec_letter_reminders.swept",
+                              "urgent_signature.notified",
+                              "urgent_signature.swept",
                               "professor_digest.swept",
                               "rec_letter_overdue.swept",
                               "papermentor.upload_requested",
@@ -22439,6 +22541,7 @@
                               "pi_review",
                               "pi_review_ack",
                               "rec_letter_reminder",
+                              "urgent_signature",
                               "professor_digest",
                               "rec_letter_overdue",
                               "email_review",
@@ -23550,6 +23653,7 @@
                         "join_form.classify",
                         "logistics.send_signed_document",
                         "logistics.rec_letter_reminder",
+                        "logistics.urgent_signature_notice",
                         "professor.escalation_digest",
                         "logistics.rec_letter_overdue_check",
                         "email_review.resolve",
@@ -32620,6 +32724,7 @@
                         "pi_review",
                         "pi_review_ack",
                         "rec_letter_reminder",
+                        "urgent_signature",
                         "professor_digest",
                         "rec_letter_overdue",
                         "email_review",
@@ -33047,6 +33152,7 @@
                       "join_form.classify",
                       "logistics.send_signed_document",
                       "logistics.rec_letter_reminder",
+                      "logistics.urgent_signature_notice",
                       "professor.escalation_digest",
                       "logistics.rec_letter_overdue_check",
                       "email_review.resolve",
@@ -38849,6 +38955,7 @@
               "join_form.classify",
               "logistics.send_signed_document",
               "logistics.rec_letter_reminder",
+              "logistics.urgent_signature_notice",
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",
@@ -39107,6 +39214,8 @@
               "rec_letter_channel.swept",
               "reference_check.pdf_checked",
               "rec_letter_reminders.swept",
+              "urgent_signature.notified",
+              "urgent_signature.swept",
               "professor_digest.swept",
               "rec_letter_overdue.swept",
               "papermentor.upload_requested",
@@ -52915,6 +53024,7 @@
               "join_form.classify",
               "logistics.send_signed_document",
               "logistics.rec_letter_reminder",
+              "logistics.urgent_signature_notice",
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",
@@ -53059,6 +53169,7 @@
               "join_form.classify",
               "logistics.send_signed_document",
               "logistics.rec_letter_reminder",
+              "logistics.urgent_signature_notice",
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",

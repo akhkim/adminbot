@@ -242,7 +242,9 @@ export function parseGogDrivePermissions(output: string): GogDrivePermission[] {
   }
   // A second page would hold grants this read never saw, so the list cannot prove the file private.
   if (JSON.stringify(parsed).includes('"nextPageToken"')) {
-    throw new Error("gog drive permissions returned more than one page; sharing could not be checked");
+    throw new Error(
+      "gog drive permissions returned more than one page; sharing could not be checked",
+    );
   }
   const found = findPermissions(parsed);
   if (!found) {
@@ -676,6 +678,7 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
     // Plain mail, no attachment: the letters themselves are not in it, only the fact that they are
     // due and where to read the requests.
     case "logistics.rec_letter_reminder":
+    case "logistics.urgent_signature_notice":
     case "professor.escalation_digest":
     case "logistics.rec_letter_overdue_check":
       return buildEmailArgs(proposal, false);

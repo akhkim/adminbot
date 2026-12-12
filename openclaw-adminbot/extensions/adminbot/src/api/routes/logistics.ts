@@ -218,9 +218,7 @@ export const logisticsRoutes: readonly Route[] = [
       }
       sendServiceResult(
         res,
-        ctx.service
-          .recLetterEligibility()
-          .createAttestation(input, principalActor(principal)),
+        ctx.service.recLetterEligibility().createAttestation(input, principalActor(principal)),
       );
     }),
   ),
@@ -235,9 +233,7 @@ export const logisticsRoutes: readonly Route[] = [
       }
       sendServiceResult(
         res,
-        ctx.service
-          .recLetterEligibility()
-          .deleteAttestation(id, principalActor(principal)),
+        ctx.service.recLetterEligibility().deleteAttestation(id, principalActor(principal)),
       );
     }),
   ),
@@ -260,6 +256,21 @@ export const logisticsRoutes: readonly Route[] = [
         await ctx.service.sweepRecLetterReminders(principalActor(principal), {
           dryRun: url.searchParams.get("dry_run") === "1",
           ...(within ? { withinDays: Number(within) } : {}),
+        }),
+      );
+    }),
+  ),
+  // Mail the head professor the signature requests already on file that are due within the urgent
+  // window (ADMINBOT_URGENT_SIGNATURE_DAYS, default 3), once per request per deadline. Recipient and
+  // text come from the request log, the clock and the head-professor setting, so nothing here is
+  // caller-supplied. It previews unless `?send=true`.
+  post(
+    "/logistics/urgent-signatures/run",
+    privilegedOnly(async ({ res, url, principal, ctx }) => {
+      sendServiceResult(
+        res,
+        await ctx.service.sweepStoredSignatureRequests(principalActor(principal), {
+          dryRun: url.searchParams.get("send") !== "true",
         }),
       );
     }),
