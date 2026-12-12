@@ -1,5 +1,7 @@
-// Pilot enrollment enables the CLI. The current website role and each handler's
-// ownership, approval and workflow checks still determine access to the target.
+// Every CLI token (`adminbot login`) is scoped by its owner's current website role: a member gets
+// `memberPaths`, an admin gets those plus the admin routes `admits` lets through. No admin-set
+// enrolment is involved. Each handler's ownership, approval and workflow checks still determine
+// access to the target.
 import contract from "../../../cli/openapi.generated.json" with { type: "json" };
 
 // A member's CLI token reads and edits their own records. It does not message other people or
@@ -7,9 +9,16 @@ import contract from "../../../cli/openapi.generated.json" with { type: "json" }
 // invites, Slack hellos and social posts, or run up model calls, as fast as it can make requests.
 // Those routes stay on the website, behind a click (say-hi, invites, social drafts, reimbursement
 // filing, the guidebook and lab-sharing assistants, photo polish, venue search, PaperMentor runs).
+// Also left out, because each spends model time: the LinkedIn and X draft routes and
+// POST /privacy/tasks (it routes the task to a model). The reimbursement claim list, edit and step
+// confirmations are here, but not creating, submitting or deleting a claim.
 const memberPaths: Record<string, string> = {
   "/auth/session": "GET",
   "/auth/logout": "POST",
+  // List and revoke only the owner's own tokens (the service checks ownership). Creating, revoke-all,
+  // pairing and device approval stay behind the browser session.
+  "/auth/api-tokens": "GET",
+  "/auth/api-tokens/{api_tokens_id}": "DELETE",
   "/my/projects": "GET",
   "/my/projects/{projects_id}/weekly-updates": "GET",
   "/papers": "GET",
@@ -62,7 +71,8 @@ const memberPaths: Record<string, string> = {
   "/lab-sharing/requests/{requests_id}/close": "POST",
   "/lab-sharing/requests/{requests_id}/interest": "PUT",
   "/lab-sharing/requests/{requests_id}/interest/withdraw": "POST",
-  "/lab-sharing/status": "GET",
+  "/lab-sharing/status": "GET PUT",
+  "/lab-sharing/status/clear": "POST",
   "/meetings": "GET",
   "/meetings/series": "GET",
   "/meetings/{meetings_id}": "GET",
@@ -91,6 +101,15 @@ const memberPaths: Record<string, string> = {
   "/papermentor/reviews": "GET",
   "/papermentor/reviews/{reviews_id}/files/{files_id}": "GET",
   "/cv/talk-leaderboard": "GET",
+  "/me/practice": "GET PUT",
+  "/nudges/snooze": "POST",
+  // A member's CLI token may check a PDF's references against the public databases; the GPTZero
+  // upload is paid, so authorizePersonalTokenRequest refuses it for a non-admin.
+  "/reference-check/pdf": "POST",
+  "/reimbursement-claims": "GET",
+  "/reimbursement-claims/{reimbursement_claims_id}": "GET PUT",
+  "/reimbursement-claims/{reimbursement_claims_id}/steps/{steps_id}/confirm": "POST",
+  "/reimbursement-claims/{reimbursement_claims_id}/draft-opened": "POST",
   "/feedback": "POST",
   "/openapi.json": "GET",
 };

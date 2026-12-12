@@ -36,7 +36,7 @@ function attentionIds(container: HTMLElement): string[] {
 }
 
 describe("renderDashboard", () => {
-  it("shows the CLI notice to the enrolled owner, including while projects load", () => {
+  it("mounts the CLI notice for every signed-in member, not only enrolled ones", () => {
     const state = createState({
       memberId: "pilot",
       settings: {},
@@ -46,9 +46,10 @@ describe("renderDashboard", () => {
       },
     } as unknown as Partial<AppViewState>);
     expect(renderPage(state, "member").querySelector("adminbot-cli-pilot")).not.toBeNull();
+    // No enrolment step: a member without cli_role gets it too (it hides itself once they hold a token).
     expect(
       renderPage({ ...state, memberId: "other" }, "member").querySelector("adminbot-cli-pilot"),
-    ).toBeNull();
+    ).not.toBeNull();
     expect(renderPage(state, "anonymous").querySelector("adminbot-cli-pilot")).toBeNull();
   });
 

@@ -5,7 +5,7 @@ packaged OpenAPI document. There is no handwritten endpoint or input-schema tabl
 A small alias file provides readable work/task commands; aliases contain only
 operation IDs and alternate flag names.
 
-## Power-user pilot
+## Member access
 
 Install with Node 22.19 or newer, then approve the matching code in your own browser.
 Use the newest `adminbot-cli-*.tgz` asset on the
@@ -15,7 +15,7 @@ original pilot package; replace it with the newest asset URL when a newer versio
 ```sh
 npm install --global https://github.com/akhkim/adminbot/releases/download/adminbot-cli-pilot-v2/adminbot-cli-0.1.0.tgz
 adminbot skill install
-adminbot login --power-user
+adminbot login
 adminbot permissions
 adminbot my projects
 ```
@@ -27,8 +27,10 @@ changes and the exact install command. It never installs anything automatically,
 errors do not block work. Run `adminbot update check` to check now, or set
 `ADMINBOT_NO_UPDATE_CHECK=1` to turn off automatic notices.
 
-Members can create projects and edit those they own or coauthor. Admins keep their existing
-admin permissions. The API still checks the target record, fields, approver and workflow state.
+Any member can sign in; there is no enrolment step. Members can create projects and edit those
+they own or coauthor, and cannot message others, run paid or model features, file reimbursements or
+change access (those stay on the website). Admins keep their admin permissions minus the
+browser-only routes. The API still checks the target record, fields, approver and workflow state.
 
 | Task                                     | Command                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------- |
@@ -44,13 +46,13 @@ admin permissions. The API still checks the target record, fields, approver and 
 
 The same login works for member-visible collaboration, meetings, travel, deadlines,
 opportunities and PaperMentor. Use `adminbot permissions` for the live list and
-`adminbot schema OPERATION_ID` for its API contract. Pilot tokens expire within 30 days.
+`adminbot schema OPERATION_ID` for its API contract. Tokens are scoped by your website role; pilot-format tokens expire within 30 days.
 Use My Profile to manage tokens, or `adminbot logout` to revoke this machine's credential.
 
 **Give this to an agent**
 
 > Install the AdminBot CLI from this guide, run `adminbot skill install` and sign me in
-> with `adminbot login --power-user --no-browser`. Show me the approval link and code.
+> with `adminbot login --no-browser`. Show me the approval link and code.
 > Once I approve, run `adminbot permissions` and list my projects.
 
 The packaged `skill/SKILL.md` works as plain Markdown for other clients.
@@ -110,8 +112,8 @@ adminbot logout                   # revokes this machine's token
 `adminbot login` signs this machine in with a personal API token, following the OAuth device
 flow (RFC 8628) that `gh`, `modal` and `gcloud` use. The CLI prints a URL and a code. You open
 the URL in a browser where you are already signed in to AdminBot, check that the code matches,
-and click **Approve**. No password is asked for. A wildcard token lasts until you revoke it or it goes
-unused for 90 days.
+and click **Approve**. No password is asked for. The token lasts until you revoke it or it goes
+unused for 90 days. It is scoped by your website role either way.
 
 Options:
 
@@ -121,7 +123,7 @@ Options:
 - `--insecure-storage`: skips the Keychain.
 - `--url ORIGIN`
 
-Admins and enrolled power users can approve personal tokens.
+Any member can approve a personal token for themselves. Tokens use your current website role.
 
 On macOS the token is stored in the login Keychain, under service `adminbot` with the service
 origin as the account. `~/.config/adminbot/credentials.json` then holds only the origin, token

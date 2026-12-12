@@ -69,6 +69,23 @@ async function tokenRequest<T>(
   return result as T;
 }
 
+/** Whether this member may hold a CLI token and how many they hold, for the dashboard notice. */
+export async function fetchApiTokenAvailability(): Promise<{
+  allowed: boolean;
+  tokenCount: number;
+}> {
+  try {
+    const result = await tokenRequest<{ allowed: boolean; tokens: ApiTokenRow[] }>(
+      "/auth/api-tokens",
+      "GET",
+    );
+    return { allowed: result.allowed, tokenCount: result.tokens.length };
+  } catch {
+    // An older service, a signed-out page or a network error: show nothing rather than guess.
+    return { allowed: false, tokenCount: 0 };
+  }
+}
+
 const day = (iso: string | undefined) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "never";
 
@@ -293,7 +310,7 @@ export class ApiTokensSection extends LitElement {
         <code>adminbot auth login</code>, or create a token here for an agent's
         <code>ADMINBOT_TOKEN</code>.
         ${this.powerUser
-          ? "Pilot tokens use your current web permissions, including admin permissions if you have them, for up to 30 days."
+          ? "CLI tokens use your current web permissions, last up to 30 days and stay off the routes that message others, run paid or model features or change access. Those remain on the website."
           : "Tokens act as you and expire after 90 days of inactivity. You can revoke them here."}
       </p>
       ${this.issued
@@ -462,13 +479,11 @@ export class CliLoginApproval extends LitElement {
   private renderRequest(pending: PendingCliLogin) {
     return html`<p>
         <strong>${pending.name}</strong> is asking for
-        ${pending.token_role === "power_user"
-          ? pending.web_role === "admin"
-            ? "CLI access with your admin permissions"
-            : pending.web_role === "member"
-              ? "CLI access to create and edit your projects and manage your own member work"
-              : "CLI access with your current web permissions"
-          : "an API token that acts as you"}
+        ${pending.web_role === "admin"
+          ? "CLI access with your admin permissions"
+          : pending.web_role === "member"
+            ? "CLI access to create and edit your projects and manage your own member work"
+            : "CLI access with your current web permissions"}
         ${pending.expires_in_days
           ? `for ${pending.expires_in_days} days`
           : "until you revoke it or leave it unused for 90 days"}${pending.requested_ip

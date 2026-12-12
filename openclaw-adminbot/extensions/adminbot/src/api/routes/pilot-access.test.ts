@@ -19,6 +19,47 @@ describe("CLI pilot tokens", () => {
     }
   });
 
+  it("let a member reach the practice, snooze, claim-read, own-claim-step and sharing routes", () => {
+    for (const [path, method] of [
+      ["/me/practice", "GET"],
+      ["/me/practice", "PUT"],
+      ["/nudges/snooze", "POST"],
+      ["/reimbursement-claims", "GET"],
+      ["/reimbursement-claims/c1", "GET"],
+      ["/reimbursement-claims/c1", "PUT"],
+      ["/reimbursement-claims/c1/steps/s1/confirm", "POST"],
+      ["/reference-check/pdf", "POST"],
+      ["/lab-sharing/status", "PUT"],
+    ]) {
+      expect(pilotOperation(path, method, false), `${method} ${path}`).toBeDefined();
+    }
+    // Filing, deleting and paid or model-backed actions stay on the website.
+    for (const [path, method] of [
+      ["/reimbursement-claims", "POST"],
+      ["/reimbursement-claims/c1", "DELETE"],
+      ["/reimbursement-claims/c1/submit", "POST"],
+      ["/reimbursement-claims/c1/decision", "POST"],
+      ["/privacy/tasks", "POST"],
+    ]) {
+      expect(pilotOperation(path, method, false), `${method} ${path}`).toBeUndefined();
+    }
+  });
+
+  it("let a token list and revoke its owner's tokens, but not mint, revoke all or pair", () => {
+    for (const admin of [false, true]) {
+      expect(pilotOperation("/auth/api-tokens", "GET", admin)).toBeDefined();
+      expect(pilotOperation("/auth/api-tokens/tok_1", "DELETE", admin)).toBeDefined();
+      for (const [path, method] of [
+        ["/auth/api-tokens", "POST"],
+        ["/auth/api-tokens/revoke-all", "POST"],
+        ["/auth/pair-device", "POST"],
+        ["/auth/device/approve", "POST"],
+      ]) {
+        expect(pilotOperation(path, method, admin), `${method} ${path}`).toBeUndefined();
+      }
+    }
+  });
+
   it("still let a member read and edit their own work", () => {
     for (const [path, method] of [
       ["/lab-sharing/invites", "GET"],
