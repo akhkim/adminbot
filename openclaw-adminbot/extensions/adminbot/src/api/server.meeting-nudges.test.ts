@@ -172,9 +172,15 @@ describe("GET/POST /meetings/attendance-nudges", () => {
         member_type: "full",
       }).ok,
     ).toBe(true);
+    const recentMonday = new Date();
+    const daysSinceMonday = (recentMonday.getUTCDay() + 6) % 7;
+    recentMonday.setUTCDate(recentMonday.getUTCDate() - daysSinceMonday - 7);
+    recentMonday.setUTCHours(15, 0, 0, 0);
+    const previousMonday = new Date(recentMonday);
+    previousMonday.setUTCDate(previousMonday.getUTCDate() - 7);
     for (const [id, started_at] of [
-      ["gm-1", "2026-09-01T15:00:00.000Z"],
-      ["gm-2", "2026-09-08T15:00:00.000Z"],
+      ["gm-1", previousMonday.toISOString()],
+      ["gm-2", recentMonday.toISOString()],
     ] as const) {
       const filed = service?.upsertMeeting({
         id,

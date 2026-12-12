@@ -4,6 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { AdminBotService } from "./service.js";
 
+const NOW = "2026-08-25T00:00:00.000Z";
+
 function unwrap<T>(
   result: { ok: true; payload: T } | { ok: false; error: { message: string } },
 ): T {
@@ -80,9 +82,37 @@ describe("collectMeetingAttendanceNudges", () => {
         }),
       );
     }
-    const collected = unwrap(service.collectMeetingAttendanceNudges());
+    unwrap(
+      service.upsertMeeting({
+        id: "thursday",
+        topic: "Weekly Jinesis Meeting",
+        started_at: "2026-11-05T16:32:00.000Z",
+        recording: { share_url: "https://zoom.example/thursday" },
+        source: "manual",
+        attendees: [{ member_id: "ada", display_name: "ada", source: "manual", present: true }],
+      }),
+    );
+    const collected = unwrap(
+      service.collectMeetingAttendanceNudges({ nowIso: "2026-11-17T00:00:00.000Z" }),
+    );
     expect(collected.meetings.map((row) => row.id)).toEqual(["late"]);
     expect(collected.absent).toEqual([]);
+  });
+
+  it("does not nudge over an old two-meeting streak", async () => {
+    const service = serviceWithMembers();
+    fileMeetings(service, [["ada"], ["ada"]]);
+    const collected = unwrap(
+      service.collectMeetingAttendanceNudges({ nowIso: "2026-12-12T00:00:00.000Z" }),
+    );
+    expect(collected.meetings).toEqual([]);
+    expect(collected.absent).toEqual([]);
+    const sent = unwrap(
+      await service.sendMeetingAttendanceNudges("admin", {
+        nowIso: "2026-12-12T00:00:00.000Z",
+      }),
+    );
+    expect(sent.notified).toEqual([]);
   });
 
   it("ignores newer recordings from other meeting series", () => {
@@ -103,7 +133,7 @@ describe("collectMeetingAttendanceNudges", () => {
         }),
       );
     }
-    const collected = unwrap(service.collectMeetingAttendanceNudges());
+    const collected = unwrap(service.collectMeetingAttendanceNudges({ nowIso: NOW }));
     expect(collected.meetings.map((row) => row.id)).toEqual(["m2", "m1"]);
     expect(collected.absent.map((row) => row.member_id)).toEqual(["mei"]);
   });
@@ -120,7 +150,7 @@ describe("collectMeetingAttendanceNudges", () => {
         attendees: [{ member_id: "ada", display_name: "ada", source: "manual", present: true }],
       }),
     );
-    const collected = unwrap(service.collectMeetingAttendanceNudges());
+    const collected = unwrap(service.collectMeetingAttendanceNudges({ nowIso: NOW }));
     expect(collected.meetings).toEqual([]);
     expect(collected.absent).toEqual([]);
   });
@@ -128,7 +158,7 @@ describe("collectMeetingAttendanceNudges", () => {
   it("names the member who missed both, and nobody else", () => {
     const service = serviceWithMembers();
     fileMeetings(service, [["ada", "mei"], ["ada"], ["ada"]]);
-    const collected = unwrap(service.collectMeetingAttendanceNudges());
+    const collected = unwrap(service.collectMeetingAttendanceNudges({ nowIso: NOW }));
     expect(collected.absent.map((row) => row.member_id)).toEqual(["mei"]);
     expect(collected.meeting_label).toBe("Monday meeting");
     // Nothing was passed in, so the calendar half of the audience is unresolved and the page has to
@@ -150,7 +180,7 @@ describe("collectMeetingAttendanceNudges", () => {
     );
     fileMeetings(service, [["ada"], ["ada"]]);
     const collected = unwrap(
-      service.collectMeetingAttendanceNudges({ inviteEmails: ["sam@gmail.com"] }),
+      service.collectMeetingAttendanceNudges({ inviteEmails: ["sam@gmail.com"], nowIso: NOW }),
     );
     expect(collected.absent.map((row) => [row.member_id, row.reason]).toSorted()).toEqual([
       ["mei", "full_member"],
@@ -165,7 +195,7 @@ describe("sendMeetingAttendanceNudges", () => {
     const service = serviceWithMembers();
     fileMeetings(service, [["ada"], ["ada"]]);
 
-    const first = unwrap(await service.sendMeetingAttendanceNudges("admin"));
+    const first = unwrap(await service.sendMeetingAttendanceNudges("admin", { nowIso: NOW }));
     expect(first.notified).toEqual(["mei"]);
     expect(first.slack_skipped).toEqual([]);
 
@@ -178,7 +208,7 @@ describe("sendMeetingAttendanceNudges", () => {
 
     // A cron, a retry and an admin's button all describe the same pair of meetings, so the second
     // run says nothing rather than repeating itself.
-    const second = unwrap(await service.sendMeetingAttendanceNudges("admin"));
+    const second = unwrap(await service.sendMeetingAttendanceNudges("admin", { nowIso: NOW }));
     expect(second.notified).toEqual([]);
     expect(second.already_told).toEqual(["mei"]);
     expect(unwrap(service.listMemberNotifications("mei")).notifications).toHaveLength(1);
@@ -187,7 +217,7 @@ describe("sendMeetingAttendanceNudges", () => {
   it("speaks again once a new meeting makes a new streak", async () => {
     const service = serviceWithMembers();
     fileMeetings(service, [["ada"], ["ada"]]);
-    unwrap(await service.sendMeetingAttendanceNudges("admin"));
+    unwrap(await service.sendMeetingAttendanceNudges("admin", { nowIso: NOW }));
 
     unwrap(
       service.upsertMeeting({
@@ -201,7 +231,7 @@ describe("sendMeetingAttendanceNudges", () => {
         ],
       }),
     );
-    const third = unwrap(await service.sendMeetingAttendanceNudges("admin"));
+    const third = unwrap(await service.sendMeetingAttendanceNudges("admin", { nowIso: NOW }));
     expect(third.notified).toEqual(["mei"]);
     expect(unwrap(service.listMemberNotifications("mei")).notifications).toHaveLength(2);
   });
@@ -228,7 +258,7 @@ describe("sendMeetingAttendanceNudges", () => {
     );
     fileMeetings(service, [["ada"], ["ada"]]);
 
-    const sent = unwrap(await service.sendMeetingAttendanceNudges("admin"));
+    const sent = unwrap(await service.sendMeetingAttendanceNudges("admin", { nowIso: NOW }));
     // The DM could not go (no linked Slack account, and no connector handled it) and the member is
     // still told -- reporting this as "skipped" would hide the fact that they were.
     expect(sent.notified).toEqual(["mei"]);
@@ -251,7 +281,7 @@ describe("sendMeetingAttendanceNudges", () => {
     );
     fileMeetings(service, [["ada"], ["ada"]]);
 
-    const sent = unwrap(await service.sendMeetingAttendanceNudges("admin"));
+    const sent = unwrap(await service.sendMeetingAttendanceNudges("admin", { nowIso: NOW }));
     expect(sent.notified).toEqual(["mei"]);
     expect(sent.slack_skipped).toEqual([
       { member_id: "kai", reason: "member is not on the nudge list" },
@@ -264,7 +294,7 @@ describe("member notifications", () => {
   it("marks read without removing the row, and never crosses members", async () => {
     const service = serviceWithMembers();
     fileMeetings(service, [["ada"], ["ada"]]);
-    unwrap(await service.sendMeetingAttendanceNudges("admin"));
+    unwrap(await service.sendMeetingAttendanceNudges("admin", { nowIso: NOW }));
 
     expect(unwrap(service.listMemberNotifications("ada")).notifications).toEqual([]);
 
