@@ -446,13 +446,31 @@ If the call time doesn't work, just decline the call and the suggestion and an a
     // to pointing at /signup once that backfill is no longer how members get an account.
     body: `Hi {first_name},
 
-Thank you for your interest in joining the Jinesis Lab with Prof. Zhijing Jin! We're excited to have you on board. Our lab has recently developed an online lab management portal. Please follow the steps below:
+Thank you for your interest in joining the Jinesis Lab with Prof. Zhijing Jin! We're excited to have you on board. To get set up, please do the following in order, ideally within your first week:
 
-If you already have an @cs.toronto.edu email, an account has already been created for you. Sign in at https://jinesis-admin.vercel.app with that email address and the temporary password "{portal_password}", then change it from Change password in the sidebar. Once you are in, follow the onboarding guide in the portal.
+1. Member portal: Sign in at {dashboard_url} with your @cs.toronto.edu email address and the temporary password "{portal_password}", then change it from Change password in the sidebar. Once you are in, follow the onboarding guide in the portal. If you do not have an @cs.toronto.edu email yet, see the note below the list.
 
-Your 1:1 Google Drive folder with Zhijing is here: {drive_folder_link}. It already holds the lab's starter documents, and it is where you share your CV, progress updates, and anything Zhijing should read. The lab guidebook answers most questions about how the lab works; please read it early: {guidebook_link}
+2. Your 1:1 Google Drive folder with Zhijing: {drive_folder_link}. It already holds the lab's starter documents, and it is where you share your CV, progress updates, and anything Zhijing should read.
 
-If you do not have an @cs.toronto.edu email yet, you will receive an email asking about your preferred email username. If possible, feel free to prioritize a username like "firstname@cs.toronto.edu" or "lastname@cs.toronto.edu". If those are taken, you can try {first_letter_of_first_name}{full_last_name}@cs.toronto.edu, e.g., "{email_format_example}". If all of the above are taken, feel free to customize a username that reflects your first and last name reasonably well, so we can use it for professional communications with senior external collaborators.
+3. Lab calendar: add the shared lab calendar (the Monday meeting, talks, deadlines) to your own Google Calendar by opening this link while signed in to the Google account you use for lab email, then confirming: {lab_calendar_add_link}
+
+4. Slack: You should have access to various channels in our Slack workspace. Day-to-day coordination happens there rather than over email, so say hello in the channels you were added to.
+
+5. Lab guidebook: it answers most questions about how the lab works, so please read it early and check it first when something comes up: {guidebook_link}
+
+6. Command line (optional): you can also do much of your lab admin from the terminal with the AdminBot CLI. The install steps are in the CLI notice on your portal dashboard; the short version is to install it, run "adminbot login", and approve the matching code in your browser. "adminbot whoami" confirms who you are signed in as.
+
+7. What to expect: Our lab's expectations for you and an example project cycle that you can expect from us can be found in [What to Expect]({what_to_expect_link})
+
+8. Meetings: You may sometimes receive calendar invites for lab events. Two habits worth adopting early: (a) always RSVP on Google Calendar events, and (b) use the graphical interface of your calendar app (and we suggest Google Calendar), as meeting times may move spontaneously and might need time-zone conversion, including daylight saving time.
+
+9. Keep updated by following our social media accounts:
+
+- LinkedIn: [Zhijing-Jin](https://www.linkedin.com/in/zhijing-jin/), [Jinesis-Lab](https://www.linkedin.com/company/jinesis-lab/), [EuroSafeAI](https://www.linkedin.com/company/eurosafeai)
+- X / Twitter: [ZhijingJin](https://x.com/ZhijingJin), [JinesisLab](https://x.com/JinesisLab), [EuroSafeAI](https://x.com/EuroSafeAI)
+- Subscribe to our newsletter by emailing "subscribe" to jinesis+subscribe@googlegroups.com
+
+If you do not have an @cs.toronto.edu email yet, the Department of Computer Science creates it for you (the lab cannot create it ourselves); you will receive an email from us asking about your preferred email username, which we pass on to them. If possible, feel free to prioritize a username like "firstname@cs.toronto.edu" or "lastname@cs.toronto.edu". If those are taken, you can try {first_letter_of_first_name}{full_last_name}@cs.toronto.edu, e.g., "{email_format_example}". If all of the above are taken, feel free to customize a username that reflects your first and last name reasonably well, so we can use it for professional communications with senior external collaborators.
 
 Once your @cs.toronto.edu email is created, tell us and we will set up your portal account the same way.
 

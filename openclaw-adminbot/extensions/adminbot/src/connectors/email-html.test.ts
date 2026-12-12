@@ -63,11 +63,12 @@ describe("renderEmailBodyHtml", () => {
     }
     const html = renderEmailBodyHtml(composed.guide.body);
     expect(html.startsWith("<p>Hi Ada,</p>")).toBe(true);
-    // Prose paragraphs now, not a nested bullet tree: both routes to an account read as sentences.
-    expect(html).toContain("<p>If you already have an @cs.toronto.edu email");
+    // The first actions are a numbered list; the no-DCS-address route stays a prose paragraph.
+    expect(html).toContain("<ol");
+    expect(html).toContain("<li>Member portal: Sign in at");
     expect(html).toContain("<p>If you do not have an @cs.toronto.edu email yet");
     expect(html).toContain(
-      '<a href="https://jinesis-admin.vercel.app">https://jinesis-admin.vercel.app</a>',
+      '<a href="https://jinesis-admin.vercel.app/">https://jinesis-admin.vercel.app/</a>',
     );
     // The literal example braces are copy, so they must survive escaping as text.
     expect(html).toContain("{first_letter_of_first_name}{full_last_name}");
@@ -78,7 +79,13 @@ describe("renderEmailBodyHtml", () => {
   });
 
   it("renders every onboarding template without leaving a tag unbalanced", () => {
-    for (const id of ["interviewee", "alumni", "coauthor_minor", "member_what_to_expect"]) {
+    for (const id of [
+      "interviewee",
+      "alumni",
+      "coauthor_minor",
+      "member_what_to_expect",
+      "member",
+    ]) {
       const template = findOnboardingTemplate(id);
       const html = renderEmailBodyHtml(template?.body ?? "");
       expect(html.split("<ul>").length, id).toBe(html.split("</ul>").length);
