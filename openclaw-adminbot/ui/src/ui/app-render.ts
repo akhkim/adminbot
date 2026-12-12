@@ -3236,12 +3236,14 @@ export function renderApp(state: AppViewState) {
                   if (groupTabs.length === 0) {
                     return nothing;
                   }
-                  const isGroupCollapsed = state.settings.navGroupsCollapsed[group.label] ?? false;
+                  const showHeading = group.label !== "home";
+                  const isGroupCollapsed =
+                    showHeading && (state.settings.navGroupsCollapsed[group.label] ?? false);
                   const showItems = navCollapsed || !isGroupCollapsed;
 
                   return html`
                     <section class="nav-section ${!showItems ? "nav-section--collapsed" : ""}">
-                      ${!navCollapsed
+                      ${!navCollapsed && showHeading
                         ? html`
                             <button
                               class="nav-section__label"
@@ -3265,13 +3267,12 @@ export function renderApp(state: AppViewState) {
                           `
                         : nothing}
                       <div class="nav-section__items">
-                        ${groupTabs.map(
-                          (tab) =>
-                            html`${renderTab(state, tab, { collapsed: navCollapsed })}${tab ===
-                            "myWork"
-                              ? renderProjectsNav(state as ProjectsNavState)
-                              : nothing}`,
-                        )}
+                        ${groupTabs.map((tab) => {
+                          const link = renderTab(state, tab, { collapsed: navCollapsed });
+                          return tab === "myWork"
+                            ? renderProjectsNav(state as ProjectsNavState, link)
+                            : link;
+                        })}
                       </div>
                     </section>
                   `;

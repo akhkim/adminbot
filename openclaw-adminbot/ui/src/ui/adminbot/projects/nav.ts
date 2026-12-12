@@ -4,9 +4,10 @@
 // for a lane that is done; hovering a dot says which lane it is and what is waiting. Papers hidden
 // with "Hide papers" on My Work are left out here too; that is the one place to hide or restore
 // them, so the sidebar stays a list of links.
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import type { AppViewState } from "../../app-view-state.ts";
 import { readHiddenPapers } from "../hidden-papers.ts";
+import { isProfileBlocked } from "../views/profile-gate.ts";
 import {
   sortedProjects,
   laneDotTitle,
@@ -39,13 +40,18 @@ export function renderLaneDots(summary: ProjectSummary) {
   </span>`;
 }
 
-export function renderProjectsNav(state: ProjectsNavState) {
+export function renderProjectsNav(state: ProjectsNavState, link: TemplateResult) {
   const projects = state.myProjects;
-  if (!projects || projects.length === 0 || state.settings.navCollapsed) {
-    return nothing;
+  if (
+    !projects ||
+    projects.length === 0 ||
+    state.settings.navCollapsed ||
+    isProfileBlocked(state)
+  ) {
+    return link;
   }
   return html`<details class="projects-nav-disclosure">
-    <summary class="projects-nav__toggle">Papers</summary>
+    <summary class="projects-nav__toggle">${link}</summary>
     ${renderProjectsNavItems(state, sortedProjects(projects))}
   </details>`;
 }
