@@ -1,15 +1,21 @@
 // Imports the lab's MemberList spreadsheet into the roster.
 //
 //   node --import tsx scripts/adminbot-import-member-sheet.ts <file.csv> [--apply] [--base-url URL]
+//   node --import tsx scripts/adminbot-import-member-sheet.ts <file.csv> --alumni-contacts [--apply]
 //
 // Dry run unless --apply is passed: it prints exactly what would change and writes nothing. This
 // touches every member record on the roster, so seeing the plan first is the point.
 //
-// Matching is by name, because the sheet has no login email -- its two address columns are the
-// correspondence address and the calendar Google account, and neither is reliably the identity a
+// The general roster import matches by name, because the sheet has no login email -- its two
+// address columns are the correspondence address and the calendar Google account. Neither is
+// reliably the identity a
 // member signs in with. Names are compared case- and whitespace-insensitively. A row that matches
 // no roster member is reported and skipped rather than creating anyone: admission goes through
 // registration approval, and inventing members from a spreadsheet would route around it.
+//
+// Alumni contact mode requires AdminBot ID and Name, trusts the roster's alumni classification,
+// and fills only missing correspondence email, calendar email and WhatsApp. It will not write
+// while any row has an identity mismatch or contact conflict.
 //
 // Never overwrites. A field the roster already holds is left alone and reported as a conflict when
 // the sheet disagrees, so an import can only ever fill blanks. Re-running is therefore safe.
@@ -176,12 +182,15 @@ function main(): void {
   const args = process.argv.slice(2);
   const file = args.find((arg) => !arg.startsWith("--"));
   const apply = args.includes("--apply");
+  const alumniContacts = args.includes("--alumni-contacts");
   const baseUrl =
     args[args.indexOf("--base-url") + 1]?.startsWith("http") && args.includes("--base-url")
       ? args[args.indexOf("--base-url") + 1]
       : "http://127.0.0.1:8765";
   if (!file) {
-    throw new Error("usage: adminbot-import-member-sheet.ts <file.csv> [--apply]");
+    throw new Error(
+      "usage: adminbot-import-member-sheet.ts <file.csv> [--alumni-contacts] [--apply]",
+    );
   }
 
   const table = parseCsv(fs.readFileSync(file, "utf8"));
@@ -191,7 +200,7 @@ function main(): void {
     .filter((cells) => cells.some((cell) => cell.trim()))
     .map((cells) => Object.fromEntries(header.map((key, index) => [key, cells[index] ?? ""])));
 
-  void run({ rows, header, apply, baseUrl });
+  void run({ rows, header, apply, baseUrl, alumniContacts });
 }
 
 async function run(params: {
@@ -199,6 +208,7 @@ async function run(params: {
   header: string[];
   apply: boolean;
   baseUrl: string;
+  alumniContacts: boolean;
 }): Promise<void> {
   // Same convention as adminbot-vector-roster-sync.ts and the cron scripts.
   const token = process.env.ADMINBOT_SERVICE_TOKEN;
@@ -213,6 +223,10 @@ async function run(params: {
   }
   const roster =
     ((await response.json()) as { members?: Array<Record<string, unknown>> }).members ?? [];
+  if (params.alumniContacts) {
+    await importAlumniContacts(params, roster, token);
+    return;
+  }
   const byName = new Map(roster.map((m) => [normalizeName(String(m.name ?? "")), m]));
 
   const nameColumn = params.header[0] ?? "";
@@ -323,6 +337,122 @@ async function run(params: {
     written += 1;
   }
   console.log(`\napplied to ${written}/${plans.length} members`);
+}
+
+type ContactPlan = { id: string; name: string; patch: Record<string, string> };
+
+/** The roster owns identity and alumni status; the sheet may only fill missing contact details. */
+export function planAlumniContacts(
+  rows: Row[],
+  header: string[],
+  roster: Array<Record<string, unknown>>,
+): { plans: ContactPlan[]; skipped: string[]; conflicts: string[] } {
+  if (!header.includes("AdminBot ID") || !header.includes("Name")) {
+    throw new Error('alumni contact import requires "AdminBot ID" and "Name" columns');
+  }
+  const byId = new Map(roster.map((member) => [String(member.id ?? ""), member]));
+  const seen = new Set<string>();
+  const plans: ContactPlan[] = [];
+  const skipped: string[] = [];
+  const conflicts: string[] = [];
+  const columns: Array<[string[], string]> = [
+    [
+      ["Email for correspondence (the more professional the better)", "Correspondence email"],
+      "correspondence_email",
+    ],
+    [["Gmail for calendar", "Calendar email"], "calendar_email"],
+    [["WhatsApp"], "whatsapp"],
+  ];
+  for (const [index, row] of rows.entries()) {
+    const id = (row["AdminBot ID"] ?? "").trim();
+    const name = (row.Name ?? "").trim();
+    if (!id || seen.has(id)) {
+      throw new Error(`missing or duplicate AdminBot ID at row ${index + 2}`);
+    }
+    seen.add(id);
+    const member = byId.get(id);
+    if (!member) {
+      skipped.push(`${name || id}: missing roster record`);
+      continue;
+    }
+    if (
+      !String(member.member_type ?? "")
+        .toLowerCase()
+        .includes("alumni")
+    ) {
+      continue;
+    }
+    if (normalizeName(String(member.name ?? "")) !== normalizeName(name)) {
+      skipped.push(`${name || id}: name mismatch for alumni record`);
+      continue;
+    }
+    const patch: Record<string, string> = {};
+    for (const [aliases, field] of columns) {
+      const values = aliases.map((alias) => (row[alias] ?? "").trim()).filter(Boolean);
+      if (values.length > 1 && new Set(values.map((value) => value.toLowerCase())).size > 1) {
+        conflicts.push(`${name}: sheet has conflicting ${field} columns`);
+        continue;
+      }
+      const value = values[0];
+      if (!value) {
+        continue;
+      }
+      if (field !== "whatsapp" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value)) {
+        skipped.push(`${name}: invalid ${field}`);
+        continue;
+      }
+      const existing = String(member[field] ?? "").trim();
+      if (existing) {
+        if (existing.toLowerCase() !== value.toLowerCase()) {
+          conflicts.push(`${name}: ${field} differs`);
+        }
+      } else {
+        patch[field] = value;
+      }
+    }
+    if (Object.keys(patch).length) {
+      plans.push({ id, name, patch });
+    }
+  }
+  return { plans, skipped, conflicts };
+}
+
+async function importAlumniContacts(
+  params: { rows: Row[]; header: string[]; apply: boolean; baseUrl: string },
+  roster: Array<Record<string, unknown>>,
+  token: string,
+): Promise<void> {
+  const { plans, skipped, conflicts } = planAlumniContacts(params.rows, params.header, roster);
+  console.log(
+    `alumni contact import: ${plans.length} members, ${skipped.length} skipped, ${conflicts.length} conflicts`,
+  );
+  for (const plan of plans) {
+    console.log(`  ${plan.name}: ${Object.keys(plan.patch).join(", ")}`);
+  }
+  for (const item of skipped) {
+    console.log(`  skipped: ${item}`);
+  }
+  for (const item of conflicts) {
+    console.log(`  conflict (roster kept): ${item}`);
+  }
+  if (!params.apply) {
+    console.log("DRY RUN — nothing written. Review before rerunning with --apply.");
+    return;
+  }
+  if (skipped.length || conflicts.length) {
+    throw new Error("review sheet mismatches and conflicts before applying alumni contacts");
+  }
+  for (const plan of plans) {
+    const result = await fetch(`${params.baseUrl}/lab/members/${encodeURIComponent(plan.id)}`, {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(plan.patch),
+    });
+    if (!result.ok) {
+      throw new Error(`failed ${plan.name}: ${result.status}`);
+    }
+  }
+  console.log(`applied contact fields to ${plans.length} alumni`);
 }
 
 // Runs only when this file is the entrypoint. It also exports its column mapping and value
