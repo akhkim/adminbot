@@ -472,18 +472,67 @@ describe("personal API tokens over HTTP", () => {
     expect(mock.store.getCredentialByMemberId("admin-a")?.email).toBe("admin-a@example.invalid");
   });
 
-  it("keeps a maintainer's token from changing anyone's sign-in email (website only)", async () => {
+  it("gives a maintainer's token everything their browser session can do", async () => {
+    const { baseUrl, mock } = await start();
+    const session = await signIn(baseUrl, "maint-m");
+    const token = await mint(baseUrl, session);
+    const view = await call(baseUrl, "GET", "/auth/session", { bearer: token });
+    expect(view.body.token_role).toBeUndefined();
+    expect(view.body.member.privilege_level).toBe("maintainer");
+    expect(view.body.operations).toContain("put-settings");
+
+    // Access rights and another member's sign-in address.
+    const promoted = await call(baseUrl, "PUT", "/lab/members/plain-c", {
+      bearer: token,
+      body: { privilege_level: "admin" },
+    });
+    expect(promoted.status).toBe(200);
+    expect(mock.store.getLabMember("plain-c")?.privilege_level).toBe("admin");
+    const moved = await call(baseUrl, "POST", "/lab/members/plain-c/email", {
+      bearer: token,
+      body: { new_email: "moved@example.invalid" },
+    });
+    expect(moved.status).toBe(200);
+    expect(mock.store.getCredentialByMemberId("plain-c")?.email).toBe("moved@example.invalid");
+
+    // Routes that stay browser-only for an admin's token are open to a maintainer's.
+    for (const [method, path] of [
+      ["PUT", "/settings"],
+      ["POST", "/lab/members/merge"],
+      ["POST", "/lab/scheduled-member-changes"],
+    ] as const) {
+      const response = await call(baseUrl, method, path, { bearer: token, body: {} });
+      expect(response.status, `${method} ${path}`).not.toBe(403);
+    }
+
+    // Including the credential routes.
+    const child = await call(baseUrl, "POST", "/auth/api-tokens", {
+      bearer: token,
+      body: { name: "child" },
+    });
+    expect(child.status).toBe(201);
+    const password = await call(baseUrl, "POST", "/auth/password", {
+      bearer: token,
+      body: { current_password: PASSWORD, new_password: "another-password-2" },
+    });
+    expect(password.status).toBe(200);
+  });
+
+  it("scopes a maintainer's token again once they stop being a maintainer", async () => {
     const { baseUrl, mock } = await start();
     const token = await mint(baseUrl, await signIn(baseUrl, "maint-m"));
-    for (const target of ["plain-c", "maint-m"]) {
-      const response = await call(baseUrl, "POST", `/lab/members/${target}/email`, {
-        bearer: token,
-        body: { new_email: "moved@example.invalid" },
-      });
-      expect(response.status, target).toBe(403);
-    }
-    expect(mock.store.getCredentialByMemberId("plain-c")?.email).toBe("plain-c@example.invalid");
-    expect(mock.store.getCredentialByMemberId("maint-m")?.email).toBe("maint-m@example.invalid");
+    mock.store.saveLabMember({
+      ...mock.store.getLabMember("maint-m")!,
+      privilege_level: "admin",
+    });
+    const view = await call(baseUrl, "GET", "/auth/session", { bearer: token });
+    expect(view.body.token_role).toBe("power_user");
+    const refused = await call(baseUrl, "PUT", "/lab/members/plain-c", {
+      bearer: token,
+      body: { privilege_level: "admin" },
+    });
+    expect(refused.status).toBe(403);
+    expect(mock.store.getLabMember("plain-c")?.privilege_level).toBe("member");
   });
 
   it("scopes a plain member's wildcard token like a pilot: own work yes, messaging and paid runs no", async () => {

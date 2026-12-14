@@ -160,6 +160,11 @@ function admits(op: Operation, admin: boolean): boolean {
   return !op.path.startsWith("/auth/") || op.path.startsWith("/auth/registrations");
 }
 
+/** Every operation in the contract: what a maintainer's unscoped token can reach. */
+export function allOperations(): string[] {
+  return routes.flatMap((route) => route.operations.map((op) => op.id));
+}
+
 export function pilotOperations(admin: boolean): string[] {
   return routes.flatMap((route) =>
     route.operations.filter((op) => admits(op, admin)).map((op) => op.id),

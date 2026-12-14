@@ -27,7 +27,7 @@ import {
 } from "./guards.js";
 import { memberOnboardingDeps } from "./onboarding.js";
 import { deviceClock, remoteIp } from "./origin.js";
-import { pilotOperations } from "./pilot-access.js";
+import { allOperations, pilotOperations } from "./pilot-access.js";
 import {
   sendAuthResult,
   requestIsSecure,
@@ -106,9 +106,20 @@ export async function handleAuthRoute(
       sendJson(res, 401, { error: { message: "authentication required" } });
       return;
     }
-    const view =
-      principal.apiToken?.role === "power_user"
+    const view = !principal.apiToken
+      ? ctx.auth.sessionView(principal)
+      : !principal.apiToken.role
         ? {
+            member: {
+              id: principal.member.id,
+              name: principal.member.name,
+              privilege_level: principal.member.privilege_level,
+            },
+            expires_at: principal.session.expires_at,
+            scope: "Maintainer: everything your website session can do, from the CLI too.",
+            operations: allOperations(),
+          }
+        : {
             token_role: "power_user" as const,
             member: {
               id: principal.member.id,
@@ -123,8 +134,7 @@ export async function handleAuthRoute(
             // issued before this scoping keep their own, higher, budget and lifetime.
             limits: { requests_per_minute_per_member: 30, maximum_token_days: 30 },
             operations: pilotOperations(adminBotIsAdminOrAbove(principal.member.privilege_level)),
-          }
-        : ctx.auth.sessionView(principal);
+          };
     sendJson(res, 200, view);
     return;
   }

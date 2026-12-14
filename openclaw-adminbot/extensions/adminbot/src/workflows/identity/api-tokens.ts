@@ -10,7 +10,7 @@ import {
   type AdminBotLabMember,
   type AdminBotPrivilegeLevel,
 } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import type { AdminBotApiToken } from "../../contracts/api-tokens.js";
 import {
   DEVICE_LOGIN_POLL_SECONDS,
@@ -149,6 +149,17 @@ export type AdminBotDeviceLoginPoll =
       member: { id: string; name: string };
     };
 
+/**
+ * True when the request carries a token that may not do everything its owner's browser can.
+ * Only a maintainer's unscoped token is unrestricted; anything else with a token is restricted.
+ */
+export function adminBotIsRestrictedToken(principal: AdminBotMemberPrincipal): boolean {
+  const token = principal.apiToken;
+  return Boolean(
+    token && (token.role || !adminBotIsMaintainer(principal.member.privilege_level)),
+  );
+}
+
 export class AdminBotApiTokenService {
   private readonly store: AdminBotApiTokenStore;
   private readonly levels: Set<AdminBotPrivilegeLevel>;
@@ -267,8 +278,11 @@ export class AdminBotApiTokenService {
         apiToken: {
           id: token.id,
           name: token.name,
-          // Wildcard tokens issued before member scoping are scoped the same way.
-          role: "power_user" as const,
+          // No role means unscoped: a maintainer's token, of either format, does what their
+          // browser session does. Judged per request, so demoting them scopes it again.
+          ...(adminBotIsMaintainer(member.privilege_level)
+            ? {}
+            : { role: "power_user" as const }),
         },
       },
     };
@@ -669,7 +683,7 @@ export class AdminBotApiTokenService {
     if (principal.impersonator) {
       return fail(403, "stop viewing as this member before creating tokens");
     }
-    if (principal.apiToken || !this.allowedFor(principal)) {
+    if (adminBotIsRestrictedToken(principal) || !this.allowedFor(principal)) {
       return fail(403, "API tokens are not available for your account");
     }
     return undefined;

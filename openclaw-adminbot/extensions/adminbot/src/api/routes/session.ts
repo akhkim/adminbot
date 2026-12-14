@@ -102,10 +102,12 @@ export async function authorizePersonalTokenRequest(
   const bearer = bearerToken(req);
   if (!bearer || !isApiTokenShaped(bearer)) return true;
   const principal = await resolvePrincipal(req, ctx);
-  if (principal?.kind !== "member" || principal.apiToken?.role !== "power_user") {
+  if (principal?.kind !== "member" || !principal.apiToken) {
     sendJson(res, 401, { error: { message: "API token expired, revoked or ineligible" } });
     return false;
   }
+  // A maintainer's unscoped token goes to the route like a browser session would.
+  if (!principal.apiToken.role) return true;
   const admin = adminBotIsAdminOrAbove(principal.member.privilege_level);
   const op = pilotOperation(url.pathname, req.method, admin);
   if (op) {

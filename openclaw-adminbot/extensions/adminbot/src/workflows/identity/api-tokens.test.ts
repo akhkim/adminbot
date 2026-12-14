@@ -160,6 +160,17 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
     expect(store.listAuditEvents().some((e) => e.type === "auth.api_token.created")).toBe(false);
   });
 
+  it("lets a maintainer's token mint another, but no one else's", async () => {
+    const { store, tokens, principal } = setup();
+    store.saveLabMember({ ...store.getLabMember("admin-b")!, privilege_level: "maintainer" });
+    const maintainer = principal("admin-b", { apiToken: { id: "tok_x", name: "x" } });
+    expect(await tokens.create(maintainer, { name: "y" })).toMatchObject({ ok: true });
+    const scoped = principal("admin-b", {
+      apiToken: { id: "tok_p", name: "p", role: "power_user" },
+    });
+    expect(await tokens.create(scoped, { name: "z" })).toMatchObject({ ok: false, status: 403 });
+  });
+
   it("refuses minting while impersonating, and for ineligible members", async () => {
     const { tokens, principal } = setup({ levels: "admin" });
     const viewing = principal("admin-a", { impersonator: member("admin-b") });
