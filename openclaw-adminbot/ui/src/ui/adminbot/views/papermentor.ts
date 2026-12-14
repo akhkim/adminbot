@@ -6,10 +6,16 @@
 // are listed -- this element only draws what it is sent.
 //
 // The PDF Reference Checker used to be a tab of its own. Its check is now a step of the review,
-// and its PDF-only form sits below the reviews for a member who has a PDF and no source.
+// and its PDF-only form is a view of this page for a member who has a PDF and no source.
+//
+// The page shows one job at a time behind the shared tab bar (page-views.ts): start a review,
+// check a PDF's references, read past reviews, and -- for admins, when the page slots them in --
+// the OpenReview submissions.
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { memberAuthHeaders } from "../api/device-clock.ts";
+import { onViewSessionReset } from "../view-session-reset.ts";
+import { renderPageViews, viewFromHash, writeViewHash, type PageView } from "./page-views.ts";
 import {
   referenceFindingStyles,
   renderReferenceFindings,
@@ -85,6 +91,16 @@ const STATUS_LABELS: Record<PaperMentorReview["status"], string> = {
   failed: "Failed",
 };
 
+type PaperMentorViewId = "review" | "references" | "reviews" | "submissions";
+
+/** The view the member picked, until the session resets; null follows the address. */
+let paperMentorView: PaperMentorViewId | null = null;
+
+export function resetPaperMentorSessionState(): void {
+  paperMentorView = null;
+}
+onViewSessionReset(resetPaperMentorSessionState);
+
 export class PaperMentorView extends LitElement {
   @property() baseUrl = "";
   @property() sessionToken = "";
@@ -109,13 +125,9 @@ export class PaperMentorView extends LitElement {
         display: block;
         max-width: 860px;
       }
-      /* Sections are separated by space and a hairline, not boxed (ui/DESIGN.md). */
+      /* One view shows at a time, under the tab bar: no boxes, no dividers (ui/DESIGN.md). */
       section {
         margin-bottom: var(--space-6, 24px);
-      }
-      section + section {
-        padding-top: var(--space-6, 24px);
-        border-top: 1px solid var(--border, #8885);
       }
       h3 {
         margin-top: 0;
@@ -222,8 +234,96 @@ export class PaperMentorView extends LitElement {
       .findings {
         margin-top: var(--space-3, 12px);
       }
-      h3.pdf-only {
-        margin: var(--space-8, 32px) 0 var(--space-2, 8px);
+      /* The shared tab bar and fold (components.css) do not reach into this shadow root, so the
+         few rules they need are repeated here. */
+      .page-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-1, 4px);
+        row-gap: var(--space-1, 4px);
+        border-bottom: 1px solid var(--border, #8885);
+        margin-bottom: var(--space-4, 16px);
+      }
+      .page-tabs a {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2, 8px);
+        min-height: 44px;
+        padding: var(--space-2, 8px) var(--space-3, 12px);
+        border-bottom: 2px solid transparent;
+        color: var(--muted, #888);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .page-tabs a[data-active="true"] {
+        border-bottom-color: var(--accent, #5875e8);
+        color: var(--text, inherit);
+        font-weight: 650;
+      }
+      .page-tabs a:hover {
+        color: var(--text, inherit);
+      }
+      .page-tabs a:focus-visible {
+        outline: 2px solid var(--accent, #5875e8);
+        outline-offset: 2px;
+      }
+      .page-views__count {
+        min-width: 1.5em;
+        padding: 0 0.4em;
+        border-radius: 999px;
+        background: var(--bg-hover, #8882);
+        color: var(--text, inherit);
+        font-size: 13px;
+        font-weight: 600;
+        text-align: center;
+      }
+      details > summary {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2, 8px);
+        min-height: 32px;
+        cursor: pointer;
+        list-style: none;
+        color: var(--muted, #888);
+        font-size: 14px;
+      }
+      details > summary::-webkit-details-marker {
+        display: none;
+      }
+      details > summary::after {
+        content: "";
+        width: 5px;
+        height: 5px;
+        border-right: 1.5px solid currentColor;
+        border-bottom: 1.5px solid currentColor;
+        transform: rotate(45deg) translateY(-2px);
+        transition: transform 0.15s ease;
+      }
+      details[open] > summary::after {
+        transform: rotate(225deg);
+      }
+      details > summary:focus-visible {
+        outline: 2px solid var(--accent, #5875e8);
+        outline-offset: 2px;
+      }
+      .fold-body {
+        margin: 0 0 var(--space-2, 8px);
+      }
+      .review p {
+        margin: var(--space-1, 4px) 0;
+      }
+      .review .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2, 8px);
+        margin-top: var(--space-2, 8px);
+      }
+      .review .actions button.secondary {
+        margin: 0;
+      }
+      .review details .actions {
+        margin-top: 0;
       }
     `,
   ];
@@ -329,10 +429,13 @@ export class PaperMentorView extends LitElement {
       if (!response.ok) {
         throw new Error(answer.error?.message || "The review could not be started.");
       }
-      this.notice =
-        "PaperMentor is on it. A review takes a few minutes; this list updates by itself, and you get a notification when it is ready.";
+      this.notice = "Review started. You get a notification when it is ready.";
       this.file = null;
       await this.load();
+      // Show the new review in its list, where it updates by itself while it runs.
+      if (generation === this.generation && this.overview?.reviews.length) {
+        this.selectView("reviews");
+      }
     } catch (error) {
       if (generation === this.generation) {
         this.error = error instanceof Error ? error.message : "The review could not be started.";
@@ -398,7 +501,7 @@ export class PaperMentorView extends LitElement {
     const references = review.references;
     if (!references) {
       return review.status === "running" && review.check_references
-        ? html`<p class="hint">References are checked once the review is done.</p>`
+        ? html`<p class="hint">References are checked after the review.</p>`
         : nothing;
     }
     if (references.status !== "checked") {
@@ -406,17 +509,15 @@ export class PaperMentorView extends LitElement {
     }
     const opened = this.findings[review.id];
     // "pdf" only on a review from before the check stopped reading the built PDF.
-    const from = references.source === "pdf" ? "the PDF" : "the paper's source";
-    return html`<p>
-        ${references.total ?? 0} references checked (from ${from}) · ${references.matched ?? 0}
-        matched · ${references.not_found ?? 0} not found ·
-        ${(references.needs_review ?? 0) + (references.unavailable ?? 0)} to look at
-      </p>
+    const toLook = (references.needs_review ?? 0) + (references.unavailable ?? 0);
+    const summary =
+      `${references.total ?? 0} references checked` +
+      (references.source === "pdf" ? " (from the PDF)" : "") +
+      ` · ${references.matched ?? 0} matched · ${references.not_found ?? 0} not found` +
+      ` · ${toLook} to look at`;
+    return html`<p>${summary}</p>
       ${references.skipped_entries
-        ? html`<p class="hint">
-            ${references.skipped_entries} cited key(s) had no usable bibliography entry and were not
-            checked.
-          </p>`
+        ? html`<p class="hint">${references.skipped_entries} cited key(s) not checked.</p>`
         : nothing}
       <button class="secondary" @click=${() => void this.toggleFindings(review)}>
         ${opened ? "Hide reference check" : "Show reference check"}
@@ -427,17 +528,42 @@ export class PaperMentorView extends LitElement {
           ? html`<div class="findings">
               ${renderReferenceFindings(opened)}
               <p class="hint">
-                Powered by CheckIfExist. Automated checks can be wrong. Review flagged citations; a
-                missing match is not proof of fabrication.
+                Checked by CheckIfExist. A missing match is not proof of fabrication.
               </p>
             </div>`
           : nothing}`;
   }
 
+  private selectView(view: PaperMentorViewId) {
+    paperMentorView = view;
+    writeViewHash(view);
+    this.requestUpdate();
+  }
+
+  /** True once the page has slotted the admins' OpenReview checks into this element. */
+  private get hasSubmissions() {
+    return [...this.children].some((child) => child.getAttribute("slot") === "submissions");
+  }
+
+  private views(overview: PaperMentorOverview): PageView<PaperMentorViewId>[] {
+    return [
+      ...(overview.enabled ? [{ id: "review" as const, label: "Review a paper" }] : []),
+      { id: "references" as const, label: "Check references" },
+      // Rule 10: no tab for an empty list.
+      ...(overview.reviews.length
+        ? [{ id: "reviews" as const, label: "My reviews", count: overview.reviews.length }]
+        : []),
+      ...(this.hasSubmissions ? [{ id: "submissions" as const, label: "Submissions" }] : []),
+    ];
+  }
+
   private renderForm(overview: PaperMentorOverview) {
     const megabytes = Math.floor(this.maxZipBytes / (1024 * 1024));
-    return html`<section>
-      <h3>Review a paper</h3>
+    return html`<section
+      role="tabpanel"
+      aria-label="Review a paper"
+      data-testid="papermentor-review"
+    >
       <label
         class="drop"
         @dragover=${(event: DragEvent) => event.preventDefault()}
@@ -463,7 +589,7 @@ export class PaperMentorView extends LitElement {
           }}
         />
       </label>
-      <p class="hint">In Overleaf: Menu → Download → Source. Up to ${megabytes} MB.</p>
+      <p class="hint">Overleaf: Menu → Download → Source. Up to ${megabytes} MB.</p>
       <label class="field"
         >Venue
         <select
@@ -491,30 +617,32 @@ export class PaperMentorView extends LitElement {
             this.consent = (event.target as HTMLInputElement).checked;
           }}
         />
-        Send the draft's text to ${overview.model_provider ?? "the model provider"} for the
-        review.</label
+        Send the draft's text to ${overview.model_provider ?? "the model provider"}</label
       >
       ${overview.checks_references
         ? html`<label class="field"
-            ><input
-              type="checkbox"
-              name="check-references"
-              .checked=${this.checkReferences}
-              ?disabled=${this.busy}
-              @change=${(event: Event) => {
-                this.checkReferences = (event.target as HTMLInputElement).checked;
-              }}
-            />
-            Also check every reference the paper cites against Crossref, Semantic Scholar, OpenAlex,
-            DBLP and arXiv. Only the references are sent, read from the zip's .bib files (or its
-            \\bibitem list).</label
-          >`
+              ><input
+                type="checkbox"
+                name="check-references"
+                .checked=${this.checkReferences}
+                ?disabled=${this.busy}
+                @change=${(event: Event) => {
+                  this.checkReferences = (event.target as HTMLInputElement).checked;
+                }}
+              />
+              Check the references too</label
+            >
+            <details class="adminbot-fold" data-testid="papermentor-references-why">
+              <summary>What is sent?</summary>
+              <p class="hint fold-body">
+                Only the references, from the zip's .bib files (or \\bibitem list), to Crossref,
+                Semantic Scholar, OpenAlex, DBLP and arXiv.
+              </p>
+            </details>`
         : nothing}
       <button ?disabled=${!this.ready()} @click=${() => void this.submit()}>
-        ${this.busy ? "Uploading…" : "Run PaperMentor"}
+        ${this.busy ? "Uploading…" : "Start review"}
       </button>
-      ${this.notice ? html`<p role="status">${this.notice}</p>` : nothing}
-      <p class="hint">Only you see your reviews. They are deleted after two weeks.</p>
     </section>`;
   }
 
@@ -527,6 +655,17 @@ export class PaperMentorView extends LitElement {
           (severity.warning ? ` · ${severity.warning} warnings` : "") +
           (severity.suggestion ? ` · ${severity.suggestion} suggestions` : "")
         : "";
+    // The reference check is read in place; its JSON is not something to download.
+    const downloads = review.downloads.filter(({ kind }) => kind !== "references");
+    const main = downloads.find(({ kind }) => kind === "commented_zip");
+    const others = downloads.filter(({ kind }) => kind !== "commented_zip");
+    const fileButton = (kind: PaperMentorReviewFile) =>
+      html`<button
+        class="secondary ${kind === "commented_zip" ? "primary" : ""}"
+        @click=${() => void this.download(review, kind)}
+      >
+        ${FILE_LABELS[kind]}
+      </button>`;
     return html`<div class="review">
       <header>
         <strong>${review.label}</strong>
@@ -536,58 +675,83 @@ export class PaperMentorView extends LitElement {
             : STATUS_LABELS[review.status]}</span
         >
       </header>
-      <p class="hint">${review.venue} · ${new Date(review.created_at).toLocaleString()}</p>
-      ${counts ? html`<p>${counts}</p>` : nothing}
+      <p class="hint">
+        ${review.venue} ·
+        ${new Date(review.created_at).toLocaleString()}${counts
+          ? html` · <span class="counts">${counts}</span>`
+          : nothing}
+      </p>
       ${review.status === "reviewed" && !review.pdf
-        ? html`<p class="hint">
-            The PDF could not be built on the server; the comments are in the zip's .tex files and
-            the report.
-          </p>`
+        ? html`<p class="hint">No PDF: the comments are in the zip and the report.</p>`
         : nothing}
       ${review.message ? html`<p>${review.message}</p>` : nothing} ${this.renderReferences(review)}
-      <div>
-        ${review.downloads
-          // The reference check is read in place, above; its JSON is not something to download.
-          .filter(({ kind }) => kind !== "references")
-          .map(
-            ({ kind }) =>
-              html`<button
-                class="secondary ${kind === "commented_zip" ? "primary" : ""}"
-                @click=${() => void this.download(review, kind)}
-              >
-                ${FILE_LABELS[kind]}
-              </button>`,
-          )}
-      </div>
+      ${downloads.length
+        ? html`<div class="actions">
+            ${main ? fileButton(main.kind) : nothing}
+            ${others.length
+              ? html`<details class="adminbot-fold" data-testid="papermentor-more-files">
+                  <summary>More files</summary>
+                  <div class="actions">${others.map(({ kind }) => fileButton(kind))}</div>
+                </details>`
+              : nothing}
+          </div>`
+        : nothing}
     </div>`;
   }
 
   override render() {
     const overview = this.overview;
-    return html`${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
-    ${!overview
-      ? this.error
-        ? nothing
-        : html`<p role="status">Loading…</p>`
-      : html`${overview.enabled ? this.renderForm(overview) : nothing}
-          <!-- Shown only once there is a review: an empty "Your reviews" heading says nothing
-               (ui/DESIGN.md rule 10). The live region is kept so a finished review is announced. -->
-          <section aria-live="polite" ?hidden=${!overview.reviews.length}>
-            ${overview.reviews.length
-              ? html`<h3>Your reviews</h3>
-                  ${overview.reviews.map((review) => this.renderReview(review))}`
-              : nothing}
-          </section>
-          <h3 class="pdf-only">
-            ${overview.enabled
-              ? "Only have a PDF? Check its references"
-              : "Check a PDF's references"}
-          </h3>
-          <adminbot-reference-checker
-            .baseUrl=${this.baseUrl}
-            .sessionToken=${this.sessionToken}
-            .checkers=${overview.reference_checkers}
-          ></adminbot-reference-checker>`}`;
+    if (!overview) {
+      return this.error
+        ? html`<p role="alert">${this.error}</p>`
+        : html`<p role="status">Loading…</p>`;
+    }
+    const views = this.views(overview);
+    const fallback = views[0].id;
+    const chosen = paperMentorView ?? viewFromHash(views, fallback);
+    const active = views.some((view) => view.id === chosen) ? chosen : fallback;
+    return html`${renderPageViews({
+        label: "PaperMentor",
+        views,
+        active,
+        onSelect: (view) => this.selectView(view),
+        testId: "papermentor-views",
+      })}
+      ${this.error ? html`<p role="alert">${this.error}</p>` : nothing}
+      ${this.notice ? html`<p role="status">${this.notice}</p>` : nothing}
+      ${active === "review" ? this.renderForm(overview) : nothing}
+      <!-- Kept mounted while hidden, so a checked PDF's results survive a switch of view. -->
+      <section
+        role="tabpanel"
+        aria-label="Check references"
+        data-testid="papermentor-references"
+        ?hidden=${active !== "references"}
+      >
+        <adminbot-reference-checker
+          .baseUrl=${this.baseUrl}
+          .sessionToken=${this.sessionToken}
+          .checkers=${overview.reference_checkers}
+        ></adminbot-reference-checker>
+      </section>
+      ${active === "reviews"
+        ? html`<section
+            role="tabpanel"
+            aria-label="My reviews"
+            aria-live="polite"
+            data-testid="papermentor-reviews"
+          >
+            ${overview.reviews.map((review) => this.renderReview(review))}
+            <p class="hint">Only you see your reviews. They are deleted after two weeks.</p>
+          </section>`
+        : nothing}
+      <section
+        role="tabpanel"
+        aria-label="Submissions"
+        data-testid="papermentor-submissions"
+        ?hidden=${active !== "submissions"}
+      >
+        <slot name="submissions" @slotchange=${() => this.requestUpdate()}></slot>
+      </section>`;
   }
 }
 

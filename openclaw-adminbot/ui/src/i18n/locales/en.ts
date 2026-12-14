@@ -2907,8 +2907,7 @@ export const en: TranslationMap = {
       stats: "Members needed: {members} · {hours} h/week",
       previous: "Previous project",
       next: "Next project",
-      empty:
-        "No open projects right now. Ask for help in Get help and yours appears here.",
+      empty: "No open projects right now. Ask for help in Get help and yours appears here.",
     },
     requests: {
       title: "Your requests",
@@ -3760,10 +3759,19 @@ export const en: TranslationMap = {
       refreshing: "Refreshing...",
       refresh: "Refresh",
     },
+    views: {
+      label: "Tasks and tools",
+      jobs: "Jobs",
+      runNow: "Run now",
+      history: "History",
+    },
     jobs: {
       title: "Jobs",
       subtitle: "All scheduled jobs stored in the gateway.",
       shownOf: "{shown} shown of {total}",
+      count: "{count} jobs",
+      nextWake: "Next run {rel}",
+      schedulerOff: "Scheduler off",
       searchJobs: "Search jobs",
       searchPlaceholder: "Name, description, or agent",
       enabled: "Enabled",
@@ -3929,8 +3937,12 @@ export const en: TranslationMap = {
       run: "Run",
       history: "History",
       remove: "Remove",
+      details: "Details",
+      more: "More",
     },
     jobDetail: {
+      command: "Command",
+      cwd: "Folder",
       system: "System",
       prompt: "Prompt",
       delivery: "Delivery",

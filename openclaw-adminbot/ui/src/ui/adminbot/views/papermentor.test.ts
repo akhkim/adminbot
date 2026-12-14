@@ -1,13 +1,51 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { tabFromPath } from "../../navigation.ts";
 import { canAccessTab } from "../access.ts";
-import { PaperMentorView } from "./papermentor.ts";
+import { PaperMentorView, resetPaperMentorSessionState } from "./papermentor.ts";
 import type { ReferenceChecker } from "./reference-checker.ts";
 
 afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  resetPaperMentorSessionState();
+  history.replaceState(null, "", "/papermentor");
 });
+
+/** Opens the page on one view, as a link to it would. */
+function openView(view: string): void {
+  resetPaperMentorSessionState();
+  history.replaceState(null, "", `/papermentor#${view}`);
+}
+
+const PANELS = [
+  "papermentor-review",
+  "papermentor-references",
+  "papermentor-reviews",
+  "papermentor-submissions",
+];
+
+/** The panels a member can see: rendered and not hidden. */
+function visiblePanels(el: PaperMentorView): string[] {
+  return PANELS.filter((id) => {
+    const panel = el.shadowRoot!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    return panel !== null && !panel.hidden;
+  });
+}
+
+function tabs(el: PaperMentorView): string[] {
+  return [...el.shadowRoot!.querySelectorAll<HTMLElement>("[role='tab']")].map(
+    (tab) => tab.dataset.view!,
+  );
+}
+
+const ENABLED = {
+  enabled: true,
+  model_provider: "OpenRouter",
+  venues: [],
+  max_zip_bytes: null,
+  checks_references: true,
+  reference_checkers: ["references-validation"],
+};
 
 const REVIEW = {
   id: "pm_0123456789abcdef",
@@ -74,8 +112,10 @@ it("drops the review form without a setup notice when PaperMentor is off, and st
     reference_checkers: ["references-validation"],
     reviews: [REVIEW],
   });
+  openView("reviews");
   const el = await mount();
   await vi.waitFor(() => expect(el.shadowRoot!.textContent).toContain("Synthetic Paper"));
+  expect(tabs(el)).toEqual(["references", "reviews"]);
   expect(el.shadowRoot!.textContent).not.toContain("not set up");
   expect(el.shadowRoot!.querySelector("input[type='file']")).toBeNull();
   expect(el.shadowRoot!.textContent).toContain("Synthetic Paper");
@@ -84,7 +124,7 @@ it("drops the review form without a setup notice when PaperMentor is off, and st
   expect(el.shadowRoot!.querySelector("adminbot-reference-checker")).not.toBeNull();
 });
 
-it("leaves out the reviews heading until there is a review", async () => {
+it("leaves out the reviews view until there is a review", async () => {
   server({
     enabled: false,
     model_provider: null,
@@ -98,7 +138,9 @@ it("leaves out the reviews heading until there is a review", async () => {
   await vi.waitFor(() =>
     expect(el.shadowRoot!.querySelector("adminbot-reference-checker")).not.toBeNull(),
   );
-  expect(el.shadowRoot!.textContent).not.toContain("Your reviews");
+  // A lone view needs no tab bar: the page heading already names it.
+  expect(tabs(el)).toEqual([]);
+  expect(el.shadowRoot!.textContent).not.toContain("My reviews");
   expect(el.shadowRoot!.textContent).not.toContain("No reviews yet");
 });
 
@@ -137,7 +179,7 @@ it("uploads the zip as-is only after consent, naming the model provider", async 
   const venue = root.querySelector("select")!;
   venue.value = "iclr_2026";
   venue.dispatchEvent(new Event("change"));
-  const submit = button(el, "Run PaperMentor");
+  const submit = button(el, "Start review");
   expect(submit.disabled).toBe(true);
   expect(root.textContent).toContain("Send the draft's text to OpenRouter");
   const consent = root.querySelector<HTMLInputElement>("input[type='checkbox']")!;
@@ -146,7 +188,7 @@ it("uploads the zip as-is only after consent, naming the model provider", async 
   await el.updateComplete;
   expect(submit.disabled).toBe(false);
   submit.click();
-  await vi.waitFor(() => expect(root.textContent).toContain("PaperMentor is on it"));
+  await vi.waitFor(() => expect(root.textContent).toContain("Review started"));
 
   const [url, init] = calls.find(([, i]) => i?.method === "POST")!;
   const sent = new URL(url);
@@ -176,6 +218,7 @@ it("downloads the post-review zip under the name the service gave it", async () 
     reference_checkers: ["references-validation"],
     reviews: [REVIEW],
   });
+  openView("reviews");
   const el = await mount();
   await vi.waitFor(() => expect(el.shadowRoot!.textContent).toContain("Download reviewed zip"));
   expect(el.shadowRoot!.textContent).toContain("Annotated PDF");
@@ -232,7 +275,7 @@ it("leaves the references out when the member unticks the check", async () => {
     box.dispatchEvent(new Event("change"));
   }
   await el.updateComplete;
-  button(el, "Run PaperMentor").click();
+  button(el, "Start review").click();
   await vi.waitFor(() => expect(calls.some(([, i]) => i?.method === "POST")).toBe(true));
   const [url] = calls.find(([, i]) => i?.method === "POST")!;
   expect(new URL(url).searchParams.has("check_references")).toBe(false);
@@ -266,10 +309,10 @@ it("shows a review's reference check in place, and hands the PDF check the servi
     reference_checkers: ["references-validation", "gptzero"],
     reviews: [checked],
   });
+  openView("reviews");
   const el = await mount();
-  await vi.waitFor(() =>
-    expect(el.shadowRoot!.textContent).toContain("2 references checked (from the paper's source)"),
-  );
+  await vi.waitFor(() => expect(el.shadowRoot!.textContent).toContain("2 references checked"));
+  expect(el.shadowRoot!.textContent).not.toContain("(from the PDF)");
   const root = el.shadowRoot!;
   expect(root.textContent).toContain("1 not found");
   expect(root.textContent).not.toContain("Reference check (.json)");
@@ -299,4 +342,76 @@ it("shows a review's reference check in place, and hands the PDF check the servi
 
 it("keeps the old Reference Checker links working", () => {
   expect(tabFromPath("/reference-checker")).toBe("adminbotPaperMentor");
+});
+
+it("opens on the review form, and shows each part only in its own view", async () => {
+  server({ ...ENABLED, reviews: [REVIEW] });
+  const el = await mount();
+  await vi.waitFor(() => expect(visiblePanels(el)).toEqual(["papermentor-review"]));
+  const root = el.shadowRoot!;
+  expect(tabs(el)).toEqual(["review", "references", "reviews"]);
+  expect(root.querySelector("[role='tab'][data-view='reviews']")?.textContent).toContain("1");
+  expect(root.textContent).not.toContain("Synthetic Paper");
+
+  root.querySelector<HTMLElement>("[role='tab'][data-view='references']")!.click();
+  await el.updateComplete;
+  expect(visiblePanels(el)).toEqual(["papermentor-references"]);
+  expect(location.hash).toBe("#references");
+  expect(root.querySelector("input[type='file']")).toBeNull();
+
+  root.querySelector<HTMLElement>("[role='tab'][data-view='reviews']")!.click();
+  await el.updateComplete;
+  expect(visiblePanels(el)).toEqual(["papermentor-reviews"]);
+  expect(root.textContent).toContain("Synthetic Paper");
+  expect(root.querySelector("input[type='file']")).toBeNull();
+});
+
+it("keeps the extra detail folded closed", async () => {
+  server({ ...ENABLED, reviews: [REVIEW] });
+  const el = await mount();
+  await vi.waitFor(() =>
+    expect(
+      el.shadowRoot!.querySelector("[data-testid='papermentor-references-why']"),
+    ).not.toBeNull(),
+  );
+  const why = el.shadowRoot!.querySelector<HTMLDetailsElement>(
+    "[data-testid='papermentor-references-why']",
+  )!;
+  expect(why.open).toBe(false);
+  expect(why.textContent).toContain("Crossref");
+
+  openView("reviews");
+  el.requestUpdate();
+  await el.updateComplete;
+  const more = el.shadowRoot!.querySelector<HTMLDetailsElement>(
+    "[data-testid='papermentor-more-files']",
+  )!;
+  expect(more.open).toBe(false);
+  // The main download stays in sight; the rest wait in the fold.
+  expect(more.textContent).toContain("Annotated PDF");
+  expect(more.textContent).not.toContain("Download reviewed zip");
+});
+
+it("gives slotted OpenReview submissions a view of their own", async () => {
+  server({ ...ENABLED, reviews: [] });
+  const el = new PaperMentorView();
+  el.baseUrl = "http://localhost:8765";
+  el.sessionToken = "synthetic-member";
+  const submissions = document.createElement("div");
+  submissions.slot = "submissions";
+  submissions.textContent = "Synthetic submissions";
+  el.append(submissions);
+  document.body.append(el);
+  await vi.waitFor(() => expect(tabs(el)).toEqual(["review", "references", "submissions"]));
+  expect(visiblePanels(el)).toEqual(["papermentor-review"]);
+  el.shadowRoot!.querySelector<HTMLElement>("[role='tab'][data-view='submissions']")!.click();
+  await el.updateComplete;
+  expect(visiblePanels(el)).toEqual(["papermentor-submissions"]);
+});
+
+it("falls back to the first view when the address names one that is not there", async () => {
+  server({ ...ENABLED, reviews: [] });
+  openView("reviews");
+  const el = await mount();
+  await vi.waitFor(() => expect(visiblePanels(el)).toEqual(["papermentor-review"]));
 });

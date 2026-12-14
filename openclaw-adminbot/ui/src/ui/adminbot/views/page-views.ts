@@ -41,8 +41,12 @@ export function renderPageViews<Id extends string>(options: {
   active: Id;
   onSelect: (id: Id) => void;
   testId?: string;
-}): TemplateResult {
+}): TemplateResult | typeof nothing {
   const { label, views, active, onSelect, testId } = options;
+  // One tab is a label pretending to be a choice; the page's own heading already names it.
+  if (views.length < 2) {
+    return nothing;
+  }
   return html`<nav
     class="page-tabs page-views"
     role="tablist"

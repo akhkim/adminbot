@@ -1,6 +1,11 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { canAccessTab } from "../access.ts";
-import { labProjectMatches, type LabProject, LabProjectsView } from "./lab-projects.ts";
+import {
+  LAB_PROJECTS_PAGE,
+  labProjectMatches,
+  type LabProject,
+  LabProjectsView,
+} from "./lab-projects.ts";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -66,7 +71,7 @@ async function mount(response: Response) {
   el.onOpen = onOpen;
   document.body.append(el);
   await el.updateComplete;
-  await vi.waitFor(() => expect(el.shadowRoot!.querySelector(".skeleton")).toBeNull());
+  await vi.waitFor(() => expect(el.querySelector(".skeleton")).toBeNull());
   await el.updateComplete;
   return { el, fetchMock, onOpen };
 }
@@ -90,11 +95,13 @@ it("matches on title, member, topic and tag, every word", () => {
 it("lists every project with its links and slots, and opens the project page on click", async () => {
   const { el, fetchMock, onOpen } = await mount(Response.json({ projects: ROWS }));
   expect(fetchMock).toHaveBeenCalledWith("http://localhost:8765/lab/projects", expect.anything());
-  const root = el.shadowRoot!;
+  const root = el;
   const causal = root.querySelector('[data-testid="lab-project-causal"]')!;
   expect(causal.textContent).toContain("causal discovery");
   expect(causal.textContent).toContain("Ada Synthetic");
-  expect(causal.textContent).toContain("Active");
+  // The row shows who, which step and when; the rest waits behind its closed fold.
+  expect(causal.querySelector("details.lab-projects__more")?.hasAttribute("open")).toBe(false);
+  expect(causal.querySelector("summary")?.textContent).toContain("2026-10-30");
   expect(causal.textContent).toContain("Slack #proj-scp");
   expect(causal.textContent).toContain("week of 2026-10-26");
   expect(causal.querySelector<HTMLAnchorElement>("a.primary")?.href).toBe(
@@ -109,22 +116,55 @@ it("lists every project with its links and slots, and opens the project page on 
   expect(onOpen).toHaveBeenCalledWith("causal");
 });
 
+it("keeps active projects in the list and folds the settled ones away, closed", async () => {
+  const { el } = await mount(Response.json({ projects: ROWS }));
+  expect(
+    el.querySelector('[data-testid="lab-projects-active"] [data-testid="lab-project-causal"]'),
+  ).not.toBeNull();
+  const dormant = el.querySelector<HTMLDetailsElement>(
+    '[data-testid="lab-projects-fold-dormant"]',
+  )!;
+  expect(dormant.open).toBe(false);
+  expect(dormant.querySelector("summary")?.textContent).toContain("Dormant (1)");
+  expect(dormant.querySelector('[data-testid="lab-project-robots"]')).not.toBeNull();
+  // A status with nothing in it draws no fold.
+  expect(el.querySelector('[data-testid="lab-projects-fold-completed"]')).toBeNull();
+});
+
+it("draws the first page of a long list, then more on Show more", async () => {
+  const many = Array.from({ length: LAB_PROJECTS_PAGE + 5 }, (_, index) =>
+    project({ paper_id: `p${index}` }),
+  );
+  const { el } = await mount(Response.json({ projects: many }));
+  expect(el.querySelectorAll("li")).toHaveLength(LAB_PROJECTS_PAGE);
+  const more = el.querySelector<HTMLButtonElement>('[data-testid="lab-projects-more-active"]')!;
+  expect(more.textContent).toContain("Show 5 more");
+  more.click();
+  await el.updateComplete;
+  expect(el.querySelectorAll("li")).toHaveLength(LAB_PROJECTS_PAGE + 5);
+  expect(el.querySelector('[data-testid="lab-projects-more-active"]')).toBeNull();
+});
+
 it("filters by the search box", async () => {
   const { el } = await mount(Response.json({ projects: ROWS }));
-  const input = el.shadowRoot!.querySelector<HTMLInputElement>('input[type="search"]')!;
+  const input = el.querySelector<HTMLInputElement>('input[type="search"]')!;
   input.value = "ben";
   input.dispatchEvent(new Event("input"));
   await el.updateComplete;
-  const ids = [...el.shadowRoot!.querySelectorAll("li")].map((row) => row.dataset.testid);
+  const ids = [...el.querySelectorAll("li")].map((row) => row.dataset.testid);
   expect(ids).toEqual(["lab-project-robots"]);
+  // The fold holding the match opens so the viewer sees it.
+  expect(
+    el.querySelector<HTMLDetailsElement>('[data-testid="lab-projects-fold-dormant"]')?.open,
+  ).toBe(true);
 });
 
 it("says so, and shows no rows, when the service refuses a non-admin", async () => {
   const { el } = await mount(
     Response.json({ error: { message: "insufficient privileges" } }, { status: 403 }),
   );
-  expect(el.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain("for admins");
-  expect(el.shadowRoot!.querySelectorAll("li")).toHaveLength(0);
+  expect(el.querySelector('[role="alert"]')?.textContent).toContain("for admins");
+  expect(el.querySelectorAll("li")).toHaveLength(0);
 });
 
 it("draws the list from the last visit at once, keeps it through the refresh, then shows the new one", async () => {
@@ -146,12 +186,12 @@ it("draws the list from the last visit at once, keeps it through the refresh, th
   el.sessionToken = "synthetic";
   document.body.append(el);
   await el.updateComplete;
-  expect(el.shadowRoot!.querySelectorAll("li")).toHaveLength(ROWS.length);
-  expect(el.shadowRoot!.querySelector(".skeleton")).toBeNull();
+  expect(el.querySelectorAll("li")).toHaveLength(ROWS.length);
+  expect(el.querySelector(".skeleton")).toBeNull();
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
 
   land(tagged(ROWS.slice(0, 1)));
-  await vi.waitFor(() => expect(el.shadowRoot!.querySelectorAll("li")).toHaveLength(1));
+  await vi.waitFor(() => expect(el.querySelectorAll("li")).toHaveLength(1));
 
   // Another session never starts from this one's list.
   const other = new LabProjectsView();
@@ -159,6 +199,6 @@ it("draws the list from the last visit at once, keeps it through the refresh, th
   other.sessionToken = "someone-else";
   document.body.append(other);
   await other.updateComplete;
-  expect(other.shadowRoot!.querySelectorAll("li")).toHaveLength(0);
-  expect(other.shadowRoot!.querySelector(".skeleton")).not.toBeNull();
+  expect(other.querySelectorAll("li")).toHaveLength(0);
+  expect(other.querySelector(".skeleton")).not.toBeNull();
 });
