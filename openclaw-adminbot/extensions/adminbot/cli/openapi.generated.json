@@ -43572,6 +43572,9 @@
           },
           "correspondence": {
             "type": "string"
+          },
+          "account": {
+            "type": "string"
           }
         },
         "required": [

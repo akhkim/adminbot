@@ -65,11 +65,13 @@ describe("contacts export", () => {
 
     await open(element);
     expect(fetchMock.mock.calls[0][0]).toBe(BASE);
-    expect([...element.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim())).toEqual(
-      ["Channel", "Project", "Member type", "People"],
-    );
+    expect(
+      [...element.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
+    ).toEqual(["Channel", "Project", "Member type", "People"]);
     // Advanced options stay folded away.
-    expect(element.querySelector<HTMLDetailsElement>(".contacts-export__advanced")?.open).toBe(false);
+    expect(element.querySelector<HTMLDetailsElement>(".contacts-export__advanced")?.open).toBe(
+      false,
+    );
 
     const select = element.querySelector("select")!;
     select.value = "proj-x";
@@ -78,7 +80,10 @@ describe("contacts export", () => {
     expect(fetchMock.mock.calls[1][0]).toBe(`${BASE}?channel=proj-x`);
     expect(element.textContent).toContain("No address on file: Cy Example");
 
-    tick(element.querySelector<HTMLInputElement>('input[aria-label="Include Ada Example"]')!, false);
+    tick(
+      element.querySelector<HTMLInputElement>('input[aria-label="Include Ada Example"]')!,
+      false,
+    );
     await element.updateComplete;
     expect(list(element)).toBe("bea@lab.test");
     expect(element.textContent).toContain("Copy 1 address");
@@ -90,13 +95,52 @@ describe("contacts export", () => {
 
     tick(element.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1], true);
     await element.updateComplete;
-    expect(element.querySelector<HTMLAnchorElement>('a[href^="mailto:"]')?.getAttribute("href")).toBe(
-      "mailto:bea%40lab.test",
-    );
+    expect(
+      element.querySelector<HTMLAnchorElement>('a[href^="mailto:"]')?.getAttribute("href"),
+    ).toBe("mailto:bea%40lab.test");
     // The purpose is remembered for next time.
     expect(localStorage.getItem("adminbot.contactsExport.purpose")).toBe("email");
     // Only two requests: unticking and switching purpose happen in the browser.
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("lets a member pick which address to copy, and offers an Outlook event", async () => {
+    const withFields = {
+      ...result,
+      contacts: [
+        { ...result.contacts[0], account: "ada@lab.test" },
+        // Bea has no sign-in address on file, so she keeps her best one instead of dropping out.
+        result.contacts[1],
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(ok(groups)).mockResolvedValueOnce(ok(withFields)),
+    );
+    const element = await mounted();
+    await open(element);
+    const select = element.querySelector("select")!;
+    select.value = "proj-x";
+    select.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => expect(list(element)).toBe("ada@gmail.test, bea@lab.test"));
+
+    const outlook = new URL(
+      element.querySelector<HTMLAnchorElement>('a[href^="https://outlook.office.com"]')!.href,
+    );
+    expect(outlook.searchParams.get("to")).toBe("ada@gmail.test,bea@lab.test");
+
+    const which = element.querySelector<HTMLSelectElement>(
+      '[data-testid="contacts-export-address"]',
+    )!;
+    which.value = "account";
+    which.dispatchEvent(new Event("change"));
+    await element.updateComplete;
+    expect(list(element)).toBe("ada@lab.test, bea@lab.test");
+    expect(localStorage.getItem("adminbot.contactsExport.address")).toBe("account");
+    // A non-default choice keeps Advanced open, so the member can see why the list changed.
+    expect(element.querySelector<HTMLDetailsElement>(".contacts-export__advanced")?.open).toBe(
+      true,
+    );
   });
 
   it("filters and hand-picks people, then asks for just them", async () => {

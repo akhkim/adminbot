@@ -7582,6 +7582,7 @@ export interface components {
       name: string;
       calendar?: string;
       correspondence?: string;
+      account?: string;
     } & {
       [key: string]: unknown;
     };

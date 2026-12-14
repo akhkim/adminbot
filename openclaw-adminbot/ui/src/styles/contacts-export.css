@@ -81,7 +81,9 @@ adminbot-contacts-export {
 .contacts-export__people label,
 .contacts-export__rows label,
 .contacts-export__advanced label {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
+  margin-top: var(--space-2);
   align-items: center;
   gap: var(--space-2);
   min-height: 32px;
@@ -129,4 +131,8 @@ adminbot-contacts-export {
 /* The Calendar and email shortcuts are links that should read as the buttons beside them. */
 .contacts-export__actions a.btn {
   text-decoration: none;
+}
+/* "Which address" sits on its own line above the alumni switch, the select beside its words. */
+.contacts-export__field select {
+  min-height: 32px;
 }

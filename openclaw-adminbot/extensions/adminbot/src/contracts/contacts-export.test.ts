@@ -6,6 +6,8 @@ import {
   contactsExportRow,
   contactsGuestList,
   contactsOutlookCsv,
+  contactsOutlookEventUrl,
+  contactsRowAddress,
   contactsVcard,
 } from "./contacts-export.js";
 
@@ -96,5 +98,33 @@ describe("one-click links", () => {
     expect(contactsMailtoUrl(["a@x.test", "b+lab@y.test"], "Hi & welcome")).toBe(
       "mailto:a%40x.test,b%2Blab%40y.test?subject=Hi%20%26%20welcome",
     );
+  });
+});
+
+describe("choosing one address by name", () => {
+  const mina = contactsExportRow(both)!;
+  const dee = contactsExportRow({ id: "m2", name: "Dee", email: "dee@cs.lab.test" })!;
+
+  it("uses the named field whatever the purpose", () => {
+    expect(contactsRowAddress(mina, "calendar", "correspondence")).toBe("mina@uni.test");
+    expect(contactsRowAddress(mina, "email", "calendar")).toBe("mina.personal@gmail.test");
+    expect(contactsRowAddress(mina, "email", "account")).toBe("mina@cs.lab.test");
+    expect(contactsRowAddress(mina, "calendar")).toBe("mina.personal@gmail.test");
+  });
+
+  it("keeps a person without that field on their best address, so nobody drops out", () => {
+    expect(contactsRowAddress(dee, "calendar", "calendar")).toBe("dee@cs.lab.test");
+    expect(contactsGuestList([mina, dee], "email", "account")).toBe(
+      "mina@cs.lab.test, dee@cs.lab.test",
+    );
+  });
+});
+
+describe("Outlook event link", () => {
+  it("prefills attendees and subject in Outlook on the web", () => {
+    const url = new URL(contactsOutlookEventUrl(["a@x.test", "b@y.test"], "#proj-x"));
+    expect(url.origin + url.pathname).toBe("https://outlook.office.com/calendar/deeplink/compose");
+    expect(url.searchParams.get("to")).toBe("a@x.test,b@y.test");
+    expect(url.searchParams.get("subject")).toBe("#proj-x");
   });
 });

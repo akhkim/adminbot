@@ -697,7 +697,13 @@ describe("Lab Sharing contacts export", () => {
     const exported = await channel.json();
     // The viewer, the alumnus and the do-not-contact member are all left out.
     expect(exported.contacts).toEqual([
-      { id: "pia", name: "Pia Peer", calendar: "pia.home@gmail.test", correspondence: "pia@uni.test" },
+      {
+        id: "pia",
+        name: "Pia Peer",
+        calendar: "pia.home@gmail.test",
+        correspondence: "pia@uni.test",
+        account: "pia@lab.test",
+      },
     ]);
     expect(exported.unreachable).toEqual([]);
 
@@ -736,9 +742,7 @@ describe("Lab Sharing contacts export", () => {
     ).json();
     expect(withAlumni.contacts.map((row: { id: string }) => row.id)).toEqual(["gone", "pia"]);
     const alumniGroups = await (await fetch(`${url}?alumni=1`, { headers: member })).json();
-    expect(alumniGroups.projects).toEqual([
-      { key: "paper-x", label: "Shared Project", count: 2 },
-    ]);
+    expect(alumniGroups.projects).toEqual([{ key: "paper-x", label: "Shared Project", count: 2 }]);
 
     const audit = mock.store
       .listAuditEvents()

@@ -12,6 +12,21 @@
 /** What the copied list is for. It decides which of a member's addresses leads. */
 export type ContactsExportPurpose = "calendar" | "email";
 
+/**
+ * Which address to copy. "best" follows the purpose's own order (see `contactAddressFor`); the
+ * others ask for one field by name, for the member who knows their list wants, say, everyone's
+ * sign-in address. A person without that field keeps their best address so nobody drops out.
+ */
+export type ContactsExportAddress = "best" | "calendar" | "correspondence" | "account";
+
+export const CONTACTS_EXPORT_ADDRESSES: readonly { value: ContactsExportAddress; label: string }[] =
+  [
+    { value: "best", label: "Best for the purpose" },
+    { value: "calendar", label: "Calendar Gmail" },
+    { value: "correspondence", label: "Correspondence email" },
+    { value: "account", label: "Sign-in email" },
+  ];
+
 export type ContactsExportMember = {
   id: string;
   name: string;
@@ -28,6 +43,8 @@ export type ContactsExportRow = {
   calendar?: string;
   /** For correspondence: the professional address first. */
   correspondence?: string;
+  /** The address they sign in to AdminBot with, for a list that asks for it by name. */
+  account?: string;
 };
 
 /** A group the viewer may export, with how many members it holds. */
@@ -99,12 +116,36 @@ export function contactsExportRow(member: ContactsExportMember): ContactsExportR
   if (!calendar && !correspondence) {
     return undefined;
   }
+  const account = usable(member.email);
   return {
     id: member.id,
     name: member.name,
     ...(calendar ? { calendar } : {}),
     ...(correspondence ? { correspondence } : {}),
+    ...(account ? { account } : {}),
   };
+}
+
+/**
+ * The address one row contributes. Calendar and correspondence are already resolved with their own
+ * fallbacks; a sign-in address that is missing gives way to the purpose's best.
+ */
+export function contactsRowAddress(
+  row: ContactsExportRow,
+  purpose: ContactsExportPurpose,
+  choice: ContactsExportAddress = "best",
+): string | undefined {
+  const best = purpose === "calendar" ? row.calendar : row.correspondence;
+  switch (choice) {
+    case "calendar":
+      return row.calendar ?? best;
+    case "correspondence":
+      return row.correspondence ?? best;
+    case "account":
+      return row.account ?? best;
+    default:
+      return best;
+  }
 }
 
 /**
@@ -116,11 +157,12 @@ export function contactsExportRow(member: ContactsExportMember): ContactsExportR
 export function contactsGuestList(
   rows: readonly ContactsExportRow[],
   purpose: ContactsExportPurpose,
+  choice: ContactsExportAddress = "best",
 ): string {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const row of rows) {
-    const address = purpose === "calendar" ? row.calendar : row.correspondence;
+    const address = contactsRowAddress(row, purpose, choice);
     const key = address?.toLowerCase();
     if (address && key && !seen.has(key)) {
       seen.add(key);
@@ -226,4 +268,16 @@ export function contactsCalendarUrl(addresses: readonly string[], title?: string
 export function contactsMailtoUrl(addresses: readonly string[], subject?: string): string {
   const to = addresses.map((address) => encodeURIComponent(address)).join(",");
   return `mailto:${to}${subject ? `?subject=${encodeURIComponent(subject)}` : ""}`;
+}
+
+/**
+ * The same new event in Outlook on the web, for members whose calendar is the university's
+ * Microsoft 365 account rather than Google. Nothing is created until they press Save there.
+ */
+export function contactsOutlookEventUrl(addresses: readonly string[], title?: string): string {
+  const params = new URLSearchParams({ to: addresses.join(",") });
+  if (title) {
+    params.set("subject", title);
+  }
+  return `https://outlook.office.com/calendar/deeplink/compose?${params.toString()}`;
 }

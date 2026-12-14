@@ -2,11 +2,15 @@ import "../../../styles/contacts-export.css";
 import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import {
+  CONTACTS_EXPORT_ADDRESSES,
   contactsCalendarUrl,
   contactsGuestList,
   contactsMailtoUrl,
   contactsOutlookCsv,
+  contactsOutlookEventUrl,
+  contactsRowAddress,
   contactsVcard,
+  type ContactsExportAddress,
   type ContactsExportGroup,
   type ContactsExportGroupKind,
   type ContactsExportGroups,
@@ -32,6 +36,18 @@ const PURPOSES: { value: ContactsExportPurpose; label: string }[] = [
 const PURPOSE_KEY = "adminbot.contactsExport.purpose";
 // Above this many rows a name filter earns its place.
 const ROW_FILTER_FROM = 12;
+
+// Remembered like the purpose: a member who wants sign-in addresses wants them every time.
+const ADDRESS_KEY = "adminbot.contactsExport.address";
+
+function storedAddress(): ContactsExportAddress {
+  try {
+    const value = globalThis.localStorage?.getItem(ADDRESS_KEY);
+    return CONTACTS_EXPORT_ADDRESSES.find((entry) => entry.value === value)?.value ?? "best";
+  } catch {
+    return "best";
+  }
+}
 
 function storedPurpose(): ContactsExportPurpose {
   try {
@@ -63,6 +79,7 @@ export class ContactsExport extends LitElement {
   @state() private dropped = new Set<string>();
   @state() private rowFilter = "";
   @state() private purpose: ContactsExportPurpose = storedPurpose();
+  @state() private address: ContactsExportAddress = storedAddress();
   @state() private alumni = false;
   @state() private busy = false;
   @state() private notice = "";
@@ -209,12 +226,22 @@ export class ContactsExport extends LitElement {
     }
   }
 
+  private setAddress(address: ContactsExportAddress) {
+    this.address = address;
+    this.notice = "";
+    try {
+      globalThis.localStorage?.setItem(ADDRESS_KEY, address);
+    } catch {
+      // A browser that refuses storage just forgets the choice.
+    }
+  }
+
   private kept(): ContactsExportRow[] {
     return this.result?.contacts.filter((row) => !this.dropped.has(row.id)) ?? [];
   }
 
   private addresses(): string[] {
-    const list = contactsGuestList(this.kept(), this.purpose);
+    const list = contactsGuestList(this.kept(), this.purpose, this.address);
     return list ? list.split(", ") : [];
   }
 
@@ -403,7 +430,7 @@ export class ContactsExport extends LitElement {
         : nothing}
       <ul class="contacts-export__rows" data-testid="contacts-export-rows">
         ${rows.map((row) => {
-          const address = this.purpose === "calendar" ? row.calendar : row.correspondence;
+          const address = contactsRowAddress(row, this.purpose, this.address);
           return html`<li>
             <label>
               <input
@@ -464,12 +491,18 @@ export class ContactsExport extends LitElement {
               ${count
                 ? this.purpose === "calendar"
                   ? html`<a
-                      class="btn btn--sm"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      href=${contactsCalendarUrl(addresses, result.group.label)}
-                      >New Calendar event</a
-                    >`
+                        class="btn btn--sm"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        href=${contactsCalendarUrl(addresses, result.group.label)}
+                        >New Calendar event</a
+                      ><a
+                        class="btn btn--sm"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        href=${contactsOutlookEventUrl(addresses, result.group.label)}
+                        >Outlook event</a
+                      >`
                   : html`<a class="btn btn--sm" href=${contactsMailtoUrl(addresses)}>New email</a>`
                 : nothing}
             </div>
@@ -521,8 +554,23 @@ export class ContactsExport extends LitElement {
           ? html`<p role="status" class="contacts-export__muted">${this.notice || "Loading…"}</p>`
           : nothing}
         ${this.groups
-          ? html`<details class="contacts-export__advanced">
+          ? html`<details class="contacts-export__advanced" ?open=${this.address !== "best"}>
               <summary class="contacts-export__advanced-summary">Advanced</summary>
+              <label class="contacts-export__field">
+                Which address
+                <select
+                  data-testid="contacts-export-address"
+                  @change=${(e: Event) =>
+                    this.setAddress((e.target as HTMLSelectElement).value as ContactsExportAddress)}
+                >
+                  ${CONTACTS_EXPORT_ADDRESSES.map(
+                    (entry) =>
+                      html`<option value=${entry.value} ?selected=${this.address === entry.value}>
+                        ${entry.label}
+                      </option>`,
+                  )}
+                </select>
+              </label>
               <label>
                 <input
                   type="checkbox"
