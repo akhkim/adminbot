@@ -1042,7 +1042,8 @@
 .my-work__done-summary,
 .recent-edits__summary,
 .adminbot-time-availability__deadline-add-summary,
-.projects-nav__toggle {
+.projects-nav__toggle,
+.contacts-export__advanced-summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -1053,14 +1054,16 @@
 .my-work__done-summary::-webkit-details-marker,
 .recent-edits__summary::-webkit-details-marker,
 .adminbot-time-availability__deadline-add-summary::-webkit-details-marker,
-.projects-nav__toggle::-webkit-details-marker {
+.projects-nav__toggle::-webkit-details-marker,
+.contacts-export__advanced-summary::-webkit-details-marker {
   display: none;
 }
 
 .my-work__done-summary::after,
 .recent-edits__summary::after,
 .adminbot-time-availability__deadline-add-summary::after,
-.projects-nav__toggle::after {
+.projects-nav__toggle::after,
+.contacts-export__advanced-summary::after {
   content: "";
   flex: none;
   width: 5px;
@@ -1074,7 +1077,8 @@
 details[open] > .my-work__done-summary::after,
 details[open] > .recent-edits__summary::after,
 details[open] > .adminbot-time-availability__deadline-add-summary::after,
-details[open] > .projects-nav__toggle::after {
+details[open] > .projects-nav__toggle::after,
+details[open] > .contacts-export__advanced-summary::after {
   transform: rotate(225deg);
 }
 

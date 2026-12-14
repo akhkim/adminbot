@@ -1,0 +1,132 @@
+adminbot-contacts-export {
+  display: block;
+  min-width: 0;
+}
+.contacts-export__body {
+  display: grid;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  min-width: 0;
+}
+.contacts-export__body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.contacts-export__body select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 28rem;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  font: inherit;
+}
+.contacts-export__purpose {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.contacts-export__purpose label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+/* The addresses themselves, selectable as one block for when the clipboard is blocked. */
+.contacts-export__list {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.875rem;
+  user-select: all;
+}
+.contacts-export__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+.contacts-export__muted {
+  color: var(--muted);
+}
+.contacts-export__kinds {
+  justify-self: start;
+  flex-wrap: wrap;
+}
+.contacts-export__search {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 28rem;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  font: inherit;
+}
+.contacts-export__checks,
+.contacts-export__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+/* A long roster scrolls inside its own short column instead of pushing the actions off screen. */
+.contacts-export__people {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+.contacts-export__checks label,
+.contacts-export__people label,
+.contacts-export__rows label,
+.contacts-export__advanced label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  cursor: pointer;
+}
+.contacts-export__use {
+  justify-self: start;
+}
+.contacts-export__rows {
+  display: grid;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+.contacts-export__rows li {
+  border-bottom: 1px solid var(--border);
+}
+.contacts-export__rows label {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+}
+.contacts-export__name {
+  font-weight: 500;
+}
+.contacts-export__address {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+  overflow-wrap: anywhere;
+}
+/* The full list stays for selecting by hand, but the rows above already show each address. */
+.contacts-export__list {
+  max-height: 4.5rem;
+  overflow-y: auto;
+  color: var(--muted);
+}
+.contacts-export__advanced-summary {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+  cursor: pointer;
+}
+/* The Calendar and email shortcuts are links that should read as the buttons beside them. */
+.contacts-export__actions a.btn {
+  text-decoration: none;
+}

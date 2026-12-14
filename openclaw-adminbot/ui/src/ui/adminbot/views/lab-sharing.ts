@@ -1,4 +1,5 @@
 import "./collaborator-chats.ts";
+import "./contacts-export.ts";
 // Lab Sharing tab (Collaborate): six panels --
 //   1. Director status strip (availability, timezone, progress, a way to flag a blocker)
 //   2. Seek help -- pick a project, describe what's needed, tag it, then post a general call or
@@ -1461,6 +1462,16 @@ export function renderLabSharing(state: AppViewState) {
           ${renderInvitesPanel(state)} ${renderYourRequestsPanel(state)}
           ${renderOpenProjectsPanel(state)}`}
       ${renderAnnouncementsPanel(state)}
+      ${
+        // Closed until a member opens it, and only then fetched, so it costs this tab nothing.
+        session
+          ? html`<adminbot-contacts-export
+              class="card adminbot-card adminbot-card--wide"
+              .baseUrl=${resolveAdminBotBaseUrl(state.settings)}
+              .sessionToken=${session.sessionToken}
+            ></adminbot-contacts-export>`
+          : nothing
+      }
       ${
         // The Dashboard's map, not a copy: same data, same privacy shape (names for an admin,
         // headcounts otherwise), drawn as a Collaborate section. It sits here because "who could I
