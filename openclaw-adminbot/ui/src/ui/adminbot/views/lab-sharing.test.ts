@@ -87,13 +87,22 @@ function createState(overrides: Partial<AppViewState> = {}): AppViewState {
   } as unknown as AppViewState;
 }
 
-function renderView(overrides: Partial<AppViewState> = {}) {
+// The page shows one of its views at a time; a test names the one its panel lives in.
+type View = "get-help" | "help-others" | "my-asks" | "email-group" | "lab";
+
+function renderView(overrides: Partial<AppViewState> = {}, view?: View) {
+  // Each render starts on the landing view, not on whichever one the last test left open.
+  resetLabSharingSessionState();
+  history.replaceState(null, "", "/lab-sharing");
   const state = createState(overrides);
   const container = document.createElement("div");
   document.body.append(container);
   const draw = () => render(renderLabSharing(state), container);
   (state as AppViewState & { requestUpdate?: () => void }).requestUpdate = draw;
   draw();
+  if (view) {
+    click(container, `.lab-sharing__views [data-view="${view}"]`);
+  }
   return { state, container, draw };
 }
 
@@ -116,26 +125,29 @@ function input(container: HTMLElement, selector: string, value: string): void {
 
 describe("renderLabSharing", () => {
   it("shows the Dashboard's member map card once the map has loaded, and nothing before", async () => {
-    const { container } = renderView({ adminBotMemberMap: undefined });
+    const { container } = renderView({ adminBotMemberMap: undefined }, "lab");
     expect(container.querySelector("adminbot-member-map")).toBeNull();
 
-    const loaded = renderView({
-      adminBotMemberMap: {
-        mode: "summary",
-        places: [
-          {
-            key: "toronto",
-            label: "Toronto",
-            country: "Canada",
-            lat: 43.65,
-            lon: -79.38,
-            count: 3,
-          },
-        ],
-        unplaced: 0,
-        counts: { placed: 3, unplaced: 0, unknown: 0 },
+    const loaded = renderView(
+      {
+        adminBotMemberMap: {
+          mode: "summary",
+          places: [
+            {
+              key: "toronto",
+              label: "Toronto",
+              country: "Canada",
+              lat: 43.65,
+              lon: -79.38,
+              count: 3,
+            },
+          ],
+          unplaced: 0,
+          counts: { placed: 3, unplaced: 0, unknown: 0 },
+        },
       },
-    });
+      "lab",
+    );
     const card = loaded.container.querySelector("adminbot-member-map") as
       | (HTMLElement & { updateComplete?: Promise<unknown> })
       | null;
@@ -145,12 +157,13 @@ describe("renderLabSharing", () => {
   });
 
   it("drops a previous member's unsent announcement on account switch", () => {
-    const { container, draw } = renderView();
+    const { container, draw } = renderView({}, "lab");
     click(container, '[data-testid="lab-sharing-announcement-add"]');
     input(container, '[data-testid="lab-sharing-announcement-compose"] textarea', "Private draft");
 
     resetLabSharingSessionState();
     draw();
+    click(container, '.lab-sharing__views [data-view="lab"]');
 
     expect(container.querySelector('[data-testid="lab-sharing-announcement-compose"]')).toBeNull();
     click(container, '[data-testid="lab-sharing-announcement-add"]');
@@ -166,10 +179,13 @@ describe("renderLabSharing", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise<Response>(() => {}));
     saveStoredMemberSession({ sessionToken: "admin-token", expiresAt: "later" });
     try {
-      const { container } = renderView({
-        memberPrivilegeLevel: "admin",
-        settings: { adminBotUrl: "http://127.0.0.1:8765" },
-      } as Partial<AppViewState>);
+      const { container } = renderView(
+        {
+          memberPrivilegeLevel: "admin",
+          settings: { adminBotUrl: "http://127.0.0.1:8765" },
+        } as Partial<AppViewState>,
+        "lab",
+      );
       const chats = container.querySelector("adminbot-collaborator-chats") as
         | (HTMLElement & { baseUrl?: string; sessionToken?: string })
         | null;
@@ -181,18 +197,69 @@ describe("renderLabSharing", () => {
       vi.restoreAllMocks();
     }
   });
-  it("renders every panel on the page", () => {
-    const { container } = renderView();
-    for (const testId of [
-      "lab-sharing-director",
-      "lab-sharing-invites",
-      "lab-sharing-requests",
-      "lab-sharing-seek-help",
-      "lab-sharing-open-projects",
-      "lab-sharing-announcements",
-    ]) {
-      expect(container.querySelector(`[data-testid="${testId}"]`)).not.toBeNull();
+  it("shows one view at a time, and every panel sits in one of them", () => {
+    // Email a group needs a signed-in member, so it is checked with one in contacts-export.test.ts.
+    const panels: Record<Exclude<View, "email-group">, string[]> = {
+      "get-help": ["lab-sharing-seek-help"],
+      "help-others": ["lab-sharing-open-projects"],
+      "my-asks": ["lab-sharing-invites", "lab-sharing-requests"],
+      lab: ["lab-sharing-director", "lab-sharing-announcements"],
+    };
+    const all = Object.values(panels).flat();
+    for (const [view, own] of Object.entries(panels) as [View, string[]][]) {
+      const { container } = renderView({}, view);
+      for (const testId of all) {
+        const shown = container.querySelector(`[data-testid="${testId}"]`) !== null;
+        expect(shown, `${testId} on ${view}`).toBe(own.includes(testId));
+      }
+      container.remove();
     }
+  });
+
+  it("opens on Get help with the request details folded, and remembers the view in the address", () => {
+    const { container } = renderView();
+    expect(container.querySelector('[data-testid="lab-sharing-seek-help"]')).not.toBeNull();
+    expect(
+      container.querySelector<HTMLDetailsElement>('[data-testid="lab-sharing-ask-details"]')?.open,
+    ).toBe(false);
+    click(container, '.lab-sharing__views [data-view="my-asks"]');
+    expect(location.hash).toBe("#my-asks");
+    expect(container.querySelector('[data-view="my-asks"]')?.getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("opens the view a shared link names, even with a stray '=' on the end", () => {
+    resetLabSharingSessionState();
+    history.replaceState(null, "", "/lab-sharing#lab=");
+    const state = createState({});
+    const container = document.createElement("div");
+    render(renderLabSharing(state), container);
+    expect(container.querySelector('[data-testid="lab-sharing-director"]')).not.toBeNull();
+    history.replaceState(null, "", "/lab-sharing");
+  });
+
+  it("hides Email a group from a visitor who is not signed in", () => {
+    const { container } = renderView();
+    expect(container.querySelector('[data-view="email-group"]')).toBeNull();
+    expect(container.querySelector('[data-view="get-help"]')).not.toBeNull();
+  });
+
+  it("counts what is waiting on the tabs that hold it", () => {
+    const { container } = renderView();
+    // One invitation and one post of the member's own; two open projects from others.
+    expect(container.querySelector('[data-view="my-asks"]')?.textContent).toContain("2");
+    expect(container.querySelector('[data-view="help-others"]')?.textContent).toContain("2");
+  });
+
+  it("points an empty My asks back at Get help", () => {
+    const { container } = renderView(
+      { labSharing: snapshot({ invites: [], mine: [] }) },
+      "my-asks",
+    );
+    expect(container.querySelector('[data-testid="lab-sharing-my-asks-empty"]')).not.toBeNull();
+    click(container, '[data-testid="lab-sharing-my-asks-empty"] button');
+    expect(container.querySelector('[data-testid="lab-sharing-seek-help"]')).not.toBeNull();
   });
 
   // It was a preview; five of its six panels now read the service, so the blanket warning went.
@@ -202,7 +269,7 @@ describe("renderLabSharing", () => {
   });
 
   it("shows the standing broadcast and its availability", () => {
-    const { container } = renderView();
+    const { container } = renderView({}, "lab");
     expect(text(container, "lab-sharing-director")).toContain("ARR rebuttal");
     expect(text(container, "lab-sharing-director")).toContain("Busy");
   });
@@ -210,14 +277,14 @@ describe("renderLabSharing", () => {
   // Nothing standing is nothing to say. An empty status card reads as a broadcast that failed to
   // load, which is worse than no card.
   it("leaves the broadcast strip out when there is none", () => {
-    const { container } = renderView({ labSharing: snapshot({ status: null }) });
+    const { container } = renderView({ labSharing: snapshot({ status: null }) }, "lab");
     expect(container.querySelector('[data-testid="lab-sharing-director"]')).toBeNull();
   });
 
   // The panel was drawn for invitations arriving. The service only has outgoing ones, so the card
   // names who it went to and where it has got to.
   it("lists an invitation the member sent, with its approval state", () => {
-    const { container } = renderView();
+    const { container } = renderView({}, "my-asks");
     const card = container.querySelector('[data-testid="lab-sharing-invite-inv1"]');
     expect(card?.textContent).toContain("To Ada Lovelace");
     expect(card?.textContent).toContain("AdminBot");
@@ -225,7 +292,7 @@ describe("renderLabSharing", () => {
   });
 
   it("opens an invitation's details and closes them again", () => {
-    const { container } = renderView();
+    const { container } = renderView({}, "my-asks");
     click(container, `[data-testid="lab-sharing-invite-inv1"] .lab-sharing-invite__view`);
     expect(container.querySelector('[data-testid="lab-sharing-invite-dialog"]')).not.toBeNull();
     click(container, ".lab-sharing-invite-dialog__close");
@@ -233,7 +300,7 @@ describe("renderLabSharing", () => {
   });
 
   it("lists the member's own posts", () => {
-    const { container } = renderView();
+    const { container } = renderView({}, "my-asks");
     const requests = text(container, "lab-sharing-requests");
     expect(requests).toContain("Causal Tutor");
     expect(requests).toContain("A second pair of eyes");
@@ -298,7 +365,7 @@ describe("renderLabSharing", () => {
   });
 
   it("asks for a second click before taking a post down, and cancels instead", () => {
-    const { container } = renderView();
+    const { container } = renderView({}, "my-asks");
     const row = `[data-testid="lab-sharing-request-paper-scm"]`;
     click(container, `${row} .lab-sharing-request__delete`);
     expect(container.querySelector(".lab-sharing-request__delete--confirm")).not.toBeNull();
@@ -307,7 +374,7 @@ describe("renderLabSharing", () => {
   });
 
   it("navigates the open-projects deck with the prev/next arrows", () => {
-    const { container } = renderView();
+    const { container } = renderView({}, "help-others");
     const firstTitle = container.querySelector(".lab-sharing-project__title")?.textContent ?? "";
     expect(text(container, "lab-sharing-open-projects")).toContain("1 / 2");
 
@@ -323,7 +390,7 @@ describe("renderLabSharing", () => {
 
   // Discover answers with everybody's open posts; the member's own already have a panel.
   it("keeps the member's own posts out of the open-projects deck", () => {
-    const { container } = renderView();
+    const { container } = renderView({}, "help-others");
     expect(text(container, "lab-sharing-open-projects")).not.toContain("Causal Tutor");
   });
 
@@ -335,7 +402,7 @@ describe("renderLabSharing", () => {
 
   // The one panel with nothing behind it. It keeps its design and says so on its face.
   it("composes and posts an announcement, and marks the panel as not live", () => {
-    const { container } = renderView({ memberName: "Ada Lovelace" });
+    const { container } = renderView({ memberName: "Ada Lovelace" }, "lab");
     expect(text(container, "lab-sharing-announcements")).toContain("Sample data");
     click(container, `[data-testid="lab-sharing-announcement-add"]`);
     input(container, '[data-testid="lab-sharing-announcement-compose"] textarea', "Heads up.");
@@ -347,7 +414,7 @@ describe("renderLabSharing", () => {
   // a member -- and a post the viewer wrote was signed "You". Nothing is stored, so the only
   // honest feed is the viewer's own, under the viewer's own name.
   it("signs a posted announcement with the signed-in member, and seeds nobody else's", () => {
-    const { container } = renderView({ memberName: "Grace Hopper" });
+    const { container } = renderView({ memberName: "Grace Hopper" }, "lab");
     const before = text(container, "lab-sharing-announcements");
     expect(before).not.toContain("Zhijing");
     // Per-state now, so each render starts from nothing rather than inheriting the last test's post.
@@ -365,20 +432,23 @@ describe("renderLabSharing", () => {
 
 it("shows only the published time zone and omits it on legacy broadcasts", () => {
   const status = snapshot().status!;
-  const shown = renderView({
-    labSharing: snapshot({
-      status: {
-        ...status,
-        timezone: "America/Toronto",
-        current_city: "Private city",
-      } as typeof status,
-    }),
-  });
+  const shown = renderView(
+    {
+      labSharing: snapshot({
+        status: {
+          ...status,
+          timezone: "America/Toronto",
+          current_city: "Private city",
+        } as typeof status,
+      }),
+    },
+    "lab",
+  );
   expect(
     shown.container.querySelector('[data-testid="lab-sharing-director"]')?.textContent,
   ).toContain("Time zone: America/Toronto");
   expect(shown.container.textContent).not.toContain("Private city");
-  const legacy = renderView();
+  const legacy = renderView({}, "lab");
   expect(
     legacy.container.querySelector('[data-testid="lab-sharing-director"]')?.textContent,
   ).not.toContain("Time zone:");
@@ -442,24 +512,29 @@ describe("renderLabSharing states", () => {
     const disabled = (selector: string) =>
       container.querySelector<HTMLButtonElement>(selector)?.disabled;
     expect(disabled('[data-testid="lab-sharing-general-call"]')).toBe(true);
+    click(container, '.lab-sharing__views [data-view="help-others"]');
     expect(disabled('[data-testid="lab-sharing-offer-paper-traces"]')).toBe(true);
+    click(container, '.lab-sharing__views [data-view="my-asks"]');
     expect(disabled('[data-testid="lab-sharing-request-delete-paper-scm"]')).toBe(true);
   });
 
   it("gives each invitation state a toned label", () => {
-    const { container } = renderView({
-      labSharing: snapshot({
-        invites: [
-          {
-            id: "inv2",
-            status: "rejected",
-            kind: "collaboration",
-            project_title: "AdminBot",
-            recipient_name: "Sam Sample",
-          },
-        ],
-      }),
-    });
+    const { container } = renderView(
+      {
+        labSharing: snapshot({
+          invites: [
+            {
+              id: "inv2",
+              status: "rejected",
+              kind: "collaboration",
+              project_title: "AdminBot",
+              recipient_name: "Sam Sample",
+            },
+          ],
+        }),
+      },
+      "my-asks",
+    );
     const pill = container.querySelector('[data-testid="lab-sharing-invite-inv2"] .pill');
     expect(pill?.textContent).toContain("Rejected");
     expect(pill?.classList.contains("danger")).toBe(true);

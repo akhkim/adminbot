@@ -12468,3 +12468,43 @@ select.input:focus {
 .ab-filters__chip {
   cursor: pointer;
 }
+
+/* Collaborate's five views reuse the page tab bar; the count says what is waiting behind one. */
+/* Every view stays in sight: on a phone the tabs wrap onto a second line instead of
+   hiding off the edge, where a first-time member would never find them. */
+.lab-sharing__views {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  row-gap: var(--space-1);
+}
+
+.lab-sharing__views a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--control-ui-text-md, 1rem);
+  min-height: 44px;
+}
+
+.lab-sharing__view-count {
+  min-width: 1.5em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+.lab-sharing__empty-view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-6);
+}
+
+.lab-sharing-ask__more > summary {
+  margin-block: var(--space-2);
+}

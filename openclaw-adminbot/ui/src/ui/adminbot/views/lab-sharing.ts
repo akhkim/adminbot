@@ -305,7 +305,43 @@ let confirmingDeleteRequestId: string | null = null;
 // a short list instead of a picker fifteen hundred options long.
 let askProjectQuery = "";
 
+/**
+ * The page's five jobs, one at a time. Stacked, they made a member scroll past a full form to find
+ * anything else; as a row of plain verbs, each is one click away and the rest is out of sight.
+ * The choice lives in the address (#help-others), so a link can point at one and a reload keeps it.
+ */
+const COLLAB_VIEWS = [
+  { id: "get-help", label: "Get help" },
+  { id: "help-others", label: "Help others" },
+  { id: "my-asks", label: "My asks" },
+  { id: "email-group", label: "Email a group" },
+  { id: "lab", label: "Lab" },
+] as const;
+type CollabView = (typeof COLLAB_VIEWS)[number]["id"];
+let collabView: CollabView | null = null;
+
+function isCollabView(value: string): value is CollabView {
+  return COLLAB_VIEWS.some((view) => view.id === value);
+}
+
+function currentView(): CollabView {
+  if (collabView) {
+    return collabView;
+  }
+  // A shared link can come back as "#lab=" or "#lab&x", so only the name before them counts.
+  const hash = typeof location === "undefined" ? "" : location.hash.slice(1).split(/[=&?]/)[0];
+  return isCollabView(hash) ? hash : "get-help";
+}
+
+function showView(state: AppViewState, view: CollabView): void {
+  collabView = view;
+  // Replaced rather than pushed: Back leaves the page, as it does from every other tab.
+  history.replaceState(history.state, "", `${location.pathname}${location.search}#${view}`);
+  requestUpdate(state);
+}
+
 export function resetLabSharingSessionState(): void {
+  collabView = null;
   if (memberSearchTimer) {
     clearTimeout(memberSearchTimer);
     memberSearchTimer = undefined;
@@ -523,53 +559,60 @@ function renderAskForm(state: AppViewState) {
           : html`<p class="muted lab-sharing-ask__none">${t("labSharing.seekHelp.noProjects")}</p>`}
       </label>
 
-      <label class="adminbot-form__field lab-sharing-ask__field">
-        <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.commentLabel")}</span>
-        <textarea
-          class="lab-sharing-ask__textarea"
-          rows="3"
-          placeholder=${t("labSharing.seekHelp.commentPlaceholder")}
-          .value=${state.labSharingAskComment ?? ""}
-          @input=${(event: Event) => {
-            state.labSharingAskComment = (event.target as HTMLTextAreaElement).value;
-            requestUpdate(state);
-          }}
-        ></textarea>
-      </label>
-
-      <div class="lab-sharing-ask__row">
+      <details
+        class="adminbot-fold lab-sharing-ask__more"
+        data-testid="lab-sharing-ask-details"
+        ?open=${Boolean(state.labSharingAskComment?.trim() || state.labSharingAskTags?.length)}
+      >
+        <summary>Add details</summary>
         <label class="adminbot-form__field lab-sharing-ask__field">
-          <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.membersLabel")}</span>
-          <input
-            class="lab-sharing-ask__input"
-            type="number"
-            min="1"
-            inputmode="numeric"
-            .value=${String(state.labSharingAskMembers ?? 1)}
+          <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.commentLabel")}</span>
+          <textarea
+            class="lab-sharing-ask__textarea"
+            rows="3"
+            placeholder=${t("labSharing.seekHelp.commentPlaceholder")}
+            .value=${state.labSharingAskComment ?? ""}
             @input=${(event: Event) => {
-              state.labSharingAskMembers = Number((event.target as HTMLInputElement).value);
+              state.labSharingAskComment = (event.target as HTMLTextAreaElement).value;
+              requestUpdate(state);
             }}
-          />
+          ></textarea>
         </label>
-        <label class="adminbot-form__field lab-sharing-ask__field">
-          <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.hoursLabel")}</span>
-          <input
-            class="lab-sharing-ask__input"
-            type="number"
-            min="0"
-            inputmode="numeric"
-            .value=${String(state.labSharingAskHours ?? 1)}
-            @input=${(event: Event) => {
-              state.labSharingAskHours = Number((event.target as HTMLInputElement).value);
-            }}
-          />
-        </label>
-      </div>
 
-      <div class="adminbot-form__field lab-sharing-ask__field">
-        <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.tags")}</span>
-        ${renderTagPicker(state)}
-      </div>
+        <div class="lab-sharing-ask__row">
+          <label class="adminbot-form__field lab-sharing-ask__field">
+            <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.membersLabel")}</span>
+            <input
+              class="lab-sharing-ask__input"
+              type="number"
+              min="1"
+              inputmode="numeric"
+              .value=${String(state.labSharingAskMembers ?? 1)}
+              @input=${(event: Event) => {
+                state.labSharingAskMembers = Number((event.target as HTMLInputElement).value);
+              }}
+            />
+          </label>
+          <label class="adminbot-form__field lab-sharing-ask__field">
+            <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.hoursLabel")}</span>
+            <input
+              class="lab-sharing-ask__input"
+              type="number"
+              min="0"
+              inputmode="numeric"
+              .value=${String(state.labSharingAskHours ?? 1)}
+              @input=${(event: Event) => {
+                state.labSharingAskHours = Number((event.target as HTMLInputElement).value);
+              }}
+            />
+          </label>
+        </div>
+
+        <div class="adminbot-form__field lab-sharing-ask__field">
+          <span class="lab-sharing-ask__label">${t("labSharing.seekHelp.tags")}</span>
+          ${renderTagPicker(state)}
+        </div>
+      </details>
     </div>
   `;
 }
@@ -628,8 +671,7 @@ function renderSeekHelpPanel(state: AppViewState) {
       class="card adminbot-card adminbot-card--wide lab-sharing-seek"
       data-testid="lab-sharing-seek-help"
     >
-      ${sectionHead(t("labSharing.seekHelp.title"), t("labSharing.seekHelp.subtitle"))}
-      ${renderAskForm(state)}
+      ${sectionHead(t("labSharing.seekHelp.title"))} ${renderAskForm(state)}
 
       <div class="lab-sharing-seek__route">
         <h3 class="lab-sharing-seek__route-title">${t("labSharing.seekHelp.searchHeading")}</h3>
@@ -1429,10 +1471,8 @@ function renderLoadNotices(state: AppViewState) {
 /**
  * The Collaborate tab.
  *
- * The six panels are the design from #23, in the order it put them; what sits under them now is
- * the service. The two strips that design never had -- the guidebook question box and the resource
- * shortcuts -- follow it, wearing the same card as the rest so the page reads as one thing rather
- * than as two eras stacked.
+ * The panels from #23 are grouped into five views (COLLAB_VIEWS), one shown at a time, so the
+ * page opens on one job instead of a scroll of every section with every form open.
  *
  * Loading is kicked off from the render rather than from a lifecycle hook because this view is a
  * function, not a component: the guard is the snapshot's own absence, so it runs once per session
@@ -1447,43 +1487,107 @@ export function renderLabSharing(state: AppViewState) {
   const loading = Boolean(state.labSharingLoading) && !state.labSharing;
   return html`
     <div class="lab-sharing" data-testid="lab-sharing" aria-busy=${loading ? "true" : "false"}>
-      ${renderLoadNotices(state)}
-      ${session && isAdminPrivilegeLevel(state.memberPrivilegeLevel)
-        ? html`<adminbot-collaborator-chats
-            .baseUrl=${resolveAdminBotBaseUrl(state.settings)}
-            .sessionToken=${session.sessionToken}
-          ></adminbot-collaborator-chats>`
-        : nothing}
-      ${loading
-        ? html`<div class="lab-sharing__loading">
-            ${renderSkeleton({ count: 4, label: t("labSharing.loading") })}
-          </div>`
-        : html`${renderDirectorPanel(state)} ${renderSeekHelpPanel(state)}
-          ${renderInvitesPanel(state)} ${renderYourRequestsPanel(state)}
-          ${renderOpenProjectsPanel(state)}`}
-      ${renderAnnouncementsPanel(state)}
-      ${
-        // Closed until a member opens it, and only then fetched, so it costs this tab nothing.
-        session
-          ? html`<adminbot-contacts-export
-              class="card adminbot-card adminbot-card--wide"
-              .baseUrl=${resolveAdminBotBaseUrl(state.settings)}
-              .sessionToken=${session.sessionToken}
-            ></adminbot-contacts-export>`
-          : nothing
-      }
-      ${
-        // The Dashboard's map, not a copy: same data, same privacy shape (names for an admin,
-        // headcounts otherwise), drawn as a Collaborate section. It sits here because "who could I
-        // work with" is partly "who is awake when I am"; app-render loads it for this tab as well
-        // as for the Dashboard, and refreshes it while either is open.
-        renderMemberMap(state.adminBotMemberMap ?? null, {
-          variant: "section",
-          now: Date.now(),
-          loading: state.adminBotMemberMapLoading,
-        })
-      }
-      ${renderLabSharingResources(state.basePath, Boolean(session?.sessionToken))}
+      ${renderLoadNotices(state)} ${renderViewTabs(state, Boolean(session))}
+      <div class="lab-sharing__view" role="tabpanel" data-view=${currentView()}>
+        ${loading && currentView() !== "email-group"
+          ? html`<div class="lab-sharing__loading">
+              ${renderSkeleton({ count: 4, label: t("labSharing.loading") })}
+            </div>`
+          : renderView(state, session)}
+      </div>
     </div>
   `;
+}
+
+/** What is waiting in each view, shown on its tab so nothing has to be opened to be found. */
+function viewCounts(state: AppViewState): Partial<Record<CollabView, number>> {
+  if (!state.labSharing) {
+    return {};
+  }
+  const responded = new Set(state.labSharingRespondedInviteIds ?? []);
+  const invites = invitesOf(state).filter((invite) => !responded.has(invite.id)).length;
+  return {
+    "help-others": openProjectsOf(state).length,
+    "my-asks": invites + sentRequestsOf(state).length,
+  };
+}
+
+function renderViewTabs(state: AppViewState, signedIn: boolean) {
+  const active = currentView();
+  const counts = viewCounts(state);
+  // Exporting contacts reads the member's session; without one the tab would open onto nothing.
+  const views = COLLAB_VIEWS.filter((view) => signedIn || view.id !== "email-group");
+  return html`<nav class="page-tabs lab-sharing__views" role="tablist" aria-label="Collaborate">
+    ${views.map((view) => {
+      const count = counts[view.id];
+      return html`<a
+        href=${`#${view.id}`}
+        role="tab"
+        data-view=${view.id}
+        aria-selected=${view.id === active ? "true" : "false"}
+        data-active=${view.id === active ? "true" : "false"}
+        @click=${(event: MouseEvent) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) {
+            return;
+          }
+          event.preventDefault();
+          showView(state, view.id);
+        }}
+        >${view.label}${count
+          ? html`<span class="lab-sharing__view-count" aria-label=${`, ${count}`}>${count}</span>`
+          : nothing}</a
+      >`;
+    })}
+  </nav>`;
+}
+
+function renderView(state: AppViewState, session: ReturnType<typeof loadStoredMemberSession>) {
+  switch (currentView()) {
+    case "help-others":
+      return renderOpenProjectsPanel(state);
+    case "my-asks": {
+      const invites = renderInvitesPanel(state);
+      const requests = renderYourRequestsPanel(state);
+      if (invites === nothing && requests === nothing) {
+        return html`<div class="lab-sharing__empty-view" data-testid="lab-sharing-my-asks-empty">
+          <p>Nothing asked yet. What you ask for shows up here.</p>
+          <button type="button" class="btn primary" @click=${() => showView(state, "get-help")}>
+            Get help
+          </button>
+        </div>`;
+      }
+      return html`${invites} ${requests}`;
+    }
+    case "email-group":
+      return session
+        ? html`<adminbot-contacts-export
+            standalone
+            .baseUrl=${resolveAdminBotBaseUrl(state.settings)}
+            .sessionToken=${session.sessionToken}
+          ></adminbot-contacts-export>`
+        : nothing;
+    case "lab":
+      return html`
+        ${renderDirectorPanel(state)}
+        ${session && isAdminPrivilegeLevel(state.memberPrivilegeLevel)
+          ? html`<adminbot-collaborator-chats
+              .baseUrl=${resolveAdminBotBaseUrl(state.settings)}
+              .sessionToken=${session.sessionToken}
+            ></adminbot-collaborator-chats>`
+          : nothing}
+        ${renderAnnouncementsPanel(state)}
+        ${
+          // The Dashboard's map, not a copy: same data, same privacy shape (names for an admin,
+          // headcounts otherwise). "Who could I work with" is partly "who is awake when I am".
+          renderMemberMap(state.adminBotMemberMap ?? null, {
+            variant: "section",
+            now: Date.now(),
+            loading: state.adminBotMemberMapLoading,
+          })
+        }
+        ${renderLabSharingResources(state.basePath, Boolean(session?.sessionToken))}
+      `;
+    default:
+      return renderSeekHelpPanel(state);
+  }
 }

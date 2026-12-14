@@ -2855,7 +2855,7 @@ export const en: TranslationMap = {
       tags: "Tags",
       addTag: "Add tag",
       addTagPlaceholder: "Type and press Enter…",
-      searchHeading: "Find a member directly",
+      searchHeading: "Ask one person",
       or: "or",
       invite: "Invite to help",
       invited: "Invited",
@@ -2908,7 +2908,7 @@ export const en: TranslationMap = {
       previous: "Previous project",
       next: "Next project",
       empty:
-        "No open projects right now. Ask for help on your own project above and it appears here.",
+        "No open projects right now. Ask for help in Get help and yours appears here.",
     },
     requests: {
       title: "Your requests",

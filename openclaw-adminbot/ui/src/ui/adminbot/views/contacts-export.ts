@@ -69,6 +69,8 @@ function storedPurpose(): ContactsExportPurpose {
 export class ContactsExport extends LitElement {
   @property() baseUrl = "";
   @property() sessionToken = "";
+  /** On a view of its own there is nothing to unfold: the choices show, and load, straight away. */
+  @property({ type: Boolean }) standalone = false;
   @state() private groups: ContactsExportGroups | null = null;
   @state() private kind: ContactsExportGroupKind | "" = "";
   @state() private pick = "";
@@ -534,9 +536,20 @@ export class ContactsExport extends LitElement {
     `;
   }
 
+  override updated() {
+    if (this.standalone && this.sessionToken && !this.groups && !this.busy && !this.notice) {
+      void this.loadGroups();
+    }
+  }
+
   override render() {
     if (!this.sessionToken) {
       return nothing;
+    }
+    if (this.standalone) {
+      return html`<div class="contacts-export contacts-export--standalone">
+        ${this.renderBody()}
+      </div>`;
     }
     return html`<details
       class="adminbot-fold contacts-export"
@@ -547,6 +560,12 @@ export class ContactsExport extends LitElement {
       }}
     >
       <summary>Export contacts</summary>
+      ${this.renderBody()}
+    </details>`;
+  }
+
+  private renderBody() {
+    return html`
       <div class="contacts-export__body">
         ${this.groups ? this.renderPicker(this.groups) : nothing}
         ${this.result ? this.renderResult(this.result) : nothing}
@@ -584,7 +603,7 @@ export class ContactsExport extends LitElement {
             </details>`
           : nothing}
       </div>
-    </details>`;
+    `;
   }
 }
 
