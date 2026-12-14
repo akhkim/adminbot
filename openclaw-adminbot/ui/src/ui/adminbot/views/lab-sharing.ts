@@ -39,6 +39,7 @@ import { LIST_SEARCH_FROM, LIST_WINDOW, matchesListQuery } from "../projects/lis
 import { onViewSessionReset } from "../view-session-reset.ts";
 import { renderLabSharingResources } from "./lab-sharing-resources.ts";
 import { renderMemberMap } from "./member-map.ts";
+import { renderPageViews, viewFromHash, writeViewHash } from "./page-views.ts";
 
 // ---------------------------------------------------------------------------
 // Types (shape guesses -- adjust once a real API contract exists)
@@ -320,23 +321,13 @@ const COLLAB_VIEWS = [
 type CollabView = (typeof COLLAB_VIEWS)[number]["id"];
 let collabView: CollabView | null = null;
 
-function isCollabView(value: string): value is CollabView {
-  return COLLAB_VIEWS.some((view) => view.id === value);
-}
-
 function currentView(): CollabView {
-  if (collabView) {
-    return collabView;
-  }
-  // A shared link can come back as "#lab=" or "#lab&x", so only the name before them counts.
-  const hash = typeof location === "undefined" ? "" : location.hash.slice(1).split(/[=&?]/)[0];
-  return isCollabView(hash) ? hash : "get-help";
+  return collabView ?? viewFromHash(COLLAB_VIEWS, "get-help");
 }
 
 function showView(state: AppViewState, view: CollabView): void {
   collabView = view;
-  // Replaced rather than pushed: Back leaves the page, as it does from every other tab.
-  history.replaceState(history.state, "", `${location.pathname}${location.search}#${view}`);
+  writeViewHash(view);
   requestUpdate(state);
 }
 
@@ -1513,32 +1504,18 @@ function viewCounts(state: AppViewState): Partial<Record<CollabView, number>> {
 }
 
 function renderViewTabs(state: AppViewState, signedIn: boolean) {
-  const active = currentView();
   const counts = viewCounts(state);
-  // Exporting contacts reads the member's session; without one the tab would open onto nothing.
-  const views = COLLAB_VIEWS.filter((view) => signedIn || view.id !== "email-group");
-  return html`<nav class="page-tabs lab-sharing__views" role="tablist" aria-label="Collaborate">
-    ${views.map((view) => {
-      const count = counts[view.id];
-      return html`<a
-        href=${`#${view.id}`}
-        role="tab"
-        data-view=${view.id}
-        aria-selected=${view.id === active ? "true" : "false"}
-        data-active=${view.id === active ? "true" : "false"}
-        @click=${(event: MouseEvent) => {
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) {
-            return;
-          }
-          event.preventDefault();
-          showView(state, view.id);
-        }}
-        >${view.label}${count
-          ? html`<span class="lab-sharing__view-count" aria-label=${`, ${count}`}>${count}</span>`
-          : nothing}</a
-      >`;
-    })}
-  </nav>`;
+  return renderPageViews({
+    label: "Collaborate",
+    // Exporting contacts reads the member's session; without one the tab would open onto nothing.
+    views: COLLAB_VIEWS.filter((view) => signedIn || view.id !== "email-group").map((view) => ({
+      id: view.id,
+      label: view.label,
+      count: counts[view.id],
+    })),
+    active: currentView(),
+    onSelect: (view) => showView(state, view),
+  });
 }
 
 function renderView(state: AppViewState, session: ReturnType<typeof loadStoredMemberSession>) {

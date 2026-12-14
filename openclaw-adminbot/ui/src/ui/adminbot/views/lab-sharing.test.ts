@@ -101,7 +101,7 @@ function renderView(overrides: Partial<AppViewState> = {}, view?: View) {
   (state as AppViewState & { requestUpdate?: () => void }).requestUpdate = draw;
   draw();
   if (view) {
-    click(container, `.lab-sharing__views [data-view="${view}"]`);
+    click(container, `.page-views [data-view="${view}"]`);
   }
   return { state, container, draw };
 }
@@ -163,7 +163,7 @@ describe("renderLabSharing", () => {
 
     resetLabSharingSessionState();
     draw();
-    click(container, '.lab-sharing__views [data-view="lab"]');
+    click(container, '.page-views [data-view="lab"]');
 
     expect(container.querySelector('[data-testid="lab-sharing-announcement-compose"]')).toBeNull();
     click(container, '[data-testid="lab-sharing-announcement-add"]');
@@ -222,7 +222,7 @@ describe("renderLabSharing", () => {
     expect(
       container.querySelector<HTMLDetailsElement>('[data-testid="lab-sharing-ask-details"]')?.open,
     ).toBe(false);
-    click(container, '.lab-sharing__views [data-view="my-asks"]');
+    click(container, '.page-views [data-view="my-asks"]');
     expect(location.hash).toBe("#my-asks");
     expect(container.querySelector('[data-view="my-asks"]')?.getAttribute("aria-selected")).toBe(
       "true",
@@ -512,9 +512,9 @@ describe("renderLabSharing states", () => {
     const disabled = (selector: string) =>
       container.querySelector<HTMLButtonElement>(selector)?.disabled;
     expect(disabled('[data-testid="lab-sharing-general-call"]')).toBe(true);
-    click(container, '.lab-sharing__views [data-view="help-others"]');
+    click(container, '.page-views [data-view="help-others"]');
     expect(disabled('[data-testid="lab-sharing-offer-paper-traces"]')).toBe(true);
-    click(container, '.lab-sharing__views [data-view="my-asks"]');
+    click(container, '.page-views [data-view="my-asks"]');
     expect(disabled('[data-testid="lab-sharing-request-delete-paper-scm"]')).toBe(true);
   });
 

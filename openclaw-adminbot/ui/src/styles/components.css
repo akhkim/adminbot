@@ -12472,13 +12472,13 @@ select.input:focus {
 /* Collaborate's five views reuse the page tab bar; the count says what is waiting behind one. */
 /* Every view stays in sight: on a phone the tabs wrap onto a second line instead of
    hiding off the edge, where a first-time member would never find them. */
-.lab-sharing__views {
+.page-views {
   flex-wrap: wrap;
   overflow-x: visible;
   row-gap: var(--space-1);
 }
 
-.lab-sharing__views a {
+.page-views a {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -12486,7 +12486,7 @@ select.input:focus {
   min-height: 44px;
 }
 
-.lab-sharing__view-count {
+.page-views__count {
   min-width: 1.5em;
   padding: 0 0.4em;
   border-radius: 999px;
