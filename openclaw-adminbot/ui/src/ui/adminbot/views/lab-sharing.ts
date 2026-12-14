@@ -302,6 +302,10 @@ let askSpecialMessage = "";
 let confirmingGeneralCall = false;
 // Which "Your requests" row is asking for a second, confirming click before it is deleted.
 let confirmingDeleteRequestId: string | null = null;
+// How many of "Your requests" are drawn. A member with forty open asks would otherwise scroll past
+// every one to reach the page's end; the newest few are what they came to check.
+const REQUESTS_PREVIEW = 10;
+let requestsShown = REQUESTS_PREVIEW;
 // What the ask form's project search holds. A member with fifteen hundred papers gets a search and
 // a short list instead of a picker fifteen hundred options long.
 let askProjectQuery = "";
@@ -340,6 +344,7 @@ export function resetLabSharingSessionState(): void {
   addingTag = false;
   tagDraft = "";
   askProjectQuery = "";
+  requestsShown = REQUESTS_PREVIEW;
   composingAnnouncement = false;
   announcementDraft = "";
   viewingInviteId = null;
@@ -1041,19 +1046,27 @@ function renderYourRequestsPanel(state: AppViewState) {
         ? html`<p class="muted lab-sharing-requests__empty">${t("labSharing.requests.empty")}</p>`
         : html`
             <div class="lab-sharing-list lab-sharing-requests__list">
-              ${sentRequests.map(
+              ${sentRequests.slice(0, requestsShown).map(
                 (request) => html`
                   <article
                     class="lab-sharing-row lab-sharing-request"
                     data-testid=${`lab-sharing-request-${request.id}`}
                   >
                     <div class="lab-sharing-row__main">
-                      <p class="lab-sharing-row__title lab-sharing-request__project">
-                        ${ownedProjectsOf(state).find((p) => p.id === request.projectId)?.title ??
-                        request.projectId}
-                      </p>
+                      ${((title) =>
+                        html`<p
+                          class="lab-sharing-row__title lab-sharing-request__project"
+                          title=${title}
+                        >
+                          ${title}
+                        </p>`)(
+                        ownedProjectsOf(state).find((p) => p.id === request.projectId)?.title ??
+                          request.projectId,
+                      )}
                       ${request.comment
-                        ? html`<p class="lab-sharing-request__note">${request.comment}</p>`
+                        ? html`<p class="lab-sharing-request__note" title=${request.comment}>
+                            ${request.comment}
+                          </p>`
                         : nothing}
                       <p class="lab-sharing-row__meta lab-sharing-request__stats">
                         ${t("labSharing.requests.stats", {
@@ -1126,6 +1139,19 @@ function renderYourRequestsPanel(state: AppViewState) {
                 `,
               )}
             </div>
+            ${sentRequests.length > requestsShown
+              ? html`<button
+                  type="button"
+                  class="btn btn--sm btn--ghost lab-sharing-requests__more"
+                  data-testid="lab-sharing-requests-more"
+                  @click=${() => {
+                    requestsShown = sentRequests.length;
+                    requestUpdate(state);
+                  }}
+                >
+                  ${t("professor.showMore", { count: String(sentRequests.length - requestsShown) })}
+                </button>`
+              : nothing}
           `}
     </section>
   `;

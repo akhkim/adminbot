@@ -1573,6 +1573,26 @@ const paper = (overrides: Partial<AdminBotPaperRecord> = {}): AdminBotPaperRecor
   ...overrides,
 });
 
+describe("renderAdminBot members panel — possible duplicates", () => {
+  it("keeps the duplicate pairs folded under a one-line count", () => {
+    const twins = [member(), member({ id: "pat-2", name: "Pat Doe", email: "pat@lab.co" })];
+    const container = renderToDiv(
+      baseProps({
+        mode: "admin",
+        onMergeMembers: () => undefined,
+        data: { ...createEmptyAdminBotDashboardData(), members: twins, loadedAt: Date.now() },
+      }),
+    );
+
+    const card = container.querySelector('[data-testid="member-duplicates"]');
+    const fold = card?.querySelector("details");
+    // The roster is what the page is for; the pairs wait behind their count until asked for.
+    expect(fold?.open).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent).toContain("One pair looks");
+    expect(fold?.querySelectorAll(".adminbot-duplicate")).toHaveLength(1);
+  });
+});
+
 describe("renderAdminBot members panel — authored papers", () => {
   it("lists a member's papers in their first cell, above the rest of the row", () => {
     const container = renderToDiv(
@@ -1611,9 +1631,9 @@ describe("renderAdminBot members panel — authored papers", () => {
     expect(container.querySelector(".adminbot-member-sheet__papers")).toBeNull();
   });
 
-  // A lab with 1,500 papers: each row names a few and counts the rest, and the paper dropdown --
+  // A lab with 1,500 papers: each row names one and counts the rest, and the paper dropdown --
   // one option per title -- gives way to the search box, which already matches titles.
-  it("names three papers per row and leaves a long title list to search", () => {
+  it("names one paper per row and leaves a long title list to search", () => {
     const many = Array.from({ length: 45 }, (_, index) =>
       paper({ id: `paper-${index}`, title: `Paper ${index}` }),
     );
@@ -1625,8 +1645,8 @@ describe("renderAdminBot members panel — authored papers", () => {
       }),
     );
     const strip = container.querySelector("tbody tr td .adminbot-member-sheet__papers");
-    expect(strip?.querySelectorAll(".adminbot-tag--paper")).toHaveLength(3);
-    expect(strip?.querySelector(".adminbot-tag--more")?.textContent).toContain("+42 more");
+    expect(strip?.querySelectorAll(".adminbot-tag--paper")).toHaveLength(1);
+    expect(strip?.querySelector(".adminbot-tag--more")?.textContent).toContain("+44 more");
     expect(container.querySelector('select[name="paper"]')).toBeNull();
     // The rest are still findable: every title stays on the row for the search and filters.
     const row = container.querySelector<HTMLTableRowElement>("tbody tr")!;

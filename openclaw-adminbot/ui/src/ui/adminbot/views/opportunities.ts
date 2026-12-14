@@ -645,7 +645,7 @@ class AdminbotOpportunitiesView extends LitElement {
                 >`
               : html`<span class="opp-title">${item.name}</span>`}
             ${contributed
-              ? html`<span class="opp-member-tag"
+              ? html`<span class="opp-member-tag" title=${item.submitted_by_name ?? ""}
                   >${item.submitted_by_name
                     ? `suggested by ${item.submitted_by_name}`
                     : "member-contributed"}</span

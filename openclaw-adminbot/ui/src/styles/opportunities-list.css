@@ -241,6 +241,11 @@ a.opp-title:focus-visible {
   padding: 1px 6px;
   border-radius: 4px;
   flex-shrink: 0;
+  /* A long suggester name stops at the row's edge instead of pushing past a phone screen. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .opp-delete {
   background: none;

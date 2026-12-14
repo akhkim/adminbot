@@ -1294,7 +1294,8 @@ const INLINE_OPTION_LIMIT = 40;
  * the row's first cell; a prolific member's full list there made each row a paragraph, and the
  * search box finds the rest.
  */
-const ROW_PAPER_PREVIEW = 3;
+/** One paper on the row, the rest counted: three stacked titles made each row five lines tall. */
+const ROW_PAPER_PREVIEW = 1;
 
 /** The shared `<datalist>` id for a field whose options are too many to inline per row. */
 function sharedOptionListId(fieldKey: string): string {
@@ -2593,73 +2594,80 @@ function renderDuplicateMembers(props: AdminBotProps, members: AdminBotLabMember
   return html`
     <section class="adminbot-card adminbot-duplicates" data-testid="member-duplicates">
       <div class="card-title">Possible duplicate records</div>
-      <div class="card-sub">
-        ${pairs.length === 1 ? "One pair looks" : `${pairs.length} pairs look`} like the same person
-        recorded twice. Choose which record survives — it keeps its own answers and gains everything
-        only the other one knows.
-      </div>
-      ${pageCount > 1
-        ? html`<nav class="adminbot-form__actions" aria-label="Duplicate pair pages">
-            <span>Showing ${start + 1}–${start + shown.length} of ${pairs.length} pairs</span>
-            <button
-              class="btn btn--sm"
-              type="button"
-              ?disabled=${view.page === 0}
-              @click=${() => {
-                view.page -= 1;
-                props.onRerender?.();
-              }}
-            >
-              Previous
-            </button>
-            <label>
-              Page
-              <input
-                class="input"
-                type="number"
-                min="1"
-                max=${pageCount}
-                .value=${String(view.page + 1)}
-                @change=${(event: Event) => {
-                  const requested = Number((event.currentTarget as HTMLInputElement).value);
-                  if (Number.isInteger(requested)) {
-                    view.page = Math.max(0, Math.min(requested - 1, pageCount - 1));
-                    props.onRerender?.();
-                  }
+      <!-- Folded: twenty pairs drawn open put three thousand pixels under the roster, on a page
+           opened to find a person. The count stays in view, so nothing waiting is hidden. -->
+      <details class="adminbot-fold adminbot-duplicates__fold">
+        <summary>
+          ${pairs.length === 1 ? "One pair looks" : `${pairs.length} pairs look`} like the same
+          person recorded twice — review
+        </summary>
+        <div class="card-sub">
+          Choose which record survives — it keeps its own answers and gains everything only the
+          other one knows.
+        </div>
+        ${pageCount > 1
+          ? html`<nav class="adminbot-form__actions" aria-label="Duplicate pair pages">
+              <span>Showing ${start + 1}–${start + shown.length} of ${pairs.length} pairs</span>
+              <button
+                class="btn btn--sm"
+                type="button"
+                ?disabled=${view.page === 0}
+                @click=${() => {
+                  view.page -= 1;
+                  props.onRerender?.();
                 }}
-              />
-              of ${pageCount}
-            </label>
-            <button
-              class="btn btn--sm"
-              type="button"
-              ?disabled=${view.page + 1 >= pageCount}
-              @click=${() => {
-                view.page += 1;
-                props.onRerender?.();
-              }}
-            >
-              Next
-            </button>
-          </nav>`
-        : nothing}
-      <ul class="adminbot-duplicates__list">
-        ${shown.map(
-          (pair) => html`
-            <li class="adminbot-duplicate">
-              <span class="adminbot-duplicate__why">
-                ${pair.confidence === "high"
-                  ? html`<span class="pill warn">Almost certainly one person</span>`
-                  : html`<span class="pill">Looks like one person</span>`}
-                ${pair.reasons.map((reason) => DUPLICATE_REASONS[reason] ?? reason).join(" · ")}
-              </span>
-              <div class="adminbot-duplicate__sides">
-                ${side(pair.left, pair.right)} ${side(pair.right, pair.left)}
-              </div>
-            </li>
-          `,
-        )}
-      </ul>
+              >
+                Previous
+              </button>
+              <label>
+                Page
+                <input
+                  class="input"
+                  type="number"
+                  min="1"
+                  max=${pageCount}
+                  .value=${String(view.page + 1)}
+                  @change=${(event: Event) => {
+                    const requested = Number((event.currentTarget as HTMLInputElement).value);
+                    if (Number.isInteger(requested)) {
+                      view.page = Math.max(0, Math.min(requested - 1, pageCount - 1));
+                      props.onRerender?.();
+                    }
+                  }}
+                />
+                of ${pageCount}
+              </label>
+              <button
+                class="btn btn--sm"
+                type="button"
+                ?disabled=${view.page + 1 >= pageCount}
+                @click=${() => {
+                  view.page += 1;
+                  props.onRerender?.();
+                }}
+              >
+                Next
+              </button>
+            </nav>`
+          : nothing}
+        <ul class="adminbot-duplicates__list">
+          ${shown.map(
+            (pair) => html`
+              <li class="adminbot-duplicate">
+                <span class="adminbot-duplicate__why">
+                  ${pair.confidence === "high"
+                    ? html`<span class="pill warn">Almost certainly one person</span>`
+                    : html`<span class="pill">Looks like one person</span>`}
+                  ${pair.reasons.map((reason) => DUPLICATE_REASONS[reason] ?? reason).join(" · ")}
+                </span>
+                <div class="adminbot-duplicate__sides">
+                  ${side(pair.left, pair.right)} ${side(pair.right, pair.left)}
+                </div>
+              </li>
+            `,
+          )}
+        </ul>
+      </details>
     </section>
   `;
 }

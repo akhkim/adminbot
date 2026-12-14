@@ -245,13 +245,15 @@ describe("renderOpportunities", () => {
 // Imported once from the lab's spreadsheet; these hold the shape the board and the letter
 // pre-fill rely on, so a hand edit later cannot quietly break either.
 describe("the bundled PhD programs", () => {
-  it("are all PhD entries with a host and a program page, and undated", () => {
+  it("are all PhD entries with a host, a program page, and an application window", () => {
     expect(PHD_PROGRAMS.length).toBe(156);
     for (const program of PHD_PROGRAMS) {
       expect(program.category).toBe("phd");
       expect(program.org?.trim()).toBeTruthy();
       expect(program.link).toMatch(/^https?:\/\//u);
-      expect(program.deadline_aoe).toBe("");
+      expect(program.application_window?.trim()).toBeTruthy();
+      // A dated entry must parse as an AoE wall clock; "" stays "Deadline TBA".
+      expect(program.deadline_aoe).toMatch(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})?$/u);
     }
   });
 

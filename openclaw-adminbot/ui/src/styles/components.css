@@ -1124,6 +1124,12 @@ details[open] > .contacts-export__advanced-summary::after {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  max-width: 100%;
+}
+
+/* A select is as wide as its longest option; a long paper title must not widen the form. */
+.adminbot-form__field select {
+  max-width: 100%;
 }
 
 .adminbot-form__field--wide {
@@ -2934,8 +2940,9 @@ details[open] > .contacts-export__advanced-summary::after {
 
 .adminbot-member-sheet__papers {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
+  max-width: 220px;
   margin: 4px 0;
 }
 
@@ -2944,19 +2951,21 @@ details[open] > .contacts-export__advanced-summary::after {
   background: transparent;
 }
 
-/* Two lines, not one, and never wider than the column. The tag is inline-flex, where
-   text-overflow does nothing, so the old one-line cut showed no ellipsis and clipped the pill's own
-   edge -- and papers in a series share a long prefix, so every tag read the same. */
+/* One line beside its "+N more", never wider than the column. A block, not the tag's inline-flex
+   (where text-overflow does nothing), so the cut ends in an ellipsis; the full title is in the
+   tooltip and the roster search. Two wrapped lines plus a line for "+N more" made rows five tall. */
 .adminbot-tag--paper {
-  display: -webkit-box;
-  max-width: min(220px, 100%);
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-md);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adminbot-member-sheet__papers .adminbot-tag--more {
+  flex: none;
 }
 
 .adminbot-paper-gantt__missing {

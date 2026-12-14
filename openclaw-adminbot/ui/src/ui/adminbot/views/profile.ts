@@ -740,6 +740,7 @@ function renderProjectChips(state: AppViewState, props: ProfileProps): ReturnTyp
           <button
             type="button"
             class="profile__project-chip"
+            title=${paper.title}
             @click=${(e: Event) => {
               e.preventDefault();
               void toggleAdminBotPaperCard(state, paper.id);

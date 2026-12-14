@@ -306,6 +306,28 @@ describe("renderLabSharing", () => {
     expect(requests).toContain("A second pair of eyes");
   });
 
+  it("lists the first ten posts and the rest behind Show more", () => {
+    const mine = Array.from({ length: 14 }, (_, index) => ({
+      paper_id: `paper-${index}`,
+      title: `Project ${index}`,
+      owner_name: "Ayush",
+      description: "Need a reviewer.",
+      tags: [],
+      members_needed: 1,
+      hours_per_week: 2,
+      timeline: "this week",
+      status: "open",
+      can_manage: true,
+    }));
+    const { container } = renderView({ labSharing: snapshot({ mine }) }, "my-asks");
+    const rows = () => container.querySelectorAll(".lab-sharing-request").length;
+    expect(rows()).toBe(10);
+    expect(text(container, "lab-sharing-requests-more").trim()).toBe("Show 4 more");
+    click(container, '[data-testid="lab-sharing-requests-more"]');
+    expect(rows()).toBe(14);
+    expect(container.querySelector('[data-testid="lab-sharing-requests-more"]')).toBeNull();
+  });
+
   // The search is the service's now, so an empty box shows the prompt and a query shows whatever
   // the last search put on the state.
   it("shows members only once a search has returned some", () => {
