@@ -23,6 +23,10 @@ export type AdminBotSettingsSaveInput = {
   applicant_last_reviewed_at?: string;
   venue_sources?: AdminBotVenueSource[];
   activeness_enabled?: boolean;
+  /** RA List onboarding/offboarding requests (still admin-approved), the comment reply, the resolve. */
+  ra_list_intake_enabled?: boolean;
+  ra_list_comment_replies_enabled?: boolean;
+  ra_list_resolve_comments?: boolean;
   activeness_exempt_member_ids?: string[];
 };
 

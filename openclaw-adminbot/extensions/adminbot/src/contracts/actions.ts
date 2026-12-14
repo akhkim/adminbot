@@ -77,6 +77,15 @@ export const adminBotActionTypes = [
   // the same guarded path as the Members tab (no self-delete, no head professor, no credentialed
   // account).
   "lab_member.remove",
+  // A person onboarded from one RA List row (the research-assistant form's response sheet), as
+  // the Member Type the admin chose: the same Add-row path the Members page runs, filed as a
+  // proposal so the CLI and a sheet comment can prepare it and an admin approves it in the browser.
+  // The payload carries the row's values, so the approval card is what gets onboarded.
+  "lab_member.intake",
+  // A member moved to alumni (offboarded) from the CLI or an RA List comment. Its own type rather
+  // than a member edit so it waits for an admin's click like an intake does; executing it is the
+  // same Member Type change the Members tab makes, alumni welcome and channel moves included.
+  "lab_member.offboard",
   // The finished reimbursement package, mailed to the funder's office with the forms attached.
   //
   // Its own type rather than `email.send` for two reasons. The recipient is resolved from settings
@@ -2211,6 +2220,12 @@ export type AdminBotSettingsInput = {
   activeness_enabled?: boolean;
   /** See AdminBotSettings.activeness_exempt_member_ids. `[]` clears the list. */
   activeness_exempt_member_ids?: string[];
+  /** See AdminBotSettings.ra_list_intake_enabled. */
+  ra_list_intake_enabled?: boolean;
+  /** See AdminBotSettings.ra_list_comment_replies_enabled. */
+  ra_list_comment_replies_enabled?: boolean;
+  /** See AdminBotSettings.ra_list_resolve_comments. */
+  ra_list_resolve_comments?: boolean;
 };
 
 /** One member's practice-mode switch. */
@@ -2340,6 +2355,19 @@ export type AdminBotSettings = {
    * privilege already, but may be listed too (so removing admin rights later does not expose them).
    */
   activeness_exempt_member_ids?: string[];
+  /**
+   * The switch for onboarding and offboarding from the RA List (`applicant_sheet_id`) and the CLI
+   * (api/routes/ra-list-intake.ts). Off, absent included, refuses every filing route; a proposal
+   * filed while it was on still runs when approved, since an admin read and approved that one.
+   */
+  ra_list_intake_enabled?: boolean;
+  /**
+   * Whether AdminBot answers the RA List comment a request came from with "done" or "failed: why"
+   * once the approved proposal has run. Off leaves the comment alone.
+   */
+  ra_list_comment_replies_enabled?: boolean;
+  /** Whether a "done" reply also resolves the comment thread. A failure never resolves it. */
+  ra_list_resolve_comments?: boolean;
   updated_at: string;
 };
 

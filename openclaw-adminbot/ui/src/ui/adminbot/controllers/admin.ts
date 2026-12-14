@@ -454,6 +454,10 @@ export type AdminBotSettings = {
   venue_sources?: AdminBotVenueSource[];
   /** Lab-wide switch for the activeness sweep; it acts live only when this is true. */
   activeness_enabled?: boolean;
+  /** RA List onboarding/offboarding requests (still admin-approved), the comment reply, the resolve. */
+  ra_list_intake_enabled?: boolean;
+  ra_list_comment_replies_enabled?: boolean;
+  ra_list_resolve_comments?: boolean;
   /** Members the activeness sweep never warns or pauses. */
   activeness_exempt_member_ids?: string[];
   updated_at: string;

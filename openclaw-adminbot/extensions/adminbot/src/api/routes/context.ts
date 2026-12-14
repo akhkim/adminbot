@@ -1,4 +1,5 @@
 import type { CheckinCalendarReader } from "../../connectors/calendar-checkin.js";
+import type { RaListGoogle } from "../../connectors/gog-drive-comments.js";
 import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
 import type {
   CalendarMembershipReader,
@@ -120,6 +121,8 @@ export type AdminBotRouteContext = {
     channelIds: string[],
   ) => Promise<ReadonlyMap<string, number>>;
   resolveSlackUserIdsByEmail?: (emails: string[]) => Promise<ReadonlyMap<string, string>>;
+  // The RA List's rows and comments (routes/ra-list-intake.ts). Unset, those routes answer 503.
+  raListGoogle?: RaListGoogle;
   readCalendarMembership?: CalendarMembershipReader;
   readCalendarAccess?: CalendarAccessReader;
   // Reads the lab calendar's recurring meetings for check-in links. Unset, links are set by hand.
@@ -469,6 +472,8 @@ export type AdminBotMockServiceOptions = {
   // roster email against the workspace directory.
   resolveSlackUserIdsByEmail?: (emails: string[]) => Promise<ReadonlyMap<string, string>>;
   // Complete future event inventory for the Sunday membership policy.
+  // The RA List's rows and comments (routes/ra-list-intake.ts). Unset, those routes answer 503.
+  raListGoogle?: RaListGoogle;
   readCalendarMembership?: CalendarMembershipReader;
   readCalendarAccess?: CalendarAccessReader;
   // Reads the lab calendar's recurring meetings for check-in links. Unset, links are set by hand.

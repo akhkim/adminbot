@@ -1613,6 +1613,8 @@ const DEFAULT_ACTION_POLICIES = {
   // A placeholder/test account the Slack roster sync wants gone. T3 so it can never ride the auto
   // tier: the sync only proposes, and an admin approving it is the only way a record is deleted.
   "lab_member.remove": approvalPolicy("T3", ["admin"]),
+  "lab_member.intake": approvalPolicy("T3", ["admin"]),
+  "lab_member.offboard": approvalPolicy("T3", ["admin"]),
   // An admin approves every package before it reaches the finance office. The recipient comes
   // from settings and the forms from the service, but what the forms *say* rests on the model's
   // reading of receipts the member uploaded, and AdminBot's check is not finance approval. A mail
@@ -4488,6 +4490,15 @@ export class AdminBotService {
         : {}),
       // Replaced wholesale, like the venue list: taking somebody off has to be expressible.
       ...(activenessExemptIds ? { activeness_exempt_member_ids: activenessExemptIds } : {}),
+      ...(typeof settings.ra_list_intake_enabled === "boolean"
+        ? { ra_list_intake_enabled: settings.ra_list_intake_enabled }
+        : {}),
+      ...(typeof settings.ra_list_comment_replies_enabled === "boolean"
+        ? { ra_list_comment_replies_enabled: settings.ra_list_comment_replies_enabled }
+        : {}),
+      ...(typeof settings.ra_list_resolve_comments === "boolean"
+        ? { ra_list_resolve_comments: settings.ra_list_resolve_comments }
+        : {}),
       updated_at: new Date().toISOString(),
     };
     if (activenessExemptIds?.length === 0) {
@@ -4522,6 +4533,9 @@ export class AdminBotService {
         engagement_policy_groups: Object.keys(next.engagement_policy ?? {}),
         activeness_enabled: next.activeness_enabled === true,
         activeness_exempt_member_ids: next.activeness_exempt_member_ids ?? [],
+        ra_list_intake_enabled: next.ra_list_intake_enabled === true,
+        ra_list_comment_replies_enabled: next.ra_list_comment_replies_enabled === true,
+        ra_list_resolve_comments: next.ra_list_resolve_comments === true,
         ...(next.applicant_last_reviewed_at
           ? { applicant_last_reviewed_at: next.applicant_last_reviewed_at }
           : {}),
