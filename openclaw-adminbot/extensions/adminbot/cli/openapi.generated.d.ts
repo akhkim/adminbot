@@ -14131,6 +14131,28 @@ export interface operations {
           "application/json":
             | components["schemas"]["AdminBotAuthSessionView"]
             | ({
+                member: {
+                  id: string;
+                  name: string;
+                  /** @enum {string} */
+                  privilege_level:
+                    | "member"
+                    | "admin"
+                    | "external_collaborator"
+                    | "trial"
+                    | "maintainer";
+                } & {
+                  [key: string]: unknown;
+                };
+                expires_at: string;
+                scope: string;
+                operations: string[];
+                token_role?: unknown;
+                limits?: unknown;
+              } & {
+                [key: string]: unknown;
+              })
+            | ({
                 /** @constant */
                 token_role: "power_user";
                 member: {
