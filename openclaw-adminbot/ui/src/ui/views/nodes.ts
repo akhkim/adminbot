@@ -38,6 +38,12 @@ export function renderNodes(props: NodesProps) {
   `;
 }
 
+/**
+ * Paired devices drawn before the rest fold away: every browser that ever signed in stays paired, so
+ * a lab's list runs to hundreds and buried the Exec cards below it.
+ */
+const PAIRED_DEVICE_PREVIEW = 10;
+
 function renderDevices(props: NodesProps) {
   const list = props.devicesList ?? { pending: [], paired: [] };
   const pending = Array.isArray(list.pending) ? list.pending : [];
@@ -73,7 +79,20 @@ function renderDevices(props: NodesProps) {
         ${paired.length > 0
           ? html`
               <div class="muted" style="margin-top: 12px; margin-bottom: 8px;">Paired</div>
-              ${paired.map((device) => renderPairedDevice(device, props))}
+              ${paired
+                .slice(0, PAIRED_DEVICE_PREVIEW)
+                .map((device) => renderPairedDevice(device, props))}
+              ${paired.length > PAIRED_DEVICE_PREVIEW
+                ? html`<details
+                    class="adminbot-fold nodes-devices__more"
+                    data-testid="devices-more"
+                  >
+                    <summary>${paired.length - PAIRED_DEVICE_PREVIEW} more paired devices</summary>
+                    ${paired
+                      .slice(PAIRED_DEVICE_PREVIEW)
+                      .map((device) => renderPairedDevice(device, props))}
+                  </details>`
+                : nothing}
             `
           : nothing}
         ${pending.length === 0 && paired.length === 0

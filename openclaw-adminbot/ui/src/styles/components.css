@@ -4946,6 +4946,31 @@ details[open] > .contacts-export__advanced-summary::after {
   box-sizing: border-box;
 }
 
+/* A long run opens clamped to about ten lines, fading out; the toggle under it (a <details>, so
+   no state to keep) lifts the clamp. */
+.cron-run-entry:has(> .cron-run-entry__expand:not([open])) > .cron-run-entry__body.is-long {
+  max-height: 15em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.cron-run-entry__expand > summary {
+  cursor: pointer;
+  padding: 0 12px 8px;
+  color: var(--accent, currentColor);
+  font-size: 0.9em;
+  list-style: none;
+}
+
+.cron-run-entry__expand > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cron-run-entry__expand[open] .cron-run-entry__expand-more,
+.cron-run-entry__expand:not([open]) .cron-run-entry__expand-less {
+  display: none;
+}
+
 @media (max-width: 1100px) {
   .cron-job.list-item {
     display: flex;

@@ -597,6 +597,31 @@ describe("cron view", () => {
     expect(container.querySelector(".cron-run-entry__body strong")?.textContent).toBe("markdown");
   });
 
+  it("clamps a long run's output behind a toggle and leaves a short one whole", () => {
+    const container = document.createElement("div");
+    openView("history");
+    const long = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n");
+    render(
+      renderCron(
+        createProps({
+          runs: [
+            { ts: 2, jobId: "job-long", status: "ok", summary: long },
+            { ts: 1, jobId: "job-short", status: "ok", summary: "Done." },
+          ],
+        }),
+      ),
+      container,
+    );
+    const entries = container.querySelectorAll(".cron-run-entry");
+    expect(entries).toHaveLength(2);
+    expect(entries[0].querySelector(".cron-run-entry__body.is-long")).not.toBeNull();
+    const toggle = entries[0].querySelector<HTMLDetailsElement>(".cron-run-entry__expand");
+    expect(toggle?.open).toBe(false);
+    // The whole output is still in the page; only its height is clamped until the toggle opens.
+    expect(entries[0].textContent).toContain("line 39");
+    expect(entries[1].querySelector(".is-long, .cron-run-entry__expand")).toBeNull();
+  });
+
   it("treats empty run summaries as absent when an error exists", () => {
     const container = document.createElement("div");
     openView("history");

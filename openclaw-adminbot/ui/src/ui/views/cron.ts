@@ -2011,6 +2011,17 @@ function runDeliveryLabel(value: string): string {
   }
 }
 
+/**
+ * A run's output past this many lines or characters opens clamped, with a toggle under it: one
+ * chatty run printed 13,000px inline and pushed every other run off the History view.
+ */
+const RUN_BODY_LONG_LINES = 12;
+const RUN_BODY_LONG_CHARS = 1200;
+
+export function isLongRunBody(body: string): boolean {
+  return body.length > RUN_BODY_LONG_CHARS || body.split("\n").length > RUN_BODY_LONG_LINES;
+}
+
 function renderRun(
   entry: CronRunLogEntry,
   basePath: string,
@@ -2084,9 +2095,17 @@ function renderRun(
           ${entry.deliveryError ? html`<div class="muted">${entry.deliveryError}</div>` : nothing}
         </div>
       </div>
-      <div class="cron-run-entry__body chat-text">
+      <div class=${`cron-run-entry__body chat-text${isLongRunBody(bodySource) ? " is-long" : ""}`}>
         ${unsafeHTML(toSanitizedMarkdownHtml(bodySource))}
       </div>
+      ${isLongRunBody(bodySource)
+        ? html`<details class="cron-run-entry__expand">
+            <summary>
+              <span class="cron-run-entry__expand-more">${t("cron.runEntry.showAll")}</span>
+              <span class="cron-run-entry__expand-less">${t("cron.runEntry.showLess")}</span>
+            </summary>
+          </details>`
+        : nothing}
     </div>
   `;
 }

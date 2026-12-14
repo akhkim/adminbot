@@ -3957,6 +3957,8 @@ export const en: TranslationMap = {
       noSummary: "No summary.",
       runAt: "Run at",
       openRunChat: "Open run chat",
+      showAll: "Show the whole output",
+      showLess: "Show less",
       next: "Next {rel}",
       due: "Due {rel}",
     },

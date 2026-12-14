@@ -481,6 +481,9 @@ function settingsDraft(record: AdminBotPosterPrintBatchRecord | undefined): Sett
   };
 }
 
+/** Print batches drawn before the undated rest fold away. */
+const POSTER_BATCH_PREVIEW = 5;
+
 const SETTLED: ReadonlySet<AdminBotPosterPrintPaperState> = new Set(["self_print", "no_poster"]);
 
 export class PosterPrintBatches extends LitElement {
@@ -650,9 +653,34 @@ export class PosterPrintBatches extends LitElement {
               No lab paper is accepted at an upcoming conference yet. A batch appears here as soon
               as one is.
             </p>`
-          : overview.batches.map((view) => this.renderBatch(view, overview))}
+          : this.renderBatches(overview)}
       ${overview?.can_manage ? this.renderDefaults(overview) : nothing}
     </section>`;
+  }
+
+  /**
+   * The server sorts batches by print deadline, undated last. Every dated batch stays in view, and
+   * at least POSTER_BATCH_PREVIEW; the undated rest wait behind one fold so a lab with thirty
+   * accepted papers still opens on the runs that need a decision.
+   */
+  private renderBatches(overview: AdminBotPosterPrintOverview) {
+    const batches = overview.batches;
+    const dated = batches.filter((view) => view.deadline_on).length;
+    const shown = Math.max(POSTER_BATCH_PREVIEW, dated);
+    const later = batches.slice(shown);
+    return html`${batches.slice(0, shown).map((view) => this.renderBatch(view, overview))}
+    ${later.length
+      ? html`<details
+          class="adminbot-fold poster-batches__later"
+          data-testid="poster-batches-later"
+        >
+          <summary>
+            ${later.length === 1 ? "1 more conference" : `${later.length} more conferences`}, no
+            print deadline yet
+          </summary>
+          ${later.map((view) => this.renderBatch(view, overview))}
+        </details>`
+      : nothing}`;
   }
 
   private renderBatch(view: AdminBotPosterPrintBatchView, overview: AdminBotPosterPrintOverview) {
@@ -670,10 +698,7 @@ export class PosterPrintBatches extends LitElement {
     const counts = (Object.keys(POSTER_PRINT_STATE_LABELS) as AdminBotPosterPrintPaperState[])
       .filter((key) => view.counts[key] > 0)
       .map((key) => `${view.counts[key]} ${POSTER_PRINT_STATE_LABELS[key].toLowerCase()}`);
-    return html`<section
-      class="poster-batch"
-      data-testid=${`poster-batch-${view.conference_key}`}
-    >
+    return html`<section class="poster-batch" data-testid=${`poster-batch-${view.conference_key}`}>
       <div class="poster-batch__head">
         <h3>${view.label}</h3>
         <span class=${`poster-batch__status poster-batch__status--${view.status}`}>
