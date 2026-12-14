@@ -8955,6 +8955,85 @@
         }
       }
     },
+    "/lab-sharing/contacts": {
+      "get": {
+        "operationId": "get-lab-sharing-contacts",
+        "summary": "GET /lab-sharing/contacts",
+        "tags": [
+          "lab-sharing"
+        ],
+        "x-source": "src/api/server.lab-sharing.ts",
+        "parameters": [
+          {
+            "name": "alumni",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ContactsExportGroups"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContactsExportResult"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lab-sharing/discover": {
       "get": {
         "operationId": "get-lab-sharing-discover",
@@ -18238,6 +18317,7 @@
                               "lab_status.cleared",
                               "lab_interest.saved",
                               "lab_interest.withdrawn",
+                              "lab_contacts.exported",
                               "location_sharing.enabled",
                               "location_sharing.disabled",
                               "slides.working_groups_planned",
@@ -40118,6 +40198,7 @@
               "lab_status.cleared",
               "lab_interest.saved",
               "lab_interest.withdrawn",
+              "lab_contacts.exported",
               "location_sharing.enabled",
               "location_sharing.disabled",
               "slides.working_groups_planned",
@@ -43343,6 +43424,159 @@
           "band",
           "segment_id",
           "label"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportGroups": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "channels",
+          "projects",
+          "types",
+          "people"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportGroup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportResult": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "member",
+                  "type",
+                  "channel",
+                  "project"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "key",
+              "label"
+            ],
+            "additionalProperties": true
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportRow"
+            }
+          },
+          "unreachable": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "group",
+          "contacts",
+          "unreachable"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "calendar": {
+            "type": "string"
+          },
+          "correspondence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "additionalProperties": true
       },
