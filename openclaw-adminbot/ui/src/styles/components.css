@@ -5601,6 +5601,13 @@ details[open] > .contacts-export__advanced-summary::after {
   min-width: 0;
 }
 
+/* A row's lines can carry one unbroken token (a 64-character device id): let it wrap anywhere, or
+   the grid sizes the row to that word and it runs past a phone's edge. */
+.list-main > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .list-title {
   font-weight: 500;
 }
