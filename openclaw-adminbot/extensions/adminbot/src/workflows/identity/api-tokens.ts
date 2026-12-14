@@ -150,8 +150,9 @@ export type AdminBotDeviceLoginPoll =
     };
 
 /**
- * True when the request carries a token that may not do everything its owner's browser can.
- * Only a maintainer's unscoped token is unrestricted; anything else with a token is restricted.
+ * True when a token may not touch credentials: change a password or sign-in email, view as
+ * someone, or mint another token. Every token otherwise has its owner's website rights; these
+ * stay behind a browser sign-in for everyone but a maintainer, who can do them from the CLI too.
  */
 export function adminBotIsRestrictedToken(principal: AdminBotMemberPrincipal): boolean {
   const token = principal.apiToken;
@@ -194,7 +195,7 @@ export class AdminBotApiTokenService {
   }
 
   // `cli_role` no longer gates anything: every member whose level may hold a token can sign the
-  // CLI in, and every token is scoped by its owner's web role (authorizePersonalTokenRequest). The
+  // CLI in, and every token has its owner's website rights (authorizePersonalTokenRequest). The
   // field stays readable, and an already-enrolled member keeps getting the fixed-lifetime pilot
   // token format, which an older server refuses rather than reading as a wildcard.
   /**
@@ -278,11 +279,8 @@ export class AdminBotApiTokenService {
         apiToken: {
           id: token.id,
           name: token.name,
-          // No role means unscoped: a maintainer's token, of either format, does what their
-          // browser session does. Judged per request, so demoting them scopes it again.
-          ...(adminBotIsMaintainer(member.privilege_level)
-            ? {}
-            : { role: "power_user" as const }),
+          // No role: every token, of either format, does what its owner's browser session does.
+          // The routes' own checks for the owner's level apply exactly as on the website.
         },
       },
     };

@@ -129,12 +129,8 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
       return;
     }
     expect(resolved.principal.member.id).toBe("admin-a");
-    // Scoped by the owner's web role even though it is a wildcard-format token.
-    expect(resolved.principal.apiToken).toEqual({
-      id: api_token.id,
-      name: "claude-laptop",
-      role: "power_user",
-    });
+    // Unscoped: the token carries its owner's website rights, no narrower.
+    expect(resolved.principal.apiToken).toEqual({ id: api_token.id, name: "claude-laptop" });
     expect(resolved.principal.session.expires_at).toBe(api_token.expires_at);
     expect(store.listAuditEvents().map((e) => e.type)).toContain("auth.api_token.created");
   });
@@ -153,22 +149,18 @@ describe("AdminBotApiTokenService: creating and resolving", () => {
     }
   });
 
-  it("refuses to let any token mint another: credentials stay behind browser sign-in", async () => {
+  it("lets only a maintainer's token mint another: credentials stay behind browser sign-in", async () => {
     const { store, tokens, principal } = setup();
-    const viaToken = principal("admin-a", { apiToken: { id: "tok_x", name: "x" } });
-    expect(await tokens.create(viaToken, { name: "y" })).toMatchObject({ ok: false, status: 403 });
-    expect(store.listAuditEvents().some((e) => e.type === "auth.api_token.created")).toBe(false);
-  });
-
-  it("lets a maintainer's token mint another, but no one else's", async () => {
-    const { store, tokens, principal } = setup();
+    for (const id of ["admin-a", "plain-c"]) {
+      const viaToken = principal(id, { apiToken: { id: "tok_x", name: "x" } });
+      expect(await tokens.create(viaToken, { name: "y" }), id).toMatchObject({
+        ok: false,
+        status: 403,
+      });
+    }
     store.saveLabMember({ ...store.getLabMember("admin-b")!, privilege_level: "maintainer" });
-    const maintainer = principal("admin-b", { apiToken: { id: "tok_x", name: "x" } });
-    expect(await tokens.create(maintainer, { name: "y" })).toMatchObject({ ok: true });
-    const scoped = principal("admin-b", {
-      apiToken: { id: "tok_p", name: "p", role: "power_user" },
-    });
-    expect(await tokens.create(scoped, { name: "z" })).toMatchObject({ ok: false, status: 403 });
+    const maintainer = principal("admin-b", { apiToken: { id: "tok_m", name: "m" } });
+    expect(await tokens.create(maintainer, { name: "z" })).toMatchObject({ ok: true });
   });
 
   it("refuses minting while impersonating, and for ineligible members", async () => {

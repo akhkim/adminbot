@@ -81,6 +81,9 @@ async function handleMemberRoute(
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/api-tokens") {
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
     const body = readRecord(await readJson(req, 4096));
     res.setHeader("Cache-Control", "no-store");
     sendAuthResult(
@@ -104,11 +107,17 @@ async function handleMemberRoute(
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/device/lookup") {
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
     const body = readRecord(await readJson(req, 4096));
     sendAuthResult(res, await ctx.apiTokens.describeDeviceLogin(principal, body.user_code), secure);
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/device/approve") {
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
     const body = readRecord(await readJson(req, 4096));
     sendAuthResult(
       res,

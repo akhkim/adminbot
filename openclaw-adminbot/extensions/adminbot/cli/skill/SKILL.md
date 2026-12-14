@@ -146,7 +146,7 @@ ID) it affects, only before these:
 
 ## Things the token cannot do (tell the user to use the website)
 
-Change the password or email, or impersonate. Within the existing admin token policy, the token can perform other website actions, including creating tokens and approving another CLI login.
+The token has exactly the user's website rights for their level (member, admin or maintainer); the server refuses what their browser would refuse. Unless the user is a maintainer, it cannot change a password or sign-in email (theirs or anyone's), view the website as someone else, create a token, approve another CLI login or pair a device: tell them to do those on the website. A maintainer's token can do all of them.
 
 ## Common mistakes
 

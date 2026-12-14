@@ -160,9 +160,45 @@ function admits(op: Operation, admin: boolean): boolean {
   return !op.path.startsWith("/auth/") || op.path.startsWith("/auth/registrations");
 }
 
-/** Every operation in the contract: what a maintainer's unscoped token can reach. */
-export function allOperations(): string[] {
-  return routes.flatMap((route) => route.operations.map((op) => op.id));
+// Credential routes a token reaches only for a maintainer (adminBotIsRestrictedToken).
+const credentialPaths = new Set([
+  "/auth/password",
+  "/auth/email",
+  "/auth/impersonate",
+  "/auth/impersonate/stop",
+  "/lab/members/{members_id}/email",
+  "/auth/device/lookup",
+  "/auth/device/approve",
+]);
+
+// Sign-in and pairing steps made before anyone holds a token: listing them for a token says nothing.
+const signInPaths = new Set([
+  "/auth/login",
+  "/auth/signup",
+  "/auth/claim",
+  "/auth/password-reset",
+  "/auth/password-reset/confirm",
+  "/auth/device/start",
+  "/auth/device/poll",
+  "/auth/device-token",
+  "/auth/pair-device",
+]);
+
+/**
+ * The operations an unscoped token may call: every one in the contract, less the credential
+ * routes unless the owner is a maintainer. Each route still applies its checks for their level.
+ */
+export function allOperations(maintainer: boolean): string[] {
+  return routes.flatMap((route) =>
+    route.operations
+      .filter((op) => !signInPaths.has(op.path))
+      .filter(
+        (op) =>
+          maintainer ||
+          !(credentialPaths.has(op.path) || (op.path === "/auth/api-tokens" && op.method === "POST")),
+      )
+      .map((op) => op.id),
+  );
 }
 
 export function pilotOperations(admin: boolean): string[] {

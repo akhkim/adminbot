@@ -8,7 +8,7 @@ import {
   adminBotRegistrationStatuses,
   type AdminBotRegistrationStatus,
 } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 import { allowedGatewayScopesForPrivilege } from "../../workflows/identity/device-pairing-scopes.js";
 import { MEETING_CHECKIN_PREFIX } from "../meeting-checkin-page.js";
@@ -116,8 +116,10 @@ export async function handleAuthRoute(
               privilege_level: principal.member.privilege_level,
             },
             expires_at: principal.session.expires_at,
-            scope: "Maintainer: everything your website session can do, from the CLI too.",
-            operations: allOperations(),
+            scope: adminBotIsMaintainer(principal.member.privilege_level)
+              ? "Everything your website session can do, including passwords, sign-in emails, view-as and tokens."
+              : "Everything your website session can do for your role, except passwords, sign-in emails, view-as and minting tokens: use the website for those.",
+            operations: allOperations(adminBotIsMaintainer(principal.member.privilege_level)),
           }
         : {
             token_role: "power_user" as const,
@@ -434,6 +436,9 @@ export async function handlePairDeviceRoute(
     sendJson(res, 401, { error: { message: "member session required" } });
     return;
   }
+  if (refuseApiToken(res, principal)) {
+    return;
+  }
   if (!ctx.devicePairingApprover) {
     sendJson(res, 503, { error: { message: "device pairing is not configured" } });
     return;
@@ -482,6 +487,9 @@ export async function handleDeviceTokenRoute(
   const principal = await resolvePrincipal(req, ctx);
   if (!principal || principal.kind !== "member") {
     sendJson(res, 401, { error: { message: "member session required" } });
+    return;
+  }
+  if (refuseApiToken(res, principal)) {
     return;
   }
   if (!ctx.deviceTokenIssuer) {

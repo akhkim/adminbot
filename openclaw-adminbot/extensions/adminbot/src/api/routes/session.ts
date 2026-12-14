@@ -6,6 +6,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsRestrictedToken } from "../../workflows/identity/api-tokens.js";
 import { isApiTokenShaped } from "../../workflows/identity/api-token-format.js";
 import type {
   AdminBotAuthResponse,
@@ -14,7 +15,7 @@ import type {
 import { sendJson } from "../server.http.js";
 import type { AdminBotRouteContext, AdminBotPrincipal } from "./context.js";
 import { deviceClock, remoteIp } from "./origin.js";
-import { pilotOperation } from "./pilot-access.js";
+import { contractOperation, pilotOperation } from "./pilot-access.js";
 import { noteUsagePrincipal } from "./usage.js";
 
 export const SESSION_COOKIE = "adminbot_session";
@@ -106,8 +107,21 @@ export async function authorizePersonalTokenRequest(
     sendJson(res, 401, { error: { message: "API token expired, revoked or ineligible" } });
     return false;
   }
-  // A maintainer's unscoped token goes to the route like a browser session would.
-  if (!principal.apiToken.role) return true;
+  // An unscoped token goes to the route like its owner's browser session, and the route's own
+  // checks for their level decide. Only someone else's sign-in email stays on the website, except
+  // for a maintainer; the /auth/ credential routes ask adminBotIsRestrictedToken themselves.
+  if (!principal.apiToken.role) {
+    if (
+      adminBotIsRestrictedToken(principal) &&
+      contractOperation(url.pathname, req.method)?.path === "/lab/members/{members_id}/email"
+    ) {
+      sendJson(res, 403, {
+        error: { message: "Change sign-in emails on the website: a token cannot." },
+      });
+      return false;
+    }
+    return true;
+  }
   const admin = adminBotIsAdminOrAbove(principal.member.privilege_level);
   const op = pilotOperation(url.pathname, req.method, admin);
   if (op) {
