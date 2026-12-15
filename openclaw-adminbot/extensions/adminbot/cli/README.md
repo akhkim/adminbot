@@ -7,13 +7,11 @@ operation IDs and alternate flag names.
 
 ## Member access
 
-Install with Node 22.19 or newer, then approve the matching code in your own browser.
-Use the newest `adminbot-cli-*.tgz` asset on the
-[AdminBot releases page](https://github.com/akhkim/adminbot/releases). The URL below is the
-original pilot package; replace it with the newest asset URL when a newer version is published.
+Install with Node 22.19 or newer: open the
+[newest AdminBot CLI release](https://github.com/akhkim/adminbot/releases/latest) and run the
+`npm install --global ...` line in its notes. Then approve the matching code in your own browser.
 
 ```sh
-npm install --global https://github.com/akhkim/adminbot/releases/download/adminbot-cli-pilot-v2/adminbot-cli-0.1.0.tgz
 adminbot skill install
 adminbot login
 adminbot permissions
@@ -21,11 +19,28 @@ adminbot my projects
 ```
 
 The permissions response gives your website role, token expiry, request limit and commands.
-After a successful command, the CLI checks the official GitHub release feed at most once a day.
-If a newer CLI package is published, it prints a short notice at most once a week with release
-changes and the exact install command. It never installs anything automatically, and release-feed
-errors do not block work. Run `adminbot update check` to check now, or set
-`ADMINBOT_NO_UPDATE_CHECK=1` to turn off automatic notices.
+
+## Updates
+
+Every deploy that changes the CLI publishes a new release (`.github/workflows/adminbot-cli-release.yaml`),
+so the CLI on GitHub always matches the live server. After a successful command, an installed CLI
+checks the release feed at most once a day; while a newer release exists it prints, once a day:
+
+```text
+AdminBot CLI 0.2.120 is available (you have 0.2.107). Changes: https://github.com/...
+Update: adminbot update   (or: npm install --global https://github.com/...)
+```
+
+- `adminbot update` installs the newest release with npm. It only installs a package from this
+  repository's releases, and only when you run it.
+- `adminbot update check` checks now without installing.
+- `ADMINBOT_NO_UPDATE_CHECK=1` turns the automatic notice off.
+- Release-feed errors never block a command.
+- A CLI run from a source checkout (`npm link`, a symlink) is updated with `git pull`, not
+  release notices. Install the release package to get them.
+
+Maintainers: do not cut releases by hand. The patch number counts the commits that changed the
+CLI's shipped files; change MAJOR.MINOR in `package.json` only for a breaking change.
 
 Any member can sign in; there is no enrolment step. Members can create projects and edit those
 they own or coauthor, and cannot message others, run paid or model features, file reimbursements or

@@ -20,8 +20,10 @@ import { deviceLogin } from "./login.mjs";
 import { installSkill } from "./skill.mjs";
 import {
   checkForCliUpdate,
+  cliInstallKind,
   cliUpdateNotice,
   cliUpdateStateFile,
+  installCliUpdate,
   markCliUpdateNotified,
 } from "./updates.mjs";
 
@@ -45,6 +47,7 @@ adminbot call OPERATION_ID [flags]            Call any documented operation
 adminbot <generated command> [IDs] [flags]    Same API with readable command names
 adminbot <command> --help                     Show generated parameters and flags
 adminbot skill install                        Install the agent skill for Claude Code and Codex
+adminbot update                               Install the newest CLI release
 adminbot update check                         Check for a newer CLI release
 
 Sign-in (type the code in the browser, like gh):
@@ -281,6 +284,7 @@ function exitCode(code, status) {
       "KEYCHAIN_ERROR",
       "LOCAL_FILE_ERROR",
       "CLI_ERROR",
+      "UPDATE_FAILED",
     ].includes(code)
     ? 1
     : 2;
@@ -318,6 +322,8 @@ export async function run(
     stdout = process.stdout,
     stderr = process.stderr,
     fetchImpl = globalThis.fetch,
+    spawnImpl,
+    installKind,
   } = {},
 ) {
   let operationId;
@@ -337,25 +343,50 @@ export async function run(
       return 0;
     }
     if (argv[0] === "update") {
-      if (argv.length !== 2 || argv[1] !== "check") {
-        throw new ApiError("INVALID_ARGUMENTS", "Usage: adminbot update check");
+      const checkOnly = argv[1] === "check";
+      if (argv.length > 2 || (argv.length === 2 && !checkOnly)) {
+        throw new ApiError("INVALID_ARGUMENTS", "Usage: adminbot update [check]");
       }
       const { version } = JSON.parse(
         await readFile(new URL("package.json", import.meta.url), "utf8"),
       );
+      if ((installKind ?? (await cliInstallKind())) === "source") {
+        stdout.write(
+          `This AdminBot CLI (${version}) runs from a source checkout, not a release package.\n` +
+            "Update it with git pull in that checkout, or install the release package from\n" +
+            "https://github.com/akhkim/adminbot/releases to get update notices.\n",
+        );
+        return 0;
+      }
       const result = await checkForCliUpdate({
         currentVersion: version,
         fetchImpl,
         stateFile: cliUpdateStateFile(env),
         force: true,
       });
-      stdout.write(
-        result.update
-          ? cliUpdateNotice(result.update)
-          : result.unavailable
+      if (!result.update) {
+        stdout.write(
+          result.unavailable
             ? "Could not check GitHub releases right now.\n"
             : `AdminBot CLI ${version} is current.\n`,
-      );
+        );
+        return result.unavailable ? 1 : 0;
+      }
+      stdout.write(cliUpdateNotice(result.update, version));
+      if (checkOnly) {
+        return 0;
+      }
+      stdout.write(`Installing AdminBot CLI ${result.update.version}...\n`);
+      const code = await installCliUpdate(result.update, spawnImpl ? { spawnImpl } : {});
+      if (code !== 0) {
+        throw new ApiError(
+          "UPDATE_FAILED",
+          `npm could not install AdminBot CLI ${result.update.version} (exit ${code})`,
+          undefined,
+          { hint: `npm install --global ${result.update.url}` },
+        );
+      }
+      stdout.write(`AdminBot CLI ${result.update.version} installed.\n`);
       return 0;
     }
     if (argv[0] === "schema") {
@@ -615,7 +646,11 @@ export async function run(
     } else {
       stdout.write(typeof result === "string" ? result : `${JSON.stringify(result, null, 2)}\n`);
     }
-    if (baseUrl === "https://admin.safe.eu" && env.ADMINBOT_NO_UPDATE_CHECK !== "1") {
+    if (
+      baseUrl === "https://admin.safe.eu" &&
+      env.ADMINBOT_NO_UPDATE_CHECK !== "1" &&
+      (installKind ?? (await cliInstallKind())) === "package"
+    ) {
       const { version } = JSON.parse(
         await readFile(new URL("package.json", import.meta.url), "utf8"),
       );
@@ -626,7 +661,7 @@ export async function run(
         stateFile,
       });
       if (updateCheck.notify) {
-        stderr.write(cliUpdateNotice(updateCheck.update));
+        stderr.write(cliUpdateNotice(updateCheck.update, version));
         await markCliUpdateNotified(stateFile, updateCheck.update.version);
       }
     }
