@@ -35,7 +35,6 @@ import {
 } from "../../../../../extensions/adminbot/src/contracts/paper-slots.js";
 import { t } from "../../../i18n/index.ts";
 import { formatRelativeTimestamp } from "../../format.ts";
-import { icons } from "../../icons.ts";
 import { loadSettings } from "../../storage.ts";
 import type { MemberProfileUpdate } from "../api/members.ts";
 import type { ConferenceRoster, PaperSlotOverviewRow } from "../api/paper-admin.ts";
@@ -137,6 +136,7 @@ import {
 import { onViewSessionReset } from "../view-session-reset.ts";
 import { renderAdminBotEmailReview } from "./email-review.ts";
 import { renderNudges } from "./nudge-board.ts";
+import { renderPageViews, viewFromHash } from "./page-views.ts";
 import { renderPaperNudge, type PaperNudgeProps } from "./paper-nudge.ts";
 import {
   EMPTY_PAPER_OVERVIEW_FILTER,
@@ -992,18 +992,173 @@ function renderSettings(
   `;
 }
 
+/**
+ * A proposal's summary, split for a row: a short title and the reason behind it.
+ *
+ * The service writes one string, often "Resolve held email from X: dismiss (the classifier's whole
+ * paragraph)". Printed whole and bold, that paragraph was the row. The row now shows who and what
+ * ("Held email from X: dismiss"), one muted line of the reason, and the rest behind Details.
+ */
+export function pendingActionHeadline(summary: string): { title: string; reason: string } {
+  const text = summary.trim();
+  let title = text;
+  let reason = "";
+  const close = text.at(-1);
+  const open = close === ")" ? "(" : close === "]" ? "[" : "";
+  if (open) {
+    // The reason is the trailing bracket that the summary's own first bracket of that kind opens.
+    const start = text.indexOf(open);
+    if (start > 0) {
+      title = text.slice(0, start).trim();
+      reason = text.slice(start + 1, -1).trim();
+    }
+  }
+  const held = /^resolve held email from (.+?):\s*(.+)$/iu.exec(title);
+  if (held) {
+    title = `Held email from ${held[1]}: ${held[2]}`;
+  }
+  return { title: title || text, reason };
+}
+
+const PENDING_VIEWS = [
+  { id: "actions", label: "To approve" },
+  { id: "emails", label: "Held emails" },
+] as const;
+type PendingView = (typeof PENDING_VIEWS)[number]["id"];
+let pendingView: PendingView | null = null;
+
+function currentPendingView(props: AdminBotProps): PendingView {
+  if (pendingView) {
+    return pendingView;
+  }
+  // With no choice made, open the part that has something in it.
+  const fallback: PendingView =
+    props.data.proposals.length === 0 && (props.data.emailReviews ?? []).length > 0
+      ? "emails"
+      : "actions";
+  return viewFromHash(PENDING_VIEWS, fallback);
+}
+
+function renderPendingPage(props: AdminBotProps) {
+  const active = currentPendingView(props);
+  const emailTotal = props.data.queuePages?.emailReview?.total ?? props.data.emailReviews?.length;
+  return html`
+    <div class="adminbot-review-queues pending-actions">
+      ${renderPageViews({
+        label: "Pending actions",
+        testId: "pending-actions-views",
+        views: PENDING_VIEWS.map((view) => ({
+          id: view.id,
+          label: view.label,
+          count:
+            view.id === "actions" ? adminQueueTotal(props.data, "proposals") : (emailTotal ?? 0),
+        })),
+        active,
+        onSelect: (view) => {
+          pendingView = view;
+          props.onRerender?.();
+        },
+      })}
+      ${active === "actions"
+        ? html`<section class="adminbot-review-queues__actions" data-testid="pending-actions">
+            ${renderPendingActions(props)}
+          </section>`
+        : renderAdminBotEmailReview({
+            reviews: props.data.emailReviews ?? [],
+            page: props.data.queuePages?.emailReview,
+            onMore: more(props, "emailReview"),
+            candidates: props.data.emailReviewCandidates ?? [],
+            recentResolutions: props.data.emailReviewHistory ?? [],
+            busyActionId: props.busyActionId,
+            onResolve: props.onResolveEmailReview,
+          })}
+    </div>
+  `;
+}
+
+function renderPendingActionRow(
+  props: AdminBotProps,
+  proposal: AdminBotActionProposal,
+  selected: boolean,
+) {
+  const busy = props.busyActionId === proposal.id;
+  const bulkBusy = props.bulkActionBusy;
+  const approvals = proposal.approvals.length;
+  const required = proposal.approval_requirement.min_approvals;
+  const { title, reason } = pendingActionHeadline(proposal.summary);
+  return html`
+    <article class="adminbot-action pending-action" data-testid=${`pending-action-${proposal.id}`}>
+      <label class="adminbot-action__select">
+        <input
+          type="checkbox"
+          aria-label=${`Select ${title}`}
+          .checked=${selected}
+          ?disabled=${bulkBusy || busy || !props.connected}
+          @change=${() => props.onToggleActionSelected(proposal.id)}
+        />
+      </label>
+      <div class="adminbot-action__main">
+        <strong class="pending-action__title" title=${proposal.summary}>${title}</strong>
+        ${reason ? html`<p class="pending-action__reason">${reason}</p>` : nothing}
+        <div class="adminbot-action__meta">
+          <span class="pill adminbot-risk adminbot-risk--${proposal.risk_tier}"
+            >${proposal.risk_tier}</span
+          >
+          <!-- The gate, not another metadatum: whether this proposal still needs another
+               human or is one click away from a real external effect. -->
+          <span
+            class="adminbot-action__gate"
+            ?data-armed=${approvals >= required}
+            title=${approvals >= required
+              ? "Approval threshold met — the next approval executes this action."
+              : `Needs ${required - approvals} more approval(s) before it can execute.`}
+            >${approvals}/${required} approvals</span
+          >
+          <span>${formatTime(proposal.updated_at)}</span>
+        </div>
+        <details class="adminbot-fold pending-action__details" data-testid="pending-action-details">
+          <summary>Details</summary>
+          ${reason ? html`<p class="pending-action__full">${reason}</p>` : nothing}
+          <dl class="pending-action__fields">
+            <dt>Kind</dt>
+            <dd>${friendly(proposal.type)}</dd>
+            <dt>Asked</dt>
+            <dd>${formatTime(proposal.created_at)}</dd>
+            <dt>Approvers</dt>
+            <dd>${proposal.approval_requirement.approver_roles.join(", ") || "n/a"}</dd>
+            <dt>ID</dt>
+            <dd><code>${proposal.id}</code></dd>
+            <dt>Hash</dt>
+            <dd><code class="adminbot-hash">${proposal.payload_hash}</code></dd>
+          </dl>
+        </details>
+      </div>
+      <div class="adminbot-action__actions">
+        <button
+          class="btn btn--sm primary"
+          ?disabled=${busy || bulkBusy || !props.connected}
+          @click=${() => props.onApprove(proposal)}
+        >
+          ${busy ? "Executing..." : "Execute"}
+        </button>
+        <button
+          class="btn btn--sm pending-action__remove"
+          ?disabled=${busy || bulkBusy || !props.connected}
+          @click=${() => props.onRemove(proposal)}
+        >
+          ${busy ? "Working..." : "Remove"}
+        </button>
+      </div>
+    </article>
+  `;
+}
+
 function renderPendingActions(props: AdminBotProps) {
   const proposals = props.data.proposals;
   if (proposals.length === 0) {
-    return html`
-      <div class="adminbot-empty">
-        <div class="adminbot-empty__icon">${icons.check}</div>
-        <div>
-          <strong>No pending actions</strong>
-          <span>Approval-gated work will appear here when AdminBot proposes it.</span>
-        </div>
-      </div>
-    `;
+    return html`<p class="pending-actions__empty" data-testid="pending-actions-empty">
+      Nothing to approve.
+    </p>`;
   }
   // Clearing is the only thing offered in bulk, and the asymmetry is the point: removing a
   // proposal discards a suggestion and touches nothing outside AdminBot, while executing one
@@ -1030,72 +1185,22 @@ function renderPendingActions(props: AdminBotProps) {
             : `Select all ${proposals.length}`}</span
         >
       </label>
-      <button
-        class="btn btn--sm"
-        ?disabled=${bulkBusy || !props.connected || selectedCount === 0}
-        @click=${() => props.onRemoveSelectedActions()}
-      >
-        ${bulkBusy ? "Removing..." : `Remove selected${selectedCount ? ` (${selectedCount})` : ""}`}
-      </button>
+      ${selectedCount > 0 || bulkBusy
+        ? html`<button
+            class="btn btn--sm"
+            ?disabled=${bulkBusy || !props.connected || selectedCount === 0}
+            @click=${() => props.onRemoveSelectedActions()}
+          >
+            ${bulkBusy ? "Removing..." : `Remove selected (${selectedCount})`}
+          </button>`
+        : nothing}
     </div>
     <div class="adminbot-action-list">
-      ${proposals.map((proposal) => {
-        const busy = props.busyActionId === proposal.id;
-        const approvals = proposal.approvals.length;
-        const required = proposal.approval_requirement.min_approvals;
-        return html`
-          <article class="adminbot-action">
-            <label class="adminbot-action__select">
-              <input
-                type="checkbox"
-                aria-label=${`Select ${proposal.summary}`}
-                .checked=${selected.has(proposal.id)}
-                ?disabled=${bulkBusy || busy || !props.connected}
-                @change=${() => props.onToggleActionSelected(proposal.id)}
-              />
-            </label>
-            <div class="adminbot-action__main">
-              <div class="adminbot-action__title-row">
-                <span class="pill adminbot-risk adminbot-risk--${proposal.risk_tier}"
-                  >${proposal.risk_tier}</span
-                >
-                <strong>${proposal.summary}</strong>
-              </div>
-              <div class="adminbot-action__meta">
-                <span>${friendly(proposal.type)}</span>
-                <!-- The gate, not another metadatum: whether this proposal still needs another
-                     human or is one click away from a real external effect. -->
-                <span
-                  class="adminbot-action__gate"
-                  ?data-armed=${approvals >= required}
-                  title=${approvals >= required
-                    ? "Approval threshold met — the next approval executes this action."
-                    : `Needs ${required - approvals} more approval(s) before it can execute.`}
-                  >${approvals}/${required} approvals</span
-                >
-                <span>${formatTime(proposal.updated_at)}</span>
-              </div>
-              <code class="adminbot-hash">${proposal.payload_hash}</code>
-            </div>
-            <div class="adminbot-action__actions">
-              <button
-                class="btn btn--sm primary"
-                ?disabled=${busy || bulkBusy || !props.connected}
-                @click=${() => props.onApprove(proposal)}
-              >
-                ${busy ? "Executing..." : "Execute"}
-              </button>
-              <button
-                class="btn btn--sm"
-                ?disabled=${busy || bulkBusy || !props.connected}
-                @click=${() => props.onRemove(proposal)}
-              >
-                ${busy ? "Working..." : "Remove"}
-              </button>
-            </div>
-          </article>
-        `;
-      })}
+      ${repeat(
+        proposals,
+        (proposal) => proposal.id,
+        (proposal) => renderPendingActionRow(props, proposal, selected.has(proposal.id)),
+      )}
     </div>
     ${renderQueueMore(props.data.queuePages?.proposals, proposals.length, more(props, "proposals"))}
   `;
@@ -1216,7 +1321,8 @@ const INLINE_OPTION_LIMIT = 40;
  * the row's first cell; a prolific member's full list there made each row a paragraph, and the
  * search box finds the rest.
  */
-const ROW_PAPER_PREVIEW = 3;
+/** One paper on the row, the rest counted: three stacked titles made each row five lines tall. */
+const ROW_PAPER_PREVIEW = 1;
 
 /** The shared `<datalist>` id for a field whose options are too many to inline per row. */
 function sharedOptionListId(fieldKey: string): string {
@@ -2515,73 +2621,80 @@ function renderDuplicateMembers(props: AdminBotProps, members: AdminBotLabMember
   return html`
     <section class="adminbot-card adminbot-duplicates" data-testid="member-duplicates">
       <div class="card-title">Possible duplicate records</div>
-      <div class="card-sub">
-        ${pairs.length === 1 ? "One pair looks" : `${pairs.length} pairs look`} like the same person
-        recorded twice. Choose which record survives — it keeps its own answers and gains everything
-        only the other one knows.
-      </div>
-      ${pageCount > 1
-        ? html`<nav class="adminbot-form__actions" aria-label="Duplicate pair pages">
-            <span>Showing ${start + 1}–${start + shown.length} of ${pairs.length} pairs</span>
-            <button
-              class="btn btn--sm"
-              type="button"
-              ?disabled=${view.page === 0}
-              @click=${() => {
-                view.page -= 1;
-                props.onRerender?.();
-              }}
-            >
-              Previous
-            </button>
-            <label>
-              Page
-              <input
-                class="input"
-                type="number"
-                min="1"
-                max=${pageCount}
-                .value=${String(view.page + 1)}
-                @change=${(event: Event) => {
-                  const requested = Number((event.currentTarget as HTMLInputElement).value);
-                  if (Number.isInteger(requested)) {
-                    view.page = Math.max(0, Math.min(requested - 1, pageCount - 1));
-                    props.onRerender?.();
-                  }
+      <!-- Folded: twenty pairs drawn open put three thousand pixels under the roster, on a page
+           opened to find a person. The count stays in view, so nothing waiting is hidden. -->
+      <details class="adminbot-fold adminbot-duplicates__fold">
+        <summary>
+          ${pairs.length === 1 ? "One pair looks" : `${pairs.length} pairs look`} like the same
+          person recorded twice — review
+        </summary>
+        <div class="card-sub">
+          Choose which record survives — it keeps its own answers and gains everything only the
+          other one knows.
+        </div>
+        ${pageCount > 1
+          ? html`<nav class="adminbot-form__actions" aria-label="Duplicate pair pages">
+              <span>Showing ${start + 1}–${start + shown.length} of ${pairs.length} pairs</span>
+              <button
+                class="btn btn--sm"
+                type="button"
+                ?disabled=${view.page === 0}
+                @click=${() => {
+                  view.page -= 1;
+                  props.onRerender?.();
                 }}
-              />
-              of ${pageCount}
-            </label>
-            <button
-              class="btn btn--sm"
-              type="button"
-              ?disabled=${view.page + 1 >= pageCount}
-              @click=${() => {
-                view.page += 1;
-                props.onRerender?.();
-              }}
-            >
-              Next
-            </button>
-          </nav>`
-        : nothing}
-      <ul class="adminbot-duplicates__list">
-        ${shown.map(
-          (pair) => html`
-            <li class="adminbot-duplicate">
-              <span class="adminbot-duplicate__why">
-                ${pair.confidence === "high"
-                  ? html`<span class="pill warn">Almost certainly one person</span>`
-                  : html`<span class="pill">Looks like one person</span>`}
-                ${pair.reasons.map((reason) => DUPLICATE_REASONS[reason] ?? reason).join(" · ")}
-              </span>
-              <div class="adminbot-duplicate__sides">
-                ${side(pair.left, pair.right)} ${side(pair.right, pair.left)}
-              </div>
-            </li>
-          `,
-        )}
-      </ul>
+              >
+                Previous
+              </button>
+              <label>
+                Page
+                <input
+                  class="input"
+                  type="number"
+                  min="1"
+                  max=${pageCount}
+                  .value=${String(view.page + 1)}
+                  @change=${(event: Event) => {
+                    const requested = Number((event.currentTarget as HTMLInputElement).value);
+                    if (Number.isInteger(requested)) {
+                      view.page = Math.max(0, Math.min(requested - 1, pageCount - 1));
+                      props.onRerender?.();
+                    }
+                  }}
+                />
+                of ${pageCount}
+              </label>
+              <button
+                class="btn btn--sm"
+                type="button"
+                ?disabled=${view.page + 1 >= pageCount}
+                @click=${() => {
+                  view.page += 1;
+                  props.onRerender?.();
+                }}
+              >
+                Next
+              </button>
+            </nav>`
+          : nothing}
+        <ul class="adminbot-duplicates__list">
+          ${shown.map(
+            (pair) => html`
+              <li class="adminbot-duplicate">
+                <span class="adminbot-duplicate__why">
+                  ${pair.confidence === "high"
+                    ? html`<span class="pill warn">Almost certainly one person</span>`
+                    : html`<span class="pill">Looks like one person</span>`}
+                  ${pair.reasons.map((reason) => DUPLICATE_REASONS[reason] ?? reason).join(" · ")}
+                </span>
+                <div class="adminbot-duplicate__sides">
+                  ${side(pair.left, pair.right)} ${side(pair.right, pair.left)}
+                </div>
+              </li>
+            `,
+          )}
+        </ul>
+      </details>
     </section>
   `;
 }
@@ -2820,6 +2933,7 @@ export function resetAdminViewSessionState(): void {
   memberAutosaveTimers.clear();
   openedMemberEditors.clear();
   paperGridState = null;
+  pendingView = null;
 }
 onViewSessionReset(resetAdminViewSessionState);
 
@@ -4198,23 +4312,7 @@ function renderPanel(props: AdminBotProps) {
         return renderPanel({ ...props, panel: "papers" });
       }
       return html`
-        <div class="card adminbot-card adminbot-card--wide">
-          <div class="adminbot-review-queues">
-            <section class="adminbot-review-queues__actions">
-              <h3>Pending actions</h3>
-              ${renderPendingActions(props)}
-            </section>
-            ${renderAdminBotEmailReview({
-              reviews: props.data.emailReviews ?? [],
-              page: props.data.queuePages?.emailReview,
-              onMore: more(props, "emailReview"),
-              candidates: props.data.emailReviewCandidates ?? [],
-              recentResolutions: props.data.emailReviewHistory ?? [],
-              busyActionId: props.busyActionId,
-              onResolve: props.onResolveEmailReview,
-            })}
-          </div>
-        </div>
+        <div class="card adminbot-card adminbot-card--wide">${renderPendingPage(props)}</div>
       `;
     case "settings":
       if (general) {

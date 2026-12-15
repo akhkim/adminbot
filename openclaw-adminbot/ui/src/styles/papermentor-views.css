@@ -1,0 +1,6 @@
+/* PaperMentor draws its own views inside its shadow root (views/papermentor.ts). The admins'
+   OpenReview checks, when the page slots them into its "Submissions" view, sit flush under the tab
+   bar like every other view, not pushed down by the margin they carry when they follow the page. */
+adminbot-papermentor > [slot="submissions"] {
+  margin-top: 0;
+}

@@ -3,6 +3,13 @@ import { html, nothing } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { t } from "../../i18n/index.ts";
+import { onViewSessionReset } from "../adminbot/view-session-reset.ts";
+import {
+  renderPageViews,
+  viewFromHash,
+  writeViewHash,
+  type PageView,
+} from "../adminbot/views/page-views.ts";
 import type {
   CronFieldErrors,
   CronFieldKey,
@@ -380,31 +387,61 @@ function renderFieldLabel(text: string, required = false) {
   </span>`;
 }
 
+/**
+ * The page shows one part at a time: the job list, the tools you press, and what ran. The choice
+ * lives in the address (`/cron#history`) and here, and is cleared at sign-out and View-as.
+ */
+type CronView = "jobs" | "run-now" | "history";
+let cronView: CronView | null = null;
+
+export function resetCronViewState(): void {
+  cronView = null;
+}
+onViewSessionReset(resetCronViewState);
+
+function cronViews(props: CronProps): PageView<CronView>[] {
+  const views: PageView<CronView>[] = [{ id: "jobs", label: t("cron.views.jobs") }];
+  if (props.commandJobs?.length && props.onRunCommandJob) {
+    views.push({ id: "run-now", label: t("cron.views.runNow") });
+  }
+  views.push({ id: "history", label: t("cron.views.history") });
+  return views;
+}
+
+function activeCronView(views: readonly PageView<CronView>[]): CronView {
+  if (cronView && views.some((view) => view.id === cronView)) {
+    return cronView;
+  }
+  return viewFromHash(views, "jobs");
+}
+
+/**
+ * renderCron gets props, not the app, so a view switch asks the nearest element that can redraw
+ * (the app host) to do so. Under test there is none and the caller renders again itself.
+ */
+function requestHostRender(node: EventTarget | null): void {
+  let current = node as (Node & { requestUpdate?: () => void; host?: Node }) | null;
+  while (current) {
+    if (typeof current.requestUpdate === "function") {
+      current.requestUpdate();
+      return;
+    }
+    current = (current.parentNode ?? current.host ?? null) as typeof current;
+  }
+}
+
+function openCronView(view: CronView, from: EventTarget | null): void {
+  cronView = view;
+  writeViewHash(view);
+  requestHostRender(from);
+}
+
 export function renderCron(props: CronProps) {
   const isEditing = Boolean(props.editingJobId);
   const payloadLocked = props.form.payloadLocked;
   const isAgentTurn = !payloadLocked && props.form.payloadKind === "agentTurn";
   const isCronSchedule = props.form.scheduleKind === "cron";
   const channelOptions = buildChannelOptions(props);
-  const selectedJob =
-    props.runsJobId == null ? undefined : props.jobs.find((job) => job.id === props.runsJobId);
-  const selectedRunTitle =
-    props.runsScope === "all"
-      ? t("cron.jobList.allJobs")
-      : (selectedJob?.name ?? props.runsJobId ?? t("cron.jobList.selectJob"));
-  const runs = props.runs.toSorted((a, b) =>
-    props.runsSortDir === "asc" ? a.ts - b.ts : b.ts - a.ts,
-  );
-  const runStatusOptions = getRunStatusOptions();
-  const runDeliveryOptions = getRunDeliveryOptions();
-  const selectedStatusLabels = runStatusOptions
-    .filter((option) => props.runsStatuses.includes(option.value))
-    .map((option) => option.label);
-  const selectedDeliveryLabels = runDeliveryOptions
-    .filter((option) => props.runsDeliveryStatuses.includes(option.value))
-    .map((option) => option.label);
-  const statusSummary = summarizeSelection(selectedStatusLabels, t("cron.runs.allStatuses"));
-  const deliverySummary = summarizeSelection(selectedDeliveryLabels, t("cron.runs.allDelivery"));
   const supportsAnnounce =
     props.form.sessionTarget !== "main" &&
     (props.form.payloadKind === "agentTurn" || payloadLocked);
@@ -415,381 +452,39 @@ export function renderCron(props: CronProps) {
   const formTitle = isEditing ? t("cron.form.editJob") : t("cron.form.newJob");
   const blockingFields = collectBlockingFields(props.fieldErrors, props.form, selectedDeliveryMode);
   const blockedByValidation = !props.busy && blockingFields.length > 0;
-  const openNewJob = props.onQuickCreate
-    ? props.onQuickCreate
-    : props.onToggleFormCollapsed
-      ? () => props.onToggleFormCollapsed?.(false)
-      : null;
-  const hasActiveJobsFilters =
-    props.jobsQuery.trim().length > 0 ||
-    props.jobsEnabledFilter !== "all" ||
-    props.jobsScheduleKindFilter !== "all" ||
-    props.jobsLastStatusFilter !== "all" ||
-    props.jobsSortBy !== "nextRunAtMs" ||
-    props.jobsSortDir !== "asc";
-  const hasActiveRunsFilters =
-    props.runsScope !== "all" ||
-    props.runsQuery.trim().length > 0 ||
-    props.runsStatuses.length > 0 ||
-    props.runsDeliveryStatuses.length > 0 ||
-    props.runsSortDir !== "desc";
   const submitDisabledReason =
     blockedByValidation && !props.canSubmit
       ? blockingFields.length === 1
         ? t("cron.form.fixFields", { count: String(blockingFields.length) })
         : t("cron.form.fixFieldsPlural", { count: String(blockingFields.length) })
       : "";
+  const views = cronViews(props);
+  const view = activeCronView(views);
   return html`
-    <section class="card cron-summary-strip">
-      <div class="cron-summary-strip__left">
-        <div class="cron-summary-item">
-          <div class="cron-summary-label">${t("cron.summary.enabled")}</div>
-          <div class="cron-summary-value">
-            <span class=${`chip ${props.status?.enabled ? "chip-ok" : "chip-danger"}`}>
-              ${props.status
-                ? props.status.enabled
-                  ? t("cron.summary.yes")
-                  : t("cron.summary.no")
-                : t("common.na")}
-            </span>
-          </div>
-        </div>
-        <div class="cron-summary-item">
-          <div class="cron-summary-label">${t("cron.summary.jobs")}</div>
-          <div class="cron-summary-value">${props.status?.jobs ?? t("common.na")}</div>
-        </div>
-        <div class="cron-summary-item cron-summary-item--wide">
-          <div class="cron-summary-label">${t("cron.summary.nextWake")}</div>
-          <div class="cron-summary-value">${formatNextRun(props.status?.nextWakeAtMs ?? null)}</div>
-        </div>
-      </div>
-      <div class="cron-summary-strip__actions">
-        ${openNewJob
-          ? html`
-              <button class="btn btn--primary" @click=${openNewJob}>
-                ${t("cron.form.newJob")}
-              </button>
-            `
-          : nothing}
-        <button
-          class=${props.loading ? "btn cron-refresh-btn--loading" : "btn"}
-          ?disabled=${props.loading}
-          @click=${props.onRefresh}
-        >
-          ${props.loading ? t("cron.summary.refreshing") : t("cron.summary.refresh")}
-        </button>
-        ${props.error ? html`<span class="muted">${props.error}</span>` : nothing}
-      </div>
-    </section>
-
-    <section class=${`cron-workspace ${formCollapsed ? "cron-workspace--form-collapsed" : ""}`}>
-      <div class="cron-workspace-main">
-        ${props.commandJobs?.length && props.onRunCommandJob
-          ? renderCronCommandJobs({
-              jobs: props.commandJobs,
-              onRun: props.onRunCommandJob,
-            })
-          : nothing}
-        <section class="card">
-          <div
-            class="row"
-            style="justify-content: space-between; align-items: flex-start; gap: 12px;"
-          >
-            <div>
-              <div class="card-title">${t("cron.jobs.title")}</div>
-              <div class="card-sub">${t("cron.jobs.subtitle")}</div>
-            </div>
-            <div class="muted">
-              ${t("cron.jobs.shownOf", {
-                shown: String(props.jobs.length),
-                total: String(props.jobsTotal),
-              })}
-            </div>
-          </div>
-          <details class="cron-filter-panel" ?open=${hasActiveJobsFilters}>
-            <summary class="cron-filter-panel__summary">
-              <span>${t("sessionsView.filters")}</span>
-              ${hasActiveJobsFilters
-                ? html`<span class="chip">${t("common.active")}</span>`
-                : nothing}
-            </summary>
-            <div class="filters cron-filter-panel__body">
-              <label class="field cron-filter-search">
-                <span>${t("cron.jobs.searchJobs")}</span>
-                <input
-                  .value=${props.jobsQuery}
-                  placeholder=${t("cron.jobs.searchPlaceholder")}
-                  @input=${(e: Event) =>
-                    props.onJobsFiltersChange({
-                      cronJobsQuery: (e.target as HTMLInputElement).value,
-                    })}
-                />
-              </label>
-              <label class="field">
-                <span>${t("cron.jobs.enabled")}</span>
-                <select
-                  .value=${props.jobsEnabledFilter}
-                  @change=${(e: Event) =>
-                    props.onJobsFiltersChange({
-                      cronJobsEnabledFilter: (e.target as HTMLSelectElement)
-                        .value as CronJobsEnabledFilter,
-                    })}
-                >
-                  <option value="all">${t("cron.jobs.all")}</option>
-                  <option value="enabled">${t("common.enabled")}</option>
-                  <option value="disabled">${t("common.disabled")}</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>${t("cron.jobs.schedule")}</span>
-                <select
-                  data-test-id="cron-jobs-schedule-filter"
-                  .value=${props.jobsScheduleKindFilter}
-                  @change=${(e: Event) =>
-                    props.onJobsFiltersChange({
-                      cronJobsScheduleKindFilter: (e.target as HTMLSelectElement)
-                        .value as CronJobsScheduleKindFilter,
-                    })}
-                >
-                  <option value="all">${t("cron.jobs.all")}</option>
-                  <option value="at">${t("cron.form.at")}</option>
-                  <option value="every">${t("cron.form.every")}</option>
-                  <option value="cron">${t("cron.form.cronOption")}</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>${t("cron.jobs.lastRun")}</span>
-                <select
-                  data-test-id="cron-jobs-last-status-filter"
-                  .value=${props.jobsLastStatusFilter}
-                  @change=${(e: Event) =>
-                    props.onJobsFiltersChange({
-                      cronJobsLastStatusFilter: (e.target as HTMLSelectElement)
-                        .value as CronJobsLastStatusFilter,
-                    })}
-                >
-                  <option value="all">${t("cron.jobs.all")}</option>
-                  <option value="ok">${t("cron.runs.runStatusOk")}</option>
-                  <option value="error">${t("cron.runs.runStatusError")}</option>
-                  <option value="skipped">${t("cron.runs.runStatusSkipped")}</option>
-                  <option value="unknown">${t("cron.runs.runStatusUnknown")}</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>${t("cron.jobs.sort")}</span>
-                <select
-                  .value=${props.jobsSortBy}
-                  @change=${(e: Event) =>
-                    props.onJobsFiltersChange({
-                      cronJobsSortBy: (e.target as HTMLSelectElement).value as CronJobsSortBy,
-                    })}
-                >
-                  <option value="nextRunAtMs">${t("cron.jobs.nextRun")}</option>
-                  <option value="updatedAtMs">${t("cron.jobs.recentlyUpdated")}</option>
-                  <option value="name">${t("cron.jobs.name")}</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>${t("cron.jobs.direction")}</span>
-                <select
-                  .value=${props.jobsSortDir}
-                  @change=${(e: Event) =>
-                    props.onJobsFiltersChange({
-                      cronJobsSortDir: (e.target as HTMLSelectElement).value as CronSortDir,
-                    })}
-                >
-                  <option value="asc">${t("cron.jobs.ascending")}</option>
-                  <option value="desc">${t("cron.jobs.descending")}</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>${t("cron.jobs.reset")}</span>
-                <button
-                  class="btn"
-                  data-test-id="cron-jobs-filters-reset"
-                  ?disabled=${!hasActiveJobsFilters}
-                  @click=${props.onJobsFiltersReset}
-                >
-                  ${t("cron.jobs.reset")}
-                </button>
-              </label>
-            </div>
-          </details>
-          ${props.jobs.length === 0
-            ? html`
-                <div class="cron-empty-state">
-                  <div class="cron-empty-state__title">
-                    ${hasActiveJobsFilters ? t("cron.jobs.noMatching") : t("cron.jobs.emptyTitle")}
-                  </div>
-                  <div class="cron-empty-state__copy">
-                    ${hasActiveJobsFilters
-                      ? t("cron.jobs.emptyFilteredHint")
-                      : t("cron.jobs.emptyHint")}
-                  </div>
-                  ${openNewJob && !hasActiveJobsFilters
-                    ? html`
-                        <button class="btn btn--primary" @click=${openNewJob}>
-                          ${t("cron.form.newJob")}
-                        </button>
-                      `
-                    : nothing}
-                </div>
-              `
-            : html` ${renderJobGroups(props)} `}
-          ${props.jobsHasMore
-            ? html`
-                <div class="row" style="margin-top: 12px">
-                  <button
-                    class="btn"
-                    ?disabled=${props.loading || props.jobsLoadingMore}
-                    @click=${props.onLoadMoreJobs}
-                  >
-                    ${props.jobsLoadingMore ? t("cron.jobs.loading") : t("cron.jobs.loadMore")}
-                  </button>
-                </div>
-              `
-            : nothing}
-        </section>
-
-        <section class="card">
-          <div
-            class="row"
-            style="justify-content: space-between; align-items: flex-start; gap: 12px;"
-          >
-            <div>
-              <div class="card-title">${t("cron.runs.title")}</div>
-              <div class="card-sub">
-                ${props.runsScope === "all"
-                  ? t("cron.runs.subtitleAll")
-                  : t("cron.runs.subtitleJob", { title: selectedRunTitle })}
-              </div>
-            </div>
-            <div class="muted">
-              ${t("cron.jobs.shownOf", {
-                shown: String(runs.length),
-                total: String(props.runsTotal),
-              })}
-            </div>
-          </div>
-          <details class="cron-filter-panel" ?open=${hasActiveRunsFilters}>
-            <summary class="cron-filter-panel__summary">
-              <span>${t("sessionsView.filters")}</span>
-              ${hasActiveRunsFilters
-                ? html`<span class="chip">${t("common.active")}</span>`
-                : nothing}
-            </summary>
-            <div class="cron-run-filters">
-              <div class="cron-run-filters__row cron-run-filters__row--primary">
-                <label class="field">
-                  <span>${t("cron.runs.scope")}</span>
-                  <select
-                    .value=${props.runsScope}
-                    @change=${(e: Event) =>
-                      props.onRunsFiltersChange({
-                        cronRunsScope: (e.target as HTMLSelectElement).value as CronRunScope,
-                      })}
-                  >
-                    <option value="all">${t("cron.runs.allJobs")}</option>
-                    <option value="job" ?disabled=${props.runsJobId == null}>
-                      ${t("cron.runs.selectedJob")}
-                    </option>
-                  </select>
-                </label>
-                <label class="field cron-run-filter-search">
-                  <span>${t("cron.runs.searchRuns")}</span>
-                  <input
-                    .value=${props.runsQuery}
-                    placeholder=${t("cron.runs.searchPlaceholder")}
-                    @input=${(e: Event) =>
-                      props.onRunsFiltersChange({
-                        cronRunsQuery: (e.target as HTMLInputElement).value,
-                      })}
-                  />
-                </label>
-                <label class="field">
-                  <span>${t("cron.jobs.sort")}</span>
-                  <select
-                    .value=${props.runsSortDir}
-                    @change=${(e: Event) =>
-                      props.onRunsFiltersChange({
-                        cronRunsSortDir: (e.target as HTMLSelectElement).value as CronSortDir,
-                      })}
-                  >
-                    <option value="desc">${t("cron.runs.newestFirst")}</option>
-                    <option value="asc">${t("cron.runs.oldestFirst")}</option>
-                  </select>
-                </label>
-              </div>
-              <div class="cron-run-filters__row cron-run-filters__row--secondary">
-                ${renderRunFilterDropdown({
-                  id: "status",
-                  title: t("cron.runs.status"),
-                  summary: statusSummary,
-                  options: runStatusOptions,
-                  selected: props.runsStatuses,
-                  onToggle: (value, checked) => {
-                    const next = toggleSelection(
-                      props.runsStatuses,
-                      value as CronRunsStatusValue,
-                      checked,
-                    );
-                    void props.onRunsFiltersChange({ cronRunsStatuses: next });
-                  },
-                  onClear: () => {
-                    void props.onRunsFiltersChange({ cronRunsStatuses: [] });
-                  },
-                })}
-                ${renderRunFilterDropdown({
-                  id: "delivery",
-                  title: t("cron.runs.delivery"),
-                  summary: deliverySummary,
-                  options: runDeliveryOptions,
-                  selected: props.runsDeliveryStatuses,
-                  onToggle: (value, checked) => {
-                    const next = toggleSelection(
-                      props.runsDeliveryStatuses,
-                      value as CronDeliveryStatus,
-                      checked,
-                    );
-                    void props.onRunsFiltersChange({ cronRunsDeliveryStatuses: next });
-                  },
-                  onClear: () => {
-                    void props.onRunsFiltersChange({ cronRunsDeliveryStatuses: [] });
-                  },
-                })}
-              </div>
-            </div>
-          </details>
-          ${props.runsScope === "job" && props.runsJobId == null
-            ? html`
-                <div class="muted" style="margin-top: 12px">${t("cron.runs.selectJobHint")}</div>
-              `
-            : runs.length === 0
-              ? html`
-                  <div class="muted" style="margin-top: 12px">${t("cron.runs.noMatching")}</div>
-                `
-              : html`
-                  <div class="list" style="margin-top: 12px;">
-                    ${runs.map((entry) => renderRun(entry, props.basePath, props.onNavigateToChat))}
-                  </div>
-                `}
-          ${(props.runsScope === "all" || props.runsJobId != null) && props.runsHasMore
-            ? html`
-                <div class="row" style="margin-top: 12px">
-                  <button
-                    class="btn"
-                    ?disabled=${props.runsLoadingMore}
-                    @click=${props.onLoadMoreRuns}
-                  >
-                    ${props.runsLoadingMore ? t("cron.jobs.loading") : t("cron.runs.loadMore")}
-                  </button>
-                </div>
-              `
-            : nothing}
-        </section>
-      </div>
-    </section>
-
+    <div
+      class="cron-views"
+      @click=${(event: Event) => {
+        // The shared tab bar has already stored the choice; ask the page to draw it.
+        if ((event.target as Element | null)?.closest?.("a[data-view]")) {
+          requestHostRender(event.currentTarget);
+        }
+      }}
+    >
+      ${renderPageViews({
+        label: t("cron.views.label"),
+        views,
+        active: view,
+        onSelect: (id) => {
+          cronView = id;
+        },
+        testId: "cron-views",
+      })}
+    </div>
+    ${view === "run-now" && props.commandJobs && props.onRunCommandJob
+      ? renderCronCommandJobs({ jobs: props.commandJobs, onRun: props.onRunCommandJob })
+      : view === "history"
+        ? renderRunsView(props)
+        : renderJobsView(props)}
     ${formOpen
       ? html`
           <div class="cron-form-modal-backdrop" @click=${props.onCancelEdit}>
@@ -1535,6 +1230,352 @@ export function renderCron(props: CronProps) {
   `;
 }
 
+function renderJobsView(props: CronProps) {
+  const openNewJob = props.onQuickCreate
+    ? props.onQuickCreate
+    : props.onToggleFormCollapsed
+      ? () => props.onToggleFormCollapsed?.(false)
+      : null;
+  const hasActiveJobsFilters =
+    props.jobsQuery.trim().length > 0 ||
+    props.jobsEnabledFilter !== "all" ||
+    props.jobsScheduleKindFilter !== "all" ||
+    props.jobsLastStatusFilter !== "all" ||
+    props.jobsSortBy !== "nextRunAtMs" ||
+    props.jobsSortDir !== "asc";
+  const emptyAndUnfiltered = props.jobs.length === 0 && !hasActiveJobsFilters;
+  const nextWakeAtMs = props.status?.nextWakeAtMs ?? null;
+  return html`
+    <section class="cron-jobs" data-testid="cron-jobs">
+      <div class="cron-jobs__head">
+        <div class="cron-jobs__meta muted">
+          ${props.status && !props.status.enabled
+            ? html`<span class="chip chip-danger">${t("cron.jobs.schedulerOff")}</span>`
+            : nothing}
+          <span class="cron-jobs__count">
+            ${props.jobs.length < props.jobsTotal
+              ? t("cron.jobs.shownOf", {
+                  shown: String(props.jobs.length),
+                  total: String(props.jobsTotal),
+                })
+              : t("cron.jobs.count", { count: String(props.jobsTotal || props.jobs.length) })}
+          </span>
+          ${nextWakeAtMs
+            ? html`<span class="cron-jobs__next" title=${formatNextRun(nextWakeAtMs)}
+                >${t("cron.jobs.nextWake", { rel: formatRelativeTimestamp(nextWakeAtMs) })}</span
+              >`
+            : nothing}
+          ${props.error ? html`<span class="cron-jobs__error">${props.error}</span>` : nothing}
+        </div>
+        <div class="cron-jobs__actions">
+          <button class="btn btn--sm" ?disabled=${props.loading} @click=${props.onRefresh}>
+            ${props.loading ? t("cron.summary.refreshing") : t("cron.summary.refresh")}
+          </button>
+          ${openNewJob && !emptyAndUnfiltered
+            ? html`<button class="btn btn--primary" @click=${openNewJob}>
+                ${t("cron.form.newJob")}
+              </button>`
+            : nothing}
+        </div>
+      </div>
+      <details class="cron-filter-panel" ?open=${hasActiveJobsFilters}>
+        <summary class="cron-filter-panel__summary">
+          <span>${t("sessionsView.filters")}</span>
+          ${hasActiveJobsFilters ? html`<span class="chip">${t("common.active")}</span>` : nothing}
+        </summary>
+        <div class="filters cron-filter-panel__body">
+          <label class="field cron-filter-search">
+            <span>${t("cron.jobs.searchJobs")}</span>
+            <input
+              .value=${props.jobsQuery}
+              placeholder=${t("cron.jobs.searchPlaceholder")}
+              @input=${(e: Event) =>
+                props.onJobsFiltersChange({
+                  cronJobsQuery: (e.target as HTMLInputElement).value,
+                })}
+            />
+          </label>
+          <label class="field">
+            <span>${t("cron.jobs.enabled")}</span>
+            <select
+              .value=${props.jobsEnabledFilter}
+              @change=${(e: Event) =>
+                props.onJobsFiltersChange({
+                  cronJobsEnabledFilter: (e.target as HTMLSelectElement)
+                    .value as CronJobsEnabledFilter,
+                })}
+            >
+              <option value="all">${t("cron.jobs.all")}</option>
+              <option value="enabled">${t("common.enabled")}</option>
+              <option value="disabled">${t("common.disabled")}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>${t("cron.jobs.schedule")}</span>
+            <select
+              data-test-id="cron-jobs-schedule-filter"
+              .value=${props.jobsScheduleKindFilter}
+              @change=${(e: Event) =>
+                props.onJobsFiltersChange({
+                  cronJobsScheduleKindFilter: (e.target as HTMLSelectElement)
+                    .value as CronJobsScheduleKindFilter,
+                })}
+            >
+              <option value="all">${t("cron.jobs.all")}</option>
+              <option value="at">${t("cron.form.at")}</option>
+              <option value="every">${t("cron.form.every")}</option>
+              <option value="cron">${t("cron.form.cronOption")}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>${t("cron.jobs.lastRun")}</span>
+            <select
+              data-test-id="cron-jobs-last-status-filter"
+              .value=${props.jobsLastStatusFilter}
+              @change=${(e: Event) =>
+                props.onJobsFiltersChange({
+                  cronJobsLastStatusFilter: (e.target as HTMLSelectElement)
+                    .value as CronJobsLastStatusFilter,
+                })}
+            >
+              <option value="all">${t("cron.jobs.all")}</option>
+              <option value="ok">${t("cron.runs.runStatusOk")}</option>
+              <option value="error">${t("cron.runs.runStatusError")}</option>
+              <option value="skipped">${t("cron.runs.runStatusSkipped")}</option>
+              <option value="unknown">${t("cron.runs.runStatusUnknown")}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>${t("cron.jobs.sort")}</span>
+            <select
+              .value=${props.jobsSortBy}
+              @change=${(e: Event) =>
+                props.onJobsFiltersChange({
+                  cronJobsSortBy: (e.target as HTMLSelectElement).value as CronJobsSortBy,
+                })}
+            >
+              <option value="nextRunAtMs">${t("cron.jobs.nextRun")}</option>
+              <option value="updatedAtMs">${t("cron.jobs.recentlyUpdated")}</option>
+              <option value="name">${t("cron.jobs.name")}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>${t("cron.jobs.direction")}</span>
+            <select
+              .value=${props.jobsSortDir}
+              @change=${(e: Event) =>
+                props.onJobsFiltersChange({
+                  cronJobsSortDir: (e.target as HTMLSelectElement).value as CronSortDir,
+                })}
+            >
+              <option value="asc">${t("cron.jobs.ascending")}</option>
+              <option value="desc">${t("cron.jobs.descending")}</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>${t("cron.jobs.reset")}</span>
+            <button
+              class="btn"
+              data-test-id="cron-jobs-filters-reset"
+              ?disabled=${!hasActiveJobsFilters}
+              @click=${props.onJobsFiltersReset}
+            >
+              ${t("cron.jobs.reset")}
+            </button>
+          </label>
+        </div>
+      </details>
+      ${props.jobs.length === 0
+        ? html`
+            <div class="cron-empty-state">
+              <div class="cron-empty-state__title">
+                ${hasActiveJobsFilters ? t("cron.jobs.noMatching") : t("cron.jobs.emptyTitle")}
+              </div>
+              <div class="cron-empty-state__copy">
+                ${hasActiveJobsFilters
+                  ? t("cron.jobs.emptyFilteredHint")
+                  : t("cron.jobs.emptyHint")}
+              </div>
+              ${openNewJob && !hasActiveJobsFilters
+                ? html`
+                    <button class="btn btn--primary" @click=${openNewJob}>
+                      ${t("cron.form.newJob")}
+                    </button>
+                  `
+                : nothing}
+            </div>
+          `
+        : html` ${renderJobGroups(props)} `}
+      ${props.jobsHasMore
+        ? html`
+            <div class="row" style="margin-top: 12px">
+              <button
+                class="btn"
+                ?disabled=${props.loading || props.jobsLoadingMore}
+                @click=${props.onLoadMoreJobs}
+              >
+                ${props.jobsLoadingMore ? t("cron.jobs.loading") : t("cron.jobs.loadMore")}
+              </button>
+            </div>
+          `
+        : nothing}
+    </section>
+  `;
+}
+
+function renderRunsView(props: CronProps) {
+  const selectedJob =
+    props.runsJobId == null ? undefined : props.jobs.find((job) => job.id === props.runsJobId);
+  const selectedRunTitle =
+    props.runsScope === "all"
+      ? t("cron.jobList.allJobs")
+      : (selectedJob?.name ?? props.runsJobId ?? t("cron.jobList.selectJob"));
+  const runs = props.runs.toSorted((a, b) =>
+    props.runsSortDir === "asc" ? a.ts - b.ts : b.ts - a.ts,
+  );
+  const runStatusOptions = getRunStatusOptions();
+  const runDeliveryOptions = getRunDeliveryOptions();
+  const selectedStatusLabels = runStatusOptions
+    .filter((option) => props.runsStatuses.includes(option.value))
+    .map((option) => option.label);
+  const selectedDeliveryLabels = runDeliveryOptions
+    .filter((option) => props.runsDeliveryStatuses.includes(option.value))
+    .map((option) => option.label);
+  const statusSummary = summarizeSelection(selectedStatusLabels, t("cron.runs.allStatuses"));
+  const deliverySummary = summarizeSelection(selectedDeliveryLabels, t("cron.runs.allDelivery"));
+  const hasActiveRunsFilters =
+    props.runsScope !== "all" ||
+    props.runsQuery.trim().length > 0 ||
+    props.runsStatuses.length > 0 ||
+    props.runsDeliveryStatuses.length > 0 ||
+    props.runsSortDir !== "desc";
+  return html`
+    <section class="card cron-runs" data-testid="cron-history">
+      <div class="row" style="justify-content: space-between; align-items: flex-start; gap: 12px;">
+        <div>
+          <div class="card-title">${t("cron.runs.title")}</div>
+          <div class="card-sub">
+            ${props.runsScope === "all"
+              ? t("cron.runs.subtitleAll")
+              : t("cron.runs.subtitleJob", { title: selectedRunTitle })}
+          </div>
+        </div>
+        <div class="muted">
+          ${t("cron.jobs.shownOf", {
+            shown: String(runs.length),
+            total: String(props.runsTotal),
+          })}
+        </div>
+      </div>
+      <details class="cron-filter-panel" ?open=${hasActiveRunsFilters}>
+        <summary class="cron-filter-panel__summary">
+          <span>${t("sessionsView.filters")}</span>
+          ${hasActiveRunsFilters ? html`<span class="chip">${t("common.active")}</span>` : nothing}
+        </summary>
+        <div class="cron-run-filters">
+          <div class="cron-run-filters__row cron-run-filters__row--primary">
+            <label class="field">
+              <span>${t("cron.runs.scope")}</span>
+              <select
+                .value=${props.runsScope}
+                @change=${(e: Event) =>
+                  props.onRunsFiltersChange({
+                    cronRunsScope: (e.target as HTMLSelectElement).value as CronRunScope,
+                  })}
+              >
+                <option value="all">${t("cron.runs.allJobs")}</option>
+                <option value="job" ?disabled=${props.runsJobId == null}>
+                  ${t("cron.runs.selectedJob")}
+                </option>
+              </select>
+            </label>
+            <label class="field cron-run-filter-search">
+              <span>${t("cron.runs.searchRuns")}</span>
+              <input
+                .value=${props.runsQuery}
+                placeholder=${t("cron.runs.searchPlaceholder")}
+                @input=${(e: Event) =>
+                  props.onRunsFiltersChange({
+                    cronRunsQuery: (e.target as HTMLInputElement).value,
+                  })}
+              />
+            </label>
+            <label class="field">
+              <span>${t("cron.jobs.sort")}</span>
+              <select
+                .value=${props.runsSortDir}
+                @change=${(e: Event) =>
+                  props.onRunsFiltersChange({
+                    cronRunsSortDir: (e.target as HTMLSelectElement).value as CronSortDir,
+                  })}
+              >
+                <option value="desc">${t("cron.runs.newestFirst")}</option>
+                <option value="asc">${t("cron.runs.oldestFirst")}</option>
+              </select>
+            </label>
+          </div>
+          <div class="cron-run-filters__row cron-run-filters__row--secondary">
+            ${renderRunFilterDropdown({
+              id: "status",
+              title: t("cron.runs.status"),
+              summary: statusSummary,
+              options: runStatusOptions,
+              selected: props.runsStatuses,
+              onToggle: (value, checked) => {
+                const next = toggleSelection(
+                  props.runsStatuses,
+                  value as CronRunsStatusValue,
+                  checked,
+                );
+                void props.onRunsFiltersChange({ cronRunsStatuses: next });
+              },
+              onClear: () => {
+                void props.onRunsFiltersChange({ cronRunsStatuses: [] });
+              },
+            })}
+            ${renderRunFilterDropdown({
+              id: "delivery",
+              title: t("cron.runs.delivery"),
+              summary: deliverySummary,
+              options: runDeliveryOptions,
+              selected: props.runsDeliveryStatuses,
+              onToggle: (value, checked) => {
+                const next = toggleSelection(
+                  props.runsDeliveryStatuses,
+                  value as CronDeliveryStatus,
+                  checked,
+                );
+                void props.onRunsFiltersChange({ cronRunsDeliveryStatuses: next });
+              },
+              onClear: () => {
+                void props.onRunsFiltersChange({ cronRunsDeliveryStatuses: [] });
+              },
+            })}
+          </div>
+        </div>
+      </details>
+      ${props.runsScope === "job" && props.runsJobId == null
+        ? html` <div class="muted" style="margin-top: 12px">${t("cron.runs.selectJobHint")}</div> `
+        : runs.length === 0
+          ? html` <div class="muted" style="margin-top: 12px">${t("cron.runs.noMatching")}</div> `
+          : html`
+              <div class="list" style="margin-top: 12px;">
+                ${runs.map((entry) => renderRun(entry, props.basePath, props.onNavigateToChat))}
+              </div>
+            `}
+      ${(props.runsScope === "all" || props.runsJobId != null) && props.runsHasMore
+        ? html`
+            <div class="row" style="margin-top: 12px">
+              <button class="btn" ?disabled=${props.runsLoadingMore} @click=${props.onLoadMoreRuns}>
+                ${props.runsLoadingMore ? t("cron.jobs.loading") : t("cron.runs.loadMore")}
+              </button>
+            </div>
+          `
+        : nothing}
+    </section>
+  `;
+}
+
 function renderScheduleFields(props: CronProps) {
   const form = props.form;
   if (form.scheduleKind === "at") {
@@ -1660,115 +1701,172 @@ function renderJobGroups(props: CronProps) {
     </div>
     <div class="cron-job-group" style="margin-top: 16px;">
       <div class="cron-job-group__title">${t("cron.jobs.groupOnDemand")}</div>
-      <div class="cron-job-group__hint">${t("cron.jobs.groupOnDemandHint")}</div>
       <div class="list">${onDemand.map((job) => renderJob(job, props))}</div>
     </div>
   `;
 }
 
+const WEEKDAYS = [
+  "Sundays",
+  "Mondays",
+  "Tuesdays",
+  "Wednesdays",
+  "Thursdays",
+  "Fridays",
+  "Saturdays",
+];
+
+function clockTime(minute: string, hour: string): string | null {
+  if (!/^\d{1,2}$/u.test(minute) || !/^\d{1,2}$/u.test(hour)) {
+    return null;
+  }
+  return `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`;
+}
+
+/**
+ * The common cron shapes said in words ("Daily at 09:00", "Weekdays at 07:30"). Anything rarer
+ * keeps the expression, which still sits in full under Details.
+ */
+export function describeCronSchedule(job: CronJob): string {
+  const schedule = job.schedule;
+  if (schedule.kind !== "cron") {
+    return formatCronSchedule(job);
+  }
+  const parts = schedule.expr.trim().split(/\s+/u);
+  const zone = schedule.tz ? ` (${schedule.tz})` : "";
+  if (parts.length !== 5) {
+    return formatCronSchedule(job);
+  }
+  const [minute, hour, dayOfMonth, month, dayOfWeek] = parts;
+  const everyMinutes = /^\*\/(\d+)$/u.exec(minute);
+  if (everyMinutes && hour === "*" && dayOfMonth === "*" && month === "*" && dayOfWeek === "*") {
+    return `Every ${everyMinutes[1]} min`;
+  }
+  const everyHours = /^\*\/(\d+)$/u.exec(hour);
+  if (/^\d{1,2}$/u.test(minute) && month === "*" && dayOfMonth === "*" && dayOfWeek === "*") {
+    if (hour === "*") {
+      return `Hourly at :${minute.padStart(2, "0")}`;
+    }
+    if (everyHours) {
+      return `Every ${everyHours[1]} hours`;
+    }
+  }
+  const time = clockTime(minute, hour);
+  if (!time || month !== "*") {
+    return formatCronSchedule(job);
+  }
+  if (dayOfMonth === "*" && dayOfWeek === "*") {
+    return `Daily at ${time}${zone}`;
+  }
+  if (dayOfMonth === "*" && (dayOfWeek === "1-5" || dayOfWeek === "MON-FRI")) {
+    return `Weekdays at ${time}${zone}`;
+  }
+  if (dayOfMonth === "*" && /^[0-7]$/u.test(dayOfWeek)) {
+    return `${WEEKDAYS[Number(dayOfWeek) % 7]} at ${time}${zone}`;
+  }
+  if (/^\d{1,2}$/u.test(dayOfMonth) && dayOfWeek === "*") {
+    return `Monthly on day ${dayOfMonth} at ${time}${zone}`;
+  }
+  return formatCronSchedule(job);
+}
+
+/**
+ * One job, one line: its name, when it runs, how the last run went, and Run. Everything else --
+ * the command or prompt, where it posts, and the rarer actions -- waits behind a closed Details.
+ */
 function renderJob(job: CronJob, props: CronProps) {
   const isSelected = props.runsJobId === job.id;
-  const itemClass = `list-item list-item-clickable cron-job${isSelected ? " list-item-selected" : ""}`;
+  const itemClass = `list-item list-item-clickable cron-job cron-row${isSelected ? " list-item-selected" : ""}`;
   const selectAnd = (action: () => void) => {
     props.onLoadRuns(job.id);
     action();
   };
+  const actionButton = (label: string, action: () => void, className = "btn btn--sm") => html`
+    <button
+      class=${className}
+      ?disabled=${props.busy}
+      @click=${(event: Event) => {
+        event.stopPropagation();
+        selectAnd(action);
+      }}
+    >
+      ${label}
+    </button>
+  `;
   return html`
     <div class=${itemClass} @click=${() => props.onLoadRuns(job.id)}>
-      <div class="cron-job-header">
-        <div class="list-main">
+      <div class="cron-row__line">
+        <div class="list-main cron-row__main">
           <div class="list-title">${job.name}</div>
-          <div class="list-sub">${formatCronSchedule(job)}</div>
+          <div class="list-sub cron-row__sub">
+            <span>${describeCronSchedule(job)}</span>${renderJobState(job)}
+          </div>
+        </div>
+        <div class="cron-row__actions">
+          ${actionButton(t("cron.jobList.run"), () => props.onRun(job, "force"))}
+        </div>
+      </div>
+      <details
+        class="adminbot-fold cron-row__details"
+        data-testid="cron-job-details"
+        @click=${(event: Event) => event.stopPropagation()}
+      >
+        <summary>${t("cron.jobList.details")}</summary>
+        <div class="cron-row__detail-body">
+          ${job.schedule.kind === "cron"
+            ? html`<div class="cron-job-detail">
+                <span class="cron-job-detail-label">${t("cron.jobs.schedule")}</span>
+                <code class="muted cron-job-detail-value">${formatCronSchedule(job)}</code>
+              </div>`
+            : nothing}
           ${job.agentId
             ? html`<div class="muted cron-job-agent">
                 ${t("cron.jobDetail.agent")}: ${job.agentId}
               </div>`
             : nothing}
+          ${renderJobPayload(job)}
+          <div class="chip-row cron-job-chips">
+            <span class=${`chip ${job.enabled ? "chip-ok" : "chip-danger"}`}>
+              ${job.enabled ? t("cron.jobList.enabled") : t("cron.jobList.disabled")}
+            </span>
+            <span class="chip">${job.sessionTarget}</span>
+            <span class="chip">${job.wakeMode}</span>
+          </div>
+          <div class="row cron-job-actions">
+            ${actionButton(t("cron.jobList.edit"), () => props.onEdit(job))}
+            ${actionButton(t("cron.jobList.clone"), () => props.onClone(job))}
+            ${actionButton(job.enabled ? t("cron.jobList.disable") : t("cron.jobList.enable"), () =>
+              props.onToggle(job, !job.enabled),
+            )}
+            <button
+              class="btn btn--sm"
+              ?disabled=${props.busy}
+              @click=${(event: Event) => {
+                event.stopPropagation();
+                selectAnd(() => props.onRun(job, "due"));
+              }}
+            >
+              Run if due
+            </button>
+            <button
+              class="btn btn--sm"
+              ?disabled=${props.busy}
+              @click=${(event: Event) => {
+                event.stopPropagation();
+                props.onLoadRuns(job.id);
+                openCronView("history", event.currentTarget);
+              }}
+            >
+              ${t("cron.jobList.history")}
+            </button>
+            ${actionButton(
+              t("cron.jobList.remove"),
+              () => props.onRemove(job),
+              "btn btn--sm danger",
+            )}
+          </div>
         </div>
-        <div class="list-meta">${renderJobState(job)}</div>
-      </div>
-      ${renderJobPayload(job)}
-      <div class="cron-job-footer">
-        <div class="chip-row cron-job-chips">
-          <span class=${`chip ${job.enabled ? "chip-ok" : "chip-danger"}`}>
-            ${job.enabled ? t("cron.jobList.enabled") : t("cron.jobList.disabled")}
-          </span>
-          <span class="chip">${job.sessionTarget}</span>
-          <span class="chip">${job.wakeMode}</span>
-        </div>
-        <div class="row cron-job-actions">
-          <button
-            class="btn"
-            ?disabled=${props.busy}
-            @click=${(event: Event) => {
-              event.stopPropagation();
-              selectAnd(() => props.onEdit(job));
-            }}
-          >
-            ${t("cron.jobList.edit")}
-          </button>
-          <button
-            class="btn"
-            ?disabled=${props.busy}
-            @click=${(event: Event) => {
-              event.stopPropagation();
-              selectAnd(() => props.onClone(job));
-            }}
-          >
-            ${t("cron.jobList.clone")}
-          </button>
-          <button
-            class="btn"
-            ?disabled=${props.busy}
-            @click=${(event: Event) => {
-              event.stopPropagation();
-              selectAnd(() => props.onToggle(job, !job.enabled));
-            }}
-          >
-            ${job.enabled ? t("cron.jobList.disable") : t("cron.jobList.enable")}
-          </button>
-          <button
-            class="btn"
-            ?disabled=${props.busy}
-            @click=${(event: Event) => {
-              event.stopPropagation();
-              selectAnd(() => props.onRun(job, "force"));
-            }}
-          >
-            ${t("cron.jobList.run")}
-          </button>
-          <button
-            class="btn"
-            ?disabled=${props.busy}
-            @click=${(event: Event) => {
-              event.stopPropagation();
-              selectAnd(() => props.onRun(job, "due"));
-            }}
-          >
-            Run if due
-          </button>
-          <button
-            class="btn"
-            ?disabled=${props.busy}
-            @click=${(event: Event) => {
-              event.stopPropagation();
-              props.onLoadRuns(job.id);
-            }}
-          >
-            ${t("cron.jobList.history")}
-          </button>
-          <button
-            class="btn danger"
-            ?disabled=${props.busy}
-            @click=${(event: Event) => {
-              event.stopPropagation();
-              selectAnd(() => props.onRemove(job));
-            }}
-          >
-            ${t("cron.jobList.remove")}
-          </button>
-        </div>
-      </div>
+      </details>
     </div>
   `;
 }
@@ -1857,44 +1955,31 @@ function formatRunNextLabel(nextRunAtMs: number, nowMs = Date.now()) {
 
 function renderJobState(job: CronJob) {
   const rawStatus = resolveCronJobLastRunStatus(job);
-  const statusClass =
-    rawStatus === "ok"
-      ? "cron-job-status-ok"
-      : rawStatus === "error"
-        ? "cron-job-status-error"
-        : rawStatus === "skipped"
-          ? "cron-job-status-skipped"
-          : "cron-job-status-na";
-  const statusLabel =
-    rawStatus === "ok"
-      ? t("cron.runs.runStatusOk")
-      : rawStatus === "error"
-        ? t("cron.runs.runStatusError")
-        : rawStatus === "skipped"
-          ? t("cron.runs.runStatusSkipped")
-          : t("cron.runs.runStatusUnknown");
   const nextRunAtMs = job.state?.nextRunAtMs;
   const lastRunAtMs = job.state?.lastRunAtMs;
-
+  const hasNext = typeof nextRunAtMs === "number" && Number.isFinite(nextRunAtMs);
+  const hasLast = typeof lastRunAtMs === "number" && Number.isFinite(lastRunAtMs);
+  // A run that went fine needs no word; only a failed or skipped one earns a coloured pill.
+  const flagged = rawStatus === "error" || rawStatus === "skipped";
   return html`
-    <div class="cron-job-state">
-      <div class="cron-job-state-row">
-        <span class="cron-job-state-key">${t("cron.jobState.status")}</span>
-        <span class=${`cron-job-status-pill ${statusClass}`}>${statusLabel}</span>
-      </div>
-      <div class="cron-job-state-row">
-        <span class="cron-job-state-key">${t("cron.jobState.next")}</span>
-        <span class="cron-job-state-value" title=${formatMs(nextRunAtMs)}>
-          ${formatStateRelative(nextRunAtMs)}
-        </span>
-      </div>
-      <div class="cron-job-state-row">
-        <span class="cron-job-state-key">${t("cron.jobState.last")}</span>
-        <span class="cron-job-state-value" title=${formatMs(lastRunAtMs)}>
-          ${formatStateRelative(lastRunAtMs)}
-        </span>
-      </div>
-    </div>
+    ${hasNext
+      ? html`<span class="cron-row__when" title=${formatMs(nextRunAtMs)}
+          >${t("cron.jobState.next")} ${formatStateRelative(nextRunAtMs)}</span
+        >`
+      : nothing}
+    ${hasLast
+      ? html`<span class="cron-row__when" title=${formatMs(lastRunAtMs)}
+          >${t("cron.jobState.last")} ${formatStateRelative(lastRunAtMs)}</span
+        >`
+      : nothing}
+    ${flagged
+      ? html`<span
+          class=${`cron-job-status-pill ${rawStatus === "error" ? "cron-job-status-error" : "cron-job-status-skipped"}`}
+          >${rawStatus === "error"
+            ? t("cron.runs.runStatusError")
+            : t("cron.runs.runStatusSkipped")}</span
+        >`
+      : nothing}
   `;
 }
 
@@ -1924,6 +2009,17 @@ function runDeliveryLabel(value: string): string {
     default:
       return t("cron.runs.deliveryUnknown");
   }
+}
+
+/**
+ * A run's output past this many lines or characters opens clamped, with a toggle under it: one
+ * chatty run printed 13,000px inline and pushed every other run off the History view.
+ */
+const RUN_BODY_LONG_LINES = 12;
+const RUN_BODY_LONG_CHARS = 1200;
+
+export function isLongRunBody(body: string): boolean {
+  return body.length > RUN_BODY_LONG_CHARS || body.split("\n").length > RUN_BODY_LONG_LINES;
 }
 
 function renderRun(
@@ -1999,9 +2095,17 @@ function renderRun(
           ${entry.deliveryError ? html`<div class="muted">${entry.deliveryError}</div>` : nothing}
         </div>
       </div>
-      <div class="cron-run-entry__body chat-text">
+      <div class=${`cron-run-entry__body chat-text${isLongRunBody(bodySource) ? " is-long" : ""}`}>
         ${unsafeHTML(toSanitizedMarkdownHtml(bodySource))}
       </div>
+      ${isLongRunBody(bodySource)
+        ? html`<details class="cron-run-entry__expand">
+            <summary>
+              <span class="cron-run-entry__expand-more">${t("cron.runEntry.showAll")}</span>
+              <span class="cron-run-entry__expand-less">${t("cron.runEntry.showLess")}</span>
+            </summary>
+          </details>`
+        : nothing}
     </div>
   `;
 }

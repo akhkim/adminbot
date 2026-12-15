@@ -575,6 +575,7 @@ Website: `/lab-sharing` · Who: member
 
 | Operation ID                                                 | Route                                                        |
 | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| `get-lab-sharing-contacts`                                   | GET `/lab-sharing/contacts`                                  |
 | `get-lab-sharing-discover`                                   | GET `/lab-sharing/discover`                                  |
 | `get-lab-sharing-invites`                                    | GET `/lab-sharing/invites`                                   |
 | `get-lab-sharing-members`                                    | GET `/lab-sharing/members`                                   |

@@ -108,15 +108,18 @@ export function isContributedOpportunity(
 
 export const OPPORTUNITIES: Opportunity[] = [
   // --- Rising Stars ---------------------------------------------------------------------
-  // These workshops rotate host institution each year, so both the URL and the deadline change
-  // annually. Left undated deliberately: an admin fills in each cycle's date and link once the
-  // host announces them. See docs/tools/adminbot-opportunities.md.
+  // These workshops rotate host institution each year, so the URL and the deadline change
+  // annually. Checked against each host's page on 2026-12-14: EECS carries its 2026-27 date, and ML
+  // and Data Science stay "TBA" with their last call linked until the next host announces one.
   {
     id: "rising_stars_eecs",
     name: "Rising Stars in EECS",
     category: "rising_stars",
-    org: "Rotating host (MIT, Berkeley, UT Austin, and others)",
-    deadline_aoe: "",
+    org: "University of Washington (2026-27 host; rotates yearly)",
+    deadline_aoe: "2026-11-03 10:59:00",
+    link: "https://risingstars.cs.washington.edu/",
+    application_window:
+      "2026-27 edition at UW Seattle, Jan 12-13, 2027 · Applications closed Nov 3, 2026",
     eligibility:
       "Women and gender minorities in electrical engineering and computer science who are " +
       "interested in academic careers; typically senior PhD students and postdocs.",
@@ -126,8 +129,11 @@ export const OPPORTUNITIES: Opportunity[] = [
     id: "rising_stars_ml",
     name: "Rising Stars in Machine Learning",
     category: "rising_stars",
-    org: "Rotating host",
+    org: "UMD Center for Machine Learning (2024 host; rotates)",
     deadline_aoe: "",
+    link: "https://ml.umd.edu/rising-stars-call",
+    application_window:
+      "Last held 2024 (applications closed Oct 30, 2024) · No newer call announced",
     eligibility:
       "Women and underrepresented groups in machine learning, at the senior PhD or postdoc " +
       "stage, considering faculty positions.",
@@ -137,8 +143,10 @@ export const OPPORTUNITIES: Opportunity[] = [
     id: "rising_stars_data_science",
     name: "Rising Stars in Data Science",
     category: "rising_stars",
-    org: "Rotating host",
+    org: "UChicago Data Science Institute (2026 host)",
     deadline_aoe: "",
+    link: "https://datascience.uchicago.edu/research/postdoctoral-programs/rising-stars",
+    application_window: "2026 applications closed Aug 3, 2026 · 2027 call not yet announced",
     eligibility:
       "Women and researchers from underrepresented groups working in data science who are " +
       "approaching the academic job market.",

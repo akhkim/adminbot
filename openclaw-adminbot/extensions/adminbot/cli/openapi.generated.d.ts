@@ -1574,6 +1574,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/lab-sharing/contacts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lab-sharing/contacts */
+    get: operations["get-lab-sharing-contacts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/lab-sharing/discover": {
     parameters: {
       query?: never;
@@ -6419,6 +6436,7 @@ export interface components {
         | "lab_status.cleared"
         | "lab_interest.saved"
         | "lab_interest.withdrawn"
+        | "lab_contacts.exported"
         | "location_sharing.enabled"
         | "location_sharing.disabled"
         | "slides.working_groups_planned"
@@ -7587,6 +7605,54 @@ export interface components {
       band: "core" | "related" | "peripheral" | "off_topic";
       segment_id: string;
       label: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportGroups: {
+      channels: components["schemas"]["ContactsExportGroup"][];
+      projects: components["schemas"]["ContactsExportGroup"][];
+      types: components["schemas"]["ContactsExportGroup"][];
+      people: ({
+        id: string;
+        name: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportGroup: {
+      key: string;
+      label: string;
+      count: number;
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportResult: {
+      group: {
+        /** @enum {string} */
+        kind: "member" | "type" | "channel" | "project";
+        key: string;
+        label: string;
+      } & {
+        [key: string]: unknown;
+      };
+      contacts: components["schemas"]["ContactsExportRow"][];
+      unreachable: ({
+        id: string;
+        name: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportRow: {
+      id: string;
+      name: string;
+      calendar?: string;
+      correspondence?: string;
+      account?: string;
     } & {
       [key: string]: unknown;
     };
@@ -18233,6 +18299,45 @@ export interface operations {
       };
     };
   };
+  "get-lab-sharing-contacts": {
+    parameters: {
+      query?: {
+        alumni?: string;
+        channel?: string;
+        member?: string;
+        project?: string;
+        type?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ContactsExportGroups"]
+            | components["schemas"]["ContactsExportResult"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-lab-sharing-discover": {
     parameters: {
       query?: {
@@ -23209,6 +23314,7 @@ export interface operations {
                 | "lab_status.cleared"
                 | "lab_interest.saved"
                 | "lab_interest.withdrawn"
+                | "lab_contacts.exported"
                 | "location_sharing.enabled"
                 | "location_sharing.disabled"
                 | "slides.working_groups_planned"

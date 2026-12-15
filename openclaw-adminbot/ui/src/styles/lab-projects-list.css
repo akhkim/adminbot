@@ -1,0 +1,170 @@
+/* All Projects (adminbot-lab-projects): one search box, the active projects as two-line rows, and
+   each settled status (dormant, completed, rejected) in a closed fold below. A row's people, topic
+   and links open under its summary line, so the page stays short however big the lab is. */
+adminbot-lab-projects {
+  display: block;
+  max-width: 1100px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.lab-projects {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.lab-projects p {
+  margin: 0;
+}
+
+.lab-projects__search {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 28rem;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-3);
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--input, var(--border));
+  border-radius: var(--radius-md);
+}
+
+.lab-projects .hint {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.lab-projects .error {
+  color: var(--danger);
+}
+
+/* Rows, not cards: a hairline between projects and no side padding, so each title starts on the
+   same edge as the search box above. */
+.lab-projects__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lab-projects__row {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.lab-projects__row:last-child {
+  border-bottom: 0;
+}
+
+.lab-projects__row .head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.lab-projects__row .title {
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.lab-projects__row .title:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.lab-projects__row .alias,
+.lab-projects__row .meta,
+.lab-projects__row .members,
+.lab-projects__more > summary {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+/* The row's second line is its own disclosure: who, which step, when; the chevron opens the rest. */
+.lab-projects__more > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.lab-projects__more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.lab-projects__more > summary .summary-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lab-projects__more > summary::after {
+  content: "";
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+  transition: transform 0.15s ease;
+}
+
+.lab-projects__more[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+.lab-projects__more > summary:hover {
+  color: var(--text);
+}
+
+.lab-projects__detail {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.lab-projects__detail .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--control-ui-text-sm);
+}
+
+.lab-projects__detail .links a {
+  color: var(--accent);
+}
+
+.lab-projects__detail .slot.empty,
+.lab-projects__detail .slack {
+  color: var(--muted);
+}
+
+.lab-projects__fold {
+  border-top: 1px solid var(--border);
+}
+
+.lab-projects__show-more {
+  justify-self: start;
+  margin-top: var(--space-2);
+}
+
+.lab-projects :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}

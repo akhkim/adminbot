@@ -1,10 +1,10 @@
 // Control UI tests cover cron behavior.
 import { render } from "lit";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CRON_FORM } from "../app-defaults.ts";
 import type { CronJob } from "../types.ts";
 import { createDefaultDraft, renderCronQuickCreate } from "./cron-quick-create.ts";
-import { renderCron, type CronProps } from "./cron.ts";
+import { renderCron, resetCronViewState, type CronProps } from "./cron.ts";
 
 function createJob(id: string): CronJob {
   return {
@@ -114,6 +114,18 @@ function getElement<T extends Element>(
   return element;
 }
 
+/** Open one view of the page the way a visitor does: by its address. */
+function openView(view: "jobs" | "run-now" | "history") {
+  resetCronViewState();
+  history.replaceState(null, "", `/cron#${view}`);
+}
+
+beforeEach(() => openView("jobs"));
+afterEach(() => {
+  resetCronViewState();
+  history.replaceState(null, "", "/cron");
+});
+
 describe("cron view job grouping", () => {
   it("splits scheduled jobs from run-on-command ones when both are present", () => {
     const container = document.createElement("div");
@@ -123,7 +135,7 @@ describe("cron view job grouping", () => {
       node.textContent?.trim(),
     );
     expect(headings).toEqual(["Scheduled", "Run on command"]);
-    expect(container.querySelector(".cron-job-group__hint")?.textContent).toContain("Press Run");
+    expect(container.querySelector(".cron-job-group__hint")).toBeNull();
   });
 
   it("stays a flat list when every job is on the same footing", () => {
@@ -139,6 +151,7 @@ describe("cron view", () => {
     const onRunsFiltersChange = vi.fn();
     const onJobsFiltersChange = vi.fn();
     const onJobsFiltersReset = vi.fn();
+    openView("history");
     render(
       renderCron(
         createProps({
@@ -211,6 +224,12 @@ describe("cron view", () => {
       (node) => node.textContent?.trim(),
     );
     expect(runMeta.at(-1)).toBe("Due 13m ago");
+    // The job filters belong to the Jobs view, not to History.
+    expect(container.querySelector('[data-test-id="cron-jobs-schedule-filter"]')).toBeNull();
+
+    openView("jobs");
+    render(renderCron(createProps({ onJobsFiltersChange })), container);
+    expect(container.querySelector(".cron-run-entry")).toBeNull();
 
     const scheduleSelect = getElement(
       container,
@@ -303,6 +322,32 @@ describe("cron view", () => {
     expect(onLoadRuns).toHaveBeenCalledTimes(2);
     expect(onLoadRuns).toHaveBeenNthCalledWith(1, "job-1");
     expect(onLoadRuns).toHaveBeenNthCalledWith(2, "job-1");
+    // History opens the History view, at its address.
+    expect(window.location.hash).toBe("#history");
+
+    render(
+      renderCron(
+        createProps({
+          basePath: "/ui",
+          jobs: [job],
+          runsJobId: "job-1",
+          runsScope: "job",
+          runs: [
+            { ts: 1, jobId: "job-1", status: "ok", summary: "older run" },
+            {
+              ts: 2,
+              jobId: "job-1",
+              status: "ok",
+              summary: "newer run",
+              sessionKey: "agent:main:cron:job-1:run:abc",
+            },
+          ],
+          onLoadRuns,
+        }),
+      ),
+      container,
+    );
+    expect(container.querySelector(".cron-job")).toBeNull();
 
     const link = container.querySelector("a.session-link");
     expect(link?.getAttribute("href")).toBe(
@@ -493,23 +538,19 @@ describe("cron view", () => {
       delivery: { mode: "announce" as const, channel: "telegram", to: "123" },
     };
 
-    render(
-      renderCron(
-        createProps({
-          jobs: [job],
-          runs: [
-            {
-              ts: 2,
-              jobId: "job-md",
-              status: "ok",
-              summary: "Done with **markdown**\n\n| A | B |\n| - | - |\n| 1 | 2 |",
-            },
-          ],
-          onLoadRuns,
-        }),
-      ),
-      container,
-    );
+    const props = createProps({
+      jobs: [job],
+      runs: [
+        {
+          ts: 2,
+          jobId: "job-md",
+          status: "ok",
+          summary: "Done with **markdown**\n\n| A | B |\n| - | - |\n| 1 | 2 |",
+        },
+      ],
+      onLoadRuns,
+    });
+    render(renderCron(props), container);
 
     const prompt = getElement(container, ".cron-job-detail-value.chat-text", HTMLElement);
     expect(prompt.querySelector("strong")?.textContent).toBe("Ship");
@@ -524,6 +565,8 @@ describe("cron view", () => {
     row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(onLoadRuns).toHaveBeenCalledWith("job-md");
 
+    openView("history");
+    render(renderCron(props), container);
     const runBody = container.querySelector(".cron-run-entry__body.chat-text");
     expect(runBody?.querySelector("strong")?.textContent).toBe("markdown");
     expect(runBody?.querySelectorAll("table")).toHaveLength(1);
@@ -531,6 +574,7 @@ describe("cron view", () => {
 
   it("shows run errors in one place when no summary exists", () => {
     const container = document.createElement("div");
+    openView("history");
     render(
       renderCron(
         createProps({
@@ -553,8 +597,34 @@ describe("cron view", () => {
     expect(container.querySelector(".cron-run-entry__body strong")?.textContent).toBe("markdown");
   });
 
+  it("clamps a long run's output behind a toggle and leaves a short one whole", () => {
+    const container = document.createElement("div");
+    openView("history");
+    const long = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n");
+    render(
+      renderCron(
+        createProps({
+          runs: [
+            { ts: 2, jobId: "job-long", status: "ok", summary: long },
+            { ts: 1, jobId: "job-short", status: "ok", summary: "Done." },
+          ],
+        }),
+      ),
+      container,
+    );
+    const entries = container.querySelectorAll(".cron-run-entry");
+    expect(entries).toHaveLength(2);
+    expect(entries[0].querySelector(".cron-run-entry__body.is-long")).not.toBeNull();
+    const toggle = entries[0].querySelector<HTMLDetailsElement>(".cron-run-entry__expand");
+    expect(toggle?.open).toBe(false);
+    // The whole output is still in the page; only its height is clamped until the toggle opens.
+    expect(entries[0].textContent).toContain("line 39");
+    expect(entries[1].querySelector(".is-long, .cron-run-entry__expand")).toBeNull();
+  });
+
   it("treats empty run summaries as absent when an error exists", () => {
     const container = document.createElement("div");
+    openView("history");
     render(
       renderCron(
         createProps({
@@ -630,11 +700,7 @@ describe("cron view", () => {
       container,
     );
 
-    expect(
-      Array.from(container.querySelectorAll(".cron-summary-label")).map((label) =>
-        label.textContent?.trim(),
-      ),
-    ).toEqual(["Enabled", "Jobs", "Next wake"]);
+    expect(container.querySelector(".cron-summary-label")).toBeNull();
     expect(
       Array.from(container.querySelectorAll(".cron-form-section__title")).map((label) =>
         label.textContent?.trim(),
@@ -966,5 +1032,110 @@ describe("cron view", () => {
       "vllm/RedHatAI/Qwen3-Next-80B",
     );
     expect(select?.value).toBe("vllm/RedHatAI/Qwen3-Next-80B");
+  });
+});
+
+describe("cron page views", () => {
+  const tools = [
+    {
+      id: "venue-index",
+      name: "Rebuild paper index",
+      description:
+        "Rebuild the conference paper index from scratch. It already refreshes itself weekly.",
+      status: "idle" as const,
+    },
+    {
+      id: "cv-digest",
+      name: "CV digest",
+      description: "Read every CV now",
+      status: "idle" as const,
+    },
+  ];
+
+  function tabLabels(container: Element): string[] {
+    return [...container.querySelectorAll("nav.page-views a[data-view]")].map(
+      (tab) => tab.textContent?.trim() ?? "",
+    );
+  }
+
+  it("opens on Jobs and offers Run now only when there are tools", () => {
+    const container = document.createElement("div");
+    resetCronViewState();
+    history.replaceState(null, "", "/cron");
+    render(renderCron(createProps({ jobs: [createJob("job-1")], jobsTotal: 1 })), container);
+    expect(tabLabels(container)).toEqual(["Jobs", "History"]);
+    expect(container.querySelector('a[data-view="jobs"]')?.getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(container.querySelector(".cron-job .list-title")?.textContent?.trim()).toBe(
+      "Daily ping",
+    );
+
+    render(
+      renderCron(
+        createProps({ jobs: [createJob("job-1")], commandJobs: tools, onRunCommandJob: vi.fn() }),
+      ),
+      container,
+    );
+    expect(tabLabels(container)).toEqual(["Jobs", "Run now", "History"]);
+    // Tools wait in their own view.
+    expect(container.querySelector('[data-test-id="cron-command-job-venue-index"]')).toBeNull();
+  });
+
+  it("lists tools in Run now with one line each and the rest folded", () => {
+    const container = document.createElement("div");
+    const onRunCommandJob = vi.fn();
+    openView("run-now");
+    render(
+      renderCron(createProps({ jobs: [createJob("job-1")], commandJobs: tools, onRunCommandJob })),
+      container,
+    );
+    expect(container.querySelector(".cron-job")).toBeNull();
+    const tool = getElement(
+      container,
+      '[data-test-id="cron-command-job-venue-index"]',
+      HTMLElement,
+    );
+    expect(tool.querySelector(".cron-command-job__desc")?.textContent?.trim()).toBe(
+      "Rebuild the conference paper index from scratch.",
+    );
+    const more = getElement(tool, "details.adminbot-fold", HTMLDetailsElement);
+    expect(more.open).toBe(false);
+    expect(more.textContent).toContain("It already refreshes itself weekly.");
+    // A one-clause description has nothing to fold.
+    const short = getElement(container, '[data-test-id="cron-command-job-cv-digest"]', HTMLElement);
+    expect(short.querySelector("details")).toBeNull();
+
+    getButtonByText(tool, "Run").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onRunCommandJob).toHaveBeenCalledWith("venue-index");
+  });
+
+  it("shows each job as one line with its technical details folded", () => {
+    const container = document.createElement("div");
+    const onRun = vi.fn();
+    const job: CronJob = {
+      ...createJob("job-1"),
+      schedule: { kind: "cron", expr: "30 7 * * 1-5", tz: "America/Toronto" },
+      state: { lastStatus: "error", lastRunAtMs: Date.now() - 60_000 },
+    };
+    render(renderCron(createProps({ jobs: [job], jobsTotal: 1, onRun })), container);
+
+    const row = getElement(container, ".cron-job", HTMLElement);
+    expect(row.querySelector(".list-sub")?.textContent).toContain(
+      "Weekdays at 07:30 (America/Toronto)",
+    );
+    expect(row.querySelector(".cron-job-status-error")).toBeInstanceOf(HTMLElement);
+
+    const details = getElement(row, "details.cron-row__details", HTMLDetailsElement);
+    expect(details.open).toBe(false);
+    expect(details.querySelector(".cron-job-detail")).toBeInstanceOf(HTMLElement);
+    expect(details.textContent).toContain("30 7 * * 1-5");
+    // Run stays on the line; the rarer actions wait in Details.
+    const visibleButtons = [...row.querySelectorAll("button")].filter(
+      (button) => !details.contains(button),
+    );
+    expect(visibleButtons.map((button) => button.textContent?.trim())).toEqual(["Run"]);
+    visibleButtons[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(onRun).toHaveBeenCalledWith(job, "force");
   });
 });

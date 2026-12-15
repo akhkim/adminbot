@@ -1,0 +1,136 @@
+/*
+ * Tasks & Tools (/cron): one view at a time (Jobs, Run now, History), each job and tool one row.
+ * Rows sit on hairlines, never in boxes; the technical parts of a row wait in a closed fold.
+ * Selectors carry an extra class so they win over the older .cron-job / .cron-command-job rules.
+ */
+
+/* Jobs view: one quiet line of counts, then Refresh and New job. */
+.cron-jobs__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.cron-jobs__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: 13px;
+  min-width: 0;
+}
+
+.cron-jobs__error {
+  color: var(--danger);
+}
+
+.cron-jobs__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A job row: name and when on the left, Run on the right, Details folded underneath. */
+.cron-job.cron-row.list-item {
+  display: block;
+  padding: var(--space-3) 0;
+  overflow: visible;
+  max-width: 100%;
+}
+
+.cron-row__line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.cron-row__main {
+  min-width: 0;
+}
+
+.cron-row__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.cron-row__actions {
+  flex: 0 0 auto;
+}
+
+.cron-row.list-item-selected {
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--accent);
+  padding-left: var(--space-3);
+}
+
+.cron-row__details {
+  margin-top: var(--space-1);
+}
+
+.cron-row__detail-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-2) 0 var(--space-1);
+}
+
+.cron-row .cron-job-detail {
+  padding: 0;
+  margin: 0;
+}
+
+.cron-row .cron-job-detail-label {
+  background: transparent;
+  padding: 0;
+}
+
+.cron-row .cron-job-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Run now view: tools on hairlines, not in boxes. */
+.cron-command-jobs {
+  margin-top: 0;
+  gap: 0;
+}
+
+.cron-command-jobs .cron-command-job {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  padding: var(--space-3) 0;
+  align-items: flex-start;
+}
+
+.cron-command-job__more {
+  margin-top: var(--space-1);
+}
+
+.cron-command-job__rest {
+  margin: var(--space-1) 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 560px;
+}
+
+/* History view: the tab already names it, so the panel sits flush. */
+.cron-runs.card {
+  padding-top: 0;
+}
+
+@media (max-width: 640px) {
+  /* Keep Run beside the name on a phone, as on a desk. */
+  .cron-command-jobs .cron-command-job {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}

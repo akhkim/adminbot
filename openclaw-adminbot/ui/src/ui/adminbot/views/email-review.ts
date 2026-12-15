@@ -182,40 +182,19 @@ function renderReview(props: EmailReviewProps, review: AdminBotEmailReviewItem) 
 export function renderAdminBotEmailReview(props: EmailReviewProps) {
   return html`
     <section class="email-review-queue" data-testid="email-review-queue">
-      <div class="email-review-queue__heading">
-        <div>
-          <h3>Emails needing review</h3>
-          <p>
-            AdminBot held these messages instead of guessing. Attach valid venue evidence to stop
-            that paper's reminder, or dismiss mail that changes nothing.
-          </p>
-        </div>
-        ${props.reviews.length
-          ? html`<span class="email-review-queue__count"
-              >${props.page?.total ?? props.reviews.length}</span
-            >`
-          : nothing}
-      </div>
       ${props.reviews.length
         ? html`<div class="email-review-list">
               ${props.reviews.map((review) => renderReview(props, review))}
             </div>
             ${renderQueueMore(props.page, props.reviews.length, props.onMore)}`
-        : html`<div class="adminbot-empty">
-            <div>
-              <strong>No emails need review</strong>
-              <span>Messages AdminBot cannot safely match will appear here.</span>
-            </div>
-          </div>`}
-      <p class="email-review-queue__gmail-note">
-        Resolving a card changes AdminBot's evidence ledger, not the original Gmail message or its
-        labels.
-      </p>
+        : html`<p class="muted" data-testid="email-review-empty">No held emails.</p>`}
+      <!-- The tab bar above names this queue and carries its total, so the panel opens straight
+           onto the held messages. -->
       ${props.recentResolutions.length
         ? html`
             <details class="email-review-history" data-testid="email-review-history">
               <summary>Recently reviewed (${props.recentResolutions.length})</summary>
-              <p>The 20 most recent decisions are kept here for verification.</p>
+              <p class="muted">The last 20 decisions. Gmail itself is never changed.</p>
               <div class="email-review-history__list">
                 ${props.recentResolutions.map(renderRecentResolution)}
               </div>
