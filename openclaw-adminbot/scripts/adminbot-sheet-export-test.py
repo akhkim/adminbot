@@ -291,6 +291,16 @@ assert folder_links[0]['rows'][0]['values'][0]['textFormatRuns'][0]['format']['l
 assert direct['data'][0]['values'][0] == people_headers  # the batch keeps field names
 assert refresh.whatsapp_link('+1 (416) 555-0100') == 'https://wa.me/14165550100'
 assert refresh.whatsapp_link('ask me') is None and refresh.whatsapp_link('4165550100') is None
+# No number, or one nobody can dial, reads as a plain state in the sheet, never as a broken number.
+assert exporter.whatsapp_cell(None) == exporter.whatsapp_cell('  ') == 'Not entered in AdminBot'
+assert exporter.whatsapp_cell('+1 11111') == exporter.whatsapp_cell('-7687') == 'Invalid number'
+assert exporter.whatsapp_cell('650 555 0100') == 'Invalid number'
+assert exporter.whatsapp_cell('"+41 790000000"') == '+41 790000000'
+assert exporter.whatsapp_cell('0049 151 0000000') == '+49 151 0000000'
+assert exporter.whatsapp_cell('+91 +91 9000000000') == '+91 9000000000'
+assert exporter.people_cell({'whatsapp': ''}, 'whatsapp') == 'Not entered in AdminBot'
+assert exporter.people_cell({'name': 'Synthetic Person'}, 'name') == 'Synthetic Person'
+assert refresh.whatsapp_link('Invalid number') is None and refresh.whatsapp_link('Not entered in AdminBot') is None
 assert refresh.people_link('email', 'a@b.org.') is None and refresh.people_link('personal_website', 'https://x.org/a b') is None
 assert refresh.people_link('personal_website', 'https://x.org/p?q=1') == 'https://x.org/p?q=1'
 assert refresh.people_link('email', 'a@b.org') == 'mailto:a@b.org'

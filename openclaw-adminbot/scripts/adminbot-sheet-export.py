@@ -406,6 +406,37 @@ def cell(value):
     return str(value)
 
 
+# The WhatsApp column says plainly when there is no number to dial, instead of leaving it blank or
+# showing a broken one. The rules match extensions/adminbot/src/contracts/phone-number.ts.
+WHATSAPP_MISSING = 'Not entered in AdminBot'
+WHATSAPP_INVALID = 'Invalid number'
+MIN_PHONE_DIGITS = 7
+
+
+def normalized_phone(raw):
+    value = re.sub(r'[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', '', str(raw))
+    value = re.sub(r'[\u2010-\u2015\u2212]', '-', value)
+    value = re.sub(r'["\'\u2018\u2019\u201c\u201d]', '', value)
+    value = re.sub(r'\s+', ' ', value).strip()
+    value = re.sub(r'^\(\s*(?:\+|00)(\d{1,4})\s*\)\s*', r'+\1 ', value)
+    value = re.sub(r'^00[\s.-]*(?=\d)', '+', value)
+    value = re.sub(r'^\+(\d{1,4})[\s.-]*\(?\s*(?:\+|00)[\s.-]*\1\s*\)?[\s.-]*', r'+\1 ', value)
+    return re.sub(r'[\s.-]+$', '', value).strip()
+
+
+def whatsapp_cell(value):
+    number = normalized_phone(value) if isinstance(value, str) else ''
+    if not number:
+        return WHATSAPP_MISSING
+    if len(re.sub(r'\D', '', number)) < MIN_PHONE_DIGITS or not number.startswith('+'):
+        return WHATSAPP_INVALID
+    return number
+
+
+def people_cell(record, field):
+    return whatsapp_cell(record.get(field)) if field == 'whatsapp' else cell(record.get(field))
+
+
 def safe_link(value):
     """https only; no embedded credentials or token-bearing query parameters."""
     if not isinstance(value, str) or not value.strip():
@@ -1601,7 +1632,7 @@ def full_people_values(connection, members, papers, timestamp):
         for member_id, record in records.items():
             record['active_sessions'] = counts.get(member_id, 0)
     columns = ordered_people_columns(PEOPLE_COLUMNS)
-    return [columns, *[[cell(record.get(field)) for field in columns] for record in sorted(records.values(), key=people_sort_key)]]
+    return [columns, *[[people_cell(record, field) for field in columns] for record in sorted(records.values(), key=people_sort_key)]]
 
 
 def order_people_values(values):
@@ -1677,7 +1708,7 @@ def snapshot(connection, timestamp, people_values=None, full_people=False, link_
                                                              'Authors', 'Review link', PAPER_ID)})
                     rows.append(row)
                 else:
-                    rows.append([cell(record.get(field)) for field in fields])
+                    rows.append([people_cell(record, field) for field in fields])
             if tab == 'PaperList':
                 rows.sort(key=lambda row: row.pop('_sort'))
                 for row in rows:
