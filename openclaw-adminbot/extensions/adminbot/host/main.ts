@@ -32,7 +32,6 @@ import {
   readGogDrivePermissions,
   readGogSheetRows,
 } from "../src/connectors/gog.js";
-import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
 import { createAdminBotMessageExecutor } from "../src/connectors/message.js";
@@ -45,6 +44,7 @@ import {
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
 import { createSlackConversationReader } from "../src/connectors/slack-conversations.js";
+import { createPublicChannelInactivityReader } from "../src/connectors/slack-public-channels.js";
 import {
   createSlackUserDirectoryReader,
   slackPlaceholderUserIds,
@@ -53,6 +53,7 @@ import { createAdminBotSocialExecutor } from "../src/connectors/social.js";
 import { adminBotSlackActivityWindowDays } from "../src/contracts/actions.js";
 import { createAdminBotCvScanDeps } from "../src/cv-scan.js";
 import type { AdminBotActionExecutor } from "../src/kernel/service.js";
+import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
 import { createAdminBotReimbursementWorkflow } from "../src/workflows/reimbursements/workflow.js";
 
 const execFileAsync = promisify(execFile);
@@ -982,6 +983,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     readCalendarAccess: createGogCalendarAccessReader(),
     readCheckinCalendar: createGogCheckinCalendarReader(),
     readActiveChannels: createActiveChannelReader(),
+    readPublicChannels: createPublicChannelInactivityReader(),
     readSlackDirectory: createSlackUserDirectoryReader(),
     readMailThreads: createGogMailThreadReader(),
     readSlackConversation: createSlackConversationReader({

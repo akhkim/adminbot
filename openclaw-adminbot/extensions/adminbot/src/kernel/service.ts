@@ -443,6 +443,11 @@ import {
   type OnboardingFollowUpStep,
 } from "../workflows/members/onboarding-followup.js";
 import {
+  PUBLIC_CHANNEL_INACTIVITY_DEFAULT_DAYS,
+  PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS,
+  PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS,
+} from "../workflows/members/public-channel-inactivity.js";
+import {
   classifyMemberThemes,
   isThemeMeetingEligible,
   memberThemeIds,
@@ -698,6 +703,10 @@ import {
   sweepProfessorDigest,
   type ProfessorDigestSweepResult,
 } from "./service.professor-digest.js";
+import {
+  runPublicChannelInactivitySweep,
+  type PublicChannelInactivityReader,
+} from "./service.public-channel-inactivity.js";
 import { RecLetterEligibilityService } from "./service.rec-letter-eligibility.js";
 import {
   applyAdminLetterConfirmation,
@@ -4365,6 +4374,15 @@ export class AdminBotService {
       : undefined;
     // Refused rather than stored: an id that matches nobody would look like an exemption while
     // exempting nobody, and the member it was meant for would be warned.
+    const inactivityExemptChannels = settings.public_channel_inactivity_exempt_channels
+      ? [
+          ...new Set(
+            settings.public_channel_inactivity_exempt_channels
+              .map((name) => name.trim().replace(/^#/u, ""))
+              .filter(Boolean),
+          ),
+        ]
+      : undefined;
     const unknownExempt = activenessExemptIds?.filter((id) => !this.store.getLabMember(id));
     if (unknownExempt?.length) {
       return serviceError(400, `activeness exemption names unknown member: ${unknownExempt[0]}`);
@@ -4488,10 +4506,22 @@ export class AdminBotService {
         : {}),
       // Replaced wholesale, like the venue list: taking somebody off has to be expressible.
       ...(activenessExemptIds ? { activeness_exempt_member_ids: activenessExemptIds } : {}),
+      ...(typeof settings.public_channel_inactivity_enabled === "boolean"
+        ? { public_channel_inactivity_enabled: settings.public_channel_inactivity_enabled }
+        : {}),
+      ...(settings.public_channel_inactivity_days !== undefined
+        ? { public_channel_inactivity_days: settings.public_channel_inactivity_days }
+        : {}),
+      ...(inactivityExemptChannels
+        ? { public_channel_inactivity_exempt_channels: inactivityExemptChannels }
+        : {}),
       updated_at: new Date().toISOString(),
     };
     if (activenessExemptIds?.length === 0) {
       delete next.activeness_exempt_member_ids;
+    }
+    if (inactivityExemptChannels?.length === 0) {
+      delete next.public_channel_inactivity_exempt_channels;
     }
     if (settings.engagement_policy && Object.keys(settings.engagement_policy).length === 0) {
       delete next.engagement_policy;
@@ -4522,6 +4552,11 @@ export class AdminBotService {
         engagement_policy_groups: Object.keys(next.engagement_policy ?? {}),
         activeness_enabled: next.activeness_enabled === true,
         activeness_exempt_member_ids: next.activeness_exempt_member_ids ?? [],
+        public_channel_inactivity_enabled: next.public_channel_inactivity_enabled === true,
+        public_channel_inactivity_days:
+          next.public_channel_inactivity_days ?? PUBLIC_CHANNEL_INACTIVITY_DEFAULT_DAYS,
+        public_channel_inactivity_exempt_channels:
+          next.public_channel_inactivity_exempt_channels ?? [],
         ...(next.applicant_last_reviewed_at
           ? { applicant_last_reviewed_at: next.applicant_last_reviewed_at }
           : {}),
@@ -4849,6 +4884,31 @@ export class AdminBotService {
       });
     }
     return this.activeChannelCleanup;
+  }
+
+  private publicChannelInactivity = new Map<
+    "live" | "preview",
+    ReturnType<typeof runPublicChannelInactivitySweep>
+  >();
+
+  /**
+   * The daily public-channel inactivity sweep (workflows/members/public-channel-inactivity.ts).
+   * Overlapping runs of the same mode share one pass, so two live runs cannot both remove and
+   * notify the same person; a preview never borrows a live run's answer, or the reverse.
+   */
+  runPublicChannelInactivity(
+    read: PublicChannelInactivityReader,
+    options: { live?: boolean; preview?: boolean; piApproverIds?: readonly string[] },
+  ) {
+    const mode = options.live === true ? "live" : "preview";
+    let run = this.publicChannelInactivity.get(mode);
+    if (!run) {
+      run = runPublicChannelInactivitySweep(this, this.store, read, options).finally(() => {
+        this.publicChannelInactivity.delete(mode);
+      });
+      this.publicChannelInactivity.set(mode, run);
+    }
+    return run;
   }
 
   private slackRosterSync: ReturnType<typeof runSlackRosterSync> | undefined;
@@ -21636,6 +21696,28 @@ function validateSettings(settings: AdminBotSettingsInput): string | undefined {
       settings.activeness_exempt_member_ids.some((id) => typeof id !== "string"))
   ) {
     return "activeness exempt member ids must be a list of member ids";
+  }
+  if (
+    settings.public_channel_inactivity_enabled !== undefined &&
+    typeof settings.public_channel_inactivity_enabled !== "boolean"
+  ) {
+    return "public channel inactivity enabled must be true or false";
+  }
+  if (
+    settings.public_channel_inactivity_days !== undefined &&
+    (typeof settings.public_channel_inactivity_days !== "number" ||
+      !Number.isInteger(settings.public_channel_inactivity_days) ||
+      settings.public_channel_inactivity_days < PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS ||
+      settings.public_channel_inactivity_days > PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS)
+  ) {
+    return `public channel inactivity days must be a whole number from ${PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS} to ${PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS}`;
+  }
+  if (
+    settings.public_channel_inactivity_exempt_channels !== undefined &&
+    (!Array.isArray(settings.public_channel_inactivity_exempt_channels) ||
+      settings.public_channel_inactivity_exempt_channels.some((name) => typeof name !== "string"))
+  ) {
+    return "public channel inactivity exempt channels must be a list of channel names";
   }
   const policyProblem = validateEngagementPolicyOverrides(settings.engagement_policy);
   if (policyProblem) {

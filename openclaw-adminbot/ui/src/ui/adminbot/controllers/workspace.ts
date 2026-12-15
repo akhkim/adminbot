@@ -24,6 +24,9 @@ export type AdminBotSettingsSaveInput = {
   venue_sources?: AdminBotVenueSource[];
   activeness_enabled?: boolean;
   activeness_exempt_member_ids?: string[];
+  public_channel_inactivity_enabled?: boolean;
+  public_channel_inactivity_days?: number;
+  public_channel_inactivity_exempt_channels?: string[];
 };
 
 export async function saveAdminBotSettings(

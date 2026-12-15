@@ -50,6 +50,22 @@ async function startLab({ readers = true }: { readers?: boolean } = {}): Promise
             { channel: "jinesis-active", userIds: [] },
             { channel: "random-active", userIds: [] },
           ],
+          // Synthetic: one public channel nobody has written in. The real Slack API is never called.
+          readPublicChannels: async ({ oldest }) => ({
+            window_start: oldest.toISOString(),
+            accounts: {},
+            channels: [
+              {
+                id: "CSYNTH001",
+                name: "synthetic-quiet",
+                is_general: false,
+                members: ["USYNTH"],
+                history_complete: true,
+                last_posted_at: {},
+                joined_at: {},
+              },
+            ],
+          }),
           // A synthetic one-account workspace; the real Slack API is never called.
           readSlackDirectory: async () => [
             {
@@ -218,5 +234,57 @@ describe("active-channel cleanup authorization", () => {
       });
       expect(response.status).toBe(expected);
     }
+  });
+});
+
+describe("public-channel inactivity route", () => {
+  const run = (baseUrl: string, token: string | undefined, body?: unknown) =>
+    fetch(`${baseUrl}/members/public-channel-inactivity/run`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+
+  it("allows service/admin and denies members/anonymous", async () => {
+    const { baseUrl, tokens } = await startLab();
+    for (const [token, expected] of [
+      [undefined, 401],
+      [tokens.ada, 403],
+      [tokens.zhijing, 200],
+      [SERVICE_TOKEN, 200],
+    ] as const) {
+      expect((await run(baseUrl, token)).status).toBe(expected);
+    }
+  });
+
+  it("is off by default and reads nothing, even when asked to run live", async () => {
+    const { baseUrl } = await startLab();
+    const response = await run(baseUrl, SERVICE_TOKEN, { live: true });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ enabled: false, live: false, would_remove: [] });
+  });
+
+  it("previews on dry_run without filing anything", async () => {
+    const { baseUrl } = await startLab();
+    const response = await run(baseUrl, SERVICE_TOKEN, { dry_run: true, live: true });
+    expect(response.status).toBe(200);
+    const result = (await response.json()) as { live: boolean; needs_review: unknown[] };
+    expect(result.live).toBe(false);
+    // USYNTH is in no roster row and has no account record: reported, never removed.
+    expect(result.needs_review).toEqual([
+      expect.objectContaining({ user_id: "USYNTH", reason: "unknown_account" }),
+    ]);
+  });
+
+  it("fails closed with 503 when the reader is not wired", async () => {
+    const { baseUrl } = await startLab({ readers: false });
+    const response = await run(baseUrl, SERVICE_TOKEN, { dry_run: true });
+    expect(response.status).toBe(503);
+    expect(((await response.json()) as { error: { message: string } }).error.message).toBe(
+      "Slack public-channel reader is unavailable",
+    );
   });
 });

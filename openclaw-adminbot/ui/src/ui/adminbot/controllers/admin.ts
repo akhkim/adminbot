@@ -456,6 +456,12 @@ export type AdminBotSettings = {
   activeness_enabled?: boolean;
   /** Members the activeness sweep never warns or pauses. */
   activeness_exempt_member_ids?: string[];
+  /** Removes members quiet in a public channel; live only when this is true. */
+  public_channel_inactivity_enabled?: boolean;
+  /** Days without a message before removal. Default 35. */
+  public_channel_inactivity_days?: number;
+  /** Public channels the inactivity sweep never touches. */
+  public_channel_inactivity_exempt_channels?: string[];
   updated_at: string;
 };
 

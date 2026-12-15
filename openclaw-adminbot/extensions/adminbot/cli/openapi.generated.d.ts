@@ -3312,6 +3312,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/members/public-channel-inactivity/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/public-channel-inactivity/run */
+    post: operations["post-members-public-channel-inactivity-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/members/roster-sync": {
     parameters: {
       query?: never;
@@ -11826,6 +11843,9 @@ export interface components {
       };
       activeness_enabled?: boolean;
       activeness_exempt_member_ids?: string[];
+      public_channel_inactivity_enabled?: boolean;
+      public_channel_inactivity_days?: number;
+      public_channel_inactivity_exempt_channels?: string[];
       updated_at: string;
     } & {
       [key: string]: unknown;
@@ -11875,6 +11895,9 @@ export interface components {
       };
       activeness_enabled?: boolean;
       activeness_exempt_member_ids?: string[];
+      public_channel_inactivity_enabled?: boolean;
+      public_channel_inactivity_days?: number;
+      public_channel_inactivity_exempt_channels?: string[];
     } & {
       [key: string]: unknown;
     };
@@ -25313,6 +25336,61 @@ export interface operations {
       };
     };
   };
+  "post-members-public-channel-inactivity-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: unknown;
+          live?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-members-roster-sync": {
     parameters: {
       query?: never;
@@ -34132,6 +34210,9 @@ export interface operations {
           };
           activeness_enabled?: boolean;
           activeness_exempt_member_ids?: string[];
+          public_channel_inactivity_enabled?: boolean;
+          public_channel_inactivity_days?: number;
+          public_channel_inactivity_exempt_channels?: string[];
         } & {
           [key: string]: unknown;
         };

@@ -104,9 +104,9 @@ import type {
 } from "./routes/context.js";
 import type { AdminBotMockServiceOptions } from "./routes/context.js";
 import { runCvDailySweep } from "./routes/directory.js";
-import { runLocationSheetSync } from "./routes/location-sheet.js";
 import { recordServerRouteError } from "./routes/error-log.js";
 import { AUTHENTICATED_ROUTES } from "./routes/index.js";
+import { runLocationSheetSync } from "./routes/location-sheet.js";
 import { readGroupMeetingInvite } from "./routes/meetings.js";
 import { memberEnrollmentContext } from "./routes/onboarding.js";
 import { DEFAULT_ALLOWED_ORIGINS, applyCors, parseOrigins, remoteIp } from "./routes/origin.js";
@@ -681,6 +681,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       ? { readCalendarMembership: options.readCalendarMembership }
       : {}),
     ...(options.readActiveChannels ? { readActiveChannels: options.readActiveChannels } : {}),
+    ...(options.readPublicChannels ? { readPublicChannels: options.readPublicChannels } : {}),
     ...(options.readSlackDirectory ? { readSlackDirectory: options.readSlackDirectory } : {}),
     ...(options.readMailThreads ? { readMailThreads: options.readMailThreads } : {}),
     ...(options.readSlackConversation

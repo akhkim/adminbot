@@ -168,6 +168,7 @@ Website: `/members` · Who: member (edits: admin)
 | `post-members-graduations-run`                                       | POST `/members/graduations/run`                                      |
 | `post-members-notes-migrate`                                         | POST `/members/notes/migrate`                                        |
 | `post-members-nudge-list-seed`                                       | POST `/members/nudge-list/seed` (dry-run)                            |
+| `post-members-public-channel-inactivity-run`                         | POST `/members/public-channel-inactivity/run` (dry-run)              |
 | `post-members-thesis-milestones-run`                                 | POST `/members/thesis-milestones/run`                                |
 | `post-members-topic-channels-run`                                    | POST `/members/topic-channels/run`                                   |
 | `post-nudges-escalate-run`                                           | POST `/nudges/escalate/run`                                          |
