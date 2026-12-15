@@ -84,6 +84,15 @@ describe("renameDriveFolder", () => {
 });
 
 describe("oneOnOneFolderReader", () => {
+  it("carries the account it reads as, for the member nudge to name", () => {
+    const missing = async () => ({ status: "missing" }) as const;
+    const never = async () => [];
+    expect(oneOnOneFolderReader(missing, never, "adminbot@example.test").account).toBe(
+      "adminbot@example.test",
+    );
+    expect(oneOnOneFolderReader(missing, never).account).toBeUndefined();
+  });
+
   const permissions = [{ type: "user", role: "writer", emailAddress: "pi@example.test" }];
 
   it("returns the name, whether the bot can rename, and the sharing", async () => {

@@ -310,6 +310,7 @@ async function checkMember(
           memberName: member.name,
           ownerFirstName: head.firstName,
           ownerEmail: head.member.email?.trim() || head.emails[0],
+          ...(input.reader.account ? { adminBotEmail: input.reader.account } : {}),
           url,
           verdict,
           askRename,

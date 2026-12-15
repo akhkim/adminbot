@@ -1252,8 +1252,10 @@ export function createGogDriveProbe(
 
 /** The 1:1 folder check's Drive reads: the folder probe, then its sharing. Read-only both. */
 export function createGogOneOnOneFolderReader(env?: NodeJS.ProcessEnv) {
-  return oneOnOneFolderReader(createGogDriveProbe(env ? { env } : {}), (fileId) =>
-    readGogDrivePermissions(fileId, env ? { env } : {}),
+  return oneOnOneFolderReader(
+    createGogDriveProbe(env ? { env } : {}),
+    (fileId) => readGogDrivePermissions(fileId, env ? { env } : {}),
+    optionalAccount(env),
   );
 }
 

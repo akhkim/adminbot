@@ -11,6 +11,7 @@ import { runOneOnOneFolderCheck } from "./service.one-on-one-folders.js";
 const PI_EMAIL = "pi@example.test";
 const FOLDER = "1FoLdErAbCdEfGhIjKlMnOp";
 const FOLDER_URL = `https://drive.google.com/drive/folders/${FOLDER}`;
+const BOT_EMAIL = "adminbot@example.test";
 
 function unwrap<T>(
   result: { ok: true; payload: T } | { ok: false; error: { message: string } },
@@ -47,6 +48,7 @@ function setup(
     reads.push(id);
     return read;
   };
+  reader.account = BOT_EMAIL;
   const store = new AdminBotMemoryStore();
   const service = new AdminBotService(store, {
     executor: { execute },
@@ -189,7 +191,9 @@ describe("runOneOnOneFolderCheck", () => {
     });
     expect(result.failed[0]?.reason).toContain("rename failed");
     expect(nudges()).toHaveLength(1);
-    expect(String(nudges()[0]?.message)).toContain('Rename the folder to "Pat-AndrewKim".');
+    expect(String(nudges()[0]?.message)).toContain(
+      'click "Rename", and change it to exactly: Pat-AndrewKim',
+    );
   });
 
   it("skips the rename and asks the member when Drive says the bot cannot edit", async () => {
@@ -244,10 +248,12 @@ describe("runOneOnOneFolderCheck", () => {
       { status: "unreadable", reason: "gog failed" } as const,
       { status: "found", name: "Pat-AndrewKim", permissionsError: "403" } as const,
     ]) {
-      const { run, executed } = setup({ read });
+      const { run, executed, nudges } = setup({ read });
       const result = await run("2026-12-07");
       expect(result.rows[0]).toMatchObject({ edit_access_ok: false, nudged: "slack" });
       expect(executed.some((proposal) => proposal.type === "drive.rename_folder")).toBe(false);
+      // The fix is AdminBot's access: asking only for the professor's would not clear the warning.
+      expect(String(nudges()[0]?.message)).toContain(`Type ${BOT_EMAIL}, set the role`);
     }
   });
 

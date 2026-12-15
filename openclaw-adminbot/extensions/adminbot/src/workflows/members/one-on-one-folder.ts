@@ -31,7 +31,10 @@ export type OneOnOneFolderRead =
   | { status: "missing" }
   | { status: "unreadable"; reason: string };
 
-export type OneOnOneFolderReader = (folderId: string) => Promise<OneOnOneFolderRead>;
+export type OneOnOneFolderReader = ((folderId: string) => Promise<OneOnOneFolderRead>) & {
+  /** The Google account the reads run as: the one a member shares the folder with to fix them. */
+  account?: string;
+};
 
 /** Roles that let a person change the folder's contents. Commenter and reader do not. */
 const EDIT_ROLES = new Set(["owner", "organizer", "fileOrganizer", "writer"]);
@@ -48,6 +51,8 @@ export type OneOnOneFolderVerdict = {
   editAccessReason: string;
   /** Whether AdminBot could open the folder at all. */
   readable: boolean;
+  /** AdminBot opened the folder but Drive would not show it who the folder is shared with. */
+  sharingHidden: boolean;
 };
 
 /**
@@ -151,6 +156,7 @@ export function checkOneOnOneFolder(input: {
       editAccessOk: false,
       editAccessReason: reason,
       readable: false,
+      sharingHidden: false,
     };
   }
   const folderId = adminBotDriveFileId(url);
@@ -164,6 +170,7 @@ export function checkOneOnOneFolder(input: {
       editAccessOk: false,
       editAccessReason: reason,
       readable: false,
+      sharingHidden: false,
     };
   }
   const read = input.read;
@@ -183,6 +190,7 @@ export function checkOneOnOneFolder(input: {
       editAccessOk: false,
       editAccessReason: reason,
       readable: false,
+      sharingHidden: false,
     };
   }
   const currentName = read.name.trim();
@@ -221,17 +229,26 @@ export function checkOneOnOneFolder(input: {
     editAccessOk,
     editAccessReason,
     readable: true,
+    sharingHidden: !read.permissions,
   };
 }
 
 /**
- * The words of the nudge. One message names everything left to fix, so a member with a misnamed
- * folder that is also not shared is asked once, not twice.
+ * The words of the nudge: numbered steps a member can follow without knowing Drive. One message
+ * names everything left to fix, so a member with a misnamed folder that is also not shared is asked
+ * once, not twice.
+ *
+ * When AdminBot cannot open the folder or see its sharing, the fix is to share it with AdminBot's
+ * account: asking only for the professor's access would not clear the warning, and the member may
+ * well have given it already. With Editor access AdminBot renames the folder itself, so that
+ * message leaves the rename out.
  */
 export function oneOnOneFolderNudgeText(input: {
   memberName: string;
   ownerFirstName: string;
   ownerEmail?: string;
+  /** The Google account AdminBot reads Drive as. Without it the message cannot ask for access. */
+  adminBotEmail?: string;
   url: string;
   verdict: OneOnOneFolderVerdict;
   /** The name still needs fixing by the member: wrong and AdminBot could not rename it. */
@@ -239,31 +256,66 @@ export function oneOnOneFolderNudgeText(input: {
 }): { subject: string; message: string } {
   const { verdict, ownerFirstName: owner } = input;
   const first = input.memberName.trim().split(/\s+/u)[0] || "there";
-  const who = input.ownerEmail ? `${owner} (${input.ownerEmail})` : owner;
-  const steps: string[] = [];
+  const ownerAddress = input.ownerEmail ?? owner;
+  const subject = `Your 1:1 folder with ${owner}`;
   if (!verdict.folderId) {
+    return {
+      subject,
+      message: [
+        `Hi ${first},`,
+        "",
+        `The 1:1 folder link on your AdminBot profile does not open a Google Drive folder. To fix it:`,
+        `1. Open your 1:1 folder with ${owner} in Google Drive.`,
+        "2. Copy the link from your browser's address bar.",
+        `3. Paste it into the "1:1 folder" field on your AdminBot profile and save.`,
+      ].join("\n"),
+    };
+  }
+  const needsAdminBot =
+    Boolean(input.adminBotEmail) && (!verdict.readable || verdict.sharingHidden);
+  // Without AdminBot's address there is nothing better to ask than the old steps, so ask those.
+  const unknownAccess = !verdict.readable || verdict.sharingHidden;
+  const addOwner = !verdict.editAccessOk && !needsAdminBot;
+  const rename = !needsAdminBot && (input.askRename || (!verdict.readable && !input.adminBotEmail));
+  const add = [needsAdminBot ? input.adminBotEmail : undefined, addOwner ? ownerAddress : undefined]
+    .filter(Boolean)
+    .join(" and ");
+  const steps: string[] = [`Open the folder: ${input.url}`];
+  if (add) {
     steps.push(
-      `The link on your profile does not open a Google Drive folder. Please put your 1:1 folder's Drive link in your profile.`,
+      `Click the folder's name at the top of the page, then click "Share".`,
+      `Type ${add}, set the role next to ${add.includes(" and ") ? "them" : "it"} to "Editor", and click "Share" (or "Send").`,
+    );
+    if (needsAdminBot) {
+      steps.push(
+        `In the same window, check that ${ownerAddress} is listed as "Editor". If not, add it the same way.`,
+      );
+    }
+  }
+  if (rename) {
+    steps.push(
+      `Click the folder's name at the top of the page, click "Rename", and change it to exactly: ${verdict.expectedName}`,
     );
   }
-  if (input.askRename || !verdict.readable) {
-    steps.push(`Rename the folder to "${verdict.expectedName}".`);
-  }
-  if (!verdict.editAccessOk) {
-    steps.push(`Share the folder with ${who} and give ${owner} "Editor" access.`);
-  }
-  const intro = verdict.readable
-    ? `Your 1:1 folder with ${owner} needs a quick fix:`
-    : `AdminBot could not open your 1:1 folder with ${owner}. Please check it:`;
+  const intro = needsAdminBot
+    ? `AdminBot cannot ${verdict.readable ? "see who can open" : "open"} your 1:1 folder with ${owner}, so it cannot check it for you. It takes about a minute to fix:`
+    : unknownAccess
+      ? `AdminBot could not open your 1:1 folder with ${owner}. Please check it:`
+      : `Your 1:1 folder with ${owner} needs a quick fix. It takes about a minute:`;
+  const after = needsAdminBot
+    ? [
+        "",
+        `AdminBot uses this access only to check the folder's name and sharing, and to rename it to ${verdict.expectedName} if needed.`,
+      ]
+    : [];
   return {
-    subject: `Your 1:1 folder with ${owner}`,
+    subject,
     message: [
       `Hi ${first},`,
       "",
       intro,
-      ...steps.map((step) => `- ${step}`),
-      "",
-      `Folder: ${input.url}`,
+      ...steps.map((step, index) => `${index + 1}. ${step}`),
+      ...after,
     ].join("\n"),
   };
 }
