@@ -3312,6 +3312,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/members/one-on-one-folders/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/one-on-one-folders/check */
+    post: operations["post-members-one-on-one-folders-check"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/members/profile-overview": {
     parameters: {
       query?: never;
@@ -3323,6 +3340,23 @@ export interface paths {
     get: operations["get-members-profile-overview"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/members/public-channel-inactivity/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/public-channel-inactivity/run */
+    post: operations["post-members-public-channel-inactivity-run"];
     delete?: never;
     options?: never;
     head?: never;
@@ -6378,7 +6412,8 @@ export interface components {
         | "sheet.update_cells"
         | "sheet.append_rows"
         | "sheet.delete_rows"
-        | "slides.sync_working_groups";
+        | "slides.sync_working_groups"
+        | "drive.rename_folder";
       /** @enum {string} */
       risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
       summary: string;
@@ -6530,6 +6565,7 @@ export interface components {
         | "members.activeness_paused"
         | "members.activeness_restored"
         | "members.activeness_review_requested"
+        | "members.one_on_one_folder_checked"
         | "settings.updated"
         | "feedback.recorded"
         | "auth.login_succeeded"
@@ -11337,7 +11373,8 @@ export interface components {
         | "sheet.update_cells"
         | "sheet.append_rows"
         | "sheet.delete_rows"
-        | "slides.sync_working_groups";
+        | "slides.sync_working_groups"
+        | "drive.rename_folder";
       /** @enum {string} */
       risk_tier?: "T0" | "T1" | "T2" | "T3" | "T4";
       summary: string;
@@ -11424,7 +11461,8 @@ export interface components {
         | "sheet.update_cells"
         | "sheet.append_rows"
         | "sheet.delete_rows"
-        | "slides.sync_working_groups";
+        | "slides.sync_working_groups"
+        | "drive.rename_folder";
       /** @enum {string} */
       status: "executed" | "pending" | "approved" | "rejected";
       summary: string;
@@ -11984,7 +12022,11 @@ export interface components {
         [key: string]: unknown;
       };
       activeness_enabled?: boolean;
+      one_on_one_folder_check_enabled?: boolean;
       activeness_exempt_member_ids?: string[];
+      public_channel_inactivity_enabled?: boolean;
+      public_channel_inactivity_days?: number;
+      public_channel_inactivity_exempt_channels?: string[];
       ra_list_intake_enabled?: boolean;
       ra_list_comment_replies_enabled?: boolean;
       ra_list_resolve_comments?: boolean;
@@ -12036,7 +12078,11 @@ export interface components {
         [key: string]: unknown;
       };
       activeness_enabled?: boolean;
+      one_on_one_folder_check_enabled?: boolean;
       activeness_exempt_member_ids?: string[];
+      public_channel_inactivity_enabled?: boolean;
+      public_channel_inactivity_days?: number;
+      public_channel_inactivity_exempt_channels?: string[];
       ra_list_intake_enabled?: boolean;
       ra_list_comment_replies_enabled?: boolean;
       ra_list_resolve_comments?: boolean;
@@ -23454,6 +23500,7 @@ export interface operations {
                 | "members.activeness_paused"
                 | "members.activeness_restored"
                 | "members.activeness_review_requested"
+                | "members.one_on_one_folder_checked"
                 | "settings.updated"
                 | "feedback.recorded"
                 | "auth.login_succeeded"
@@ -25497,6 +25544,46 @@ export interface operations {
       };
     };
   };
+  "post-members-one-on-one-folders-check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_ids?: unknown[];
+          live?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-members-profile-overview": {
     parameters: {
       query?: {
@@ -25570,6 +25657,61 @@ export interface operations {
         content: {
           "application/json": unknown;
         };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-public-channel-inactivity-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: unknown;
+          live?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
       default: {
@@ -26784,7 +26926,8 @@ export interface operations {
                 | "rec_letter_overdue"
                 | "email_review"
                 | "automation_health"
-                | "outreach_ready";
+                | "outreach_ready"
+                | "one_on_one_folder";
               label: string;
               description: string;
               route: string;
@@ -27478,7 +27621,8 @@ export interface operations {
               | "sheet.update_cells"
               | "sheet.append_rows"
               | "sheet.delete_rows"
-              | "slides.sync_working_groups";
+              | "slides.sync_working_groups"
+              | "drive.rename_folder";
             /** @enum {string} */
             risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
             summary: string;
@@ -32772,7 +32916,8 @@ export interface operations {
               | "rec_letter_overdue"
               | "email_review"
               | "automation_health"
-              | "outreach_ready";
+              | "outreach_ready"
+              | "one_on_one_folder";
             dry_run: boolean;
             count: number;
             skipped: {
@@ -33076,7 +33221,8 @@ export interface operations {
             | "sheet.update_cells"
             | "sheet.append_rows"
             | "sheet.delete_rows"
-            | "slides.sync_working_groups";
+            | "slides.sync_working_groups"
+            | "drive.rename_folder";
           /** @enum {string} */
           risk_tier?: "T0" | "T1" | "T2" | "T3" | "T4";
           summary: string;
@@ -34621,7 +34767,11 @@ export interface operations {
             [key: string]: unknown;
           };
           activeness_enabled?: boolean;
+          one_on_one_folder_check_enabled?: boolean;
           activeness_exempt_member_ids?: string[];
+          public_channel_inactivity_enabled?: boolean;
+          public_channel_inactivity_days?: number;
+          public_channel_inactivity_exempt_channels?: string[];
           ra_list_intake_enabled?: boolean;
           ra_list_comment_replies_enabled?: boolean;
           ra_list_resolve_comments?: boolean;

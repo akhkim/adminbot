@@ -1,6 +1,5 @@
 import type { CheckinCalendarReader } from "../../connectors/calendar-checkin.js";
 import type { RaListGoogle } from "../../connectors/gog-drive-comments.js";
-import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
@@ -24,6 +23,7 @@ import { ReferenceScans } from "../../kernel/reference-scans.js";
 import type { ActiveChannelReader } from "../../kernel/service.active-channels.js";
 import { AdminBotService, type AdminBotServiceStore } from "../../kernel/service.js";
 import type { AdminBotActionExecutor, AdminBotServiceOptions } from "../../kernel/service.js";
+import type { PublicChannelInactivityReader } from "../../kernel/service.public-channel-inactivity.js";
 import type { ApiUsageLog } from "../../persistence/api-usage.js";
 import type { createCollaboratorChatRequestStore } from "../../persistence/collaborator-chat-requests.js";
 import type { ErrorLog } from "../../persistence/error-log.js";
@@ -38,6 +38,8 @@ import {
   AdminBotAuthService,
   type AdminBotMemberPrincipal,
 } from "../../workflows/identity/auth.js";
+import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
+import type { OneOnOneFolderReader } from "../../workflows/members/one-on-one-folder.js";
 import type { SlackDirectoryReader } from "../../workflows/members/slack-roster-sync.js";
 import type { CalendarInviteRunner } from "../../workflows/onboarding/calendar-invite.js";
 import type { AdminBotOnboardingSender } from "../../workflows/onboarding/guide-sender.js";
@@ -130,6 +132,7 @@ export type AdminBotRouteContext = {
   // Whether a public check-in address answers without a sign-in; tests pass their own.
   probeCheckinPage?: (url: string) => Promise<boolean>;
   readActiveChannels?: ActiveChannelReader;
+  readPublicChannels?: PublicChannelInactivityReader;
   readSlackDirectory?: SlackDirectoryReader;
   readMailThreads?: MailThreadReader;
   readSlackConversation?: SlackConversationReader;
@@ -383,6 +386,10 @@ export type AdminBotMockServiceOptions = {
    * confirms nothing rather than marking every link as broken.
    */
   driveProbe?: AdminBotDriveProbe;
+  /** The 1:1 folder check's Drive reads (AdminBotServiceOptions.oneOnOneFolderReader). */
+  oneOnOneFolderReader?: OneOnOneFolderReader;
+  /** AdminBotServiceOptions.oneOnOneFolderCheckDelayMs; tests set it. */
+  oneOnOneFolderCheckDelayMs?: number;
   /**
    * The deck whose working-groups slide follows the roster. Unset means the preview and apply
    * routes answer 503 and profile saves schedule nothing.
@@ -482,6 +489,8 @@ export type AdminBotMockServiceOptions = {
   probeCheckinPage?: (url: string) => Promise<boolean>;
   // Complete human membership of the two active channels; unavailable reads fail closed.
   readActiveChannels?: ActiveChannelReader;
+  // Every public channel's members and recent history, for the inactivity sweep; unset answers 503.
+  readPublicChannels?: PublicChannelInactivityReader;
   // The whole Slack workspace (users.list) for the daily roster sync; unset answers 503.
   readSlackDirectory?: SlackDirectoryReader;
   // The mail AdminBot exchanged with a member (read-only gog search); unset answers 503.

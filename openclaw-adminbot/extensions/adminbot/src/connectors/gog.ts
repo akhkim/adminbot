@@ -14,6 +14,7 @@ import {
   calendarAccessReader,
   revokeCalendarAccess,
 } from "./calendar-membership.js";
+import { oneOnOneFolderReader, renameDriveFolder } from "./drive-folder.js";
 import { renderEmailBodyHtml, renderEmailBodyText } from "./email-html.js";
 import { classifyMailSendFailure, isRetryableMailSendFailure } from "./mail-send-failure.js";
 
@@ -456,6 +457,10 @@ export function createGogAdminBotExecutor(
           args[args.indexOf("--add-attendee") + 1] = missing.join(",");
           await run(args);
         }
+        return { handled: true };
+      }
+      if (proposal.type === "drive.rename_folder") {
+        await renameDriveFolder(requirePayload(proposal), capture, run);
         return { handled: true };
       }
       if (proposal.type === "calendar.set_checkin_note") {
@@ -1243,6 +1248,13 @@ export function createGogDriveProbe(
         : { status: "unreadable", reason: firstLine(text) };
     }
   };
+}
+
+/** The 1:1 folder check's Drive reads: the folder probe, then its sharing. Read-only both. */
+export function createGogOneOnOneFolderReader(env?: NodeJS.ProcessEnv) {
+  return oneOnOneFolderReader(createGogDriveProbe(env ? { env } : {}), (fileId) =>
+    readGogDrivePermissions(fileId, env ? { env } : {}),
+  );
 }
 
 function firstLine(text: string): string {

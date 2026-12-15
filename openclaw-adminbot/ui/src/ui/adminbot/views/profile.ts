@@ -441,13 +441,16 @@ function renderFieldHint(field: EditableField) {
  * something the boundary does not do.
  */
 function renderFieldVisibility(field: EditableField) {
-  if (adminBotMemberFieldVisibility(field.key) !== "self") {
+  const visibility = adminBotMemberFieldVisibility(field.key);
+  if (visibility === "lab") {
     return nothing;
   }
   return html`<span
     class="profile__field-visibility"
     data-testid=${`profile-visibility-${field.key}`}
-    >${icons.lock}${t("profile.visibility.self")}</span
+    >${icons.lock}${t(
+      visibility === "self" ? "profile.visibility.self" : "profile.visibility.members",
+    )}</span
   >`;
 }
 

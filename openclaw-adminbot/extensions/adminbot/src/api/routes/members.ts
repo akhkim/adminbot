@@ -11,7 +11,11 @@ import {
   type AdminBotMemberLocationEntry,
   redactConfidentialMemberFields,
 } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
+import {
+  adminBotIsAdminOrAbove,
+  adminBotIsMaintainer,
+  isAdminBotFullMember,
+} from "../../contracts/actions.js";
 import { ADMIN_LIST_PAGE_SIZE, pageOf, readAdminListPage } from "../../contracts/list-page.js";
 import { SELF_MAINTAINER_REMOVAL_REFUSAL } from "../../contracts/maintainers.js";
 import {
@@ -123,6 +127,7 @@ export const membersRoutes: readonly Route[] = [
       isAdmin:
         principal.kind === "member" && adminBotIsAdminOrAbove(principal.member.privilege_level),
       isMemberSession: principal.kind === "member",
+      isFullMember: principal.kind === "member" && isAdminBotFullMember(principal.member),
     };
     const view = url.searchParams.get("view");
     if (view !== null && view !== "summary") {
@@ -235,6 +240,7 @@ export const membersRoutes: readonly Route[] = [
                   principal.kind === "member" &&
                   adminBotIsAdminOrAbove(principal.member.privilege_level),
                 isMemberSession: principal.kind === "member",
+                isFullMember: principal.kind === "member" && isAdminBotFullMember(principal.member),
               }),
             },
           }
@@ -886,6 +892,58 @@ export const membersRoutes: readonly Route[] = [
         live: body.live === true,
       });
       sendJson(res, result.failed.length ? 502 : 200, result);
+    }),
+  ),
+  // A preview unless the body says `live` and the lab has switched the check on: it renames
+  // members' 1:1 folders and messages the members whose folder the head professor cannot edit.
+  post(
+    "/members/one-on-one-folders/check",
+    privilegedOnly(async ({ req, res, principal, ctx }) => {
+      const body = readRecord(await readJsonOrEmpty(req));
+      const memberIds = Array.isArray(body.member_ids)
+        ? body.member_ids.filter((id): id is string => typeof id === "string")
+        : undefined;
+      const result = await ctx.service.checkOneOnOneFolders({
+        actor: principalActor(principal),
+        live: body.live === true,
+        ...(memberIds ? { memberIds } : {}),
+      });
+      if (!result.ok) {
+        sendServiceResult(res, result);
+        return;
+      }
+      // A member whose nudge did not land is reported, not a failed run: one member with no Slack
+      // or email on file must not turn every daily run red. A run that checked nobody is.
+      sendJson(res, result.payload.error ? 502 : 200, result.payload);
+    }),
+  ),
+  post(
+    "/members/public-channel-inactivity/run",
+    // Removes members with no message in a public channel for the configured window, then DMs
+    // each of them once. Live only with `{"live": true}` AND the lab setting on; `{"dry_run":
+    // true}` reports who would go without filing anything, whatever the setting says.
+    privilegedOnly(async ({ req, res, ctx }) => {
+      if (!ctx.readPublicChannels) {
+        sendJson(res, 503, { error: { message: "Slack public-channel reader is unavailable" } });
+        return;
+      }
+      const body = readRecord(await readJsonOrEmpty(req));
+      const preview = body.dry_run === true;
+      try {
+        const result = await ctx.service.runPublicChannelInactivity(ctx.readPublicChannels, {
+          live: !preview && body.live === true,
+          preview,
+          piApproverIds: ctx.piApproverIds,
+        });
+        sendJson(res, result.failed.length ? 502 : 200, result);
+      } catch (error) {
+        sendJson(res, 503, {
+          error: {
+            message:
+              error instanceof Error ? error.message : "Public-channel inactivity sweep failed",
+          },
+        });
+      }
     }),
   ),
   post(

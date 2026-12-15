@@ -442,6 +442,12 @@ import {
   type OnboardingFollowUpPlan,
   type OnboardingFollowUpStep,
 } from "../workflows/members/onboarding-followup.js";
+import type { OneOnOneFolderReader } from "../workflows/members/one-on-one-folder.js";
+import {
+  PUBLIC_CHANNEL_INACTIVITY_DEFAULT_DAYS,
+  PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS,
+  PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS,
+} from "../workflows/members/public-channel-inactivity.js";
 import {
   classifyMemberThemes,
   isThemeMeetingEligible,
@@ -687,6 +693,11 @@ import { checkinNoteWriteError, syncCheckinCalendar } from "./service.meeting-ch
 import { MeetingCheckinService } from "./service.meeting-checkins.js";
 import { type IntroRunResult, MeetupService } from "./service.meetups.js";
 import {
+  ONE_ON_ONE_FOLDER_POLICY_APPROVER,
+  runOneOnOneFolderCheck,
+  type OneOnOneFolderRunResult,
+} from "./service.one-on-one-folders.js";
+import {
   paperImpactSlotWrite,
   piApprovalImpactDenial,
   piReviewAckedKeys,
@@ -698,6 +709,10 @@ import {
   sweepProfessorDigest,
   type ProfessorDigestSweepResult,
 } from "./service.professor-digest.js";
+import {
+  runPublicChannelInactivitySweep,
+  type PublicChannelInactivityReader,
+} from "./service.public-channel-inactivity.js";
 import { RecLetterEligibilityService } from "./service.rec-letter-eligibility.js";
 import {
   applyAdminLetterConfirmation,
@@ -1533,6 +1548,13 @@ export type AdminBotServiceOptions = {
    */
   driveProbe?: AdminBotDriveProbe;
   /**
+   * Reads a member's 1:1 folder: its name and who it is shared with. Injected like the Drive probe;
+   * unset, the 1:1 folder check cannot run and says so rather than passing every folder.
+   */
+  oneOnOneFolderReader?: OneOnOneFolderReader;
+  /** How long after a profile save the 1:1 folder check runs for that member. Tests set it. */
+  oneOnOneFolderCheckDelayMs?: number;
+  /**
    * Asks arXiv and OpenReview about the public record of a paper.
    *
    * Injected like the Drive probe, and unset is the same answer: the slot goes unchecked. The
@@ -1764,6 +1786,9 @@ const DEFAULT_ACTION_POLICIES = {
   // place. The weekly run and the profile-save trigger only ever propose; an admin signs the
   // exact requests after looking at the before/after preview.
   "slides.sync_working_groups": approvalPolicy("T2", ["admin"]),
+  // Same tier as the check-in note: a write to a member's confidential document. The 1:1 folder
+  // check approves it under a standing policy, so the tier is what an ad hoc rename would need.
+  "drive.rename_folder": approvalPolicy("T3", ["admin"]),
 } as const satisfies Record<AdminBotActionType, AdminBotActionPolicy>;
 
 const ADMIN_ACCESS: AdminBotAccessGrant[] = [
@@ -4370,6 +4395,15 @@ export class AdminBotService {
       : undefined;
     // Refused rather than stored: an id that matches nobody would look like an exemption while
     // exempting nobody, and the member it was meant for would be warned.
+    const inactivityExemptChannels = settings.public_channel_inactivity_exempt_channels
+      ? [
+          ...new Set(
+            settings.public_channel_inactivity_exempt_channels
+              .map((name) => name.trim().replace(/^#/u, ""))
+              .filter(Boolean),
+          ),
+        ]
+      : undefined;
     const unknownExempt = activenessExemptIds?.filter((id) => !this.store.getLabMember(id));
     if (unknownExempt?.length) {
       return serviceError(400, `activeness exemption names unknown member: ${unknownExempt[0]}`);
@@ -4491,8 +4525,20 @@ export class AdminBotService {
       ...(typeof settings.activeness_enabled === "boolean"
         ? { activeness_enabled: settings.activeness_enabled }
         : {}),
+      ...(typeof settings.one_on_one_folder_check_enabled === "boolean"
+        ? { one_on_one_folder_check_enabled: settings.one_on_one_folder_check_enabled }
+        : {}),
       // Replaced wholesale, like the venue list: taking somebody off has to be expressible.
       ...(activenessExemptIds ? { activeness_exempt_member_ids: activenessExemptIds } : {}),
+      ...(typeof settings.public_channel_inactivity_enabled === "boolean"
+        ? { public_channel_inactivity_enabled: settings.public_channel_inactivity_enabled }
+        : {}),
+      ...(settings.public_channel_inactivity_days !== undefined
+        ? { public_channel_inactivity_days: settings.public_channel_inactivity_days }
+        : {}),
+      ...(inactivityExemptChannels
+        ? { public_channel_inactivity_exempt_channels: inactivityExemptChannels }
+        : {}),
       ...(typeof settings.ra_list_intake_enabled === "boolean"
         ? { ra_list_intake_enabled: settings.ra_list_intake_enabled }
         : {}),
@@ -4506,6 +4552,9 @@ export class AdminBotService {
     };
     if (activenessExemptIds?.length === 0) {
       delete next.activeness_exempt_member_ids;
+    }
+    if (inactivityExemptChannels?.length === 0) {
+      delete next.public_channel_inactivity_exempt_channels;
     }
     if (settings.engagement_policy && Object.keys(settings.engagement_policy).length === 0) {
       delete next.engagement_policy;
@@ -4535,7 +4584,13 @@ export class AdminBotService {
         // part of this row a member would ask about later.
         engagement_policy_groups: Object.keys(next.engagement_policy ?? {}),
         activeness_enabled: next.activeness_enabled === true,
+        one_on_one_folder_check_enabled: next.one_on_one_folder_check_enabled === true,
         activeness_exempt_member_ids: next.activeness_exempt_member_ids ?? [],
+        public_channel_inactivity_enabled: next.public_channel_inactivity_enabled === true,
+        public_channel_inactivity_days:
+          next.public_channel_inactivity_days ?? PUBLIC_CHANNEL_INACTIVITY_DEFAULT_DAYS,
+        public_channel_inactivity_exempt_channels:
+          next.public_channel_inactivity_exempt_channels ?? [],
         ra_list_intake_enabled: next.ra_list_intake_enabled === true,
         ra_list_comment_replies_enabled: next.ra_list_comment_replies_enabled === true,
         ra_list_resolve_comments: next.ra_list_resolve_comments === true,
@@ -4804,6 +4859,56 @@ export class AdminBotService {
     return this.slidesWorkingGroupsRun;
   }
 
+  private readonly oneOnOneFolderTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * The 1:1 folder check for every current full member, or for `memberIds`. A preview unless
+   * `live` and the lab setting are both on; see service.one-on-one-folders.ts.
+   */
+  async checkOneOnOneFolders(options: {
+    actor: string;
+    live: boolean;
+    memberIds?: readonly string[];
+  }): Promise<AdminBotServiceResponse<OneOnOneFolderRunResult>> {
+    const reader = this.options.oneOnOneFolderReader;
+    if (!reader) {
+      return serviceError(503, "no Google Drive reader is configured for the 1:1 folder check");
+    }
+    const result = await runOneOnOneFolderCheck(this, this.store, { ...options, reader });
+    return { ok: true, status: 200, payload: result };
+  }
+
+  private scheduleOneOnOneFolderCheck(memberId: string): void {
+    if (!this.options.oneOnOneFolderReader) {
+      return;
+    }
+    if (this.resolveSettings().one_on_one_folder_check_enabled !== true) {
+      return;
+    }
+    const pending = this.oneOnOneFolderTimers.get(memberId);
+    if (pending) {
+      clearTimeout(pending);
+    }
+    // A few minutes' grace: somebody who has just pasted the link is often still sharing the
+    // folder in the other tab, and a nudge for a step they are halfway through is noise.
+    const timer = setTimeout(
+      () => {
+        this.oneOnOneFolderTimers.delete(memberId);
+        void this.checkOneOnOneFolders({
+          actor: ONE_ON_ONE_FOLDER_POLICY_APPROVER,
+          live: true,
+          memberIds: [memberId],
+        }).catch(() => {
+          // Each step that lands or fails is audited inside the run, and the daily job retries; a
+          // profile save that finished minutes ago has nobody to tell.
+        });
+      },
+      this.options.oneOnOneFolderCheckDelayMs ?? 5 * 60_000,
+    );
+    timer.unref?.();
+    this.oneOnOneFolderTimers.set(memberId, timer);
+  }
+
   private scheduleSlidesWorkingGroupsSync(): void {
     const source = this.options.slidesWorkingGroups;
     if (!source) {
@@ -4866,6 +4971,31 @@ export class AdminBotService {
       });
     }
     return this.activeChannelCleanup;
+  }
+
+  private publicChannelInactivity = new Map<
+    "live" | "preview",
+    ReturnType<typeof runPublicChannelInactivitySweep>
+  >();
+
+  /**
+   * The daily public-channel inactivity sweep (workflows/members/public-channel-inactivity.ts).
+   * Overlapping runs of the same mode share one pass, so two live runs cannot both remove and
+   * notify the same person; a preview never borrows a live run's answer, or the reverse.
+   */
+  runPublicChannelInactivity(
+    read: PublicChannelInactivityReader,
+    options: { live?: boolean; preview?: boolean; piApproverIds?: readonly string[] },
+  ) {
+    const mode = options.live === true ? "live" : "preview";
+    let run = this.publicChannelInactivity.get(mode);
+    if (!run) {
+      run = runPublicChannelInactivitySweep(this, this.store, read, options).finally(() => {
+        this.publicChannelInactivity.delete(mode);
+      });
+      this.publicChannelInactivity.set(mode, run);
+    }
+    return run;
   }
 
   private slackRosterSync: ReturnType<typeof runSlackRosterSync> | undefined;
@@ -5033,6 +5163,12 @@ export class AdminBotService {
     // Google, and a roster import of 150 rows should become one plan, not 150.
     if (affectsWorkingGroupsSlide(existing, stored)) {
       this.scheduleSlidesWorkingGroupsSync();
+    }
+    // A new or changed 1:1 folder link is checked soon after, rather than at the next daily run, so
+    // a member hears about a wrong name or missing access while the folder is still on their mind.
+    const folderUrl = stored.one_on_one_folder_url?.trim();
+    if (folderUrl && folderUrl !== existing?.one_on_one_folder_url?.trim()) {
+      this.scheduleOneOnOneFolderCheck(stored.id);
     }
     // The same hook again, for theme membership. This is what makes onboarding automatic: a new
     // member describing their research is a profile write, so the channels they belong in are
@@ -21648,11 +21784,39 @@ function validateSettings(settings: AdminBotSettingsInput): string | undefined {
     return "activeness enabled must be true or false";
   }
   if (
+    settings.one_on_one_folder_check_enabled !== undefined &&
+    typeof settings.one_on_one_folder_check_enabled !== "boolean"
+  ) {
+    return "1:1 folder check enabled must be true or false";
+  }
+  if (
     settings.activeness_exempt_member_ids !== undefined &&
     (!Array.isArray(settings.activeness_exempt_member_ids) ||
       settings.activeness_exempt_member_ids.some((id) => typeof id !== "string"))
   ) {
     return "activeness exempt member ids must be a list of member ids";
+  }
+  if (
+    settings.public_channel_inactivity_enabled !== undefined &&
+    typeof settings.public_channel_inactivity_enabled !== "boolean"
+  ) {
+    return "public channel inactivity enabled must be true or false";
+  }
+  if (
+    settings.public_channel_inactivity_days !== undefined &&
+    (typeof settings.public_channel_inactivity_days !== "number" ||
+      !Number.isInteger(settings.public_channel_inactivity_days) ||
+      settings.public_channel_inactivity_days < PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS ||
+      settings.public_channel_inactivity_days > PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS)
+  ) {
+    return `public channel inactivity days must be a whole number from ${PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS} to ${PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS}`;
+  }
+  if (
+    settings.public_channel_inactivity_exempt_channels !== undefined &&
+    (!Array.isArray(settings.public_channel_inactivity_exempt_channels) ||
+      settings.public_channel_inactivity_exempt_channels.some((name) => typeof name !== "string"))
+  ) {
+    return "public channel inactivity exempt channels must be a list of channel names";
   }
   const policyProblem = validateEngagementPolicyOverrides(settings.engagement_policy);
   if (policyProblem) {

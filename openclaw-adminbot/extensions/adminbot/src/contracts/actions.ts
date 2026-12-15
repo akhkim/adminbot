@@ -237,6 +237,10 @@ export const adminBotActionTypes = [
   // sweep because it writes to a deck other people present from, and the payload carries the exact
   // Slides requests so the approval card is the change, not a description of one.
   "slides.sync_working_groups",
+  // Renaming a member's 1:1 Drive folder to the lab's convention. Typed so the rename shows in the
+  // audit log as a change to a member's confidential folder, approved under a standing policy,
+  // rather than as a side effect of a sweep nobody can see.
+  "drive.rename_folder",
 ] as const;
 
 export type AdminBotActionType = (typeof adminBotActionTypes)[number];
@@ -1027,9 +1031,6 @@ export const adminBotConfidentialMemberFields = [
   // for a roster their current collaborators read: "applying for PhDs in December" is a fact about
   // a job search, and a member should not have to weigh who else sees it before answering.
   "next_position",
-  // A personal phone number. It is on the record because the admins need to reach somebody on a
-  // conference day, not so that the roster publishes it to everyone who opens devtools.
-  "whatsapp",
   // Their application. It is the most one-reader document on the record -- written for the people
   // deciding, and nobody else's to reread afterwards.
   "intake_form_url",
@@ -1044,6 +1045,17 @@ export const adminBotConfidentialMemberFields = [
 ] as const;
 
 /**
+ * Record fields readable by full lab members (member, admin, maintainer) and nobody else.
+ *
+ * A personal phone number. Most of the lab already shares one big WhatsApp group, so the number is
+ * not a secret between full members, and near a deadline -- or when somebody rarely opens Slack --
+ * it is how one member reaches another (Zhijing, 2026-12-15). It is still stripped for external
+ * collaborators, trial members and the service principal: they are not in that group, and a CLI
+ * token or devtools would otherwise publish every member's number to them.
+ */
+export const adminBotFullMemberOnlyFields = ["whatsapp"] as const;
+
+/**
  * Whether an answer is written for the lab or for the member and the admins.
  *
  * Public-to-lab is the default and the reason the roster is useful: names, topics, GitHub,
@@ -1055,7 +1067,10 @@ export const adminBotConfidentialMemberFields = [
  * member composing a coauthor email from their own paper reads it off the roster; making it
  * self-only would silently downgrade those to the directory address instead.
  */
-export function adminBotMemberFieldVisibility(key: string): "lab" | "self" {
+export function adminBotMemberFieldVisibility(key: string): "lab" | "members" | "self" {
+  if ((adminBotFullMemberOnlyFields as readonly string[]).includes(key)) {
+    return "members";
+  }
   return (adminBotConfidentialMemberFields as readonly string[]).includes(key) ||
     (adminBotScheduleMemberFields as readonly string[]).includes(key) ||
     (adminBotStaffOnlyMemberFields as readonly string[]).includes(key)
@@ -1166,7 +1181,13 @@ export const adminBotNeverServedMemberFields: ReadonlySet<string> = new Set([
  */
 export function redactConfidentialMemberFields<T extends { id?: string }>(
   member: T,
-  viewer: { memberId?: string; isAdmin: boolean; isMemberSession?: boolean },
+  viewer: {
+    memberId?: string;
+    isAdmin: boolean;
+    isMemberSession?: boolean;
+    /** Viewer is a member session at member/admin/maintainer level. Absent means no. */
+    isFullMember?: boolean;
+  },
 ): T {
   const entitled = viewer.isAdmin || Boolean(viewer.memberId && viewer.memberId === member.id);
   // A non-member principal (the service token) is entitled to the schedule but not to the
@@ -1177,6 +1198,11 @@ export function redactConfidentialMemberFields<T extends { id?: string }>(
   const copy = { ...member } as Record<string, unknown>;
   for (const field of [...adminBotConfidentialMemberFields, ...adminBotOwnerOnlyMemberFields]) {
     delete copy[field];
+  }
+  if (!(viewer.isMemberSession && viewer.isFullMember)) {
+    for (const field of adminBotFullMemberOnlyFields) {
+      delete copy[field];
+    }
   }
   if (viewer.isMemberSession) {
     for (const field of adminBotScheduleMemberFields) {
@@ -2223,8 +2249,16 @@ export type AdminBotSettingsInput = {
   engagement_policy?: AdminBotEngagementPolicyOverrides;
   /** See AdminBotSettings.activeness_enabled. */
   activeness_enabled?: boolean;
+  /** See AdminBotSettings.one_on_one_folder_check_enabled. */
+  one_on_one_folder_check_enabled?: boolean;
   /** See AdminBotSettings.activeness_exempt_member_ids. `[]` clears the list. */
   activeness_exempt_member_ids?: string[];
+  /** See AdminBotSettings.public_channel_inactivity_enabled. */
+  public_channel_inactivity_enabled?: boolean;
+  /** See AdminBotSettings.public_channel_inactivity_days. */
+  public_channel_inactivity_days?: number;
+  /** See AdminBotSettings.public_channel_inactivity_exempt_channels. `[]` clears the list. */
+  public_channel_inactivity_exempt_channels?: string[];
   /** See AdminBotSettings.ra_list_intake_enabled. */
   ra_list_intake_enabled?: boolean;
   /** See AdminBotSettings.ra_list_comment_replies_enabled. */
@@ -2355,11 +2389,28 @@ export type AdminBotSettings = {
    */
   activeness_enabled?: boolean;
   /**
+   * The lab-wide switch for the 1:1 folder check (kernel/service.one-on-one-folders.ts). Only
+   * `true` lets it rename folders and nudge members; absent or `false` leaves every run a preview,
+   * so a lab has to opt in before AdminBot touches anyone's confidential folder.
+   */
+  one_on_one_folder_check_enabled?: boolean;
+  /**
    * Members the activeness sweep never warns or pauses, by member id. Beats every other rule: an
    * exempt member who is already paused is let back in on the next run. Admins are exempt by
    * privilege already, but may be listed too (so removing admin rights later does not expose them).
    */
   activeness_exempt_member_ids?: string[];
+  /**
+   * The switch for removing quiet members from public channels
+   * (workflows/members/public-channel-inactivity.ts). Live only when this is `true` AND the cron
+   * job has ADMINBOT_PUBLIC_CHANNEL_INACTIVITY_ENFORCE=1; anything else is a preview that proposes
+   * nothing, so a settings row that predates the field cannot turn it on.
+   */
+  public_channel_inactivity_enabled?: boolean;
+  /** Days without a message before a member is removed from a public channel. Default 35. */
+  public_channel_inactivity_days?: number;
+  /** Public channels (names or ids) the inactivity sweep never touches. */
+  public_channel_inactivity_exempt_channels?: string[];
   /**
    * The switch for onboarding and offboarding from the RA List (`applicant_sheet_id`) and the CLI
    * (api/routes/ra-list-intake.ts). Off, absent included, refuses every filing route; a proposal
@@ -3101,6 +3152,8 @@ export type AdminBotAuditEvent = {
     | "members.activeness_paused"
     | "members.activeness_restored"
     | "members.activeness_review_requested"
+    // One live pass of the 1:1 folder check over one or more members, with what it did to each.
+    | "members.one_on_one_folder_checked"
     | "settings.updated"
     // What somebody thought of one surface. Carries the rating, never the comment -- a comment can
     // name a person, and the audit log is read by more people than the feedback table is.

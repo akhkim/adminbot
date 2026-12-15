@@ -3,7 +3,7 @@
 // Cut from server.ts's handleAuthenticatedRoute. Each route states its audience with a guard
 // decorator from guards.ts; the order below is the order the old if-chain tried them in.
 import { redactConfidentialMemberFields } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, isAdminBotFullMember } from "../../contracts/actions.js";
 import { campaignModeFromBody } from "../../workflows/nudges/campaign.js";
 import {
   asString,
@@ -94,6 +94,7 @@ export const profileRoutes: readonly Route[] = [
                     memberId: principal.member.id,
                     isAdmin: adminBotIsAdminOrAbove(principal.member.privilege_level),
                     isMemberSession: true,
+                    isFullMember: isAdminBotFullMember(principal.member),
                   }),
                 },
               }

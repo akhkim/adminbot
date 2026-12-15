@@ -1,6 +1,6 @@
 // Paged table read, separated from members.ts so the unpaged agent/summary APIs stay unchanged.
 import { redactConfidentialMemberFields } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, isAdminBotFullMember } from "../../contracts/actions.js";
 import { memberRosterFilterKeys, type MemberRosterFilters } from "../../contracts/member-roster.js";
 import { memberAttends } from "../../workflows/calendar/standing-meetings.js";
 import { sendJson } from "../server.http.js";
@@ -76,6 +76,7 @@ export const memberRosterRoute = get(
               principal.kind === "member" &&
               adminBotIsAdminOrAbove(principal.member.privilege_level),
             isMemberSession: principal.kind === "member",
+            isFullMember: principal.kind === "member" && isAdminBotFullMember(principal.member),
           }),
         ),
       },
