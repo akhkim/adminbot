@@ -234,3 +234,23 @@ Destination config keys: `private_people_spreadsheet_id` and `private_people_she
 Without them the run skips the private write. The AdminBot Google account needs edit access to the workbook; viewers
 are named people only. The workbook lives in a restricted subfolder of the Zhijing–Ayush 1:1 folder, because that
 folder itself is shared by link.
+
+## Deleting a member removes their PeopleList row (December 15, 2026)
+
+While the export is paused, nothing else takes a deleted member off PeopleList, and the nightly
+roster sync reads any row it cannot match to a record as a new person. So `DELETE
+/lab/members/:id` now finds every PeopleList row that is that person (their id or a merged-away
+id, or no id and one of their addresses) and deletes those rows in one approved
+`sheet.delete_rows` action (policy T2 admin), approved by the maintainer who deleted the member.
+Rows are deleted bottom-up in a single `spreadsheets.batchUpdate`, at most 20 per call, and never
+the header row. The response carries `sheet: {status: done | skipped | failed, ...}`; a failed
+sheet step leaves the record deleted and says which rows still need removing.
+
+PaperList has no per-member rows: its author text comes from the paper records and changes only
+when the export runs again.
+
+A member who can still sign in is refused with 409 unless the maintainer passes `force`. From the
+CLI: `adminbot call delete-lab-members-by-members-id MEMBER_ID --force true` (sent as
+`?force=true`, since a DELETE carries no body there). On the website, the Members page asks a
+second question naming the sign-in account, and only that yes sends `force`. The head-professor,
+self-delete and last-maintainer refusals cannot be forced.

@@ -218,6 +218,11 @@ export const adminBotActionTypes = [
   // it cannot overwrite anything, and the approval card reads as "adds Ada" rather than as a range
   // the approver has to locate.
   "sheet.append_rows",
+  // Removing a deleted member's row from the member roster (PeopleList). The nightly roster sync
+  // reads that tab into the database, so a row left behind re-adds the person the next morning.
+  // Separate from `sheet.update_cells` because blanking cells would leave an empty row inside the
+  // native table; the payload names the tab's gid and each row with the id it must still hold.
+  "sheet.delete_rows",
   // Rearranging the member photos on the lab's "Scaling to 50-100 Technical Members" slide: adds,
   // removes, and moves/resizes faces in the working-group boxes. Typed rather than a call out of a
   // sweep because it writes to a deck other people present from, and the payload carries the exact

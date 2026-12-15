@@ -1755,6 +1755,9 @@ const DEFAULT_ACTION_POLICIES = {
   // Same tier as editing cells: the new row is read by the same sweeps. It cannot overwrite a row,
   // which is why it is not higher.
   "sheet.append_rows": approvalPolicy("T2", ["admin"]),
+  // Same tier: it only ever follows a maintainer's member delete, and the payload pins each row to
+  // the member id it must still carry, so a re-sorted tab cannot lose the wrong person.
+  "sheet.delete_rows": approvalPolicy("T2", ["admin"]),
   // Same tier as the roster sheet: a shared document several people present from, written in
   // place. The weekly run and the profile-save trigger only ever propose; an admin signs the
   // exact requests after looking at the before/after preview.
