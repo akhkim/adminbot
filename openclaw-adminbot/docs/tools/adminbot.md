@@ -716,12 +716,12 @@ used as the request. Nothing runs by itself and nothing is scheduled: every rout
 proposal**, and an admin approves it on Pending Actions in the browser. CLI tokens cannot approve
 `lab_member.*` actions.
 
-| Operation                                                     | What it does                                                                                                                                 |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /membership/ra-list/rows`                                | The applicants as AdminBot reads them (by header, not by column letter), with `member_id` for anyone already in the lab.                     |
-| `GET /membership/ra-list/comments`                            | Open comments on the sheet, each with the `sheet_row` it is anchored to and the `intent` read from it, if any.                               |
-| `POST /membership/ra-list/intake {sheet_row, member_type}`    | Files `lab_member.intake` for that row. With `comment_id` instead, the row and Member Type come from the comment (a bare "onboard" is `full`). |
-| `POST /membership/offboard {member_id}` (or `{comment_id}`)   | Files `lab_member.offboard`, which moves the member to `alumni`.                                                                             |
+| Operation                                                   | What it does                                                                                                                                   |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /membership/ra-list/rows`                              | The applicants as AdminBot reads them (by header, not by column letter), with `member_id` for anyone already in the lab.                       |
+| `GET /membership/ra-list/comments`                          | Open comments on the sheet, each with the `sheet_row` it is anchored to and the `intent` read from it, if any.                                 |
+| `POST /membership/ra-list/intake {sheet_row, member_type}`  | Files `lab_member.intake` for that row. With `comment_id` instead, the row and Member Type come from the comment (a bare "onboard" is `full`). |
+| `POST /membership/offboard {member_id}` (or `{comment_id}`) | Files `lab_member.offboard`, which moves the member to `alumni`.                                                                               |
 
 When approved, an intake runs the same steps as the Onboarding tab's **Add row** (member sheet row,
 member record, Slack, Calendar, DCS, onboarding guide), as the approving admin. It then fills the
@@ -2701,7 +2701,7 @@ which has no notification parameter. This does not repair invitations removed by
 
 ### Meeting check-in links that follow the lab calendar
 
-Every hour, and one minute after a start, the host reads the shared lab calendar
+Every five minutes, and one minute after a start, the host reads the shared lab calendar
 (`ADMINBOT_LAB_CALENDAR_ID`) and makes the check-in links agree with it. An admin does not
 create, copy or sync anything. `POST /meeting-checkins/sync` runs the same pass at once.
 
@@ -2719,7 +2719,7 @@ same Zoom room at the same day and time. A series with an end
 date stops taking check-ins after its last meeting, and starts again if the calendar extends it. A
 series deleted from the calendar is listed, and its link keeps its last schedule until an admin
 changes that by hand. While a link follows the calendar, its schedule and Zoom room
-are changed on the calendar; AdminBot refuses the edit (409) rather than undoing it an hour later.
+are changed on the calendar; AdminBot refuses the edit (409) rather than undoing it at the next pass.
 
 **Calendar invites are off until switched on.** `ADMINBOT_MEETING_CHECKIN_INVITES` is
 
@@ -2730,6 +2730,10 @@ are changed on the calendar; AdminBot refuses the edit (409) rather than undoing
 `ADMINBOT_PUBLIC_URL` must also be a plain https address. Before the first write of a pass the
 host opens a check-in link as a signed-out guest. Unless AdminBot's own check-in page answers
 (not a login redirect, a 404 or another page), nothing is written and the next pass tries again.
+Cloudflare shows its bot challenge (`cf-mitigated: challenge`) to the host's own data-centre
+address while letting members' browsers through, so when that challenge is the answer the host
+asks its own listener for the same path, again signed out, and goes ahead only if the page is
+there.
 
 A switched-on invite gets three lines at the top of its description: the check-in link, and
 the original Zoom link to use if check-in does not work. The rest of the description, the
@@ -2740,7 +2744,7 @@ nothing. Each write is a T3 `calendar.set_checkin_note` action, approved by
 against. The executor reads the invite again first, refuses if anybody edited it since the plan,
 and reads it back afterward. An edit saved in the moment between that read and the write can
 still be lost, because the calendar connector cannot make a write conditional. A write Google
-refuses is tried again once an hour and audited each time. At execution the service also refuses another calendar, a series
+refuses is tried again at every pass and audited each time. At execution the service also refuses another calendar, a series
 that is not switched on, and any address other than that series' own link.
 
 To undo it, set the variable to `off`, then delete the three lines from the invite. Switching

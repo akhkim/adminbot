@@ -429,7 +429,7 @@ export async function syncCheckinCalendar(
             problems.push({
               topic: "Calendar invites",
               message:
-                "The public check-in page did not answer, so no invite was changed. It is tried again every hour.",
+                "The public check-in page did not answer, so no invite was changed. It is tried again in five minutes.",
             });
             continue;
           }
