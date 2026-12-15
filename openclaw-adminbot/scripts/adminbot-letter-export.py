@@ -86,7 +86,34 @@ def letter_requests(connection):
         record = json.loads(payload)
         if record.get('kind') == 'recommendation_letters' and record.get('status') == 'submitted':
             found.append(record)
-    return found
+    return merge_by_student(found)
+
+
+def school_key(school):
+    return tuple(re.sub(r'\s+', ' ', str(school.get(k) or '')).strip().lower() for k in ('school', 'program'))
+
+
+def merge_by_student(records):
+    """One record per student. Students file a new request for each batch of schools, so without this the
+    same student shows up as several blocks and a school sent twice shows up twice. The newest request
+    wins for a school listed in more than one, and for the CV, Drive folder and facts."""
+    merged = {}
+    for record in sorted(records, key=lambda r: r.get('updated_at') or r.get('submitted_at') or '', reverse=True):
+        key = record.get('member_id') or (record.get('member_name') or '').strip().lower() or record.get('id')
+        if key not in merged:
+            merged[key] = dict(record, schools=[])
+            seen = merged[key]['_seen'] = set()
+        target, seen = merged[key], merged[key]['_seen']
+        for field in ('cv_overleaf_url', 'drive_folder_url', 'facts'):
+            if not target.get(field) and record.get(field):
+                target[field] = record[field]
+        for school in record.get('schools') or []:
+            if school_key(school) not in seen:
+                seen.add(school_key(school))
+                target['schools'].append(school)
+    for record in merged.values():
+        record.pop('_seen')
+    return list(merged.values())
 
 
 def student_block(record, now):
@@ -106,6 +133,7 @@ def student_block(record, now):
         if not letter:
             notes.append('Letter status not set')
         elif NOT_ASKED.search(letter):
+            letter = 'Not requested yet'  # students write it several ways; one wording reads as one state
             notes.append('Portal has not asked yet')
         link = exporter.safe_link(school.get('program_link'))
         name = ' · '.join(x for x in (school.get('school'), school.get('program')) if x and str(x).strip())

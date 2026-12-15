@@ -9,7 +9,8 @@ import sqlite3
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qsl
-from zoneinfo import ZoneInfo
+from functools import cache
+from zoneinfo import ZoneInfo, available_timezones as _zones
 
 PEOPLE = ('id', 'name', 'member_type', 'status', 'affiliation', 'research_topics')
 TORONTO = ZoneInfo('America/Toronto')
@@ -421,20 +422,72 @@ def normalized_phone(raw):
     value = re.sub(r'^\(\s*(?:\+|00)(\d{1,4})\s*\)\s*', r'+\1 ', value)
     value = re.sub(r'^00[\s.-]*(?=\d)', '+', value)
     value = re.sub(r'^\+(\d{1,4})[\s.-]*\(?\s*(?:\+|00)[\s.-]*\1\s*\)?[\s.-]*', r'+\1 ', value)
+    value = re.sub(r'^\+(\d{1,4})([\s.-]+)\(?0\)?[\s.-]*(?=\d)',
+                   lambda m: m.group(0) if m.group(1) in KEEPS_TRUNK_ZERO else f'+{m.group(1)}{m.group(2)}', value)
     return re.sub(r'[\s.-]+$', '', value).strip()
+
+
+KEEPS_TRUNK_ZERO = {'39', '378', '379', '225'}
 
 
 def whatsapp_cell(value):
     number = normalized_phone(value) if isinstance(value, str) else ''
     if not number:
         return WHATSAPP_MISSING
-    if len(re.sub(r'\D', '', number)) < MIN_PHONE_DIGITS or not number.startswith('+'):
+    digits = re.sub(r'\D', '', number)
+    if len(digits) < MIN_PHONE_DIGITS or not number.startswith('+'):
+        return WHATSAPP_INVALID
+    if re.match(r'^\+1(?:[\s.()-]|\d)', number) and len(digits) != 11:
         return WHATSAPP_INVALID
     return number
 
 
+# Email cells hold one address, or several separated however the person typed them ("a, b", "a / b").
+# They come out as one comma-separated list; anything that is not an address is shown as a problem
+# rather than passed off as contact details (an availability note once sat in the Email field).
+EMAIL_FIELDS = {'email', 'calendar_email', 'correspondence_email', 'alternate_emails'}
+EMAIL_ADDRESS = re.compile(r'^[^@\s,;/]+@[^@\s,;/]+\.[A-Za-z]{2,}$')
+
+
+def email_cell(value):
+    text = cell(value).strip()
+    if not text:
+        return ''
+    parts = [p for p in re.split(r'[\s,;/]+', text) if p]
+    if not all(EMAIL_ADDRESS.match(p) for p in parts):
+        return f'Invalid email: {text}'
+    return ', '.join(dict.fromkeys(parts))
+
+
+# Time zones as the IANA name the rest of AdminBot reads: legacy aliases renamed, a bare city
+# ("Toronto") matched to its zone when exactly one zone carries that name, anything else flagged.
+available_timezones = cache(_zones)
+TIMEZONE_ALIASES = {'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Katmandu': 'Asia/Kathmandu',
+                    'Europe/Kiev': 'Europe/Kyiv', 'US/Eastern': 'America/New_York', 'US/Pacific': 'America/Los_Angeles',
+                    'US/Central': 'America/Chicago', 'US/Mountain': 'America/Denver'}
+
+
+def timezone_cell(value):
+    text = cell(value).strip()
+    if not text:
+        return ''
+    if text in TIMEZONE_ALIASES:
+        return TIMEZONE_ALIASES[text]
+    if text in available_timezones():
+        return text
+    city = re.sub(r'\s+', '_', text.split(',')[0].strip()).lower()
+    matches = [z for z in available_timezones() if z.lower().endswith('/' + city) and '/' in z and not z.startswith(('Etc/', 'SystemV/'))]
+    return matches[0] if len(matches) == 1 else f'Invalid time zone: {text}'
+
+
 def people_cell(record, field):
-    return whatsapp_cell(record.get(field)) if field == 'whatsapp' else cell(record.get(field))
+    if field == 'whatsapp':
+        return whatsapp_cell(record.get(field))
+    if field in EMAIL_FIELDS:
+        return email_cell(record.get(field))
+    if field == 'timezone':
+        return timezone_cell(record.get(field))
+    return cell(record.get(field))
 
 
 def safe_link(value):
