@@ -29,7 +29,7 @@ const THREAD = "dupthread-1";
 
 type Sent = { to: string; subject: string; body: string };
 
-async function asked(options: { submissionId?: string } = {}) {
+async function asked(options: { submissionId?: string; ask?: false } = {}) {
   const store = new AdminBotMemoryStore();
   const sent: Sent[] = [];
   const service = new AdminBotService(store, {
@@ -81,6 +81,9 @@ async function asked(options: { submissionId?: string } = {}) {
       ...dup,
       openreview_sync: { submission_id: options.submissionId },
     } as never);
+  }
+  if (options.ask === false) {
+    return { store, service, sent, askId: undefined };
   }
   const ask = unwrap(
     await service.askDuplicatePaperCheck({
@@ -411,4 +414,99 @@ describe("answerDuplicateCheck", () => {
       expect(store.listAuditEvents().some((event) => event.type === "paper.merged")).toBe(false);
     });
   }
+});
+
+describe("runDuplicatePaperChecks", () => {
+  // p-keep and p-dup in the shared fixture have different titles; p-later repeats p-keep's exactly.
+  async function withCopy(authors = ["Lee Sample", "Dana Example"]) {
+    const lab = await asked({ ask: false });
+    unwrap(
+      lab.service.upsertPaper({
+        id: "p-later",
+        title: "Measuring evaluation awareness.",
+        authors,
+        current_step: "submission",
+      } as never),
+    );
+    return lab;
+  }
+
+  it("lists the pair and whom it would ask without sending on a dry run", async () => {
+    const { service, sent } = await withCopy();
+    const run = unwrap(await service.runDuplicatePaperChecks());
+    expect(run.dry_run).toBe(true);
+    expect(run.candidates).toEqual([
+      expect.objectContaining({
+        survivor_id: "p-keep",
+        duplicate_id: "p-later",
+        reason: "same_title",
+        member_id: "dana",
+        status: "would_ask",
+      }),
+    ]);
+    expect(sent).toEqual([]);
+  });
+
+  it("asks the survivor's first lab author once, then never again", async () => {
+    const { service, sent } = await withCopy();
+    const run = unwrap(await service.runDuplicatePaperChecks({ dryRun: false }));
+    expect(run.candidates).toEqual([
+      expect.objectContaining({ duplicate_id: "p-later", status: "asked", member_id: "dana" }),
+    ]);
+    expect(sent).toEqual([expect.objectContaining({ to: DANA })]);
+
+    const again = unwrap(await service.runDuplicatePaperChecks({ dryRun: false }));
+    expect(again.candidates).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("does not ask again after a different answer closed the pair", async () => {
+    const { service, sent } = await withCopy();
+    unwrap(await service.runDuplicatePaperChecks({ dryRun: false }));
+    const closed = unwrap(await reply(service, { body: "different", answer: "different" }));
+    expect(closed.mode).toBe("closed");
+    const later = unwrap(await service.runDuplicatePaperChecks({ dryRun: false }));
+    expect(later.candidates).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("skips a pair somebody already asked about in the other order", async () => {
+    const { service, sent } = await withCopy();
+    unwrap(
+      await service.askDuplicatePaperCheck({
+        survivorId: "p-later",
+        duplicateId: "p-keep",
+        memberId: "lee",
+      }),
+    );
+    const run = unwrap(await service.runDuplicatePaperChecks({ dryRun: false }));
+    expect(run.candidates).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("holds questions over the cap for the next pass", async () => {
+    const { service, sent } = await withCopy();
+    const run = unwrap(await service.runDuplicatePaperChecks({ dryRun: false, limit: 0 }));
+    expect(run.candidates).toEqual([expect.objectContaining({ status: "deferred" })]);
+    expect(sent).toEqual([]);
+  });
+
+  it("reports a pair with no lab member on either author list instead of guessing", async () => {
+    const { service, sent } = await asked({ ask: false });
+    for (const id of ["p-x1", "p-x2"]) {
+      unwrap(
+        service.upsertPaper({
+          id,
+          title: "An External Collaboration",
+          authors: ["Someone Outside"],
+          current_step: "submission",
+        } as never),
+      );
+    }
+    const run = unwrap(await service.runDuplicatePaperChecks({ dryRun: false }));
+    expect(run.candidates).toEqual([
+      expect.objectContaining({ survivor_id: "p-x1", duplicate_id: "p-x2", status: "unroutable" }),
+    ]);
+    expect(sent).toEqual([]);
+  });
 });

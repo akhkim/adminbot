@@ -516,6 +516,10 @@ import {
   type ConferenceAttendanceView,
 } from "../workflows/papers/conference-attendance.js";
 import {
+  likelyDuplicatePapers,
+  type LikelyDuplicateReason,
+} from "../workflows/papers/duplicate-papers.js";
+import {
   buildLabProjects,
   labProjectStatus,
   type AdminBotLabProject,
@@ -609,6 +613,7 @@ import { derivePaperStage, isStageAhead } from "../workflows/papers/paper-stage.
 import {
   openPaperflowStage,
   paperflowRecipient,
+  paperflowStageAsksAuthor,
   paperflowStageEmail,
 } from "../workflows/papers/paperflow-stages.js";
 import { applyPiReviewAcks } from "../workflows/papers/pi-review-ack.js";
@@ -691,8 +696,10 @@ import {
   duplicateCheckBody,
   duplicateCheckLookbackDays,
   duplicateCheckOutcomeKey,
+  duplicateCheckRunLimit,
   duplicateCheckSubject,
   duplicateCheckVerdict,
+  duplicatePairKey,
   duplicateSubmissionId,
   mergedPaperRecord,
   parseDuplicateCheckAsk,
@@ -1327,6 +1334,20 @@ export type AdminBotPaperflowStageNudge = {
    * and the paper needs a person to ask in a different way.
    */
   exhausted?: boolean;
+};
+
+/** One likely duplicate pair, as the duplicate-check pass found it and what it did about it. */
+export type AdminBotDuplicatePaperCandidate = {
+  survivor_id: string;
+  survivor_title: string;
+  duplicate_id: string;
+  duplicate_title: string;
+  reason: LikelyDuplicateReason;
+  member_id?: string;
+  member_name?: string;
+  status: "would_ask" | "asked" | "deferred" | "unroutable" | "failed";
+  action_id?: string;
+  detail?: string;
 };
 
 export type AdminBotNudgeBatch = {
@@ -11660,7 +11681,7 @@ export class AdminBotService {
         now,
         conferenceOver: isPaperConferenceOver(paper, dataset, now),
       });
-      if (!open) {
+      if (!open || !paperflowStageAsksAuthor(paper, open.stage)) {
         continue;
       }
       const recipient = paperflowRecipient(paper, roster, priorityMemberId);
@@ -14909,14 +14930,6 @@ export class AdminBotService {
   }
 
   /**
-   * Remove a paper and everything hanging off it.
-   *
-   * `origin` names the person, for the same reason upsertPaper takes one: this used to record
-   * `actor: paperId`, so the audit trail said a paper deleted itself. Deletion is the one paper
-   * write that cannot be inspected afterwards -- the record is gone -- which makes the actor on
-   * the audit row the only surviving answer to "who did this".
-   */
-  /**
    * Ask one author whether two paper records are the same paper (service.duplicate-check.ts).
    *
    * A fixed email to the member's roster address, filed and sent at once: the question is AdminBot's
@@ -14995,6 +15008,124 @@ export class AdminBotService {
         already_asked: !created.payload.created,
       },
     };
+  }
+
+  /**
+   * Find paper records that look like one paper filed twice, and ask an author about each.
+   *
+   * Dry run unless `dryRun` is false, like the OpenReview sync: a hand-run call reports the pairs
+   * and whom it would ask. A pair already asked about, or already settled either way, is skipped,
+   * so a "different" is never asked again. At most `limit` questions go out per pass, so a first
+   * run over a messy table does not land a dozen mails in one inbox at once.
+   */
+  async runDuplicatePaperChecks(params: { dryRun?: boolean; limit?: number } = {}): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      papers_considered: number;
+      candidates: AdminBotDuplicatePaperCandidate[];
+    }>
+  > {
+    const dryRun = params.dryRun !== false;
+    const limit = Math.max(0, Math.floor(params.limit ?? duplicateCheckRunLimit));
+    const roster = this.store.listLabMembers();
+    const { papers, pairs } = this.withPaperTables(() => {
+      const papers = this.store.listPapers();
+      return {
+        papers,
+        pairs: likelyDuplicatePapers(
+          papers.map((paper) => ({ paper, slots: this.paperRows().listPaperSlots(paper.id) })),
+        ),
+      };
+    });
+    const byId = new Map(papers.map((paper) => [paper.id, paper]));
+    const settled = this.settledDuplicatePairs();
+    const candidates: AdminBotDuplicatePaperCandidate[] = [];
+    let asked = 0;
+    for (const pair of pairs) {
+      const survivor = byId.get(pair.survivor_id);
+      const duplicate = byId.get(pair.duplicate_id);
+      if (!survivor || !duplicate || settled.has(duplicatePairKey(survivor.id, duplicate.id))) {
+        continue;
+      }
+      // The survivor's first full member, else the duplicate's: whoever filed either knows.
+      const recipient =
+        paperflowRecipient(survivor, roster, this.options.paperflowPriorityMemberId) ??
+        paperflowRecipient(duplicate, roster, this.options.paperflowPriorityMemberId);
+      const base = {
+        survivor_id: survivor.id,
+        survivor_title: survivor.title,
+        duplicate_id: duplicate.id,
+        duplicate_title: duplicate.title,
+        reason: pair.reason,
+      };
+      if (!recipient) {
+        candidates.push({
+          ...base,
+          status: "unroutable",
+          detail: "no full member on either author list",
+        });
+        continue;
+      }
+      const who = { member_id: recipient.member.id, member_name: recipient.member.name };
+      if (dryRun) {
+        candidates.push({ ...base, ...who, status: "would_ask" });
+        continue;
+      }
+      if (asked >= limit) {
+        candidates.push({ ...base, ...who, status: "deferred", detail: "over this pass's cap" });
+        continue;
+      }
+      asked += 1;
+      const sent = await this.askDuplicatePaperCheck({
+        survivorId: survivor.id,
+        duplicateId: duplicate.id,
+        memberId: recipient.member.id,
+      });
+      candidates.push(
+        sent.ok
+          ? {
+              ...base,
+              ...who,
+              status: sent.payload.sent ? "asked" : "failed",
+              action_id: sent.payload.action_id,
+            }
+          : { ...base, ...who, status: "failed", detail: sent.error.message },
+      );
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: { dry_run: dryRun, papers_considered: papers.length, candidates },
+    };
+  }
+
+  /**
+   * Pairs that need no question: one already went out (to anybody, in either order), or a merge
+   * or close settled it. Not bounded by the reply lookback: a pair asked a year ago and never
+   * answered is still a pair somebody was asked about.
+   */
+  private settledDuplicatePairs(): Set<string> {
+    const settled = new Set<string>();
+    for (const type of [
+      "duplicate_check.ask",
+      "duplicate_check.merge",
+      "duplicate_check.close",
+    ] as const) {
+      for (const proposal of this.store.listProposalsByType(type)) {
+        const ran = this.store.getExecutionResult(proposal.id);
+        if (ran?.status !== "executed" || ran.dry_run) {
+          continue;
+        }
+        const pair =
+          type === "duplicate_check.ask"
+            ? parseDuplicateCheckAsk(proposal)
+            : parseDuplicateCheckOutcome(proposal);
+        if (pair) {
+          settled.add(duplicatePairKey(pair.survivor_id, pair.duplicate_id));
+        }
+      }
+    }
+    return settled;
   }
 
   /** Duplicate checks that went out inside the lookback, newest first. */
@@ -15344,6 +15475,14 @@ export class AdminBotService {
     };
   }
 
+  /**
+   * Remove a paper and everything hanging off it.
+   *
+   * `origin` names the person, for the same reason upsertPaper takes one: this used to record
+   * `actor: paperId`, so the audit trail said a paper deleted itself. Deletion is the one paper
+   * write that cannot be inspected afterwards -- the record is gone -- which makes the actor on
+   * the audit row the only surviving answer to "who did this".
+   */
   deletePaper(
     paperId: string,
     origin: AdminBotWriteOrigin = {},

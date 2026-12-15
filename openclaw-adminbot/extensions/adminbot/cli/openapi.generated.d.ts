@@ -4630,6 +4630,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/papers/duplicate-check/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /papers/duplicate-check/run */
+    post: operations["post-papers-duplicate-check-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/papers/evidence/verify/run": {
     parameters: {
       query?: never;
@@ -10894,6 +10911,22 @@ export interface components {
       skipped: number;
       deferred: number;
       failed: number;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotDuplicatePaperCandidate: {
+      survivor_id: string;
+      survivor_title: string;
+      duplicate_id: string;
+      duplicate_title: string;
+      /** @enum {string} */
+      reason: "same_forum" | "same_arxiv" | "same_title" | "similar_title";
+      member_id?: string;
+      member_name?: string;
+      /** @enum {string} */
+      status: "failed" | "would_ask" | "asked" | "deferred" | "unroutable";
+      action_id?: string;
+      detail?: string;
     } & {
       [key: string]: unknown;
     };
@@ -30611,6 +30644,52 @@ export interface operations {
             } & {
               [key: string]: unknown;
             })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-papers-duplicate-check-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: unknown;
+          limit?: number;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            dry_run: boolean;
+            papers_considered: number;
+            candidates: components["schemas"]["AdminBotDuplicatePaperCandidate"][];
           } & {
             [key: string]: unknown;
           };

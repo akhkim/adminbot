@@ -46,6 +46,26 @@ speaks, so an earlier venue's reviews do not close the resubmission's stages. Th
 lists what it closed under `stages_closed`, and a dry run lists what it would close. The paper
 card labels such a rung "Seen on OpenReview" and shows the forum id.
 
+### Papers OpenReview is watching are not asked
+
+When the sync's latest reading of a paper comes from the PI's own OpenReview submissions
+(`openreview_sync.source` is `author_results`) and says it is under review at the paper's current
+venue, the reviews, rebuttal and decision stages are not asked about at all: the sync closes them
+when they appear, and records the decision when it is out. The paper card still shows which stage
+the paper is waiting on. Camera-ready and conference are still
+asked once the paper is accepted. A paper moved to a new venue, a reading from the citation checks,
+or a paper the PI is not an author on is asked as before. This depends on the OpenReview sync cron
+running; if it stops, these papers go quiet until it runs again.
+
+## Replying in one word
+
+Every stage email ends with the words a reply can use: "done" if the step happened, "not yet" to be
+asked again in two weeks, or "not applicable" if it does not apply. Reviews, rebuttal and decision
+also offer "accepted" or "rejected", which records the venue decision. With
+`ADMINBOT_REMINDER_REPLY_AUTO_ENABLED=1` a reply of just those words from the author is applied
+without an admin; anything longer goes to review. See "Replies to reminders" in
+[AdminBot](adminbot.md).
+
 ## What the head professor hears from OpenReview
 
 The same pass also tells the head professor what OpenReview newly says about the lab's papers. It

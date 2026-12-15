@@ -1881,6 +1881,25 @@ itself already set as `reminder_snoozed`, so a member's own "until" date is kept
 With the flag off, every reply takes that review path. This covers email only; Slack replies to
 reminders are not read.
 
+### Emails that take a reply
+
+Each email below names the exact words its reply can use. A reply made only of those words, sent
+by the person asked and passing the checks above, is applied without an admin; anything else goes
+to review.
+
+| Email                                                     | Reply words                                                                                   | What the words do                                                     |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| PaperFlow stage question (`member_nudge.send`)            | "done", "not yet", "not applicable"; for reviews, rebuttal and decision "accepted"/"rejected" | Close the stage, snooze it two weeks, skip it, or record the decision |
+| Duplicate paper question (`duplicate_check.ask`)          | "same", "different"                                                                           | Merge the two records, or close the question                          |
+| Rec-letter reminder to the head professor (one letter)    | "done"                                                                                        | Mark the letter submitted                                             |
+| Rec-letter overdue check to the student (one letter)      | "done"                                                                                        | Mark the letter submitted                                             |
+| Receipt after an applied reply (`reminder_reply.confirm`) | "undo"                                                                                        | Take the applied change back                                          |
+
+A reminder covering several letters names no reply words: "done" would not say which one. Papers
+OpenReview is already watching are not asked about reviews, rebuttal or decision at all (see
+[PaperFlow nudges](adminbot-paperflow-nudges.md)). Other mails (onboarding, engagement and
+manual nudges) still go to review when answered.
+
 Once an accepted paper's conference has been held, the conference stage and its attendance
 roll-call are no longer asked about. The same applies once the deadline dataset lists only a later
 edition of the venue (for example, an ICML 2026 workshop once ICML 2027 is listed).
@@ -1939,6 +1958,24 @@ The mail pass reads replies on that thread before it reads reminder replies:
 Each pair has one outcome. A second "same" from a co-author does nothing. All three types are
 internal: `createProposal` refuses them.
 
+### Finding likely duplicates
+
+The daily `adminbot-paper-duplicate-check` job runs `POST /papers/duplicate-check/run` with
+`dry_run: false` and asks the question itself. Two records are a likely pair when they share an
+OpenReview forum, share an arXiv id (any version), have the same title once case and punctuation
+are ignored, or have titles of at least four words with a word overlap of 0.8 or more and a shared
+author. The older record is the one kept. The question goes to the kept paper's first full lab
+member on the author list, or else the other paper's. A pair that was ever asked about, in either
+order and to anyone, or already merged or closed, is not asked again. At most three questions go
+out per pass; the rest are reported as `deferred` for the next day. A pair with no lab member on
+either author list is reported as `unroutable` and nobody is mailed.
+
+Without `dry_run: false` the route only lists each pair, its reason and whom it would ask:
+
+```bash
+adminbot call post-papers-duplicate-check-run
+```
+
 ## Scheduled passes
 
 Every recurring AdminBot job is declared in [`config/adminbot-cron.json`](../../config/adminbot-cron.json)
@@ -1979,6 +2016,7 @@ a job that was never registered is silent: nobody is nudged and nothing errors.
 | `adminbot-mandatory-fields`           | `20 9 * * 1-5`       | Chase profiles and term timelines that are still blank                                      |
 | `adminbot-onboarding-chase`           | `40 9 * * 1-5`       | Chase setup checklists still open after ten days, then every two months                     |
 | `adminbot-thesis-milestones`          | `50 9 * * 1-5`       | Guidebook nudge before a thesis deadline, grading reminder five days after                  |
+| `adminbot-paper-duplicate-check`      | `25 3 * * *`         | Ask an author about paper records that look like the same paper                             |
 | `adminbot-paper-stages`               | `45 * * * *`         | Verify the evidence, advance each paper on it, and queue the PI's gate                      |
 | `adminbot-rec-letter-reminders`       | `25 10 * * *`        | Mail the head professor the letters due within three days                                   |
 | `adminbot-rec-letter-overdue-confirm` | `35 10 * * *`        | Ask students whether a past-due, still-open letter went in (off until enabled)              |

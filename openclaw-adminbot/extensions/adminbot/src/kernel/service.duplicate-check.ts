@@ -94,6 +94,14 @@ export function duplicateCheckAskKey(survivorId: string, duplicateId: string, me
   return `duplicate-check:ask:${survivorId}:${duplicateId}:${memberId}`;
 }
 
+/** One pair in either order: whichever record a question named as the survivor. */
+export function duplicatePairKey(firstId: string, secondId: string): string {
+  return [firstId, secondId].toSorted().join("|");
+}
+
+/** At most this many duplicate questions go out on one scheduled pass. */
+export const duplicateCheckRunLimit = 3;
+
 /**
  * The key a pair's answer is saved under. Per pair, not per ask: when two authors were asked, the
  * first plain answer settles it, and the second finds that answer instead of merging again.

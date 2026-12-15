@@ -30529,6 +30529,79 @@
         }
       }
     },
+    "/papers/duplicate-check/run": {
+      "post": {
+        "operationId": "post-papers-duplicate-check-run",
+        "summary": "POST /papers/duplicate-check/run",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/paper-admin.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {},
+                  "limit": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "papers_considered": {
+                      "type": "number"
+                    },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotDuplicatePaperCandidate"
+                      }
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "papers_considered",
+                    "candidates"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/papers/evidence/verify/run": {
       "post": {
         "operationId": "post-papers-evidence-verify-run",
@@ -54461,6 +54534,63 @@
           "skipped",
           "deferred",
           "failed"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotDuplicatePaperCandidate": {
+        "type": "object",
+        "properties": {
+          "survivor_id": {
+            "type": "string"
+          },
+          "survivor_title": {
+            "type": "string"
+          },
+          "duplicate_id": {
+            "type": "string"
+          },
+          "duplicate_title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "same_forum",
+              "same_arxiv",
+              "same_title",
+              "similar_title"
+            ]
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "member_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "would_ask",
+              "asked",
+              "deferred",
+              "unroutable"
+            ]
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "survivor_id",
+          "survivor_title",
+          "duplicate_id",
+          "duplicate_title",
+          "reason",
+          "status"
         ],
         "additionalProperties": true
       },

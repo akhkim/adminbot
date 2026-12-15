@@ -407,6 +407,16 @@
       "timeoutSeconds": 900
     },
     {
+      "name": "adminbot-paper-duplicate-check",
+      "description": "Ask an author about paper records that look like the same paper filed twice",
+      "cron": "25 3 * * *",
+      "argv": [
+        "bash",
+        "scripts/adminbot-paper-duplicate-check-cron.sh"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
       "name": "adminbot-paper-stages",
       "description": "Verify paper evidence, advance each paper on it, and queue the ones at the PI's gate",
       "cron": "45 * * * *",

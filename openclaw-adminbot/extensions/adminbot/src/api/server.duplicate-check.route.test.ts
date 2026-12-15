@@ -79,7 +79,7 @@ async function startLab() {
       throw new Error(paper.error.message);
     }
   }
-  return { baseUrl: `http://127.0.0.1:${address.port}`, sent };
+  return { baseUrl: `http://127.0.0.1:${address.port}`, sent, service: mock.service };
 }
 
 async function post(baseUrl: string, body: unknown, token?: string) {
@@ -113,6 +113,57 @@ describe("POST /papers/{id}/duplicate-check", () => {
     const { baseUrl, sent } = await startLab();
     expect((await post(baseUrl, { duplicate_id: "p-dup", member_id: "dana" })).status).toBe(401);
     expect((await post(baseUrl, { member_id: "dana" }, SERVICE_TOKEN)).status).toBe(400);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("POST /papers/duplicate-check/run", () => {
+  async function run(baseUrl: string, body: unknown, token?: string) {
+    const res = await fetch(`${baseUrl}/papers/duplicate-check/run`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  }
+
+  async function withCopy() {
+    const lab = await startLab();
+    const copy = lab.service.upsertPaper({
+      id: "p-later",
+      title: "Measuring Evaluation Awareness",
+      authors: ["Dana Example"],
+      current_step: "submission",
+    } as never);
+    if (!copy.ok) {
+      throw new Error(copy.error.message);
+    }
+    return lab;
+  }
+
+  it("previews by default and asks only when told dry_run false", async () => {
+    const { baseUrl, sent } = await withCopy();
+    const preview = await run(baseUrl, {}, SERVICE_TOKEN);
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({
+      dry_run: true,
+      candidates: [{ survivor_id: "p-keep", duplicate_id: "p-later", status: "would_ask" }],
+    });
+    expect(sent).toEqual([]);
+
+    const live = await run(baseUrl, { dry_run: false }, SERVICE_TOKEN);
+    expect(live.body).toMatchObject({ dry_run: false, candidates: [{ status: "asked" }] });
+    expect(sent).toEqual([expect.objectContaining({ to: "dana@uni.example" })]);
+  });
+
+  it("refuses an anonymous caller and sends nothing", async () => {
+    const { baseUrl, sent } = await withCopy();
+    expect((await run(baseUrl, { dry_run: false })).status).toBe(401);
+    expect((await run(baseUrl, { dry_run: false }, "wrong-token")).status).toBe(401);
     expect(sent).toEqual([]);
   });
 });
