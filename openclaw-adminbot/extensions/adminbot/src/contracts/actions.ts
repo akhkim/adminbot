@@ -160,6 +160,13 @@ export const adminBotActionTypes = [
   "duplicate_check.ask",
   "duplicate_check.merge",
   "duplicate_check.close",
+  // A member's one-tap answer (✅ / ⏳ / 🚫) on a Slack nudge that asked about one thing. `apply`
+  // is the answer that settles it by itself -- a stage closed or skipped, a slot waived, a two-week
+  // snooze -- built by AdminBot from what the nudge asked, never from the member. `review` is every
+  // other answer, kept for an admin: executing it records that a person saw it and changes nothing.
+  // Both are in-service and created only by the reaction pass (service.slack-reactions.ts).
+  "slack_reaction.apply",
+  "slack_reaction.review",
   "member_nudge.send",
   // The three-way Slack DM that asks the head professor to chase what AdminBot could not. Its own
   // type rather than a member_nudge.send with two targets: the audit trail should be able to
@@ -3083,6 +3090,8 @@ export type AdminBotAuditEvent = {
     // A duplicate-paper question answered: the two records merged, or kept apart.
     | "paper.merged"
     | "duplicate_check.closed"
+    // One Slack reaction pass: how many answers it read, applied and left for an admin.
+    | "slack_reactions.swept"
     | "email_review.reminder_reply"
     | "paper_social_draft.saved"
     | "paper_social_draft.circulated"

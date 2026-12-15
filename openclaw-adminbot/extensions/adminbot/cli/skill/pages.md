@@ -179,6 +179,7 @@ Website: `/members` · Who: member (edits: admin)
 | `post-nudges-escalate-run`                                           | POST `/nudges/escalate/run`                                          |
 | `post-nudges-professor-digest-run`                                   | POST `/nudges/professor-digest/run` (dry-run)                        |
 | `post-nudges-send`                                                   | POST `/nudges/send`                                                  |
+| `post-nudges-slack-reactions-run`                                    | POST `/nudges/slack-reactions/run` (dry-run)                         |
 | `post-nudges-slack-stop`                                             | POST `/nudges/slack-stop`                                            |
 | `post-nudges-snooze`                                                 | POST `/nudges/snooze`                                                |
 | `put-lab-members-by-members-id-practice`                             | PUT `/lab/members/{members_id}/practice`                             |

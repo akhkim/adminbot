@@ -20,6 +20,7 @@ import {
 import { createApps0PasswdReader } from "../src/connectors/apps0-passwd.js";
 import { createCompositeAdminBotExecutor } from "../src/connectors/composite.js";
 import { createGogMailThreadReader } from "../src/connectors/gmail-threads.js";
+import { createGogRaListGoogle } from "../src/connectors/gog-drive-comments.js";
 import {
   createGogCalendarMembershipReader,
   createGogCalendarAccessReader,
@@ -33,7 +34,6 @@ import {
   readGogDrivePermissions,
   readGogSheetRows,
 } from "../src/connectors/gog.js";
-import { createGogRaListGoogle } from "../src/connectors/gog-drive-comments.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
 import { createAdminBotMessageExecutor } from "../src/connectors/message.js";
@@ -45,7 +45,10 @@ import {
   createAdminBotSlackAdminExecutor,
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
-import { createSlackConversationReader } from "../src/connectors/slack-conversations.js";
+import {
+  createSlackConversationReader,
+  createSlackReactionReader,
+} from "../src/connectors/slack-conversations.js";
 import { createPublicChannelInactivityReader } from "../src/connectors/slack-public-channels.js";
 import {
   createSlackUserDirectoryReader,
@@ -995,6 +998,9 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     readSlackDirectory: createSlackUserDirectoryReader(),
     readMailThreads: createGogMailThreadReader(),
     readSlackConversation: createSlackConversationReader({
+      token: () => adminBotSlackBotToken(process.env),
+    }),
+    readSlackReactions: createSlackReactionReader({
       token: () => adminBotSlackBotToken(process.env),
     }),
     slackPlaceholderUserIds: slackPlaceholderUserIds(),

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import { AdminBotService } from "../kernel/service.js";
-import { createAdminBotMessageExecutor } from "./message.js";
+import { createAdminBotMessageExecutor, slackMessageRef } from "./message.js";
 
 function proposal(
   type: AdminBotStoredProposal["type"],
@@ -67,7 +67,12 @@ describe("createAdminBotMessageExecutor", () => {
       ),
     ).resolves.toEqual({ handled: true });
     expect(run).toHaveBeenCalledWith(
-      expect.arrayContaining(["--target", "user:URAHUL", "--message", "3 posters to print for Paris."]),
+      expect.arrayContaining([
+        "--target",
+        "user:URAHUL",
+        "--message",
+        "3 posters to print for Paris.",
+      ]),
     );
   });
 
@@ -129,5 +134,34 @@ describe("createAdminBotMessageExecutor", () => {
       executor.execute(proposal("slack.send_message", { target: "user:U123" })),
     ).rejects.toThrow("proposed_payload.message is required");
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("slackMessageRef", () => {
+  it("keeps the sent message's ts and DM channel from the CLI's JSON", () => {
+    expect(
+      slackMessageRef(
+        JSON.stringify({
+          action: "send",
+          channel: "slack",
+          messageId: "1765800000.000100",
+          payload: { result: { channelId: "D0DANA" } },
+        }),
+      ),
+    ).toEqual({ slack_ts: "1765800000.000100", slack_channel: "D0DANA" });
+    expect(
+      slackMessageRef(JSON.stringify({ payload: { result: { messageId: "1765800000.000100" } } })),
+    ).toEqual({ slack_ts: "1765800000.000100" });
+  });
+
+  it("keeps nothing it cannot read as a Slack ts", () => {
+    expect(slackMessageRef(undefined)).toBe(undefined);
+    expect(slackMessageRef("sent!")).toBe(undefined);
+    expect(slackMessageRef(JSON.stringify({ messageId: "abc" }))).toBe(undefined);
+    expect(
+      slackMessageRef(
+        JSON.stringify({ messageId: "1.2", payload: { result: { channelId: "../x" } } }),
+      ),
+    ).toEqual({ slack_ts: "1.2" });
   });
 });

@@ -4,7 +4,13 @@
 // decorator from guards.ts; the order below is the order the old if-chain tried them in.
 import type { AdminBotAdminNudgeSendRequest } from "../../contracts/actions.js";
 import { resolveProfessorDigestConfig } from "../../workflows/nudges/professor-digest.js";
-import { readJson, readRecord, sendServiceResult } from "../server.http.js";
+import {
+  readJson,
+  readJsonOrEmpty,
+  readRecord,
+  sendJson,
+  sendServiceResult,
+} from "../server.http.js";
 import { pageOf, readPageQuery } from "../server.paging.js";
 import { mapPayload } from "../server.paper-lists.wire.js";
 import { adminSessionOnly, memberOnly, principalActor, privilegedOnly } from "./guards.js";
@@ -128,6 +134,31 @@ export const nudgesRoutes: readonly Route[] = [
           resolveProfessorDigestConfig(process.env),
           { dryRun: url.searchParams.get("dry_run") === "1" },
         ),
+      );
+    }),
+  ),
+  // One-tap answers on Slack nudges (kernel/service.slack-reactions.ts): reads the ✅ / ⏳ / 🚫
+  // each member left on a nudge that asked for one, and records every answer as a proposal. Dry
+  // run unless the body says `dry_run: false`; the cron (scripts/adminbot-slack-reactions-cron.sh)
+  // passes false.
+  post(
+    "/nudges/slack-reactions/run",
+    privilegedOnly(async ({ req, res, ctx }) => {
+      const reader = ctx.readSlackReactions;
+      if (!reader) {
+        sendJson(res, 503, {
+          error: { message: "Slack reading is not configured on this server." },
+        });
+        return;
+      }
+      const body = readRecord(await readJsonOrEmpty(req));
+      sendServiceResult(
+        res,
+        await ctx.service.runSlackReactions({
+          dryRun: body.dry_run !== false,
+          reader,
+          ...(typeof body.limit === "number" ? { limit: body.limit } : {}),
+        }),
       );
     }),
   ),

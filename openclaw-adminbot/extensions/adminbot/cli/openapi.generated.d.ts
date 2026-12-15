@@ -3721,6 +3721,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/nudges/slack-reactions/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /nudges/slack-reactions/run */
+    post: operations["post-nudges-slack-reactions-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/nudges/slack-stop": {
     parameters: {
       query?: never;
@@ -6429,6 +6446,8 @@ export interface components {
         | "duplicate_check.ask"
         | "duplicate_check.merge"
         | "duplicate_check.close"
+        | "slack_reaction.apply"
+        | "slack_reaction.review"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -6560,6 +6579,7 @@ export interface components {
         | "reminder_reply.undone"
         | "paper.merged"
         | "duplicate_check.closed"
+        | "slack_reactions.swept"
         | "email_review.reminder_reply"
         | "paper_social_draft.saved"
         | "paper_social_draft.circulated"
@@ -10053,6 +10073,21 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    SlackReactionAnswerRow: {
+      nudge_action_id: string;
+      member_id: string;
+      reaction: string;
+      /** @enum {string} */
+      mode: "apply" | "review";
+      label: string;
+      why?: string;
+      action_id?: string;
+      /** @enum {string} */
+      status?: "executed" | "pending" | "failed" | "already_recorded";
+      error?: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotOnboardingSendResult: {
       template_id: string;
       subject: string;
@@ -10140,7 +10175,7 @@ export interface components {
     };
     FlaggedCitationFinding: {
       /** @enum {string} */
-      status: "not_found" | "unavailable" | "matched" | "review";
+      status: "not_found" | "unavailable" | "review" | "matched";
       citation: string;
       explanation: string;
     } & {
@@ -10185,7 +10220,7 @@ export interface components {
     CitationCheckFinding: {
       citation: string;
       /** @enum {string} */
-      status: "not_found" | "unavailable" | "matched" | "review";
+      status: "not_found" | "unavailable" | "review" | "matched";
       explanation: string;
       source?: string;
       title?: string;
@@ -11412,6 +11447,8 @@ export interface components {
         | "duplicate_check.ask"
         | "duplicate_check.merge"
         | "duplicate_check.close"
+        | "slack_reaction.apply"
+        | "slack_reaction.review"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -11503,6 +11540,8 @@ export interface components {
         | "duplicate_check.ask"
         | "duplicate_check.merge"
         | "duplicate_check.close"
+        | "slack_reaction.apply"
+        | "slack_reaction.review"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -23521,6 +23560,7 @@ export interface operations {
                 | "reminder_reply.undone"
                 | "paper.merged"
                 | "duplicate_check.closed"
+                | "slack_reactions.swept"
                 | "email_review.reminder_reply"
                 | "paper_social_draft.saved"
                 | "paper_social_draft.circulated"
@@ -27210,6 +27250,70 @@ export interface operations {
       };
     };
   };
+  "post-nudges-slack-reactions-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: unknown;
+          limit?: number;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            dry_run: boolean;
+            checked: number;
+            answers: components["schemas"]["SlackReactionAnswerRow"][];
+            read_errors: number;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-nudges-slack-stop": {
     parameters: {
       query?: never;
@@ -27669,6 +27773,8 @@ export interface operations {
               | "duplicate_check.ask"
               | "duplicate_check.merge"
               | "duplicate_check.close"
+              | "slack_reaction.apply"
+              | "slack_reaction.review"
               | "member_nudge.send"
               | "member_nudge.escalate"
               | "paper_integrity.alert"
@@ -33366,6 +33472,8 @@ export interface operations {
             | "duplicate_check.ask"
             | "duplicate_check.merge"
             | "duplicate_check.close"
+            | "slack_reaction.apply"
+            | "slack_reaction.review"
             | "member_nudge.send"
             | "member_nudge.escalate"
             | "paper_integrity.alert"

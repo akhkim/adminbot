@@ -11,6 +11,7 @@ import {
 } from "../connectors/mail-send-failure.js";
 import type { PaperMentorUpload } from "../connectors/papermentor-uploads.js";
 import type { ReverseGeocoder } from "../connectors/reverse-geocode.js";
+import type { SlackReactionReader } from "../connectors/slack-conversations.js";
 import type { AdminBotExternalCollaboratorSubgroup } from "../contracts/actions.js";
 import {
   adminBotActionTypes,
@@ -175,6 +176,7 @@ import type {
   AdminBotEmailReviewResolution,
   AdminBotReminderReplyMatch,
   AdminBotReminderReplyReading,
+  AdminBotReminderReplyTarget,
   AdminBotResolvedEmailReviewItem,
 } from "../contracts/email-review.js";
 import {
@@ -756,6 +758,7 @@ import {
   reminderReplyResolution,
   reminderReplySnoozeDays,
   reminderTargets,
+  type ReminderSend,
 } from "./service.reminder-replies.js";
 import {
   applySummaryVerb,
@@ -777,6 +780,17 @@ import {
   type ReminderReplySenderEvidence,
 } from "./service.reminder-reply-auto.js";
 import { ScheduledMemberChangeService } from "./service.scheduled-member-changes.js";
+import {
+  listSlackReactionNudges,
+  readSlackReactionAnswer,
+  slackReactionAnswerPayload,
+  slackReactionEmoji,
+  slackReactionResolution,
+  withSlackReactionLegend,
+  type SlackReactionAnswerPayload,
+  type SlackReactionAnswerRow,
+  type SlackReactionNudge,
+} from "./service.slack-reactions.js";
 import { runSlackRosterSync, type SlackRosterSyncOptions } from "./service.slack-roster-sync.js";
 import {
   affectsWorkingGroupsSlide,
@@ -1747,6 +1761,12 @@ const DEFAULT_ACTION_POLICIES = {
   "duplicate_check.ask": autoPolicy("T1"),
   "duplicate_check.merge": autoPolicy("T1"),
   "duplicate_check.close": autoPolicy("T1"),
+  // A Slack reaction that settles one thing by itself runs with no approver, on the bar of a plain
+  // email reply: only the reaction pass creates it (createProposal refuses the type), it counts
+  // only the member's own reaction on the member's own DM, and what it writes is rebuilt in the
+  // execute arm from the nudge it answers. Every other answer waits for an admin.
+  "slack_reaction.apply": autoPolicy("T1"),
+  "slack_reaction.review": approvalPolicy("T1", ["admin"]),
   "deadline.recommend": approvalPolicy("T1", ["recommender"]),
   "member_nudge.send": autoPolicy("T1"),
   // Auto-approved on the same reasoning as member_nudge.send, and T1 for the same mechanical
@@ -2330,6 +2350,13 @@ export class AdminBotService {
       // from a reply that answerDuplicateCheck checked.
       return serviceError(403, "duplicate_check actions are created only by AdminBot");
     }
+    if (proposal.type.startsWith("slack_reaction.")) {
+      // Only the reaction pass files these, from a reaction it read on the member's own DM.
+      return serviceError(
+        403,
+        "slack_reaction actions are created only by AdminBot from a reaction",
+      );
+    }
     const blocked = this.slackInviteBlock(proposal);
     if (blocked) {
       // Refused rather than proposed: T1 auto-approves, so a proposal here is an execution, and an
@@ -2835,7 +2862,7 @@ export class AdminBotService {
    */
   private createKeyedInternalProposal(
     proposal: AdminBotActionProposal,
-    scope: "reminder_reply" | "email_review" | "duplicate_check",
+    scope: "reminder_reply" | "email_review" | "duplicate_check" | "slack_reaction",
     key: string,
   ): AdminBotServiceResponse<{ proposal: AdminBotStoredProposal; created: boolean }> {
     if (!(adminBotActionTypes as readonly string[]).includes(proposal.type)) {
@@ -3883,6 +3910,19 @@ export class AdminBotService {
       // creates these (createProposal refuses them), and the outcome is re-checked here against
       // the sent question and the live records, inside one transaction with every write.
       const outcome = this.inStoreTransaction(() => this.executeDuplicateCheckOutcome(proposal));
+      if (!outcome.ok) {
+        return this.executionFailure(proposal, outcome.status, outcome.error.message);
+      }
+      artifacts = outcome.payload;
+      handled = true;
+    } else if (
+      proposal.type === "slack_reaction.apply" ||
+      proposal.type === "slack_reaction.review"
+    ) {
+      // In-service: a reaction's write is to this store. `apply` has no approver -- only the
+      // reaction pass files it (createProposal refuses the type) -- so what it writes is rebuilt
+      // here from the nudge and the live records and must match what was filed.
+      const outcome = this.inStoreTransaction(() => this.executeSlackReaction(proposal));
       if (!outcome.ok) {
         return this.executionFailure(proposal, outcome.status, outcome.error.message);
       }
@@ -11611,7 +11651,13 @@ export class AdminBotService {
         actor,
         // Each paper in the message carries its own link to the page its gaps are filled in on,
         // so the bare portal address under them would be a fourth link to a less useful place.
-        { appendPortalLink: false },
+        // A message about exactly one missing item takes a one-tap answer; one about several
+        // would leave a single ✅ meaning nothing in particular, so those take a reply instead.
+        {
+          appendPortalLink: false,
+          askReactions:
+            [...groups.values()].reduce((count, group) => count + group.items.length, 0) === 1,
+        },
       );
       if (this.absorbNudgeSend(result, memberId, { created, skipped })) {
         delivered.add(memberId);
@@ -12221,7 +12267,262 @@ export class AdminBotService {
       return undefined;
     }
     const { send, matched_by } = found;
-    const targets = this.withPaperTables(() =>
+    const targets = this.reminderSendTargets(send, now);
+    return {
+      reminder_action_id: send.action_id,
+      reminder_type: send.type,
+      reminder_subject: send.subject,
+      reminder_body: send.body,
+      reminder_sent_at: send.sent_at,
+      member_id: send.member_id,
+      member_name: this.store.getLabMember(send.member_id)?.name ?? send.member_id,
+      matched_by,
+      ...(send.message_id_header ? { reminder_message_id: send.message_id_header } : {}),
+      targets,
+    };
+  }
+
+  /**
+   * Read the one-tap answers on AdminBot's Slack nudges and record each one.
+   *
+   * Every delivered nudge that carried the legend (service.slack-reactions.ts) is read from the
+   * member's own DM. Each answer becomes one `slack_reaction.*` proposal keyed on the nudge and the
+   * answer, so re-running finds nothing new and an answer is never applied twice. An answer that
+   * settles the one thing the nudge asked about runs at once (`apply`); every other answer is kept
+   * for an admin (`review`). A dry run reads and reports, and writes nothing.
+   */
+  async runSlackReactions(params: {
+    dryRun: boolean;
+    reader: SlackReactionReader;
+    nowIso?: string;
+    limit?: number;
+  }): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      checked: number;
+      answers: SlackReactionAnswerRow[];
+      read_errors: number;
+    }>
+  > {
+    const now = params.nowIso ? new Date(params.nowIso) : new Date();
+    if (Number.isNaN(now.getTime())) {
+      return serviceError(400, "nowIso is not a date");
+    }
+    const nowIso = now.toISOString();
+    const limit = Math.max(1, Math.min(params.limit ?? 200, 500));
+    const nudges = listSlackReactionNudges(this.store, now).slice(0, limit);
+    const answers: SlackReactionAnswerRow[] = [];
+    let readErrors = 0;
+    for (const nudge of nudges) {
+      const member = this.store.getLabMember(nudge.member_id);
+      // The record was relinked to another Slack account since the send: that DM is not theirs now.
+      if (!member || (member.slack_user_id?.trim() ?? "") !== nudge.slack_user_id) {
+        continue;
+      }
+      let reactions;
+      try {
+        reactions = await params.reader(nudge.slack_user_id, nudge.slack_ts);
+      } catch {
+        readErrors += 1;
+        continue;
+      }
+      const answer = readSlackReactionAnswer(reactions, nudge.slack_user_id);
+      if (!answer) {
+        continue;
+      }
+      const payload = this.slackReactionPayload(nudge, answer, now, nowIso);
+      const mode = payload.resolution ? "apply" : "review";
+      const row: SlackReactionAnswerRow = {
+        nudge_action_id: nudge.action_id,
+        member_id: nudge.member_id,
+        reaction: payload.reaction,
+        mode,
+        label: payload.label,
+        ...(payload.why ? { why: payload.why } : {}),
+      };
+      answers.push(row);
+      if (params.dryRun) {
+        continue;
+      }
+      const key = `slack-reaction:${nudge.action_id}:${payload.intent ?? "conflict"}`;
+      const emoji = payload.intent ? slackReactionEmoji[payload.intent] : payload.reaction;
+      const created = this.createKeyedInternalProposal(
+        {
+          type: mode === "apply" ? "slack_reaction.apply" : "slack_reaction.review",
+          summary:
+            mode === "apply"
+              ? `${member.name} answered ${emoji} on Slack: ${payload.label}`
+              : `${member.name} answered ${emoji} on Slack about ${payload.label}; needs an admin (${payload.why})`,
+          target: {
+            service: "adminbot",
+            channel: "slack",
+            target: nudge.slack_user_id,
+            recipientMemberId: member.id,
+          },
+          proposed_payload: payload,
+          rationale: "The member reacted to AdminBot's Slack reminder.",
+          undo_plan:
+            mode === "apply"
+              ? "Reopen the stage or slot, or clear the snooze, from the admin page."
+              : "Nothing to undo: executing only records that an admin saw it.",
+          idempotency_key: key,
+        },
+        "slack_reaction",
+        key,
+      );
+      if (!created.ok) {
+        row.status = "failed";
+        row.error = created.error.message;
+        continue;
+      }
+      row.action_id = created.payload.proposal.id;
+      if (!created.payload.created) {
+        row.status = "already_recorded";
+        continue;
+      }
+      if (mode === "review") {
+        row.status = "pending";
+        continue;
+      }
+      const ran = await this.execute(row.action_id, { dry_run: false, idempotency_key: key });
+      row.status = ran.ok && ran.payload.status === "executed" ? "executed" : "failed";
+      if (row.status === "failed") {
+        row.error = ran.ok ? "not executed" : ran.error.message;
+      }
+    }
+    if (!params.dryRun) {
+      this.recordAudit({
+        type: "slack_reactions.swept",
+        actor: "adminbot",
+        details: {
+          checked: nudges.length,
+          new_answers: answers.filter((row) => row.status && row.status !== "already_recorded")
+            .length,
+          applied: answers.filter((row) => row.status === "executed").length,
+          for_review: answers.filter((row) => row.status === "pending").length,
+          read_errors: readErrors,
+        },
+      });
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: { dry_run: params.dryRun, checked: nudges.length, answers, read_errors: readErrors },
+    };
+  }
+
+  private slackReactionPayload(
+    nudge: SlackReactionNudge,
+    answer: NonNullable<ReturnType<typeof readSlackReactionAnswer>>,
+    now: Date,
+    nowIso: string,
+  ): SlackReactionAnswerPayload {
+    const base = {
+      nudge_action_id: nudge.action_id,
+      member_id: nudge.member_id,
+      slack_user_id: nudge.slack_user_id,
+      slack_ts: nudge.slack_ts,
+      read_at: nowIso,
+    };
+    const targets = this.reminderSendTargets(nudge, now);
+    const label =
+      targets
+        .filter((target) => target.open)
+        .map((target) => target.label)
+        .join("; ") ||
+      targets.map((target) => target.label).join("; ") ||
+      "the reminder";
+    if ("conflict" in answer) {
+      return {
+        ...base,
+        reaction: answer.conflict.join(","),
+        label,
+        why: "the member left two different answers",
+      };
+    }
+    const plan = slackReactionResolution(targets, answer.intent, now);
+    return "why" in plan
+      ? { ...base, reaction: answer.emoji, intent: answer.intent, label, why: plan.why }
+      : {
+          ...base,
+          reaction: answer.emoji,
+          intent: answer.intent,
+          label: plan.target.label,
+          resolution: plan.resolution,
+        };
+  }
+
+  private executeSlackReaction(
+    proposal: AdminBotStoredProposal,
+  ): AdminBotServiceResponse<Record<string, string>> {
+    const payload = slackReactionAnswerPayload(proposal.proposed_payload);
+    if (!payload) {
+      return serviceError(400, "slack reaction payload is invalid");
+    }
+    const ref = `slack:${payload.slack_ts}`;
+    if (proposal.type === "slack_reaction.review") {
+      // A person read it. Whatever they decide, they do from the page the label points at.
+      return { ok: true, status: 200, payload: { recorded: "seen", slack_message: ref } };
+    }
+    const nudge = listSlackReactionNudges(this.store, new Date(payload.read_at)).find(
+      (row) => row.action_id === payload.nudge_action_id,
+    );
+    if (
+      !nudge ||
+      nudge.slack_ts !== payload.slack_ts ||
+      nudge.member_id !== payload.member_id ||
+      nudge.slack_user_id !== payload.slack_user_id ||
+      !payload.intent ||
+      !payload.resolution
+    ) {
+      return serviceError(409, "the reaction no longer matches the nudge it answers");
+    }
+    // Rebuilt from the live records: if the item closed or changed since the pass read the
+    // reaction, the filed write is not what the reaction now supports, and nothing is written.
+    const plan = slackReactionResolution(
+      this.reminderSendTargets(nudge, new Date(payload.read_at)),
+      payload.intent,
+      new Date(payload.read_at),
+    );
+    if ("why" in plan || JSON.stringify(plan.resolution) !== JSON.stringify(payload.resolution)) {
+      return serviceError(409, `not applied: ${"why" in plan ? plan.why : "the item changed"}`);
+    }
+    const resolution = plan.resolution;
+    if (resolution.kind === "paperflow_evidence") {
+      const evidence = this.recordPaperflowEvidence({
+        paperId: resolution.paper_id,
+        stage: resolution.stage,
+        messageId: ref,
+        sender: payload.slack_user_id,
+        recordedBy: "reply",
+        ...(resolution.note ? { note: resolution.note } : {}),
+        actor: payload.member_id,
+      });
+      return evidence.ok
+        ? { ok: true, status: 200, payload: { applied: resolution.kind, slack_message: ref } }
+        : evidence;
+    }
+    const applied = this.applyReminderReplyResolution(
+      {
+        message_id: ref,
+        thread_id: ref,
+        sender: payload.slack_user_id,
+        category: "slack_reaction",
+        reason: `${payload.reaction} on the Slack reminder`,
+        updated_at: payload.read_at,
+      },
+      resolution,
+      payload.member_id,
+      "reply",
+    );
+    return applied.ok
+      ? { ok: true, status: 200, payload: { applied: resolution.kind, slack_message: ref } }
+      : applied;
+  }
+
+  /** What one sent reminder asked about, each marked open or settled. */
+  private reminderSendTargets(send: ReminderSend, now: Date): AdminBotReminderReplyTarget[] {
+    return this.withPaperTables(() =>
       reminderTargets(send, {
         papers: this.store.listPapers(),
         openStages: this.sweepPaperflowStages(now).items,
@@ -12247,18 +12548,6 @@ export class AdminBotService {
         getLogisticsRequest: (requestId) => this.store.getLogisticsRequest(requestId),
       }),
     );
-    return {
-      reminder_action_id: send.action_id,
-      reminder_type: send.type,
-      reminder_subject: send.subject,
-      reminder_body: send.body,
-      reminder_sent_at: send.sent_at,
-      member_id: send.member_id,
-      member_name: this.store.getLabMember(send.member_id)?.name ?? send.member_id,
-      matched_by,
-      ...(send.message_id_header ? { reminder_message_id: send.message_id_header } : {}),
-      targets,
-    };
   }
 
   /**
@@ -17315,6 +17604,12 @@ export class AdminBotService {
        * engagement sweep's alumni check-in sets it; see adminBotAlumniOutreachEmail.
        */
       alumniCalendarFallback?: boolean;
+      /**
+       * The nudge asks about one thing a ✅ / ⏳ / 🚫 reaction can answer: the Slack copy ends with
+       * the legend, and the send is marked so the reaction pass reads it
+       * (service.slack-reactions.ts). Email copies are unchanged; they take a one-word reply.
+       */
+      askReactions?: boolean;
     } = {},
   ): Promise<AdminBotServiceResponse<AdminBotMemberNudgeResult>> {
     const message = request.message.trim();
@@ -17458,7 +17753,10 @@ export class AdminBotService {
                   tool: "message",
                   action: "send",
                   target: member.slack_user_id,
-                  message: outboundMessage,
+                  message: options.askReactions
+                    ? withSlackReactionLegend(outboundMessage)
+                    : outboundMessage,
+                  ...(options.askReactions ? { reactions: true } : {}),
                 },
                 undo_plan: "Send a Slack follow-up correcting or retracting the message.",
               }

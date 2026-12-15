@@ -417,6 +417,16 @@
       "timeoutSeconds": 600
     },
     {
+      "name": "adminbot-slack-reactions",
+      "description": "Record the ✅ / ⏳ / 🚫 answers members left on AdminBot's Slack nudges",
+      "cron": "*/15 * * * *",
+      "argv": [
+        "bash",
+        "scripts/adminbot-slack-reactions-cron.sh"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
       "name": "adminbot-paper-stages",
       "description": "Verify paper evidence, advance each paper on it, and queue the ones at the PI's gate",
       "cron": "45 * * * *",

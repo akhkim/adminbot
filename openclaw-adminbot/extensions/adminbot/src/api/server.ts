@@ -89,7 +89,6 @@ import {
   type DcsRosterSheetWriter,
   executorWithOnboardingGuide,
 } from "./onboarding-provisioning.js";
-import { executeRaListProposal } from "./server.ra-list-intake.js";
 import {
   createPaperMentorReferenceCheck,
   createPdfReferenceCheckHandler,
@@ -136,6 +135,7 @@ import {
   handlePublicDeadlineProposal,
 } from "./server.public-deadline-proposals.js";
 import { servePublicRoute } from "./server.public.js";
+import { executeRaListProposal } from "./server.ra-list-intake.js";
 import { createSheetPageReads } from "./sheet-page-reads.js";
 
 const CHECKIN_CALENDAR_FIRST_MS = 60 * 1000;
@@ -704,6 +704,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(options.readSlackConversation
       ? { readSlackConversation: options.readSlackConversation }
       : {}),
+    ...(options.readSlackReactions ? { readSlackReactions: options.readSlackReactions } : {}),
     ...(options.parseFieldUpdate ? { parseFieldUpdate: options.parseFieldUpdate } : {}),
     ...(options.slackPlaceholderUserIds
       ? { slackPlaceholderUserIds: options.slackPlaceholderUserIds }

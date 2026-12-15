@@ -716,12 +716,12 @@ used as the request. Nothing runs by itself and nothing is scheduled: every rout
 proposal**, and an admin approves it on Pending Actions in the browser. CLI tokens cannot approve
 `lab_member.*` actions.
 
-| Operation                                                     | What it does                                                                                                                                 |
-| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /membership/ra-list/rows`                                | The applicants as AdminBot reads them (by header, not by column letter), with `member_id` for anyone already in the lab.                     |
-| `GET /membership/ra-list/comments`                            | Open comments on the sheet, each with the `sheet_row` it is anchored to and the `intent` read from it, if any.                               |
-| `POST /membership/ra-list/intake {sheet_row, member_type}`    | Files `lab_member.intake` for that row. With `comment_id` instead, the row and Member Type come from the comment (a bare "onboard" is `full`). |
-| `POST /membership/offboard {member_id}` (or `{comment_id}`)   | Files `lab_member.offboard`, which moves the member to `alumni`.                                                                             |
+| Operation                                                   | What it does                                                                                                                                   |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /membership/ra-list/rows`                              | The applicants as AdminBot reads them (by header, not by column letter), with `member_id` for anyone already in the lab.                       |
+| `GET /membership/ra-list/comments`                          | Open comments on the sheet, each with the `sheet_row` it is anchored to and the `intent` read from it, if any.                                 |
+| `POST /membership/ra-list/intake {sheet_row, member_type}`  | Files `lab_member.intake` for that row. With `comment_id` instead, the row and Member Type come from the comment (a bare "onboard" is `full`). |
+| `POST /membership/offboard {member_id}` (or `{comment_id}`) | Files `lab_member.offboard`, which moves the member to `alumni`.                                                                               |
 
 When approved, an intake runs the same steps as the Onboarding tab's **Add row** (member sheet row,
 member record, Slack, Calendar, DCS, onboarding guide), as the approving admin. It then fills the
@@ -1921,6 +1921,38 @@ only from the review proposal the service filed itself under its internal key; a
 anyone else for the same reply stays in review whatever it claims. The output then lists the
 papers whose conference questions stop. `--apply` runs the same checks and actions as the live
 path, and rejects the stale review proposal of any reply it applies.
+
+### Answering a Slack reminder with a reaction
+
+A Slack reminder about exactly one item (one PaperFlow stage, one paper slot or one ledger item)
+ends with a short legend: ✅ done, ⏳ I need two more weeks, 🚫 this doesn't apply to me. The
+member answers by tapping that reaction on the message; anything else is still a normal reply in
+the DM. A reminder that covers several items has no legend, because one tap would not say which
+item it means.
+
+Every 15 minutes, `scripts/adminbot-slack-reactions-cron.sh` calls
+`POST /nudges/slack-reactions/run` with `dry_run: false`. The run reads the reactions on each
+reminder sent in the last 30 days, from the member's own DM. It counts only the member's own
+reactions; reactions from anyone else are ignored. Each answer is filed once as a proposal, so
+the audit log records who tapped what, on which message, and what AdminBot did about it.
+
+| Reaction | Applied without an admin when                 | What it does                                             |
+| -------- | --------------------------------------------- | -------------------------------------------------------- |
+| ✅       | the item is a PaperFlow stage                 | Closes the stage (recorded as the member's own evidence) |
+| ⏳       | the item is not a rec-letter deadline         | Snoozes that one reminder for two weeks                  |
+| 🚫       | the item is a PaperFlow stage or a paper slot | Skips the stage or waives the slot                       |
+
+Anything else goes to the admin queue as `slack_reaction.review`, and nothing changes until an
+admin acts on it. That includes:
+
+- ✅ on a slot that needs a file or link;
+- two different answers on one message;
+- an item that has already closed.
+
+Removing a reaction later does not undo the answer; an admin reverses it on the website. No
+confirmation message is sent for a reaction. The route previews by default (`dry_run` omitted), is open only to admins and the automation
+principal, and answers 503 on a server with no Slack bot token. Set
+`ADMINBOT_SLACK_REACTIONS_DRY_RUN=1` to make the cron preview only.
 
 ## Duplicate paper checks
 
