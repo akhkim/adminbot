@@ -601,7 +601,7 @@ def request_payload(row):
     return payload if isinstance(payload, dict) else {}
 
 
-def pi_requests(slots, links):
+def pi_requests(slots, links, closed=False):
     """Every way a PI review gets requested, as one list; done once PI approval is recorded after it."""
     by_slot = {row['slot']: row for row in slots}
     approval = by_slot.get('pi_approval', {})
@@ -618,7 +618,11 @@ def pi_requests(slots, links):
                              # The PI marked this round read: the next move is the authors'.
                              'feedback_given': payload.get('reviewed') is True})
     ack = by_slot.get('authors_ack', {})
-    if ack.get('status') == 'provided':
+    # The website's gate (isAdminBotPaperAtPiGate in contracts/paper-slots.ts, used by My Desk): the authors signed
+    # off and the Drive PDF is on file, on a paper that is still open. A sign-off alone, or one on a rejected or
+    # finished paper, never reached her desk, so the sheet must not list it as waiting on her either.
+    settled = lambda name: by_slot.get(name, {}).get('status') in ('provided', 'waived')
+    if not closed and settled('authors_ack') and settled('drive_pdf_arxiv'):
         missing = [label for label, column in (('PDF', 'PDF'),) if not links[column]]
         requests.append({'type': 'Publication approval', 'at': parse_time(ack.get('provided_at')),
                          'by': ack.get('provided_by_member_id'), 'url': '', 'hard': None, 'soft': None,
@@ -1154,7 +1158,9 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     locked = {column: ('project link opens only for people invited to the project' if overleaf_kind(url) == 'project'
                        else 'read link does not open (link sharing is off or the link was reset)')
               for column, url in links.items() if url and (overleaf_kind(url) == 'project' or access.get(url) == 'restricted')}
-    requests, approved_at = pi_requests(slots, links)
+    # isPaperClosed (workflows/papers/paper-slots.ts): rejected, or marked done.
+    closed = record.get('venue_decision') == 'reject' or bool(str(artifacts.get('completed_at') or '').strip())
+    requests, approved_at = pi_requests(slots, links, closed)
     history = openreview_history(record, slots, openreview)
     review = openreview_best(history)
     stage = record.get('current_step')

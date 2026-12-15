@@ -409,8 +409,21 @@ assert same['Link problems'] == ''  # the share and view links beside it open wi
 assert arr['Venue'] == 'ARR · Oct 2026', arr['Venue']
 ack = exporter.paper_row({'id': 'b', 'title': 'B'}, members, [slot('authors_ack', at='2026-09-20T12:00:00Z'),
     slot('drive_pdf_arxiv', 'invalid', invalid='that is not a URL', link='someone@example.test')], [], NOW)
-assert ack['Review for'] == 'Publication approval' and ack['Urgency'] == '🟠 Waiting 21 days'
+# An invalid Drive PDF is not on file, so the package never reached My Desk: not waiting on her.
+assert ack['PI review'] != 'Needs PI review' and ack['Urgency'] == '', ack['PI review']
 assert ack['Link problems'] == 'PDF: that is not a URL' and ack['Review link'] == []
+pdf = 'https://drive.google.com/file/d/abc/view'
+gate = exporter.paper_row({'id': 'b2', 'title': 'B2'}, members, [slot('authors_ack', at='2026-09-20T12:00:00Z'),
+    slot('drive_pdf_arxiv', link=pdf)], [], NOW)
+assert gate['PI review'] == 'Needs PI review' and gate['Review for'] == 'Publication approval'
+assert gate['Urgency'] == '🟠 Waiting 21 days', gate['Urgency']
+# The website's queue leaves out an authors' sign-off without the PDF, and one on a rejected or finished paper.
+for record, slots in (({'id': 'b3', 'title': 'B3'}, [slot('authors_ack')]),
+                      ({'id': 'b4', 'title': 'B4', 'venue_decision': 'reject'}, [slot('authors_ack'), slot('drive_pdf_arxiv', link=pdf)]),
+                      ({'id': 'b5', 'title': 'B5', 'artifacts': {'completed_at': '2026-10-01T00:00:00Z'}},
+                       [slot('authors_ack'), slot('drive_pdf_arxiv', link=pdf)])):
+    row = exporter.paper_row(record, members, slots, [], NOW)
+    assert row['PI review'] != 'Needs PI review' and row['Review for'] != 'Publication approval', (record['id'], row['PI review'])
 done = exporter.paper_row({'id': 'c', 'title': 'C'}, members, [slot('feedback_arxiv', at='2026-10-01T00:00:00Z'),
     slot('pi_approval', at='2026-10-02T00:00:00Z')], [], NOW)
 assert done['PI review'] == 'Approved Thu Oct 1, 2026' and done['Urgency'] == '' and done['Review for'] == 'arXiv feedback'
@@ -424,8 +437,8 @@ assert sent['PI review'] == 'Feedback given, author revising' and sent['Urgency'
 assert sent['Review for'] == 'arXiv feedback' and sent['Requested by'] == ''
 # The authors queue the next round (a fresh request on another slot): back in the PI's queue.
 requeued = exporter.paper_row({'id': 'g', 'title': 'G', 'current_step': 'overleaf_writing'}, members,
-    [slot('feedback_arr', at='2026-10-01T00:00:00Z', reviewed=True), slot('authors_ack', at='2026-10-04T00:00:00Z')],
-    [], NOW)
+    [slot('feedback_arr', at='2026-10-01T00:00:00Z', reviewed=True), slot('authors_ack', at='2026-10-04T00:00:00Z'),
+     slot('drive_pdf_arxiv', link=pdf)], [], NOW)
 assert requeued['PI review'] == 'Needs PI review' and requeued['Review for'] == 'Publication approval'
 # Approval recorded after the reviewed round still reads as approved.
 approved = exporter.paper_row({'id': 'h', 'title': 'H'}, members,
@@ -478,7 +491,7 @@ assert [r['ID'] for r in ranked] == ['k', 'n', 'l', 'm'], [r['ID'] for r in rank
 # arXiv feedback with no dates gets a review window before it counts as waiting.
 arxiv_new = exporter.paper_row({'id': 'o', 'title': 'O'}, members, [slot('feedback_arxiv', at='2026-10-09T00:00:00Z')], [], NOW)
 assert arxiv_new['Urgency'] == '◌ In 7-day review window: day 3', arxiv_new['Urgency']
-assert sorted([arxiv_new, ack], key=lambda r: r['_sort'])[0]['ID'] == 'b'
+assert sorted([arxiv_new, gate], key=lambda r: r['_sort'])[0]['ID'] == 'b2'
 # Venue deadlines by milestone: an abstract is a soft early deadline, submission is hard, notification is ignored.
 def venue_d(day, milestone, label):
     return {'name': 'ICLR 2027', 'conference': 'ICLR', 'year': '2027', 'type': 'main_conference', 'milestone': milestone,
