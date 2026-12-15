@@ -459,15 +459,16 @@ export async function changeAdminBotMemberEmail(
  * Member session only and no gateway-tool fallback, for the reason the merge gives -- with the
  * difference that this keeps nothing, so the confirmation is the caller's job before it gets here.
  *
- * A 409 is surfaced as itself rather than retried with `force`. The service refuses an account
- * somebody can still sign in to, and the whole value of that refusal is that clearing it is a
- * second human decision; a UI that resent the call with force would have made the guard
- * decorative.
+ * A 409 is never retried with `force` by itself. The service refuses an account somebody can
+ * still sign in to, and the whole value of that refusal is that clearing it is a second human
+ * decision: so for that refusal alone the admin is asked again, in words that say the account can
+ * still sign in, and only their yes sends `force`. The other 409s (head professor, last
+ * maintainer) cannot be forced and are shown as the service worded them.
  */
 export async function deleteAdminBotMember(
   host: AdminBotHost,
   memberId: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; confirmForce?: (text: string) => boolean } = {},
 ): Promise<void> {
   host.adminBotNotice = null;
   const stored = loadStoredMemberSession();
@@ -482,9 +483,22 @@ export async function deleteAdminBotMember(
     memberId,
     stored.sessionToken,
     resolveAdminBotBaseUrl(host.settings),
-    options,
+    { force: options.force },
   );
   if (!result.ok) {
+    if (result.kind === "refused" && result.needsForce && options.force !== true) {
+      const confirmForce = options.confirmForce ?? ((text: string) => globalThis.confirm(text));
+      if (
+        confirmForce(
+          `${memberId} still has a sign-in account. Deleting removes the account too, and they will no longer be able to sign in. Delete anyway?`,
+        )
+      ) {
+        await deleteAdminBotMember(host, memberId, { force: true });
+        return;
+      }
+      host.adminBotNotice = { kind: "error", text: "Not deleted: the sign-in account was kept." };
+      return;
+    }
     host.adminBotNotice = {
       kind: "error",
       text:
@@ -500,11 +514,19 @@ export async function deleteAdminBotMember(
     (total, count) => total + count,
     0,
   );
+  const sheet = result.value.sheet;
+  const sheetNote =
+    sheet?.status === "done"
+      ? " Their PeopleList row was removed."
+      : sheet?.status === "failed"
+        ? ` Their PeopleList row is still there (${sheet.reason ?? "the sheet update failed"}); remove it before the nightly roster sync adds them back.`
+        : "";
   host.adminBotNotice = {
-    kind: "success",
-    text: removed
-      ? `Deleted ${result.value.deleted_name}, and ${removed} row${removed === 1 ? "" : "s"} that named them.`
-      : `Deleted ${result.value.deleted_name}.`,
+    kind: sheet?.status === "failed" ? "error" : "success",
+    text:
+      (removed
+        ? `Deleted ${result.value.deleted_name}, and ${removed} row${removed === 1 ? "" : "s"} that named them.`
+        : `Deleted ${result.value.deleted_name}.`) + sheetNote,
   };
   await loadAdminBot(host);
 }

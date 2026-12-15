@@ -719,6 +719,8 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
       return buildReminderReplyConfirmArgs(proposal);
     case "sheet.append_rows":
       return buildSheetAppendArgs(proposal);
+    case "sheet.delete_rows":
+      return buildSheetDeleteRowsArgs(proposal);
     case "paper_integrity.sheet_scores":
       return buildIntegrityScoreArgs(proposal);
     default:
@@ -758,6 +760,58 @@ export function buildSheetAppendArgs(proposal: AdminBotStoredProposal): string[]
     "INSERT_ROWS",
     "--values-json",
     JSON.stringify(values),
+  );
+  return args;
+}
+
+/**
+ * Whole rows out of one tab, by the tab's gid and 1-based sheet row numbers.
+ *
+ * One `deleteDimension` request per row, highest row first, all in a single batchUpdate: deleting
+ * from the bottom up means no request shifts a row a later one names, and the batch is atomic, so
+ * a refused request leaves every row in place. The header (row 1) is never deletable.
+ */
+export function buildSheetDeleteRowsArgs(proposal: AdminBotStoredProposal): string[] {
+  const payload = requirePayload(proposal);
+  const spreadsheetId = requireString(payload, "spreadsheet_id");
+  const sheetId = payload.sheet_id;
+  if (typeof sheetId !== "number" || !Number.isInteger(sheetId) || sheetId < 0) {
+    throw new Error("sheet.delete_rows proposed_payload.sheet_id must be the tab's numeric gid");
+  }
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  if (
+    rows.length === 0 ||
+    rows.length > 20 ||
+    rows.some((row) => typeof row !== "number" || !Number.isInteger(row) || row < 2)
+  ) {
+    throw new Error(
+      "sheet.delete_rows proposed_payload.rows must be one to twenty sheet row numbers below the header",
+    );
+  }
+  const ordered = [...new Set(rows as number[])].toSorted((a, b) => b - a);
+  const requests = ordered.map((row) => ({
+    deleteDimension: {
+      range: { sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row },
+    },
+  }));
+  const args = rootArgs(
+    "api.call,api.sheets.spreadsheets.batchupdate",
+    optionalString(payload, "account"),
+    true,
+  );
+  args.push(
+    "api",
+    "call",
+    "sheets",
+    "v4",
+    "sheets.spreadsheets.batchUpdate",
+    "--params",
+    JSON.stringify({ spreadsheetId }),
+    "--scope",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "--allow-write",
+    "--body",
+    JSON.stringify({ requests }),
   );
   return args;
 }

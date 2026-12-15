@@ -46,7 +46,11 @@ import {
   sendServiceResult,
 } from "../server.http.js";
 import { enrollNewMember } from "../server.member-onboarding.js";
-import { readRosterSheet } from "../server.member-sheet.js";
+import {
+  type MemberSheetRemoval,
+  readRosterSheet,
+  removeMemberFromSheet,
+} from "../server.member-sheet.js";
 import {
   applyMeetingSelection,
   applyMemberTypeChange,
@@ -374,7 +378,7 @@ export const membersRoutes: readonly Route[] = [
       }),
     );
   }),
-  del(/^\/lab\/members\/([^/]+)$/u, async ({ req, res, principal, ctx, params }) => {
+  del(/^\/lab\/members\/([^/]+)$/u, async ({ req, res, url, principal, ctx, params }) => {
     const { service } = ctx;
     // Same gate as the merge (maintainers only), and the id comes from the path rather than a body so a mistyped
     // request 404s instead of deleting somebody adjacent.
@@ -382,14 +386,47 @@ export const membersRoutes: readonly Route[] = [
       return;
     }
     const body = readRecord(await readJsonOrEmpty(req));
-    sendServiceResult(
-      res,
-      service.deleteLabMember({
-        memberId: decodeURIComponent(params[1]),
-        actorId: principal.member.id,
-        force: body?.force === true,
-      }),
-    );
+    const memberId = decodeURIComponent(params[1]);
+    // `force` lifts only the sign-in-credential refusal. Accepted as `?force=true` as well as in the
+    // body: proxies and HTTP clients routinely drop a DELETE body, and the generated CLI sends query
+    // parameters for DELETE routes. It is still the maintainer's explicit choice either way.
+    const force = body?.force === true || url.searchParams.get("force") === "true";
+    const before = ctx.store.getLabMember(memberId);
+    const deleted = service.deleteLabMember({
+      memberId,
+      actorId: principal.member.id,
+      force,
+    });
+    if (!deleted.ok || !before) {
+      sendServiceResult(res, deleted);
+      return;
+    }
+    // The roster tab, after the record: the nightly roster sync would otherwise read the person's
+    // row back in as a new joiner. A sheet that cannot be updated does not undo the delete; the
+    // step's outcome is returned so the caller can see the row still needs removing.
+    const approver = approverIdentityFor(principal);
+    let sheet: MemberSheetRemoval;
+    if (!ctx.memberSheet) {
+      sheet = { status: "skipped", reason: "no member spreadsheet configured" };
+    } else if (!approver) {
+      sheet = { status: "skipped", reason: "a sheet write needs an admin to approve it" };
+    } else {
+      try {
+        sheet = await removeMemberFromSheet(
+          service,
+          ctx.memberSheet,
+          before,
+          approver,
+          principalActor(principal),
+        );
+      } catch (error) {
+        sheet = {
+          status: "failed",
+          reason: error instanceof Error ? error.message : String(error),
+        };
+      }
+    }
+    sendJson(res, 200, { ...deleted.payload, sheet });
   }),
   get(/^\/lab\/members\/([^/]+)\/locations$/u, ({ res, url, principal, ctx, params }) => {
     const { service } = ctx;

@@ -11497,9 +11497,118 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "done"
+                            },
+                            "proposal_id": {
+                              "type": "string"
+                            },
+                            "sheet_rows": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "proposal_id",
+                            "sheet_rows"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "skipped"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "reason"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "failed"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "sheet_rows": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            },
+                            "proposal_id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "reason"
+                          ],
+                          "additionalProperties": true
+                        }
+                      ]
+                    },
+                    "deleted_id": {
+                      "type": "string"
+                    },
+                    "deleted_name": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "deleted_id",
+                    "deleted_name",
+                    "removed"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -25124,6 +25233,7 @@
                         "deadline.recommend",
                         "sheet.update_cells",
                         "sheet.append_rows",
+                        "sheet.delete_rows",
                         "slides.sync_working_groups"
                       ]
                     },
@@ -34627,6 +34737,7 @@
                       "deadline.recommend",
                       "sheet.update_cells",
                       "sheet.append_rows",
+                      "sheet.delete_rows",
                       "slides.sync_working_groups"
                     ]
                   },
@@ -40451,6 +40562,7 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
+              "sheet.delete_rows",
               "slides.sync_working_groups"
             ]
           },
@@ -55510,6 +55622,7 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
+              "sheet.delete_rows",
               "slides.sync_working_groups"
             ]
           },
@@ -55637,6 +55750,7 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
+              "sheet.delete_rows",
               "slides.sync_working_groups"
             ]
           },

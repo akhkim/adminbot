@@ -6377,6 +6377,7 @@ export interface components {
         | "deadline.recommend"
         | "sheet.update_cells"
         | "sheet.append_rows"
+        | "sheet.delete_rows"
         | "slides.sync_working_groups";
       /** @enum {string} */
       risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
@@ -11335,6 +11336,7 @@ export interface components {
         | "deadline.recommend"
         | "sheet.update_cells"
         | "sheet.append_rows"
+        | "sheet.delete_rows"
         | "slides.sync_working_groups";
       /** @enum {string} */
       risk_tier?: "T0" | "T1" | "T2" | "T3" | "T4";
@@ -11421,6 +11423,7 @@ export interface components {
         | "deadline.recommend"
         | "sheet.update_cells"
         | "sheet.append_rows"
+        | "sheet.delete_rows"
         | "slides.sync_working_groups";
       /** @enum {string} */
       status: "executed" | "pending" | "approved" | "rejected";
@@ -19681,7 +19684,9 @@ export interface operations {
   };
   "delete-lab-members-by-members-id": {
     parameters: {
-      query?: never;
+      query?: {
+        force?: string;
+      };
       header?: never;
       path: {
         members_id: string;
@@ -19690,6 +19695,48 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            sheet:
+              | ({
+                  /** @constant */
+                  status: "done";
+                  proposal_id: string;
+                  sheet_rows: number[];
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  /** @constant */
+                  status: "skipped";
+                  reason: string;
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  /** @constant */
+                  status: "failed";
+                  reason: string;
+                  sheet_rows?: number[];
+                  proposal_id?: string;
+                } & {
+                  [key: string]: unknown;
+                });
+            deleted_id: string;
+            deleted_name: string;
+            removed: {
+              [key: string]: number;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
       /** @description Successful service result */
       "2XX": {
         headers: {
@@ -27430,6 +27477,7 @@ export interface operations {
               | "deadline.recommend"
               | "sheet.update_cells"
               | "sheet.append_rows"
+              | "sheet.delete_rows"
               | "slides.sync_working_groups";
             /** @enum {string} */
             risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
@@ -33027,6 +33075,7 @@ export interface operations {
             | "deadline.recommend"
             | "sheet.update_cells"
             | "sheet.append_rows"
+            | "sheet.delete_rows"
             | "slides.sync_working_groups";
           /** @enum {string} */
           risk_tier?: "T0" | "T1" | "T2" | "T3" | "T4";
