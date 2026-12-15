@@ -1903,6 +1903,42 @@ anyone else for the same reply stays in review whatever it claims. The output th
 papers whose conference questions stop. `--apply` runs the same checks and actions as the live
 path, and rejects the stale review proposal of any reply it applies.
 
+## Duplicate paper checks
+
+When two paper records look like the same paper, an admin asks one of its authors:
+
+```bash
+adminbot call post-papers-by-papers-id-duplicate-check SURVIVOR_ID --duplicate-id DUPLICATE_ID --member-id MEMBER_ID
+```
+
+This sends a fixed email, `duplicate_check.ask` (T1), to the member's roster address. It asks
+whether the two titles are the same paper and ends with `Please reply "same" or "different".` The
+member must be an author of the paper being kept. Asking the same member about the same pair again
+sends nothing. The service records the Gmail thread, the sent Message-ID, both paper ids and the
+member asked.
+
+The mail pass reads replies on that thread before it reads reminder replies:
+
+- A plain "same" (or "yes, same", "same paper", "it's a duplicate") runs `duplicate_check.merge`
+  (T1). The reply must come from a lab member who is an author of either paper. As with reminder
+  replies, it must also be authenticated, not forwarded, name the question in its reply headers, and be read the same
+  way by the model and a fixed phrase check, at confidence at least 0.9. In one store transaction
+  the merge does the following:
+  - deletes the duplicate record and keeps the survivor;
+  - joins the two author lists;
+  - fills any field the survivor left empty from the duplicate;
+  - copies across checklist slots and weekly updates the survivor lacks;
+  - adds a note to the survivor naming the duplicate and its submission id.
+    The audit row is `paper.merged`, and it keeps the full retired record.
+- A plain "different" (or "no, different paper") runs `duplicate_check.close` (T1), audited as
+  `duplicate_check.closed`. Nothing else changes.
+- Anything else, such as a question, a reply that fails a check, or a later reply that contradicts
+  the first, goes to the email review queue (category `duplicate_check`). The review reason names
+  the question's action id and both papers.
+
+Each pair has one outcome. A second "same" from a co-author does nothing. All three types are
+internal: `createProposal` refuses them.
+
 ## Scheduled passes
 
 Every recurring AdminBot job is declared in [`config/adminbot-cron.json`](../../config/adminbot-cron.json)

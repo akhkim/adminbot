@@ -4355,6 +4355,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/papers/{papers_id}/duplicate-check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /papers/{papers_id}/duplicate-check */
+    post: operations["post-papers-by-papers-id-duplicate-check"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/papers/{papers_id}/internal-peer-review": {
     parameters: {
       query?: never;
@@ -6392,6 +6409,9 @@ export interface components {
         | "reminder_reply.apply"
         | "reminder_reply.undo"
         | "reminder_reply.confirm"
+        | "duplicate_check.ask"
+        | "duplicate_check.merge"
+        | "duplicate_check.close"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -6521,6 +6541,8 @@ export interface components {
         | "email_review.resolved"
         | "reminder_reply.applied"
         | "reminder_reply.undone"
+        | "paper.merged"
+        | "duplicate_check.closed"
         | "email_review.reminder_reply"
         | "paper_social_draft.saved"
         | "paper_social_draft.circulated"
@@ -7099,7 +7121,8 @@ export interface components {
         | "paper_slot_waived"
         | "rec_letter_submitted"
         | "rec_letter_confirmed"
-        | "reminder_snoozed";
+        | "reminder_snoozed"
+        | "paper_venue_decision";
       resolved_at: string;
       resolved_by: string;
       resolved_by_name?: string;
@@ -11353,6 +11376,9 @@ export interface components {
         | "reminder_reply.apply"
         | "reminder_reply.undo"
         | "reminder_reply.confirm"
+        | "duplicate_check.ask"
+        | "duplicate_check.merge"
+        | "duplicate_check.close"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -11441,6 +11467,9 @@ export interface components {
         | "reminder_reply.apply"
         | "reminder_reply.undo"
         | "reminder_reply.confirm"
+        | "duplicate_check.ask"
+        | "duplicate_check.merge"
+        | "duplicate_check.close"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -14557,7 +14586,8 @@ export interface operations {
               | "paper_slot_waived"
               | "rec_letter_submitted"
               | "rec_letter_confirmed"
-              | "reminder_snoozed";
+              | "reminder_snoozed"
+              | "paper_venue_decision";
             evidence_recorded: boolean;
           } & {
             [key: string]: unknown;
@@ -23456,6 +23486,8 @@ export interface operations {
                 | "email_review.resolved"
                 | "reminder_reply.applied"
                 | "reminder_reply.undone"
+                | "paper.merged"
+                | "duplicate_check.closed"
                 | "email_review.reminder_reply"
                 | "paper_social_draft.saved"
                 | "paper_social_draft.circulated"
@@ -27601,6 +27633,9 @@ export interface operations {
               | "reminder_reply.apply"
               | "reminder_reply.undo"
               | "reminder_reply.confirm"
+              | "duplicate_check.ask"
+              | "duplicate_check.merge"
+              | "duplicate_check.close"
               | "member_nudge.send"
               | "member_nudge.escalate"
               | "paper_integrity.alert"
@@ -29526,6 +29561,54 @@ export interface operations {
         content: {
           "application/json": {
             attendee: components["schemas"]["AdminBotConferenceAttendeeRecord"];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-papers-by-papers-id-duplicate-check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        papers_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          duplicate_id?: string;
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            action_id: string;
+            sent: boolean;
+            already_asked: boolean;
           } & {
             [key: string]: unknown;
           };
@@ -33201,6 +33284,9 @@ export interface operations {
             | "reminder_reply.apply"
             | "reminder_reply.undo"
             | "reminder_reply.confirm"
+            | "duplicate_check.ask"
+            | "duplicate_check.merge"
+            | "duplicate_check.close"
             | "member_nudge.send"
             | "member_nudge.escalate"
             | "paper_integrity.alert"

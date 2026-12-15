@@ -154,6 +154,12 @@ export const adminBotActionTypes = [
   // The one-line confirmation on the member's own thread ("I've marked ... Reply 'undo' if that's
   // wrong"). A Gmail reply from the bot mailbox, so a connector performs it.
   "reminder_reply.confirm",
+  // The duplicate-paper question and what its answer did. The ask is an email sent through gog;
+  // its payload is the record of the question (which two papers, who was asked). The merge and the
+  // close are in-service and created only by AdminBot from an authenticated author's plain reply.
+  "duplicate_check.ask",
+  "duplicate_check.merge",
+  "duplicate_check.close",
   "member_nudge.send",
   // The three-way Slack DM that asks the head professor to chase what AdminBot could not. Its own
   // type rather than a member_nudge.send with two targets: the audit trail should be able to
@@ -3074,6 +3080,9 @@ export type AdminBotAuditEvent = {
     // A reminder reply applied without a reviewer, and the member's "undo" taking it back.
     | "reminder_reply.applied"
     | "reminder_reply.undone"
+    // A duplicate-paper question answered: the two records merged, or kept apart.
+    | "paper.merged"
+    | "duplicate_check.closed"
     | "email_review.reminder_reply"
     | "paper_social_draft.saved"
     | "paper_social_draft.circulated"

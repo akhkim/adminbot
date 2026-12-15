@@ -1968,6 +1968,111 @@ async function fileRecordingNotice(
 }
 
 /**
+ * Act on an author's reply to a duplicate-paper question (service.duplicate-check.ts).
+ *
+ * Matched only by the Gmail thread of the question AdminBot sent, so a mail that is not on one
+ * returns "none" and the pass goes on. On the thread, a plain "same" from an authenticated author
+ * of either paper merges the two records, a plain "different" closes the question, and anything
+ * else is filed in the email review queue with the question's id. No env switch: the question is
+ * only ever sent by AdminBot, and the reply is held to the same sender bar as a reminder reply.
+ *
+ * Returns "handled" for a merge, a close, or a reply already acted on; "proposed" when it went to
+ * the review queue; "skipped" when an earlier pass already claimed it.
+ */
+export async function fileDuplicateCheckReply(
+  message: EmailMessage,
+  state: Pick<StateStore, "begin" | "finish">,
+  model: Pick<AdminBotEmailModel, "duplicateCheckReply">,
+  databasePath: string,
+  nowIso?: string,
+  options: { fetchMessage?: (messageId: string) => Promise<Record<string, unknown>> } = {},
+): Promise<"none" | "skipped" | "proposed" | "handled"> {
+  const { service, close } = createAdminBotSqliteService({ databasePath });
+  try {
+    const ask = service
+      .listDuplicateCheckSends(nowIso ? new Date(nowIso) : new Date())
+      .find((send) => send.gmail_thread_id && send.gmail_thread_id === message.threadId);
+    if (!ask) {
+      return "none";
+    }
+    const reason = `reply to duplicate check ${ask.action_id} (${ask.survivor_id} / ${ask.duplicate_id})`;
+    if (!state.begin(message, { category: "duplicate_check", reason })) {
+      return "skipped";
+    }
+    try {
+      const sender = normalizeAddress(message.from);
+      let headers: Pick<
+        EmailMessage,
+        "authenticationResults" | "replyTo" | "inReplyTo" | "references"
+      > = message;
+      if (options.fetchMessage) {
+        try {
+          headers = reminderReplyHeaders(await options.fetchMessage(message.id));
+        } catch {
+          headers = { authenticationResults: [] };
+        }
+      }
+      const senderEvidence = reminderReplySenderEvidence({
+        from: sender,
+        ...(headers.replyTo ? { replyTo: headers.replyTo } : {}),
+        ...(headers.inReplyTo ? { inReplyTo: headers.inReplyTo } : {}),
+        ...(headers.references ? { references: headers.references } : {}),
+        authenticationResults: headers.authenticationResults ?? [],
+        subject: message.subject,
+        body: message.body,
+      });
+      // Only what the author wrote this time is read, as for a reminder reply.
+      const read = await model.duplicateCheckReply(
+        { ...message, body: authoredReplyText(message.body) },
+        { subject: ask.subject, body: ask.body },
+      );
+      const answered = await service.answerDuplicateCheck({
+        messageId: message.id,
+        threadId: message.threadId,
+        sender,
+        subject: message.subject,
+        ...(message.internalDate
+          ? { receivedAt: new Date(Number(message.internalDate)).toISOString() }
+          : {}),
+        reading: { answer: read.answer, confidence: read.confidence },
+        senderEvidence,
+        ...(nowIso ? { nowIso } : {}),
+      });
+      if (!answered.ok) {
+        state.finish(message.id, "needs_review", `duplicate check: ${answered.error.message}`);
+        return "proposed";
+      }
+      const outcome = answered.payload;
+      if (outcome.mode === "review" || outcome.mode === "none") {
+        state.finish(
+          message.id,
+          "needs_review",
+          `duplicate check: ${outcome.why ?? "not matched"}`,
+        );
+        return "proposed";
+      }
+      state.finish(
+        message.id,
+        "completed",
+        outcome.mode === "duplicate"
+          ? `duplicate check already answered (${outcome.outcome_action_id})`
+          : `duplicate check ${outcome.mode} (${outcome.outcome_action_id})`,
+      );
+      return "handled";
+    } catch (error) {
+      state.finish(
+        message.id,
+        "needs_review",
+        `duplicate check: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return "proposed";
+    }
+  } finally {
+    close();
+  }
+}
+
+/**
  * Turn a member's reply to an AdminBot reminder into a proposal an admin approves in one click.
  *
  * Runs before the classifier, which has no category for "yes, we submitted it" and would park it as
@@ -2292,12 +2397,26 @@ export async function runEmailAutomation(): Promise<EmailAutomationSummary> {
         }
         continue;
       }
+      // A reply to AdminBot's duplicate-paper question, matched by its thread: merged, closed or
+      // filed for review here, before the reminder matcher could read "same" as something else.
       // A reply to one of AdminBot's own reminders: matched by thread or subject and sender, read
       // by the model, and turned into a held proposal rather than a guess at a category.
       try {
-        const replied = await fileReminderReply(message, state, model, databasePath, undefined, {
-          fetchMessage: (id) => google.raw(id),
-        });
+        let replied = await fileDuplicateCheckReply(
+          message,
+          state,
+          model,
+          databasePath,
+          undefined,
+          {
+            fetchMessage: (id) => google.raw(id),
+          },
+        );
+        if (replied === "none") {
+          replied = await fileReminderReply(message, state, model, databasePath, undefined, {
+            fetchMessage: (id) => google.raw(id),
+          });
+        }
         if (replied !== "none") {
           if (replied === "skipped") {
             summary.skipped += 1;

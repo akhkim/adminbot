@@ -508,7 +508,11 @@ export function createGogAdminBotExecutor(
       }
       const output = await run(args);
       const sent = gmailSendArtifacts(args, output);
-      if (proposal.type === "member_nudge.send" && sent.artifacts?.gmail_message_id) {
+      // Read back for every send a reply is matched to: a reply only acts when it names this id.
+      if (
+        (proposal.type === "member_nudge.send" || proposal.type === "duplicate_check.ask") &&
+        sent.artifacts?.gmail_message_id
+      ) {
         const header = await sentMessageIdHeader(
           capture,
           sent.artifacts.gmail_message_id,
@@ -722,6 +726,8 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
       return buildSheetUpdateArgs(proposal);
     case "reminder_reply.confirm":
       return buildReminderReplyConfirmArgs(proposal);
+    case "duplicate_check.ask":
+      return buildEmailArgs(proposal, false);
     case "sheet.append_rows":
       return buildSheetAppendArgs(proposal);
     case "sheet.delete_rows":

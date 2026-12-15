@@ -479,7 +479,7 @@ function nameSet(memberName: string): Set<string> {
  * The one content line of a reply that is otherwise only a greeting, sign-offs and the member's
  * name, in plainWords form; undefined for anything else. The frame every fixed-list check reads.
  */
-function singleLineReply(text: string, memberName: string): string | undefined {
+export function singleLineReply(text: string, memberName: string): string | undefined {
   const own = ownText(text);
   if (!own || own.length > 200 || /\?/u.test(own) || urlLike.test(own)) {
     return undefined;

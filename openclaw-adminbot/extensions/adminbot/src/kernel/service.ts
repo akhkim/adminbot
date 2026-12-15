@@ -685,6 +685,22 @@ import {
   previewRecommendation,
   sendRecommendation,
 } from "./service.deadline-recommendations.js";
+import {
+  duplicateCarryOver,
+  duplicateCheckAskKey,
+  duplicateCheckBody,
+  duplicateCheckLookbackDays,
+  duplicateCheckOutcomeKey,
+  duplicateCheckSubject,
+  duplicateCheckVerdict,
+  duplicateSubmissionId,
+  mergedPaperRecord,
+  parseDuplicateCheckAsk,
+  parseDuplicateCheckOutcome,
+  type DuplicateCheckOutcomePayload,
+  type DuplicateCheckReading,
+  type DuplicateCheckSent,
+} from "./service.duplicate-check.js";
 import { LabSharingInvites } from "./service.lab-sharing-invites.js";
 import { LabSharingService } from "./service.lab-sharing.js";
 import { LabTravelService } from "./service.lab-travel.js";
@@ -1702,6 +1718,14 @@ const DEFAULT_ACTION_POLICIES = {
   "reminder_reply.apply": autoPolicy("T1"),
   "reminder_reply.undo": autoPolicy("T1"),
   "reminder_reply.confirm": autoPolicy("T1"),
+  // The duplicate-paper question runs end to end without an approver, for the same reason and on
+  // the same bar as a reminder reply: createProposal refuses all three types, the ask is a fixed
+  // template to a paper author's roster address, and the merge and close are created only from an
+  // authenticated author's plain "same" / "different" on the ask's own thread, then re-checked in
+  // the execute arm. T1 because resolvePolicy only honors auto_allowed below T2.
+  "duplicate_check.ask": autoPolicy("T1"),
+  "duplicate_check.merge": autoPolicy("T1"),
+  "duplicate_check.close": autoPolicy("T1"),
   "deadline.recommend": approvalPolicy("T1", ["recommender"]),
   "member_nudge.send": autoPolicy("T1"),
   // Auto-approved on the same reasoning as member_nudge.send, and T1 for the same mechanical
@@ -2280,6 +2304,11 @@ export class AdminBotService {
       // createKeyedInternalProposal.
       return serviceError(403, "reminder_reply actions are created only by AdminBot from a reply");
     }
+    if (proposal.type.startsWith("duplicate_check.")) {
+      // The same rule: the ask goes out from askDuplicatePaperCheck, and the merge and close only
+      // from a reply that answerDuplicateCheck checked.
+      return serviceError(403, "duplicate_check actions are created only by AdminBot");
+    }
     const blocked = this.slackInviteBlock(proposal);
     if (blocked) {
       // Refused rather than proposed: T1 auto-approves, so a proposal here is an execution, and an
@@ -2785,7 +2814,7 @@ export class AdminBotService {
    */
   private createKeyedInternalProposal(
     proposal: AdminBotActionProposal,
-    scope: "reminder_reply" | "email_review",
+    scope: "reminder_reply" | "email_review" | "duplicate_check",
     key: string,
   ): AdminBotServiceResponse<{ proposal: AdminBotStoredProposal; created: boolean }> {
     if (!(adminBotActionTypes as readonly string[]).includes(proposal.type)) {
@@ -3825,6 +3854,19 @@ export class AdminBotService {
       }
       artifacts = outcome.payload;
       handled = true;
+    } else if (
+      proposal.type === "duplicate_check.merge" ||
+      proposal.type === "duplicate_check.close"
+    ) {
+      // In-service: the merge is a write to this store. No approver: only answerDuplicateCheck
+      // creates these (createProposal refuses them), and the outcome is re-checked here against
+      // the sent question and the live records, inside one transaction with every write.
+      const outcome = this.inStoreTransaction(() => this.executeDuplicateCheckOutcome(proposal));
+      if (!outcome.ok) {
+        return this.executionFailure(proposal, outcome.status, outcome.error.message);
+      }
+      artifacts = outcome.payload;
+      handled = true;
     } else if (proposal.type === "lab_member.remove") {
       // In-service for the same reason as the two arms above: deleting a roster record is a write
       // to this store, and no connector could perform it.
@@ -3862,6 +3904,14 @@ export class AdminBotService {
         // The connector sends whatever the payload says, so the payload is checked first: the
         // fixed receipt, for an apply that ran, to that member's roster address. Nothing else.
         const why = this.reminderReplyConfirmProblem(proposal);
+        if (why) {
+          return this.executionFailure(proposal, 409, why);
+        }
+      }
+      if (proposal.type === "duplicate_check.ask") {
+        // The same rule for the question: the fixed template for these two papers, to an author's
+        // roster address.
+        const why = this.duplicateCheckAskProblem(proposal);
         if (why) {
           return this.executionFailure(proposal, 409, why);
         }
@@ -14866,6 +14916,434 @@ export class AdminBotService {
    * write that cannot be inspected afterwards -- the record is gone -- which makes the actor on
    * the audit row the only surviving answer to "who did this".
    */
+  /**
+   * Ask one author whether two paper records are the same paper (service.duplicate-check.ts).
+   *
+   * A fixed email to the member's roster address, filed and sent at once: the question is AdminBot's
+   * own and says nothing beyond the two titles, so no approver stands in between. Keyed on the pair
+   * and the person, so asking again returns the question already sent instead of mailing twice.
+   */
+  async askDuplicatePaperCheck(params: {
+    survivorId: string;
+    duplicateId: string;
+    memberId: string;
+    /** The bot mailbox the question goes from. */
+    account?: string;
+  }): Promise<
+    AdminBotServiceResponse<{ action_id: string; sent: boolean; already_asked: boolean }>
+  > {
+    const survivorId = params.survivorId.trim();
+    const duplicateId = params.duplicateId.trim();
+    if (!survivorId || !duplicateId || survivorId === duplicateId) {
+      return serviceError(400, "two different paper ids are required");
+    }
+    const survivor = this.store.getPaper(survivorId);
+    const duplicate = this.store.getPaper(duplicateId);
+    if (!survivor || !duplicate) {
+      return serviceError(404, `paper not found: ${survivor ? duplicateId : survivorId}`);
+    }
+    const member = this.store.getLabMember(params.memberId.trim());
+    if (!member) {
+      return serviceError(404, "member not found");
+    }
+    if (!this.memberOwnsPaper(member, survivor) && !this.memberOwnsPaper(member, duplicate)) {
+      return serviceError(409, `${member.name} is not an author of either paper`);
+    }
+    const to = member.email?.trim().toLowerCase() || memberAddresses(member)[0];
+    if (!to) {
+      return serviceError(409, `${member.name} has no email address on the roster`);
+    }
+    const key = duplicateCheckAskKey(survivor.id, duplicate.id, member.id);
+    const created = this.createKeyedInternalProposal(
+      {
+        type: "duplicate_check.ask",
+        summary: `Ask ${member.name} whether "${survivor.title}" and "${duplicate.title}" are the same paper`,
+        target: { service: "email", channel: "email", target: to },
+        proposed_payload: {
+          survivor_id: survivor.id,
+          duplicate_id: duplicate.id,
+          asked_member_id: member.id,
+          to,
+          subject: duplicateCheckSubject(survivor),
+          body: duplicateCheckBody({ memberName: member.name, survivor, duplicate }),
+          ...(params.account ? { account: params.account } : {}),
+        },
+        undo_plan: "Send a follow-up saying to ignore the question.",
+        idempotency_key: key,
+      },
+      "duplicate_check",
+      key,
+    );
+    if (!created.ok) {
+      return created;
+    }
+    const id = created.payload.proposal.id;
+    const ran = this.store.getExecutionResult(id);
+    if (ran?.status === "executed" && !ran.dry_run) {
+      return { ok: true, status: 200, payload: { action_id: id, sent: true, already_asked: true } };
+    }
+    const sent = await this.execute(id, { dry_run: false, idempotency_key: key });
+    if (!sent.ok) {
+      return sent;
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        action_id: id,
+        sent: sent.payload.status === "executed",
+        already_asked: !created.payload.created,
+      },
+    };
+  }
+
+  /** Duplicate checks that went out inside the lookback, newest first. */
+  listDuplicateCheckSends(now: Date = new Date()): DuplicateCheckSent[] {
+    const since = now.getTime() - duplicateCheckLookbackDays * 24 * 60 * 60 * 1000;
+    const sends: DuplicateCheckSent[] = [];
+    for (const proposal of this.store.listProposalsByType("duplicate_check.ask")) {
+      const ask = parseDuplicateCheckAsk(proposal);
+      const ran = this.store.getExecutionResult(proposal.id);
+      if (!ask || ran?.status !== "executed" || ran.dry_run) {
+        continue;
+      }
+      if (Date.parse(ran.executed_at) < since) {
+        continue;
+      }
+      sends.push({
+        ...ask,
+        action_id: proposal.id,
+        sent_at: ran.executed_at,
+        ...(ran.artifacts?.gmail_thread_id
+          ? { gmail_thread_id: ran.artifacts.gmail_thread_id }
+          : {}),
+        ...(ran.artifacts?.rfc_message_id ? { rfc_message_id: ran.artifacts.rfc_message_id } : {}),
+      });
+    }
+    return sends.toSorted((a, b) => b.sent_at.localeCompare(a.sent_at));
+  }
+
+  /** The executed merge or close that settled a pair, if any. */
+  private duplicateCheckOutcome(
+    survivorId: string,
+    duplicateId: string,
+  ): { action_id: string; payload: DuplicateCheckOutcomePayload } | undefined {
+    for (const type of ["duplicate_check.merge", "duplicate_check.close"] as const) {
+      for (const proposal of this.store.listProposalsByType(type)) {
+        const payload = parseDuplicateCheckOutcome(proposal);
+        const ran = this.store.getExecutionResult(proposal.id);
+        if (
+          payload?.survivor_id === survivorId &&
+          payload.duplicate_id === duplicateId &&
+          ran?.status === "executed" &&
+          !ran.dry_run
+        ) {
+          return { action_id: proposal.id, payload };
+        }
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Act on a reply to a duplicate check: merge on "same", close on "different", anything else to
+   * the email review queue with the question's id in the reason.
+   *
+   * `mode: "none"` means the mail is not on any duplicate check's thread, and the caller goes on to
+   * its other handlers. Every other mode means the mail was this handler's.
+   */
+  async answerDuplicateCheck(params: {
+    messageId: string;
+    threadId: string;
+    sender: string;
+    subject?: string;
+    receivedAt?: string;
+    reading?: DuplicateCheckReading;
+    senderEvidence?: ReminderReplySenderEvidence;
+    nowIso?: string;
+  }): Promise<
+    AdminBotServiceResponse<{
+      mode: "none" | "merged" | "closed" | "review" | "duplicate";
+      ask_action_id?: string;
+      outcome_action_id?: string;
+      why?: string;
+    }>
+  > {
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const ask = this.listDuplicateCheckSends(new Date(nowIso)).find(
+      (send) => send.gmail_thread_id && send.gmail_thread_id === params.threadId,
+    );
+    if (!ask) {
+      return { ok: true, status: 200, payload: { mode: "none" } };
+    }
+    const toReview = (why: string, outcomeActionId?: string) => {
+      this.store.saveEmailReview({
+        message_id: params.messageId,
+        thread_id: params.threadId,
+        sender: params.sender,
+        ...(params.subject ? { subject: params.subject } : {}),
+        category: "duplicate_check",
+        reason: `duplicate check ${ask.action_id} (${ask.survivor_id} / ${ask.duplicate_id}): ${why}`,
+        ...(params.receivedAt ? { received_at: params.receivedAt } : {}),
+        updated_at: nowIso,
+      });
+      return {
+        ok: true as const,
+        status: 200,
+        payload: {
+          mode: "review" as const,
+          ask_action_id: ask.action_id,
+          ...(outcomeActionId ? { outcome_action_id: outcomeActionId } : {}),
+          why,
+        },
+      };
+    };
+    const address = bareAddress(params.sender);
+    const member = this.store
+      .listLabMembers()
+      .find((candidate) => memberAddresses(candidate).includes(address));
+    const survivor = this.store.getPaper(ask.survivor_id);
+    const duplicate = this.store.getPaper(ask.duplicate_id);
+    const isAuthor = Boolean(
+      member &&
+      ((survivor && this.memberOwnsPaper(member, survivor)) ||
+        (duplicate && this.memberOwnsPaper(member, duplicate))),
+    );
+    const verdict = duplicateCheckVerdict({
+      ask,
+      evidence: params.senderEvidence,
+      sender: params.sender,
+      member: member ? { name: member.name, addresses: memberAddresses(member) } : undefined,
+      isAuthor,
+      reading: params.reading,
+    });
+    const settled = this.duplicateCheckOutcome(ask.survivor_id, ask.duplicate_id);
+    if (settled) {
+      // Already answered. The same reply seen again, or another author saying the same thing, is
+      // nothing new; a different answer after the fact is for an admin to look at.
+      if (
+        settled.payload.message_id === params.messageId ||
+        (verdict.ok && verdict.answer === settled.payload.answer)
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          payload: {
+            mode: "duplicate",
+            ask_action_id: ask.action_id,
+            outcome_action_id: settled.action_id,
+          },
+        };
+      }
+      return toReview(
+        `already answered "${settled.payload.answer}" (${settled.action_id})`,
+        settled.action_id,
+      );
+    }
+    if (!verdict.ok) {
+      return toReview(verdict.why);
+    }
+    if (!survivor || !duplicate) {
+      return toReview("one of the two papers no longer exists");
+    }
+    const key = duplicateCheckOutcomeKey(ask.survivor_id, ask.duplicate_id);
+    const merge = verdict.answer === "same";
+    const created = this.createKeyedInternalProposal(
+      {
+        type: merge ? "duplicate_check.merge" : "duplicate_check.close",
+        summary: merge
+          ? `Merge "${duplicate.title}" (${duplicate.id}) into "${survivor.title}" (${survivor.id}): ${member!.name} replied "same"`
+          : `Keep "${survivor.title}" and "${duplicate.title}" apart: ${member!.name} replied "different"`,
+        target: { service: "adminbot", channel: "adminbot", target: survivor.id },
+        proposed_payload: {
+          ask_action_id: ask.action_id,
+          survivor_id: survivor.id,
+          duplicate_id: duplicate.id,
+          member_id: member!.id,
+          message_id: params.messageId,
+          thread_id: params.threadId,
+          answer: verdict.answer,
+        } satisfies DuplicateCheckOutcomePayload,
+        undo_plan: merge
+          ? "Recreate the duplicate record from the paper.merged audit event."
+          : "Ask again.",
+        idempotency_key: key,
+      },
+      "duplicate_check",
+      key,
+    );
+    if (!created.ok) {
+      return toReview(`could not file the ${merge ? "merge" : "close"}: ${created.error.message}`);
+    }
+    const id = created.payload.proposal.id;
+    const ran = await this.execute(id, { dry_run: false, idempotency_key: key });
+    if (!ran.ok || ran.payload.status !== "executed") {
+      return toReview(
+        `the ${merge ? "merge" : "close"} did not run: ${ran.ok ? "not executed" : ran.error.message}`,
+        id,
+      );
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        mode: merge ? "merged" : "closed",
+        ask_action_id: ask.action_id,
+        outcome_action_id: id,
+      },
+    };
+  }
+
+  /** Why a duplicate-check ask may not go out as written, or undefined when it may. */
+  private duplicateCheckAskProblem(proposal: AdminBotStoredProposal): string | undefined {
+    const ask = parseDuplicateCheckAsk(proposal);
+    if (!ask) {
+      return "duplicate check payload is invalid";
+    }
+    const survivor = this.store.getPaper(ask.survivor_id);
+    const duplicate = this.store.getPaper(ask.duplicate_id);
+    const member = this.store.getLabMember(ask.asked_member_id);
+    if (!survivor || !duplicate || !member) {
+      return "a paper or the member in the duplicate check no longer exists";
+    }
+    if (!memberAddresses(member).includes(ask.to.trim().toLowerCase())) {
+      return "the duplicate check is not addressed to the member's roster address";
+    }
+    if (!this.memberOwnsPaper(member, survivor) && !this.memberOwnsPaper(member, duplicate)) {
+      return `${member.name} is not an author of either paper`;
+    }
+    if (
+      ask.subject !== duplicateCheckSubject(survivor) ||
+      ask.body !== duplicateCheckBody({ memberName: member.name, survivor, duplicate })
+    ) {
+      return "the duplicate check is not the fixed question for these papers";
+    }
+    return undefined;
+  }
+
+  /**
+   * Run a `duplicate_check.merge` or `.close`, re-checked against the live records. Called inside
+   * one store transaction, so a merge is all of it or none of it.
+   */
+  private executeDuplicateCheckOutcome(
+    proposal: AdminBotStoredProposal,
+  ): AdminBotServiceResponse<Record<string, string>> {
+    const outcome = parseDuplicateCheckOutcome(proposal);
+    if (!outcome) {
+      return serviceError(400, "duplicate check outcome payload is invalid");
+    }
+    const askProposal = this.store.getProposal(outcome.ask_action_id);
+    const ask = askProposal ? parseDuplicateCheckAsk(askProposal) : undefined;
+    const asked = askProposal ? this.store.getExecutionResult(askProposal.id) : undefined;
+    if (
+      !ask ||
+      asked?.status !== "executed" ||
+      asked.dry_run ||
+      ask.survivor_id !== outcome.survivor_id ||
+      ask.duplicate_id !== outcome.duplicate_id ||
+      asked.artifacts?.gmail_thread_id !== outcome.thread_id
+    ) {
+      return serviceError(409, "the outcome does not answer a duplicate check that was sent");
+    }
+    const survivor = this.store.getPaper(outcome.survivor_id);
+    const duplicate = this.store.getPaper(outcome.duplicate_id);
+    const member = this.store.getLabMember(outcome.member_id);
+    if (!member) {
+      return serviceError(404, "member not found");
+    }
+    if (
+      !(survivor && this.memberOwnsPaper(member, survivor)) &&
+      !(duplicate && this.memberOwnsPaper(member, duplicate))
+    ) {
+      return serviceError(409, `${member.name} is not an author of either paper`);
+    }
+    if (outcome.answer === "different") {
+      this.recordAudit({
+        type: "duplicate_check.closed",
+        action_id: proposal.id,
+        actor: "adminbot",
+        details: {
+          survivor_id: outcome.survivor_id,
+          duplicate_id: outcome.duplicate_id,
+          member_id: member.id,
+          message_id: outcome.message_id,
+        },
+      });
+      return {
+        ok: true,
+        status: 200,
+        payload: { survivor_id: outcome.survivor_id, duplicate_id: outcome.duplicate_id },
+      };
+    }
+    if (!survivor || !duplicate) {
+      return serviceError(404, "one of the two papers no longer exists");
+    }
+    const nowIso = new Date().toISOString();
+    const carried = duplicateCarryOver({
+      survivorId: survivor.id,
+      survivor: {
+        slots: this.store.listPaperSlots(survivor.id),
+        evidence: this.store.listPaperflowEvidence(survivor.id),
+        weeklyUpdates: this.store.listPaperWeeklyUpdates({ paperId: survivor.id }),
+        drafts: this.store.listSocialDrafts(survivor.id),
+        attendees: this.store.listConferenceAttendees(survivor.id),
+        reimbursements: this.store.listPaperReimbursements(survivor.id),
+      },
+      duplicate: {
+        slots: this.store.listPaperSlots(duplicate.id),
+        evidence: this.store.listPaperflowEvidence(duplicate.id),
+        weeklyUpdates: this.store.listPaperWeeklyUpdates({ paperId: duplicate.id }),
+        drafts: this.store.listSocialDrafts(duplicate.id),
+        consents: (draftId) => this.store.listSocialConsents(draftId),
+        attendees: this.store.listConferenceAttendees(duplicate.id),
+        reimbursements: this.store.listPaperReimbursements(duplicate.id),
+      },
+      newDraftId: () => `draft_${randomUUID()}`,
+    });
+    // The duplicate goes first: its child rows are deleted with it, and the copies written after
+    // carry the survivor's id, so nothing is left pointing at a record that is gone.
+    this.store.deletePaper(duplicate.id);
+    this.store.savePaper(mergedPaperRecord(survivor, duplicate, nowIso));
+    carried.slots.forEach((row) => this.store.savePaperSlot(row));
+    carried.evidence.forEach((row) => this.store.savePaperflowEvidence(row));
+    carried.weeklyUpdates.forEach((row) => this.store.savePaperWeeklyUpdate(row));
+    for (const { draft, consents } of carried.drafts) {
+      this.store.saveSocialDraft(draft);
+      consents.forEach((consent) => this.store.saveSocialConsent(consent));
+    }
+    carried.attendees.forEach((row) => this.store.saveConferenceAttendee(row));
+    carried.reimbursements.forEach((row) => this.store.savePaperReimbursement(row));
+    const counts = {
+      slots: String(carried.slots.length),
+      evidence: String(carried.evidence.length),
+      weekly_updates: String(carried.weeklyUpdates.length),
+      social_drafts: String(carried.drafts.length),
+      attendees: String(carried.attendees.length),
+      reimbursements: String(carried.reimbursements.length),
+    };
+    this.recordAudit({
+      type: "paper.merged",
+      action_id: proposal.id,
+      actor: "adminbot",
+      details: {
+        survivor_id: survivor.id,
+        duplicate_id: duplicate.id,
+        duplicate_submission_id: duplicateSubmissionId(duplicate),
+        member_id: member.id,
+        message_id: outcome.message_id,
+        // The whole retired record, as lab_member.merged keeps it: a merge has no undo, and the id
+        // alone would not be enough to put back what was folded in.
+        retired_record: duplicate,
+        carried: counts,
+      },
+    });
+    return {
+      ok: true,
+      status: 200,
+      payload: { survivor_id: survivor.id, duplicate_id: duplicate.id, ...counts },
+    };
+  }
+
   deletePaper(
     paperId: string,
     origin: AdminBotWriteOrigin = {},

@@ -2744,7 +2744,8 @@
                         "paper_slot_waived",
                         "rec_letter_submitted",
                         "rec_letter_confirmed",
-                        "reminder_snoozed"
+                        "reminder_snoozed",
+                        "paper_venue_decision"
                       ]
                     },
                     "evidence_recorded": {
@@ -18528,6 +18529,8 @@
                               "email_review.resolved",
                               "reminder_reply.applied",
                               "reminder_reply.undone",
+                              "paper.merged",
+                              "duplicate_check.closed",
                               "email_review.reminder_reply",
                               "paper_social_draft.saved",
                               "paper_social_draft.circulated",
@@ -25340,6 +25343,9 @@
                         "reminder_reply.apply",
                         "reminder_reply.undo",
                         "reminder_reply.confirm",
+                        "duplicate_check.ask",
+                        "duplicate_check.merge",
+                        "duplicate_check.close",
                         "member_nudge.send",
                         "member_nudge.escalate",
                         "paper_integrity.alert",
@@ -28719,6 +28725,89 @@
                   },
                   "required": [
                     "attendee"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/papers/{papers_id}/duplicate-check": {
+      "post": {
+        "operationId": "post-papers-by-papers-id-duplicate-check",
+        "summary": "POST /papers/{papers_id}/duplicate-check",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/papers.ts",
+        "parameters": [
+          {
+            "name": "papers_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "duplicate_id": {
+                    "type": "string"
+                  },
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "action_id": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "boolean"
+                    },
+                    "already_asked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "action_id",
+                    "sent",
+                    "already_asked"
                   ],
                   "additionalProperties": true
                 }
@@ -34846,6 +34935,9 @@
                       "reminder_reply.apply",
                       "reminder_reply.undo",
                       "reminder_reply.confirm",
+                      "duplicate_check.ask",
+                      "duplicate_check.merge",
+                      "duplicate_check.close",
                       "member_nudge.send",
                       "member_nudge.escalate",
                       "paper_integrity.alert",
@@ -40687,6 +40779,9 @@
               "reminder_reply.apply",
               "reminder_reply.undo",
               "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -40928,6 +41023,8 @@
               "email_review.resolved",
               "reminder_reply.applied",
               "reminder_reply.undone",
+              "paper.merged",
+              "duplicate_check.closed",
               "email_review.reminder_reply",
               "paper_social_draft.saved",
               "paper_social_draft.circulated",
@@ -42336,7 +42433,8 @@
               "paper_slot_waived",
               "rec_letter_submitted",
               "rec_letter_confirmed",
-              "reminder_snoozed"
+              "reminder_snoozed",
+              "paper_venue_decision"
             ]
           },
           "resolved_at": {
@@ -55749,6 +55847,9 @@
               "reminder_reply.apply",
               "reminder_reply.undo",
               "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -55878,6 +55979,9 @@
               "reminder_reply.apply",
               "reminder_reply.undo",
               "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
