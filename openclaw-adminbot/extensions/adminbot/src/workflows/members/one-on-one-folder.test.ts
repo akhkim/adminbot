@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkOneOnOneFolder,
   oneOnOneFolderName,
+  oneOnOneFolderNameAccepted,
   oneOnOneFolderNudgeText,
 } from "./one-on-one-folder.js";
 
@@ -25,9 +26,65 @@ describe("oneOnOneFolderName", () => {
     expect(oneOnOneFolderName("Cher", "Pat")).toBe("Pat-Cher");
   });
 
+  it("leaves a bracketed nickname out", () => {
+    expect(oneOnOneFolderName("Yenshan (Lily) Chen", "Pat")).toBe("Pat-YenshanChen");
+  });
+
   it("refuses a blank name", () => {
     expect(() => oneOnOneFolderName(" ", "Pat")).toThrow();
     expect(() => oneOnOneFolderName("Andrew Kim", "")).toThrow();
+  });
+});
+
+describe("oneOnOneFolderNameAccepted", () => {
+  it("accepts the first name, last name, both or the full name, in any case or spacing", () => {
+    for (const name of [
+      "Pat-AndrewKim",
+      "Pat-Andrew",
+      "Pat-Kim",
+      "pat-andrewkim",
+      "Pat - Andrew Kim",
+      "Pat_Andrew_Kim",
+      "PatKim",
+    ]) {
+      expect(oneOnOneFolderNameAccepted(name, "Andrew Kim", "Pat"), name).toBe(true);
+    }
+    expect(oneOnOneFolderNameAccepted("Pat-MariaGarciaLopez", "Maria Garcia Lopez", "Pat")).toBe(
+      true,
+    );
+    expect(oneOnOneFolderNameAccepted("Pat-Lopez", "Maria Garcia Lopez", "Pat")).toBe(true);
+  });
+
+  it("accepts a middle name, alone or with the last name", () => {
+    expect(oneOnOneFolderNameAccepted("Pat-Garcia", "Maria Garcia Lopez", "Pat")).toBe(true);
+    expect(oneOnOneFolderNameAccepted("Pat-GarciaLopez", "Maria Garcia Lopez", "Pat")).toBe(true);
+    expect(oneOnOneFolderNameAccepted("Pat-Robin", "Alex Robin Sam Lee", "Pat")).toBe(true);
+  });
+
+  it("accepts the member's name before the professor's", () => {
+    for (const name of ["Kim-Pat", "Andrew-Pat", "AndrewKim-Pat", "andrew kim pat"]) {
+      expect(oneOnOneFolderNameAccepted(name, "Andrew Kim", "Pat"), name).toBe(true);
+    }
+  });
+
+  it("accepts a bracketed nickname and ignores accents", () => {
+    expect(oneOnOneFolderNameAccepted("Pat-Lily", "Yenshan (Lily) Chen", "Pat")).toBe(true);
+    expect(oneOnOneFolderNameAccepted("Pat-LilyChen", "Yenshan (Lily) Chen", "Pat")).toBe(true);
+    expect(oneOnOneFolderNameAccepted("Pat-YenshanChen", "Yenshan (Lily) Chen", "Pat")).toBe(true);
+    expect(oneOnOneFolderNameAccepted("Pat-Jose", "José Núñez", "Pat")).toBe(true);
+  });
+
+  it("rejects a name without the professor, or with someone else's name", () => {
+    for (const name of [
+      "Andrew Kim",
+      "Pat",
+      "Pat-Andy",
+      "Pat-AndrewKim notes",
+      "my 1:1 notes",
+      "",
+    ]) {
+      expect(oneOnOneFolderNameAccepted(name, "Andrew Kim", "Pat"), name).toBe(false);
+    }
   });
 });
 
@@ -50,6 +107,17 @@ describe("checkOneOnOneFolder", () => {
       permissions: [{ type: "user", role: "writer", emailAddress: "pat.alt@example.test" }],
     });
     expect(verdict.editAccessOk).toBe(true);
+  });
+
+  it("leaves a folder named with just the first or last name alone", () => {
+    for (const name of ["Pat-Andrew", "Pat-Kim", "pat andrew kim"]) {
+      const verdict = check({
+        status: "found",
+        name,
+        permissions: [{ type: "user", role: "writer", emailAddress: PI }],
+      });
+      expect(verdict.nameOk, name).toBe(true);
+    }
   });
 
   it("flags a wrong name and says what it should be", () => {
