@@ -16,6 +16,10 @@ describe("normalizePhoneNumber", () => {
     ["00-33-6-00-00-00-00", "+33-6-00-00-00-00"],
     ["+1 ‪+1 (555) 010‑0100‬", "+1 (555) 010-0100"],
     ["+1​ 555 010 0100", "+1 555 010 0100"],
+    ["+82 010 3000 0000", "+82 10 3000 0000"],
+    ["+49 (0) 151 0000 0000", "+49 151 0000 0000"],
+    ["+39 06 0000 0000", "+39 06 0000 0000"],
+    ["+4500000000", "+4500000000"],
   ])("cleans %j to %j", (raw, expected) => {
     expect(normalizePhoneNumber(raw)).toBe(expected);
   });
@@ -48,6 +52,11 @@ describe("phoneNumberProblem", () => {
 
   it("flags a number with no country code", () => {
     expect(phoneNumberProblem("650 555 0100")).toBe("no_country_code");
+  });
+
+  it("flags a +1 number that is not ten digits after the code", () => {
+    expect(phoneNumberProblem("+1 64700000")).toBe("wrong_length");
+    expect(phoneNumberProblem("+1 (555) 010-0100")).toBeUndefined();
   });
 
   it("accepts a full international number, including after cleaning", () => {

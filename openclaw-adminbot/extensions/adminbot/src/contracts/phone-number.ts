@@ -30,11 +30,19 @@ export function normalizePhoneNumber(raw: string): string {
   value = value.replace(/^00[\s.-]*(?=\d)/, "+");
   // "+33 00-33-6…", "+91 +91 8288…", "+44 (+44) 7…": the same code twice, keep one.
   value = value.replace(/^\+(\d{1,4})[\s.-]*\(?\s*(?:\+|00)[\s.-]*\1\s*\)?[\s.-]*/, "+$1 ");
+  // "+82 010 3000 0000", "+49 0151…": the local trunk "0" typed after the country code, which
+  // breaks dialling from abroad. Only when a space or dash marks where the code ends, and never for
+  // the countries that keep the 0 in international form (Italy, San Marino, Vatican, Côte d'Ivoire).
+  value = value.replace(/^\+(\d{1,4})([\s.-]+)\(?0\)?[\s.-]*(?=\d)/, (whole, code: string, gap: string) =>
+    KEEPS_TRUNK_ZERO.has(code) ? whole : `+${code}${gap}`,
+  );
   return value.replace(/[\s.-]+$/, "").trim();
 }
 
+const KEEPS_TRUNK_ZERO = new Set(["39", "378", "379", "225"]);
+
 /** Why a stored number cannot be dialled as it stands, or undefined when it looks usable. */
-export type PhoneNumberProblem = "too_short" | "no_country_code";
+export type PhoneNumberProblem = "too_short" | "no_country_code" | "wrong_length";
 
 /**
  * Seven digits is below every real mobile number with its country code, and catches what the
@@ -53,6 +61,10 @@ export function phoneNumberProblem(value: string): PhoneNumberProblem | undefine
   }
   if (!normalized.startsWith("+")) {
     return "no_country_code";
+  }
+  // Canada and the US: every number is exactly ten digits after the +1 ("+1 64730018" lost two).
+  if (/^\+1(?:[\s.()-]|\d)/.test(normalized) && normalized.replace(/\D/g, "").length !== 11) {
+    return "wrong_length";
   }
   return undefined;
 }

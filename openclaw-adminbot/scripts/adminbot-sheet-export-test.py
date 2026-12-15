@@ -298,6 +298,12 @@ assert exporter.whatsapp_cell('650 555 0100') == 'Invalid number'
 assert exporter.whatsapp_cell('"+41 790000000"') == '+41 790000000'
 assert exporter.whatsapp_cell('0049 151 0000000') == '+49 151 0000000'
 assert exporter.whatsapp_cell('+91 +91 9000000000') == '+91 9000000000'
+assert exporter.whatsapp_cell('+1 64700000') == 'Invalid number'  # +1 needs ten digits after the code
+assert exporter.whatsapp_cell('+82 010 3000 0000') == '+82 10 3000 0000' and exporter.whatsapp_cell('+39 06 0000 0000') == '+39 06 0000 0000'
+assert exporter.email_cell('Mon, Thu, Fri') == 'Invalid email: Mon, Thu, Fri' and exporter.email_cell('') == ''
+assert exporter.email_cell('a@x.ca / b@y.com') == 'a@x.ca, b@y.com'
+assert exporter.timezone_cell('Asia/Calcutta') == 'Asia/Kolkata' and exporter.timezone_cell('Toronto, ON') == 'America/Toronto'
+assert exporter.timezone_cell('Europe/Zurich') == 'Europe/Zurich' and exporter.timezone_cell('Mars') == 'Invalid time zone: Mars'
 assert exporter.people_cell({'whatsapp': ''}, 'whatsapp') == 'Not entered in AdminBot'
 assert exporter.people_cell({'name': 'Synthetic Person'}, 'name') == 'Synthetic Person'
 assert refresh.whatsapp_link('Invalid number') is None and refresh.whatsapp_link('Not entered in AdminBot') is None
@@ -1000,6 +1006,20 @@ students = lambda s: list(dict.fromkeys(row[0] for row in s['values'][1:]))  # o
 assert students(letters.letter_sheet(lc, '2026-10-29T12:00:00Z')) == ['Ann', 'Bea']
 assert students(letters.letter_sheet(lc, '2026-10-29T12:00:00Z', {'ann': 'bea'})) == ['Bea', 'Ann']
 print('PASS: rec-letter follow order is read from the private destination config')
+
+# One block per student: a second request from the same member merges in, a school sent twice keeps the newer copy.
+older = {'id': 'o1', 'kind': 'recommendation_letters', 'status': 'submitted', 'member_id': 'pat', 'member_name': 'Pat',
+         'updated_at': '2026-12-01T00:00:00Z', 'facts': [{'project': 'Old', 'contribution': 'x'}],
+         'schools': [{'school': 'Uni V', 'program': 'PhD', 'notes': 'old note'}, {'school': 'Uni K', 'program': 'PhD'}]}
+newer = dict(older, id='o2', updated_at='2026-12-08T00:00:00Z', facts=[],
+             schools=[{'school': 'Uni V ', 'program': 'phd', 'notes': 'new note'}, {'school': 'Uni M', 'letter_status': 'not requested yet'}])
+pat = letters.merge_by_student([older, newer])
+assert len(pat) == 1 and [x['school'] for x in pat[0]['schools']] == ['Uni V ', 'Uni M', 'Uni K']
+assert pat[0]['schools'][0]['notes'] == 'new note' and pat[0]['facts'][0]['project'] == 'Old'
+row = letters.student_block(dict(pat[0], schools=[{'school': 'Uni M', 'letter_deadline': '2026-12-20', 'letter_status': 'not requested yet'}]),
+                            letters.exporter.parse_time('2026-12-01T00:00:00Z'))['schools'][0]['cells']
+assert row[3] == 'Not requested yet', row
+print('PASS: rec letters merge every request from one student into one block without repeating a school')
 
 # Peer-reviewed acceptances tab: built from the same snapshot as PaperList, newest year first, one conference together.
 acceptances = refresh.acceptances
