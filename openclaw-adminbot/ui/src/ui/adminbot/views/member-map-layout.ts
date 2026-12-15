@@ -254,3 +254,24 @@ export function layoutLabels(
   }
   return placed;
 }
+
+/**
+ * Shares `budget` names out over places of the given sizes a round at a time, so a big city next to
+ * two small towns cannot take every line: [25, 1, 1] with 12 gives [10, 1, 1].
+ */
+export function shareNames(sizes: readonly number[], budget: number): number[] {
+  const take = sizes.map(() => 0);
+  let left = budget;
+  let grew = true;
+  while (left > 0 && grew) {
+    grew = false;
+    for (let index = 0; index < sizes.length && left > 0; index++) {
+      if (take[index]! < sizes[index]!) {
+        take[index]! += 1;
+        left -= 1;
+        grew = true;
+      }
+    }
+  }
+  return take;
+}

@@ -28,9 +28,11 @@ import type {
   MemberMapMember,
   MemberMapPlace,
 } from "../data/member-map.ts";
+import { renderAvatar } from "./member-map-avatar.ts";
 import {
   clusterPoints,
   layoutLabels,
+  shareNames,
   type Cluster,
   type PlacedLabel,
   type RadiusScale,
@@ -106,6 +108,8 @@ const LIST_LIMIT_EXPANDED = 60;
 const AVATAR_LIMIT = 3;
 const TOOLTIP_PEOPLE = 4;
 const TOOLTIP_PLACES = 5;
+// Names a cluster's tooltip lists across its places, shared out so every place gets some.
+const TOOLTIP_CLUSTER_NAMES = 12;
 // Names an aria-label reads out before "+N more": enough to be useful, short enough to listen to.
 const ARIA_NAMES = 8;
 
@@ -434,14 +438,6 @@ function markerAria(marker: Marker): string {
 
 // --- Pieces shared by the stage and the list ---
 
-function renderAvatar(member: MemberMapMember) {
-  return member.avatar_url
-    ? html`<img class="member-map__avatar" src=${member.avatar_url} alt="" title=${member.name} />`
-    : html`<span class="member-map__avatar member-map__avatar--fallback" title=${member.name}
-        >${member.name.slice(0, 1).toUpperCase()}</span
-      >`;
-}
-
 /**
  * Faces for a place's most recently active members, admin/full mode only (`members` is absent in
  * `summary` mode, so this renders nothing for anyone who cannot already see names).
@@ -513,12 +509,15 @@ function renderRole(member: MemberMapMember) {
 
 function renderPersonLine(member: MemberMapMember, sources: boolean, now: number) {
   const source = sources ? memberSource(member, now) : undefined;
-  return html`<li>
-    <span class="member-map__name">${member.name}</span>
-    ${renderRole(member)}
-    ${source
-      ? html`<span class="member-map__source" data-testid="member-map-source">${source}</span>`
-      : nothing}
+  return html`<li class="member-map__person">
+    ${renderAvatar(member)}
+    <span class="member-map__person-text">
+      <span class="member-map__name">${member.name}</span>
+      ${renderRole(member)}
+      ${source
+        ? html`<span class="member-map__source" data-testid="member-map-source">${source}</span>`
+        : nothing}
+    </span>
   </li>`;
 }
 
@@ -554,6 +553,36 @@ function tooltipPeople(place: MemberMapPlace, focus: PlaceFocus): MemberMapMembe
     : recent;
 }
 
+/** A cluster's places, each with the names of its most recently seen people (admin mode only). */
+function renderClusterPlaces(marker: Marker) {
+  const places = marker.places.slice(0, TOOLTIP_PLACES);
+  const take = shareNames(
+    places.map((place) => place.members?.length ?? 0),
+    TOOLTIP_CLUSTER_NAMES,
+  );
+  return html`<ul class="member-map__popover-places">
+    ${places.map((place, index) => {
+      const names = recentActiveMembers(place, take[index]).map((member) => member.name);
+      const rest = (place.members?.length ?? 0) - names.length;
+      return html`<li>
+        <span class="member-map__popover-place"
+          ><span class="member-map__popover-place-label">${place.label}</span
+          ><span class="member-map__count-plain">${place.count}</span></span
+        >
+        ${names.length > 0
+          ? html`<span class="member-map__popover-names" data-testid="member-map-cluster-names"
+              >${names.join(", ")}${rest > 0
+                ? html` <span class="member-map__popover-names-more"
+                    >${t("dashboard.more", { count: String(rest) })}</span
+                  >`
+                : nothing}</span
+            >`
+          : nothing}
+      </li>`;
+    })}
+  </ul>`;
+}
+
 /**
  * The card over a marker: the city (or the cluster's places), its headcount and, for an admin, the
  * first few faces and names. Decoration only -- `pointer-events: none`, `aria-hidden` -- since the
@@ -568,6 +597,7 @@ function renderTooltip(
   scene: Scene,
   focus: PlaceFocus,
   only?: Marker["places"][number],
+  canSeparate = true,
 ) {
   const { width, height } = scene.size;
   const boxWidth = Math.min(248, width - 16);
@@ -601,23 +631,15 @@ function renderTooltip(
         <span class="member-map__count">${count}</span>
       </p>
       ${cluster
-        ? html`<ul class="member-map__popover-places">
-              ${marker.places
-                .slice(0, TOOLTIP_PLACES)
-                .map(
-                  (place) =>
-                    html`<li>
-                      <span>${place.label}</span
-                      ><span class="member-map__count-plain">${place.count}</span>
-                    </li>`,
-                )}
-            </ul>
-            ${marker.places.length > TOOLTIP_PLACES
-              ? html`<p class="member-map__popover-more">
-                  ${t("dashboard.more", { count: String(marker.places.length - TOOLTIP_PLACES) })}
-                </p>`
-              : nothing}
-            <p class="member-map__popover-hint">${t("dashboard.memberMap.clusterHint")}</p>`
+        ? html`${renderClusterPlaces(marker)}
+          ${marker.places.length > TOOLTIP_PLACES
+            ? html`<p class="member-map__popover-more">
+                ${t("dashboard.more", { count: String(marker.places.length - TOOLTIP_PLACES) })}
+              </p>`
+            : nothing}
+          ${canSeparate
+            ? html`<p class="member-map__popover-hint">${t("dashboard.memberMap.clusterHint")}</p>`
+            : nothing}`
         : people.length > 0
           ? html`<ul class="member-map__people member-map__people--faces">
                 ${people.map(
@@ -671,7 +693,8 @@ function renderList(map: MemberMap, options: ListOptions) {
     <ul class="member-map__list">
       ${shown.map((place) => {
         const memberCount = place.members?.length ?? 0;
-        const canExpand = memberCount > AVATAR_LIMIT;
+        // Any city with names behind it can open them, even one person: a face alone says nothing.
+        const canExpand = memberCount > 0;
         const isPlaceExpanded = canExpand && options.expandedPlaces.has(place.key);
         const isActive = (options.active ?? options.picked) === place.key;
         return html`
@@ -708,7 +731,9 @@ function renderList(map: MemberMap, options: ListOptions) {
                   >
                     ${isPlaceExpanded
                       ? t("dashboard.memberMap.showFewerMembers")
-                      : t("dashboard.memberMap.showAllMembers", { count: String(memberCount) })}
+                      : memberCount > AVATAR_LIMIT
+                        ? t("dashboard.memberMap.showAllMembers", { count: String(memberCount) })
+                        : t("dashboard.memberMap.showMemberNames")}
                   </button>
                   ${isPlaceExpanded && place.members
                     ? html`<ul class="member-map__people member-map__name-list">
@@ -1330,6 +1355,33 @@ class AdminbotMemberMap extends LitElement {
     </li>`;
   }
 
+  /**
+   * A row picked from the list also opens its names, and letting it go closes them: picking a city
+   * is asking who is there. Full screen the open row is scrolled into view inside the list.
+   */
+  private pickRow(key: string, kind: StageKind): void {
+    const wasPicked = this.picked === key;
+    if (kind === "dialog") {
+      this.pickFromList(key);
+    } else {
+      this.pickPlace(key);
+    }
+    const place = this.map?.places.find((candidate) => candidate.key === key);
+    if (wasPicked) {
+      this.expandedPlaces.delete(key);
+    } else if ((place?.members?.length ?? 0) > 0) {
+      this.expandedPlaces.add(key);
+      if (kind === "dialog") {
+        void this.updateComplete.then(() => {
+          [...this.querySelectorAll<HTMLElement>(".member-map__dialog .member-map__row")]
+            .find((row) => row.dataset.place === key)
+            ?.scrollIntoView?.({ block: "nearest" });
+        });
+      }
+    }
+    this.requestUpdate();
+  }
+
   private toggleExpanded(key: string): void {
     if (this.expandedPlaces.has(key)) {
       this.expandedPlaces.delete(key);
@@ -1933,7 +1985,16 @@ class AdminbotMemberMap extends LitElement {
               </div>`
             : nothing}
         </div>
-        ${scene && tooltipFor ? renderTooltip(tooltipFor, scene, focus, tooltipOnly) : nothing}
+        ${scene && tooltipFor
+          ? renderTooltip(
+              tooltipFor,
+              scene,
+              focus,
+              tooltipOnly,
+              // A pinned cluster is one that zooming cannot pull apart: no "click to zoom in".
+              !(dialog && this.pinned !== undefined && tooltipFor.keys.includes(this.pinned)),
+            )
+          : nothing}
       </div>
     `;
   }
@@ -1979,7 +2040,7 @@ class AdminbotMemberMap extends LitElement {
                 expandedPlaces: this.expandedPlaces,
                 onToggleExpand: (key) => this.toggleExpanded(key),
                 onFocus: this.focusPlace,
-                onPick: this.pickFromList,
+                onPick: (key) => this.pickRow(key, "dialog"),
               })}
               ${renderFoot(map, this.sources, () => (this.sources = !this.sources))}
             </div>`
@@ -2026,7 +2087,7 @@ class AdminbotMemberMap extends LitElement {
           expandedPlaces: this.expandedPlaces,
           onToggleExpand: (key) => this.toggleExpanded(key),
           onFocus: this.focusPlace,
-          onPick: this.pickPlace,
+          onPick: (key) => this.pickRow(key, "card"),
         })}
       </div>
       ${renderFoot(map, this.sources, () => (this.sources = !this.sources))}
