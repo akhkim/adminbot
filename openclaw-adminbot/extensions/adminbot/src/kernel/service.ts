@@ -442,6 +442,7 @@ import {
   type OnboardingFollowUpPlan,
   type OnboardingFollowUpStep,
 } from "../workflows/members/onboarding-followup.js";
+import type { OneOnOneFolderReader } from "../workflows/members/one-on-one-folder.js";
 import {
   classifyMemberThemes,
   isThemeMeetingEligible,
@@ -686,6 +687,11 @@ import { inviteLocalLunches } from "./service.local-lunches.js";
 import { checkinNoteWriteError, syncCheckinCalendar } from "./service.meeting-checkin-calendar.js";
 import { MeetingCheckinService } from "./service.meeting-checkins.js";
 import { type IntroRunResult, MeetupService } from "./service.meetups.js";
+import {
+  ONE_ON_ONE_FOLDER_POLICY_APPROVER,
+  runOneOnOneFolderCheck,
+  type OneOnOneFolderRunResult,
+} from "./service.one-on-one-folders.js";
 import {
   paperImpactSlotWrite,
   piApprovalImpactDenial,
@@ -1533,6 +1539,13 @@ export type AdminBotServiceOptions = {
    */
   driveProbe?: AdminBotDriveProbe;
   /**
+   * Reads a member's 1:1 folder: its name and who it is shared with. Injected like the Drive probe;
+   * unset, the 1:1 folder check cannot run and says so rather than passing every folder.
+   */
+  oneOnOneFolderReader?: OneOnOneFolderReader;
+  /** How long after a profile save the 1:1 folder check runs for that member. Tests set it. */
+  oneOnOneFolderCheckDelayMs?: number;
+  /**
    * Asks arXiv and OpenReview about the public record of a paper.
    *
    * Injected like the Drive probe, and unset is the same answer: the slot goes unchecked. The
@@ -1759,6 +1772,9 @@ const DEFAULT_ACTION_POLICIES = {
   // place. The weekly run and the profile-save trigger only ever propose; an admin signs the
   // exact requests after looking at the before/after preview.
   "slides.sync_working_groups": approvalPolicy("T2", ["admin"]),
+  // Same tier as the check-in note: a write to a member's confidential document. The 1:1 folder
+  // check approves it under a standing policy, so the tier is what an ad hoc rename would need.
+  "drive.rename_folder": approvalPolicy("T3", ["admin"]),
 } as const satisfies Record<AdminBotActionType, AdminBotActionPolicy>;
 
 const ADMIN_ACCESS: AdminBotAccessGrant[] = [
@@ -4486,6 +4502,9 @@ export class AdminBotService {
       ...(typeof settings.activeness_enabled === "boolean"
         ? { activeness_enabled: settings.activeness_enabled }
         : {}),
+      ...(typeof settings.one_on_one_folder_check_enabled === "boolean"
+        ? { one_on_one_folder_check_enabled: settings.one_on_one_folder_check_enabled }
+        : {}),
       // Replaced wholesale, like the venue list: taking somebody off has to be expressible.
       ...(activenessExemptIds ? { activeness_exempt_member_ids: activenessExemptIds } : {}),
       updated_at: new Date().toISOString(),
@@ -4521,6 +4540,7 @@ export class AdminBotService {
         // part of this row a member would ask about later.
         engagement_policy_groups: Object.keys(next.engagement_policy ?? {}),
         activeness_enabled: next.activeness_enabled === true,
+        one_on_one_folder_check_enabled: next.one_on_one_folder_check_enabled === true,
         activeness_exempt_member_ids: next.activeness_exempt_member_ids ?? [],
         ...(next.applicant_last_reviewed_at
           ? { applicant_last_reviewed_at: next.applicant_last_reviewed_at }
@@ -4787,6 +4807,56 @@ export class AdminBotService {
     return this.slidesWorkingGroupsRun;
   }
 
+  private readonly oneOnOneFolderTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * The 1:1 folder check for every current full member, or for `memberIds`. A preview unless
+   * `live` and the lab setting are both on; see service.one-on-one-folders.ts.
+   */
+  async checkOneOnOneFolders(options: {
+    actor: string;
+    live: boolean;
+    memberIds?: readonly string[];
+  }): Promise<AdminBotServiceResponse<OneOnOneFolderRunResult>> {
+    const reader = this.options.oneOnOneFolderReader;
+    if (!reader) {
+      return serviceError(503, "no Google Drive reader is configured for the 1:1 folder check");
+    }
+    const result = await runOneOnOneFolderCheck(this, this.store, { ...options, reader });
+    return { ok: true, status: 200, payload: result };
+  }
+
+  private scheduleOneOnOneFolderCheck(memberId: string): void {
+    if (!this.options.oneOnOneFolderReader) {
+      return;
+    }
+    if (this.resolveSettings().one_on_one_folder_check_enabled !== true) {
+      return;
+    }
+    const pending = this.oneOnOneFolderTimers.get(memberId);
+    if (pending) {
+      clearTimeout(pending);
+    }
+    // A few minutes' grace: somebody who has just pasted the link is often still sharing the
+    // folder in the other tab, and a nudge for a step they are halfway through is noise.
+    const timer = setTimeout(
+      () => {
+        this.oneOnOneFolderTimers.delete(memberId);
+        void this.checkOneOnOneFolders({
+          actor: ONE_ON_ONE_FOLDER_POLICY_APPROVER,
+          live: true,
+          memberIds: [memberId],
+        }).catch(() => {
+          // Each step that lands or fails is audited inside the run, and the daily job retries; a
+          // profile save that finished minutes ago has nobody to tell.
+        });
+      },
+      this.options.oneOnOneFolderCheckDelayMs ?? 5 * 60_000,
+    );
+    timer.unref?.();
+    this.oneOnOneFolderTimers.set(memberId, timer);
+  }
+
   private scheduleSlidesWorkingGroupsSync(): void {
     const source = this.options.slidesWorkingGroups;
     if (!source) {
@@ -5016,6 +5086,12 @@ export class AdminBotService {
     // Google, and a roster import of 150 rows should become one plan, not 150.
     if (affectsWorkingGroupsSlide(existing, stored)) {
       this.scheduleSlidesWorkingGroupsSync();
+    }
+    // A new or changed 1:1 folder link is checked soon after, rather than at the next daily run, so
+    // a member hears about a wrong name or missing access while the folder is still on their mind.
+    const folderUrl = stored.one_on_one_folder_url?.trim();
+    if (folderUrl && folderUrl !== existing?.one_on_one_folder_url?.trim()) {
+      this.scheduleOneOnOneFolderCheck(stored.id);
     }
     // The same hook again, for theme membership. This is what makes onboarding automatic: a new
     // member describing their research is a profile write, so the channels they belong in are
@@ -21629,6 +21705,12 @@ function validateSettings(settings: AdminBotSettingsInput): string | undefined {
     typeof settings.activeness_enabled !== "boolean"
   ) {
     return "activeness enabled must be true or false";
+  }
+  if (
+    settings.one_on_one_folder_check_enabled !== undefined &&
+    typeof settings.one_on_one_folder_check_enabled !== "boolean"
+  ) {
+    return "1:1 folder check enabled must be true or false";
   }
   if (
     settings.activeness_exempt_member_ids !== undefined &&

@@ -795,6 +795,7 @@ function submitSettingsForm(event: Event, props: AdminBotProps): void {
     applicant_sheet_id: getFormValue(data, "applicantSheetId"),
     applicant_last_reviewed_at: getFormValue(data, "applicantLastReviewedAt"),
     activeness_enabled: data.get("activenessEnabled") === "on",
+    one_on_one_folder_check_enabled: data.get("oneOnOneFolderCheckEnabled") === "on",
     activeness_exempt_member_ids: getFormValue(data, "activenessExemptIds")
       .split(/[\s,]+/u)
       .filter(Boolean),
@@ -886,6 +887,14 @@ function renderSettings(
                 name="activenessEnabled"
                 type="checkbox"
                 .checked=${settings.activeness_enabled === true}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>1:1 folder check enabled</span>
+              <input
+                name="oneOnOneFolderCheckEnabled"
+                type="checkbox"
+                .checked=${settings.one_on_one_folder_check_enabled === true}
               />
             </label>
             <label class="adminbot-form__field">

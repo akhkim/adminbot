@@ -23,6 +23,7 @@ export type AdminBotSettingsSaveInput = {
   applicant_last_reviewed_at?: string;
   venue_sources?: AdminBotVenueSource[];
   activeness_enabled?: boolean;
+  one_on_one_folder_check_enabled?: boolean;
   activeness_exempt_member_ids?: string[];
 };
 

@@ -303,6 +303,13 @@
       "timeoutSeconds": 900
     },
     {
+      "name": "adminbot-one-on-one-folders",
+      "description": "1:1 folder check: rename to the naming convention, nudge when the head professor cannot edit (preview until the lab setting is on)",
+      "cron": "45 9 * * 1-5",
+      "argv": ["bash", "scripts/adminbot-one-on-one-folders-cron.sh"],
+      "timeoutSeconds": 900
+    },
+    {
       "name": "adminbot-activeness",
       "description": "Activeness policy: warn, pause or restore active-channel access (preview until ADMINBOT_ACTIVENESS_ENFORCE=1)",
       "cron": "20 11 * * 1-5",

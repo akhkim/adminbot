@@ -25,6 +25,7 @@ import {
   createGogCalendarAccessReader,
   createGogCheckinCalendarReader,
   createGogDriveProbe,
+  createGogOneOnOneFolderReader,
   readDriveFileBase64,
   createGogAdminBotExecutor,
   writeGogDocMarkdown,
@@ -32,7 +33,6 @@ import {
   readGogDrivePermissions,
   readGogSheetRows,
 } from "../src/connectors/gog.js";
-import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
 import { createAdminBotMessageExecutor } from "../src/connectors/message.js";
@@ -53,6 +53,7 @@ import { createAdminBotSocialExecutor } from "../src/connectors/social.js";
 import { adminBotSlackActivityWindowDays } from "../src/contracts/actions.js";
 import { createAdminBotCvScanDeps } from "../src/cv-scan.js";
 import type { AdminBotActionExecutor } from "../src/kernel/service.js";
+import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
 import { createAdminBotReimbursementWorkflow } from "../src/workflows/reimbursements/workflow.js";
 
 const execFileAsync = promisify(execFile);
@@ -943,6 +944,9 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // is really there rather than trusting that a URL of the right shape means a real artifact.
     // A metadata read, so nothing is downloaded and no copy of a paper lands on disk.
     driveProbe: createGogDriveProbe(),
+    // The 1:1 folder check's reads: each member's folder name and sharing. Nothing acts on them
+    // until the lab switches the check on in its settings.
+    oneOnOneFolderReader: createGogOneOnOneFolderReader(),
     ...(deps.inviteToSlackConnect ? { inviteToSlackConnect: deps.inviteToSlackConnect } : {}),
     sensitiveInfoPath: path.join(os.homedir(), ".openclaw/adminbot-sensitive-information.md"),
     emailAutomationRunner: deps.runEmailAutomation,

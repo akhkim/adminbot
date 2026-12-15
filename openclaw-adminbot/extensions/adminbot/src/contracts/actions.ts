@@ -223,6 +223,10 @@ export const adminBotActionTypes = [
   // sweep because it writes to a deck other people present from, and the payload carries the exact
   // Slides requests so the approval card is the change, not a description of one.
   "slides.sync_working_groups",
+  // Renaming a member's 1:1 Drive folder to the lab's convention. Typed so the rename shows in the
+  // audit log as a change to a member's confidential folder, approved under a standing policy,
+  // rather than as a side effect of a sweep nobody can see.
+  "drive.rename_folder",
 ] as const;
 
 export type AdminBotActionType = (typeof adminBotActionTypes)[number];
@@ -2231,6 +2235,8 @@ export type AdminBotSettingsInput = {
   engagement_policy?: AdminBotEngagementPolicyOverrides;
   /** See AdminBotSettings.activeness_enabled. */
   activeness_enabled?: boolean;
+  /** See AdminBotSettings.one_on_one_folder_check_enabled. */
+  one_on_one_folder_check_enabled?: boolean;
   /** See AdminBotSettings.activeness_exempt_member_ids. `[]` clears the list. */
   activeness_exempt_member_ids?: string[];
 };
@@ -2356,6 +2362,12 @@ export type AdminBotSettings = {
    * `false` leaves it a preview, so a settings row that predates the field cannot turn it on.
    */
   activeness_enabled?: boolean;
+  /**
+   * The lab-wide switch for the 1:1 folder check (kernel/service.one-on-one-folders.ts). Only
+   * `true` lets it rename folders and nudge members; absent or `false` leaves every run a preview,
+   * so a lab has to opt in before AdminBot touches anyone's confidential folder.
+   */
+  one_on_one_folder_check_enabled?: boolean;
   /**
    * Members the activeness sweep never warns or pauses, by member id. Beats every other rule: an
    * exempt member who is already paused is let back in on the next run. Admins are exempt by
@@ -3088,6 +3100,8 @@ export type AdminBotAuditEvent = {
     | "members.activeness_paused"
     | "members.activeness_restored"
     | "members.activeness_review_requested"
+    // One live pass of the 1:1 folder check over one or more members, with what it did to each.
+    | "members.one_on_one_folder_checked"
     | "settings.updated"
     // What somebody thought of one surface. Carries the rating, never the comment -- a comment can
     // name a person, and the audit log is read by more people than the feedback table is.

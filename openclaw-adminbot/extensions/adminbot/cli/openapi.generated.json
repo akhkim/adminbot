@@ -18330,6 +18330,7 @@
                               "members.activeness_paused",
                               "members.activeness_restored",
                               "members.activeness_review_requested",
+                              "members.one_on_one_folder_checked",
                               "settings.updated",
                               "feedback.recorded",
                               "auth.login_succeeded",
@@ -21604,6 +21605,58 @@
         }
       }
     },
+    "/members/one-on-one-folders/check": {
+      "post": {
+        "operationId": "post-members-one-on-one-folders-check",
+        "summary": "POST /members/one-on-one-folders/check",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "member_ids": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "live": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/members/profile-overview": {
       "get": {
         "operationId": "get-members-profile-overview",
@@ -23499,7 +23552,8 @@
                               "rec_letter_overdue",
                               "email_review",
                               "automation_health",
-                              "outreach_ready"
+                              "outreach_ready",
+                              "one_on_one_folder"
                             ]
                           },
                           "label": {
@@ -24633,7 +24687,8 @@
                         "deadline.recommend",
                         "sheet.update_cells",
                         "sheet.append_rows",
-                        "slides.sync_working_groups"
+                        "slides.sync_working_groups",
+                        "drive.rename_folder"
                       ]
                     },
                     "risk_tier": {
@@ -33684,7 +33739,8 @@
                         "rec_letter_overdue",
                         "email_review",
                         "automation_health",
-                        "outreach_ready"
+                        "outreach_ready",
+                        "one_on_one_folder"
                       ]
                     },
                     "dry_run": {
@@ -34134,7 +34190,8 @@
                       "deadline.recommend",
                       "sheet.update_cells",
                       "sheet.append_rows",
-                      "slides.sync_working_groups"
+                      "slides.sync_working_groups",
+                      "drive.rename_folder"
                     ]
                   },
                   "risk_tier": {
@@ -36625,6 +36682,9 @@
                     "additionalProperties": true
                   },
                   "activeness_enabled": {
+                    "type": "boolean"
+                  },
+                  "one_on_one_folder_check_enabled": {
                     "type": "boolean"
                   },
                   "activeness_exempt_member_ids": {
@@ -39947,7 +40007,8 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
-              "slides.sync_working_groups"
+              "slides.sync_working_groups",
+              "drive.rename_folder"
             ]
           },
           "risk_tier": {
@@ -40210,6 +40271,7 @@
               "members.activeness_paused",
               "members.activeness_restored",
               "members.activeness_review_requested",
+              "members.one_on_one_folder_checked",
               "settings.updated",
               "feedback.recorded",
               "auth.login_succeeded",
@@ -54797,7 +54859,8 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
-              "slides.sync_working_groups"
+              "slides.sync_working_groups",
+              "drive.rename_folder"
             ]
           },
           "risk_tier": {
@@ -54922,7 +54985,8 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
-              "slides.sync_working_groups"
+              "slides.sync_working_groups",
+              "drive.rename_folder"
             ]
           },
           "status": {
@@ -56386,6 +56450,9 @@
           "activeness_enabled": {
             "type": "boolean"
           },
+          "one_on_one_folder_check_enabled": {
+            "type": "boolean"
+          },
           "activeness_exempt_member_ids": {
             "type": "array",
             "items": {
@@ -56535,6 +56602,9 @@
             "additionalProperties": true
           },
           "activeness_enabled": {
+            "type": "boolean"
+          },
+          "one_on_one_folder_check_enabled": {
             "type": "boolean"
           },
           "activeness_exempt_member_ids": {

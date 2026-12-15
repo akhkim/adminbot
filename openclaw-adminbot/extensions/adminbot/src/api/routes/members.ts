@@ -857,6 +857,29 @@ export const membersRoutes: readonly Route[] = [
       sendJson(res, result.failed.length ? 502 : 200, result);
     }),
   ),
+  // A preview unless the body says `live` and the lab has switched the check on: it renames
+  // members' 1:1 folders and messages the members whose folder the head professor cannot edit.
+  post(
+    "/members/one-on-one-folders/check",
+    privilegedOnly(async ({ req, res, principal, ctx }) => {
+      const body = readRecord(await readJsonOrEmpty(req));
+      const memberIds = Array.isArray(body.member_ids)
+        ? body.member_ids.filter((id): id is string => typeof id === "string")
+        : undefined;
+      const result = await ctx.service.checkOneOnOneFolders({
+        actor: principalActor(principal),
+        live: body.live === true,
+        ...(memberIds ? { memberIds } : {}),
+      });
+      if (!result.ok) {
+        sendServiceResult(res, result);
+        return;
+      }
+      // A member whose nudge did not land is reported, not a failed run: one member with no Slack
+      // or email on file must not turn every daily run red. A run that checked nobody is.
+      sendJson(res, result.payload.error ? 502 : 200, result.payload);
+    }),
+  ),
   post(
     "/members/activeness/restore",
     privilegedOnly(async ({ req, res, principal, ctx }) => {
