@@ -455,13 +455,13 @@ assert moral['Link problems'] == ''
 deadline = []
 pre = exporter.paper_row({'id': 'f', 'title': 'F', 'venue': 'NAACL 2027', 'current_step': 'overleaf_writing'},
                          members, [], deadline, NOW)
-assert pre['Urgency'] == '🔴 Venue deadline in 2 days'
+assert pre['Urgency'] == ''  # no review requested, so a venue deadline alone is not urgent
 assert pre['Venue deadline (Toronto)'] == '2026-10-13 07:59 (Tue) · ARR Oct 2026'
 post = exporter.paper_row({'id': 'g', 'title': 'G', 'venue': 'NAACL 2027', 'current_step': 'poster_making'},
                           members, [], deadline, NOW)
 assert post['Urgency'] == '' and post['Venue deadline (Toronto)'] == ''
 order = sorted([post, pre, done, ack, arr], key=lambda r: r['_sort'])
-# Venue deadline within APPROACHING_DAYS leads, nearest first, ahead of review requests with none.
+# Pending PI reviews lead; then a venue deadline within APPROACHING_DAYS, nearest first; then the rest.
 assert [r['ID'] for r in order] == ['a', 'f', 'b', 'c', 'g'], [r['ID'] for r in order]
 # ARR feedback with no date of its own inherits the ARR cycle deadline and outranks an older arXiv request.
 arr_nodate = exporter.paper_row({'id': 'h', 'title': 'H', 'venue': 'NAACL 2027', 'current_step': 'overleaf_writing'},
@@ -499,12 +499,12 @@ def venue_d(day, milestone, label):
 iclr = [venue_d('2026-10-13', 'abstract', 'Abstract'), venue_d('2026-10-20', 'submission', 'Paper submission'),
         venue_d('2026-10-12', 'notification_by', 'Notify authors by'), venue_d('2027-03-01', 'camera_ready', 'Camera-ready')]
 early = exporter.paper_row({'id': 'q', 'title': 'Q', 'venue': 'ICLR 2027', 'current_step': 'overleaf_writing'}, members, [], iclr, NOW)
-assert early['Urgency'] == '🟡 Venue deadline in 10 days · abstract in 3 days', early['Urgency']
+assert early['Urgency'] == '', early['Urgency']  # venue dates stay in their own column
 assert early['Venue deadline (Toronto)'] == ('2026-10-14 07:59 (Wed) · ICLR 2027 (Abstract)\n'
                                               '2026-10-21 07:59 (Wed) · ICLR 2027'), early['Venue deadline (Toronto)']
 missed = exporter.paper_row({'id': 'r', 'title': 'R', 'venue': 'ICLR 2027', 'current_step': 'submission'}, members, [],
                             [venue_d('2026-10-05', 'submission', 'Paper submission')], NOW)
-assert missed['Urgency'] == '⛔ Venue deadline overdue by 5 days', missed['Urgency']
+assert missed['Urgency'] == '', missed['Urgency']
 camera = exporter.paper_row({'id': 's', 'title': 'S', 'venue': 'ICLR 2027', 'current_step': 'poster_making', 'venue_decision': 'accept',
                              'accepted_venue': 'ICLR', 'accepted_year': 2027}, members,
                             [slot('feedback_camera_ready', at='2026-10-10T00:00:00Z')], iclr, NOW)
@@ -652,7 +652,7 @@ assert done['_sort'][4] == 1
 # A request for the next cycle, asked after the October one closed, is still open.
 resubmit = exporter.paper_row(dict(entropy, venue='ARR January 2027'), members,
                               [slot('feedback_arr', at='2026-10-20T12:00:00Z')], [], LATER, openreview=oct_submission)
-assert resubmit['PI review'] == 'Needs PI review' and resubmit['_sort'][4] == 0
+assert resubmit['PI review'] == 'Needs PI review' and resubmit['_sort'][5] == 0
 # Not on OpenReview, own ARR date gone: listed as past, sorted after live requests.
 missed = exporter.paper_row({'id': 'm', 'title': 'M', 'venue': 'ICLR 2027', 'current_step': 'overleaf_writing'}, members,
                             [slot('feedback_arr', hard_deadline='2026-10-13T12:00:00Z')], [], LATER)
@@ -665,8 +665,8 @@ live = exporter.paper_row({'id': 'l', 'title': 'L', 'venue': 'ICLR 2027', 'curre
                           [slot('feedback_other', at='2026-10-20T12:00:00Z')], [], LATER)
 assert sorted([missed['_sort'], live['_sort']])[0] == live['_sort']
 assert exporter.PAPERS.index('Authors') == exporter.PAPERS.index('Review link') + 1
-# Approaching venue deadlines lead whatever the review status, grouped by deadline then conference;
-# a deadline beyond the window, or a paper with none, keeps the review order below them.
+# Papers waiting on the PI lead; below them approaching venue deadlines, grouped by deadline then conference;
+# then a deadline beyond the window.
 def iclr_paper(pid, steps, deadlines):
     return exporter.paper_row({'id': pid, 'title': pid, 'venue': 'ICLR 2027', 'current_step': 'overleaf_writing'},
                               members, steps, deadlines, NOW)
@@ -677,7 +677,7 @@ far_off = iclr_paper('far', [], [venue_d('2027-01-28', 'submission', 'Paper subm
 assert approved['PI review'].startswith('Approved') and approved['Venue deadline (Toronto)']
 assert far_off['Venue deadline (Toronto)'] and not waiting['Venue deadline (Toronto)']
 assert [r['ID'] for r in sorted([far_off, waiting, plain, approved], key=lambda r: r['_sort'])] == \
-    ['approved', 'plain', 'waiting', 'far'], [r['ID'] for r in sorted([far_off, waiting, plain, approved], key=lambda r: r['_sort'])]
+    ['waiting', 'approved', 'plain', 'far'], [r['ID'] for r in sorted([far_off, waiting, plain, approved], key=lambda r: r['_sort'])]
 print('PASS: ARR feedback settled by an OpenReview submission, past-deadline ARR requests sink, Authors beside Due')
 print('PASS: papers with a venue deadline within 30 days lead the sheet, approved or not, grouped by deadline')
 

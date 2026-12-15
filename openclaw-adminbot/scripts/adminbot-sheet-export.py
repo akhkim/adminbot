@@ -1206,14 +1206,8 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     if top:
         label, rank = top['label'], top['rank']
     else:
-        deadline = deadline or {}
-        soft = deadline if deadline.get('soft_only') else deadline.get('soft')
-        label, rank = urgency(None if deadline.get('soft_only') else deadline.get('at'), soft and soft['at'], None, now,
-                              'Camera-ready' if 'camera' in (deadline.get('label') or '').lower() else 'Venue deadline',
-                              (soft or {}).get('label', '').lower() or 'early deadline')
-        deadline = deadline or None
-        rank = 10 + rank if label and rank <= 2 else 99
-        label = label if rank < 99 else ''
+        # A venue deadline alone is not urgent for the PI: only a review someone asked for is.
+        label, rank = '', 99
     # Every link in one cell, most useful first, each under its real name. The request's own link
     # leads as 'Sent for review' only when it is not already one of the paper's links.
     review_links = []
@@ -1305,8 +1299,10 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     row['_link_problems'] = link_problems
     upcoming = [d['at'] for d in ((deadline or {}).get('soft'), deadline) if d and d['at'] >= now]
     approaching = bool(upcoming) and min(upcoming) <= now + datetime.timedelta(days=APPROACHING_DAYS)
-    # Blocked reviews float to the top of their group: the PI cannot act until someone fixes the link.
-    row['_sort'] = (0 if approaching else 1, deadline['at'] if approaching else now, row['Conference'] if approaching else '',
+    # The PI's own queue leads the sheet (blocked links first, since nobody else can act on them), then
+    # papers whose venue deadline is near, then everything else. Blocked reviews also lead within each group.
+    row['_sort'] = (0 if status.startswith('Blocked:') else 1 if top and rank < 50 else 2,
+                    0 if approaching else 1, deadline['at'] if approaching else now, row['Conference'] if approaching else '',
                     0 if status.startswith('Blocked:') else 1,
                     0 if top and rank < 50 else 1, rank, (top or {}).get('effective_due') or (deadline or {}).get('at') or far,
                     priority(top) if top else 0, (top or {}).get('at') or now, -(updated.timestamp() if updated else 0), row['Paper'], record['id'])
