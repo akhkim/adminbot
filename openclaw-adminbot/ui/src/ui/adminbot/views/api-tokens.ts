@@ -86,16 +86,17 @@ async function tokenRequest<T>(
 export async function fetchApiTokenAvailability(): Promise<{
   allowed: boolean;
   tokenCount: number;
+  tokens: ApiTokenRow[];
 }> {
   try {
     const result = await tokenRequest<{ allowed: boolean; tokens: ApiTokenRow[] }>(
       "/auth/api-tokens",
       "GET",
     );
-    return { allowed: result.allowed, tokenCount: result.tokens.length };
+    return { allowed: result.allowed, tokenCount: result.tokens.length, tokens: result.tokens };
   } catch {
     // An older service, a signed-out page or a network error: show nothing rather than guess.
-    return { allowed: false, tokenCount: 0 };
+    return { allowed: false, tokenCount: 0, tokens: [] };
   }
 }
 

@@ -262,6 +262,17 @@ function buildOnboardingStepDefinitions(): Array<Omit<AdminBotMemberOnboardingSt
       ],
     },
     {
+      id: "try_cli",
+      label: "Try the AdminBot CLI once",
+      category: "Working with us",
+      required: false,
+      // Optional: most of the lab now reaches AdminBot through an AI assistant, and this is the one
+      // sign-in that makes that work. The page it links explains it for people who never open a
+      // terminal. The link is a path on the Control UI itself, so it opens wherever AdminBot runs.
+      detail: "Lets you, or an AI assistant like Claude, use AdminBot as you.",
+      links: [{ label: "How it works", url: "/cli" }],
+    },
+    {
       id: "questions",
       label: "Questions?",
       category: "Questions",
