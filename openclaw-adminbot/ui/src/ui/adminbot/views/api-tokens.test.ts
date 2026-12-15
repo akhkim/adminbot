@@ -184,8 +184,52 @@ it("explains a wrong or expired code instead of offering approval", async () => 
   input.dispatchEvent(new Event("input"));
   await element.updateComplete;
   root.querySelector("form")!.requestSubmit();
-  await vi.waitFor(() => expect(root.textContent).toContain("No sign-in is waiting with that code"));
+  await vi.waitFor(() =>
+    expect(root.textContent).toContain("No sign-in is waiting with that code"),
+  );
   expect(
     [...root.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Approve"),
   ).toBe(false);
+});
+
+it("says why an account that cannot hold tokens is refused, not that the code is unknown", async () => {
+  saveStoredMemberSession({ sessionToken: "synthetic-session", expiresAt: "2099-01-01T00:00:00Z" });
+  stubService(
+    () =>
+      new Response(
+        JSON.stringify({ error: { message: "API tokens are not available for your account" } }),
+        { status: 403 },
+      ),
+  );
+  const element = document.createElement("adminbot-cli-login") as CliLoginApproval;
+  document.body.append(element);
+  const root = element.shadowRoot!;
+  await element.updateComplete;
+  const input = root.querySelector<HTMLInputElement>('[data-testid="cli-login-code"]')!;
+  input.value = "BCDFGHJK";
+  input.dispatchEvent(new Event("input"));
+  await element.updateComplete;
+  root.querySelector("form")!.requestSubmit();
+  await vi.waitFor(() =>
+    expect(root.textContent).toContain("API tokens are not available for your account"),
+  );
+  expect(root.textContent).not.toContain("No sign-in is waiting");
+});
+
+it("offers a way to type a terminal code from a bare /profile", async () => {
+  saveStoredMemberSession({ sessionToken: "synthetic-session", expiresAt: "2099-01-01T00:00:00Z" });
+  const calls = stubService(() => ({ allowed: true, tokens: [] }));
+  const element = document.createElement("adminbot-api-tokens") as ApiTokensSection;
+  const opened = vi.fn();
+  document.body.addEventListener("cli-login-open", opened);
+  document.body.append(element);
+  const find = () =>
+    element.shadowRoot!.querySelector<HTMLButtonElement>('[data-testid="cli-login-enter-code"]');
+  await vi.waitFor(() => expect(find()).not.toBeNull());
+  const button = find();
+  expect(button?.textContent?.trim()).toBe("Enter a terminal code");
+  button!.click();
+  expect(opened).toHaveBeenCalledTimes(1);
+  // Opening the box calls nothing: only a typed code is ever sent to the service.
+  expect(calls).toHaveLength(1);
 });

@@ -408,6 +408,10 @@ const PATH_ALIASES: Record<string, Tab> = {
   "/reference-checker": "adminbotPaperMentor",
   // OpenReview To Tweet, moved onto each paper's X post step in My Projects & Papers.
   "/notification-drafts": "myWork",
+  // Where `adminbot login` sends a member to type its code. It draws a page of its own
+  // (cli-device-page.ts); the tab behind it is My Profile, where the approved token is listed.
+  // Short on purpose, like github.com/login/device.
+  "/device": "profile",
 };
 
 const PATH_TO_TAB = new Map<string, Tab>([

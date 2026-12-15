@@ -446,7 +446,8 @@ describe("AdminBotApiTokenService: adminbot login", () => {
     const { device_code, user_code, verification_uri_complete } = started.payload;
     expect(user_code).toMatch(/^[A-Z]{4}-[A-Z]{4}$/u);
     // The link opens the card but never carries the code: the member types it.
-    expect(verification_uri_complete).toBe("https://ui.example.invalid/profile?cliLogin");
+    expect(verification_uri_complete).toBe("https://ui.example.invalid/device");
+    expect(started.payload.verification_uri).toBe("https://ui.example.invalid/device");
     expect(verification_uri_complete).not.toContain(user_code);
 
     expect((await tokens.pollDeviceLogin(device_code)).ok && 1).toBe(1);

@@ -191,12 +191,15 @@ call. Paths added later cannot forget this.
 1. `POST /auth/device/start {name, expires_in_days}` (anonymous, rate-limited by IP). It returns
    a `device_code` (32 random bytes, kept by the CLI only), a `user_code` such as `WDJB-MJHT`, the
    approval URL and a 10-minute expiry.
-2. The CLI opens `/profile?cliLogin` (`verification_uri_complete`). The link carries no code;
-   any value on `cliLogin` is ignored and the parameter is dropped from the address bar. My
-   Profile shows the sign-in card, which needs a signed-in browser and asks for the code from
-   the terminal. Only once it is typed does `POST /auth/device/lookup {user_code}` return the
-   token name, role, expiry and requesting IP, with **Approve** and **Deny**. Wrong codes are
-   limited per member.
+2. The CLI prints and opens `/device` (both `verification_uri` and `verification_uri_complete`),
+   like github.com/login/device. It is a page of its own, outside the app shell, and carries no
+   code. Signed out, it shows the sign-in form first and then the page, still at `/device`; it
+   names who is signed in, with **Sign out** for the wrong account. **Enter a terminal code**
+   under API tokens on My Profile opens the same page, and older links to `/profile?cliLogin`
+   open the code box on My Profile (any value on `cliLogin` is ignored and the parameter is
+   dropped). The page asks for the code from the terminal. Only once it is typed does
+   `POST /auth/device/lookup {user_code}` return the token name, role, expiry and requesting IP,
+   with **Approve** and **Deny**. Wrong codes are limited per member.
 3. `POST /auth/device/approve {user_code}` writes `auth.api_token.cli_login_approved` (approver
    and requesting IP) first, and only then marks the request approved, so no token is issued
    without its audit record. The token is held for the CLI.
@@ -276,18 +279,18 @@ commit stays in history: revoke it, which is what makes it harmless.
 
 ## Code map
 
-| Concern                                                  | Where                                                                                                                               |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------ |
-| Format, checksum, eligibility, rate limit                | `workflows/identity/api-token-format.ts`                                                                                            |
-| Token service (mint, list, revoke, resolve, device flow) | `workflows/identity/api-tokens.ts`                                                                                                  |
-| Request attribution context                              | `workflows/identity/api-token-context.ts`                                                                                           |
-| Store: `adminbot_api_tokens`                             | `persistence/sqlite.ts`, `persistence/postgres-auth.ts`                                                                             |
-| Principal resolution                                     | `api/routes/session.ts` (`abt_` bearer, before sessions)                                                                            |
-| Routes                                                   | `api/routes/api-tokens.ts` (`/auth/api-tokens*`, `/auth/device/*`)                                                                  |
-| UI                                                       | `ui/src/ui/adminbot/views/api-tokens.ts` (token list and CLI approval card), `surfaces/profile.ts`, `app-settings.ts` (`?cliLogin`) |
-| OpenAPI and CLI aliases                                  | `tooling/openapi-routes.ts`, `cli/aliases.mjs` (`auth tokens list                                                                   | revoke | revoke-all`) |
-| CLI                                                      | `cli/adminbot.mjs`, `cli/keychain.mjs`, `cli/login.mjs`                                                                             |
-| Secret scan                                              | `scripts/check-secrets.mjs`, `git-hooks/pre-commit`, `.github/workflows/ci.yaml`, `test/scripts/check-secrets.test.ts`              |
+| Concern                                                  | Where                                                                                                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------ |
+| Format, checksum, eligibility, rate limit                | `workflows/identity/api-token-format.ts`                                                                                                                      |
+| Token service (mint, list, revoke, resolve, device flow) | `workflows/identity/api-tokens.ts`                                                                                                                            |
+| Request attribution context                              | `workflows/identity/api-token-context.ts`                                                                                                                     |
+| Store: `adminbot_api_tokens`                             | `persistence/sqlite.ts`, `persistence/postgres-auth.ts`                                                                                                       |
+| Principal resolution                                     | `api/routes/session.ts` (`abt_` bearer, before sessions)                                                                                                      |
+| Routes                                                   | `api/routes/api-tokens.ts` (`/auth/api-tokens*`, `/auth/device/*`)                                                                                            |
+| UI                                                       | `ui/src/ui/adminbot/views/api-tokens.ts` (token list and CLI approval card), `views/cli-device-page.ts` (`/device`), `surfaces/profile.ts`, `app-settings.ts` |
+| OpenAPI and CLI aliases                                  | `tooling/openapi-routes.ts`, `cli/aliases.mjs` (`auth tokens list                                                                                             | revoke | revoke-all`) |
+| CLI                                                      | `cli/adminbot.mjs`, `cli/keychain.mjs`, `cli/login.mjs`                                                                                                       |
+| Secret scan                                              | `scripts/check-secrets.mjs`, `git-hooks/pre-commit`, `.github/workflows/ci.yaml`, `test/scripts/check-secrets.test.ts`                                        |
 
 ## Not in scope
 

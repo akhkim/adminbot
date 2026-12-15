@@ -143,6 +143,9 @@ export type MemberAuthHost = {
   memberNotes: string;
   memberPrivilegeLevel: string | null;
   memberId: string | null;
+  // The signed-in member's name from the session, for pages that show who is signed in before the
+  // roster loads (the /device page).
+  memberDisplayName?: string | null;
   // The admin behind the session, while one of them is viewing the lab as somebody else. Null in
   // the ordinary case. Driven off what GET /auth/session reports rather than off what this client
   // last did, so a reload -- or a session that expired on its own -- lands in the right state.
@@ -848,6 +851,7 @@ async function applyMemberSession(host: MemberAuthHost, session: MemberSession) 
   // of assuming admin for every signed-in member.
   host.memberPrivilegeLevel = session.member?.privilege_level ?? null;
   host.memberId = session.member?.id ?? null;
+  host.memberDisplayName = session.member?.name ?? null;
   host.memberImpersonatedBy = session.impersonated_by ?? null;
   // A rejected device token before sign-in cannot recover — recoverFromRejectedDeviceToken needs a
   // member session and returns false without one — but it still burns the once-per-session latch.
@@ -1044,6 +1048,7 @@ export async function resumeMemberSession(
     });
     host.memberPrivilegeLevel = result.value.member?.privilege_level ?? null;
     host.memberId = result.value.member?.id ?? null;
+    host.memberDisplayName = result.value.member?.name ?? null;
     host.memberImpersonatedBy = result.value.impersonated_by ?? null;
     // Refreshed on every resume, not just a fresh sign-in: the dashboard warning card is meant
     // to keep appearing on reload after reload until the member actually acknowledges it.
@@ -1187,6 +1192,7 @@ export async function loadMemberPrivilege(host: MemberAuthHost): Promise<void> {
   if (!stored) {
     host.memberPrivilegeLevel = null;
     host.memberId = null;
+    host.memberDisplayName = null;
     return;
   }
   const baseUrl = resolveAdminBotBaseUrl(host.settings);
@@ -1199,6 +1205,7 @@ export async function loadMemberPrivilege(host: MemberAuthHost): Promise<void> {
   if (result.ok) {
     host.memberPrivilegeLevel = result.value.member?.privilege_level ?? null;
     host.memberId = result.value.member?.id ?? null;
+    host.memberDisplayName = result.value.member?.name ?? null;
     host.memberImpersonatedBy = result.value.impersonated_by ?? null;
     host.adminBotOnboarding = result.value.member?.onboarding ?? null;
     host.adminBotOnboardingAcknowledged = host.memberId
@@ -1232,6 +1239,7 @@ function clearLocalMemberSession(host: MemberAuthHost): void {
   host.memberNotes = "";
   host.memberPrivilegeLevel = null;
   host.memberId = null;
+  host.memberDisplayName = null;
   host.memberImpersonatedBy = null;
   host.memberImpersonationError = null;
   host.adminBotOnboarding = null;
