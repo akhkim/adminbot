@@ -45,6 +45,7 @@ import {
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
 import { createSlackConversationReader } from "../src/connectors/slack-conversations.js";
+import { createPublicChannelInactivityReader } from "../src/connectors/slack-public-channels.js";
 import {
   createSlackUserDirectoryReader,
   slackPlaceholderUserIds,
@@ -986,6 +987,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     readCalendarAccess: createGogCalendarAccessReader(),
     readCheckinCalendar: createGogCheckinCalendarReader(),
     readActiveChannels: createActiveChannelReader(),
+    readPublicChannels: createPublicChannelInactivityReader(),
     readSlackDirectory: createSlackUserDirectoryReader(),
     readMailThreads: createGogMailThreadReader(),
     readSlackConversation: createSlackConversationReader({

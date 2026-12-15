@@ -9,10 +9,10 @@
   "jobs": [
     {
       "name": "adminbot-active-channels",
-      "description": "Daily: remove ineligible accounts from active Slack channels, the Monday meeting, and lab calendar subscriptions",
+      "description": "Daily: remove ineligible accounts from active Slack channels, the Monday meeting, and lab calendar subscriptions; then the public-channel inactivity sweep (preview until the setting is on and ADMINBOT_PUBLIC_CHANNEL_INACTIVITY_ENFORCE=1)",
       "cron": "0 8 * * *",
       "argv": ["bash", "scripts/adminbot-active-channels-cron.sh"],
-      "timeoutSeconds": 1800
+      "timeoutSeconds": 2700
     },
     {
       "name": "adminbot-email",

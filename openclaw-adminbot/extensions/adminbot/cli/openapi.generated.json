@@ -21851,6 +21851,78 @@
         }
       }
     },
+    "/members/public-channel-inactivity/run": {
+      "post": {
+        "operationId": "post-members-public-channel-inactivity-run",
+        "summary": "POST /members/public-channel-inactivity/run",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {},
+                  "live": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/members/roster-sync": {
       "post": {
         "operationId": "post-members-roster-sync",
@@ -36688,6 +36760,18 @@
                     "type": "boolean"
                   },
                   "activeness_exempt_member_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "public_channel_inactivity_enabled": {
+                    "type": "boolean"
+                  },
+                  "public_channel_inactivity_days": {
+                    "type": "number"
+                  },
+                  "public_channel_inactivity_exempt_channels": {
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -56459,6 +56543,18 @@
               "type": "string"
             }
           },
+          "public_channel_inactivity_enabled": {
+            "type": "boolean"
+          },
+          "public_channel_inactivity_days": {
+            "type": "number"
+          },
+          "public_channel_inactivity_exempt_channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "updated_at": {
             "type": "string"
           }
@@ -56608,6 +56704,18 @@
             "type": "boolean"
           },
           "activeness_exempt_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "public_channel_inactivity_enabled": {
+            "type": "boolean"
+          },
+          "public_channel_inactivity_days": {
+            "type": "number"
+          },
+          "public_channel_inactivity_exempt_channels": {
             "type": "array",
             "items": {
               "type": "string"

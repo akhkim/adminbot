@@ -25,6 +25,9 @@ export type AdminBotSettingsSaveInput = {
   activeness_enabled?: boolean;
   one_on_one_folder_check_enabled?: boolean;
   activeness_exempt_member_ids?: string[];
+  public_channel_inactivity_enabled?: boolean;
+  public_channel_inactivity_days?: number;
+  public_channel_inactivity_exempt_channels?: string[];
 };
 
 export async function saveAdminBotSettings(

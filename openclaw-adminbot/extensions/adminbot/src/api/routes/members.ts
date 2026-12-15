@@ -881,6 +881,35 @@ export const membersRoutes: readonly Route[] = [
     }),
   ),
   post(
+    "/members/public-channel-inactivity/run",
+    // Removes members with no message in a public channel for the configured window, then DMs
+    // each of them once. Live only with `{"live": true}` AND the lab setting on; `{"dry_run":
+    // true}` reports who would go without filing anything, whatever the setting says.
+    privilegedOnly(async ({ req, res, ctx }) => {
+      if (!ctx.readPublicChannels) {
+        sendJson(res, 503, { error: { message: "Slack public-channel reader is unavailable" } });
+        return;
+      }
+      const body = readRecord(await readJsonOrEmpty(req));
+      const preview = body.dry_run === true;
+      try {
+        const result = await ctx.service.runPublicChannelInactivity(ctx.readPublicChannels, {
+          live: !preview && body.live === true,
+          preview,
+          piApproverIds: ctx.piApproverIds,
+        });
+        sendJson(res, result.failed.length ? 502 : 200, result);
+      } catch (error) {
+        sendJson(res, 503, {
+          error: {
+            message:
+              error instanceof Error ? error.message : "Public-channel inactivity sweep failed",
+          },
+        });
+      }
+    }),
+  ),
+  post(
     "/members/activeness/restore",
     privilegedOnly(async ({ req, res, principal, ctx }) => {
       const body = readRecord(await readJsonOrEmpty(req));

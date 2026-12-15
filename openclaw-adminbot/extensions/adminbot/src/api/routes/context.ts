@@ -22,6 +22,7 @@ import { ReferenceScans } from "../../kernel/reference-scans.js";
 import type { ActiveChannelReader } from "../../kernel/service.active-channels.js";
 import { AdminBotService, type AdminBotServiceStore } from "../../kernel/service.js";
 import type { AdminBotActionExecutor, AdminBotServiceOptions } from "../../kernel/service.js";
+import type { PublicChannelInactivityReader } from "../../kernel/service.public-channel-inactivity.js";
 import type { ApiUsageLog } from "../../persistence/api-usage.js";
 import type { createCollaboratorChatRequestStore } from "../../persistence/collaborator-chat-requests.js";
 import type { ErrorLog } from "../../persistence/error-log.js";
@@ -128,6 +129,7 @@ export type AdminBotRouteContext = {
   // Whether a public check-in address answers without a sign-in; tests pass their own.
   probeCheckinPage?: (url: string) => Promise<boolean>;
   readActiveChannels?: ActiveChannelReader;
+  readPublicChannels?: PublicChannelInactivityReader;
   readSlackDirectory?: SlackDirectoryReader;
   readMailThreads?: MailThreadReader;
   readSlackConversation?: SlackConversationReader;
@@ -482,6 +484,8 @@ export type AdminBotMockServiceOptions = {
   probeCheckinPage?: (url: string) => Promise<boolean>;
   // Complete human membership of the two active channels; unavailable reads fail closed.
   readActiveChannels?: ActiveChannelReader;
+  // Every public channel's members and recent history, for the inactivity sweep; unset answers 503.
+  readPublicChannels?: PublicChannelInactivityReader;
   // The whole Slack workspace (users.list) for the daily roster sync; unset answers 503.
   readSlackDirectory?: SlackDirectoryReader;
   // The mail AdminBot exchanged with a member (read-only gog search); unset answers 503.

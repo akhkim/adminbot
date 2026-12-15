@@ -2239,6 +2239,12 @@ export type AdminBotSettingsInput = {
   one_on_one_folder_check_enabled?: boolean;
   /** See AdminBotSettings.activeness_exempt_member_ids. `[]` clears the list. */
   activeness_exempt_member_ids?: string[];
+  /** See AdminBotSettings.public_channel_inactivity_enabled. */
+  public_channel_inactivity_enabled?: boolean;
+  /** See AdminBotSettings.public_channel_inactivity_days. */
+  public_channel_inactivity_days?: number;
+  /** See AdminBotSettings.public_channel_inactivity_exempt_channels. `[]` clears the list. */
+  public_channel_inactivity_exempt_channels?: string[];
 };
 
 /** One member's practice-mode switch. */
@@ -2374,6 +2380,17 @@ export type AdminBotSettings = {
    * privilege already, but may be listed too (so removing admin rights later does not expose them).
    */
   activeness_exempt_member_ids?: string[];
+  /**
+   * The switch for removing quiet members from public channels
+   * (workflows/members/public-channel-inactivity.ts). Live only when this is `true` AND the cron
+   * job has ADMINBOT_PUBLIC_CHANNEL_INACTIVITY_ENFORCE=1; anything else is a preview that proposes
+   * nothing, so a settings row that predates the field cannot turn it on.
+   */
+  public_channel_inactivity_enabled?: boolean;
+  /** Days without a message before a member is removed from a public channel. Default 35. */
+  public_channel_inactivity_days?: number;
+  /** Public channels (names or ids) the inactivity sweep never touches. */
+  public_channel_inactivity_exempt_channels?: string[];
   updated_at: string;
 };
 

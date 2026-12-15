@@ -782,6 +782,7 @@ function submitSettingsForm(event: Event, props: AdminBotProps): void {
   // the stored setting rather than being read as "show everything".
   const meetingFloorText = getFormValue(data, "meetingMinimumMinutes");
   const meetingFloor = Number(meetingFloorText);
+  const inactivityDays = Number(getFormValue(data, "publicChannelInactivityDays") || "0");
   props.onSaveSettings({
     ...(Number.isInteger(escalation) && escalation > 0
       ? { paper_escalation_business_days: escalation }
@@ -797,6 +798,13 @@ function submitSettingsForm(event: Event, props: AdminBotProps): void {
     activeness_enabled: data.get("activenessEnabled") === "on",
     one_on_one_folder_check_enabled: data.get("oneOnOneFolderCheckEnabled") === "on",
     activeness_exempt_member_ids: getFormValue(data, "activenessExemptIds")
+      .split(/[\s,]+/u)
+      .filter(Boolean),
+    public_channel_inactivity_enabled: data.get("publicChannelInactivityEnabled") === "on",
+    ...(Number.isInteger(inactivityDays) && inactivityDays > 0
+      ? { public_channel_inactivity_days: inactivityDays }
+      : {}),
+    public_channel_inactivity_exempt_channels: getFormValue(data, "publicChannelInactivityExempt")
       .split(/[\s,]+/u)
       .filter(Boolean),
   });
@@ -902,6 +910,31 @@ function renderSettings(
               <input
                 name="activenessExemptIds"
                 .value=${(settings.activeness_exempt_member_ids ?? []).join(", ")}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Remove quiet members from public channels</span>
+              <input
+                name="publicChannelInactivityEnabled"
+                type="checkbox"
+                .checked=${settings.public_channel_inactivity_enabled === true}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Days without a message before removal</span>
+              <input
+                name="publicChannelInactivityDays"
+                type="number"
+                min="7"
+                max="365"
+                .value=${String(settings.public_channel_inactivity_days ?? 35)}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Public channels never cleaned (names, comma separated)</span>
+              <input
+                name="publicChannelInactivityExempt"
+                .value=${(settings.public_channel_inactivity_exempt_channels ?? []).join(", ")}
               />
             </label>
           </div>
