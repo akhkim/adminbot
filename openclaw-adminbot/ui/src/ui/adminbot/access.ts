@@ -108,6 +108,9 @@ const TAB_MINIMUM_ROLE: Record<Tab, AccessRole> = {
   // The viewer's own onboarding checklist, which arrives inside their own member session and is
   // marked done against their own record. Nothing on it reads another member.
   gettingStarted: "member",
+  // A guide to the CLI plus the viewer's own sign-in state. Lab-wide CLI numbers on it come from
+  // the admin-only /usage/adoption read, which the server refuses for everyone else.
+  adminbotCli: "member",
   myWork: "member",
   // Lab Sharing is the collaboration surface for every member -- ask for help, answer invites,
   // browse open projects. No data on it requires operator privilege.

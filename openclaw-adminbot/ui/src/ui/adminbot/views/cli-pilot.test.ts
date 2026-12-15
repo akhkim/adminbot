@@ -22,7 +22,7 @@ it("reports success only after AdminBot saves the CLI rating, and retains a fail
   document.body.append(notice);
   await vi.waitFor(() => expect(notice.shadowRoot!.querySelector("form")).not.toBeNull());
   const root = notice.shadowRoot!;
-  expect(root.querySelector("a")?.href).toContain("/releases/latest");
+  expect(new URL(root.querySelector("a")!.href).pathname).toBe("/cli");
   expect(root.querySelector("textarea")!.maxLength).toBe(280);
   root.querySelector("select")!.value = "4";
   root.querySelector("textarea")!.value = "A sample report";

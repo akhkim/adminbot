@@ -178,6 +178,7 @@ import {
   renderChat,
   renderConfig,
   renderApiUsagePage,
+  renderCliGuidePage,
   renderErrorLogPage,
   renderGettingStarted,
   renderGuestReimbursements,
@@ -3428,6 +3429,7 @@ export function renderApp(state: AppViewState) {
         ${renderEventsSurface(state, adminBotSurfaces)}
         ${state.tab === "adminbotErrorLog" ? renderErrorLogPage() : nothing}
         ${state.tab === "adminbotApiUsage" ? renderApiUsagePage() : nothing}
+        ${state.tab === "adminbotCli" ? renderCliGuidePage() : nothing}
         ${state.tab === "adminbotTabUsage"
           ? renderAdminBotTabUsage({
               report: state.adminBotTabUsage,
