@@ -217,9 +217,12 @@ describe("syncing papers from OpenReview", () => {
     };
     const evidenced = () =>
       service.listAuditEvents().filter((event) => event.type === "paperflow_stage.evidenced");
+    // Read off the paper card, not the nudge list: once the sync follows a paper, its pre-decision
+    // stages are not mailed about, but the card still shows which one it is waiting on.
     const openStage = () =>
-      unwrap(service.collectPaperflowStageNudges(NOW)).items.find((item) => item.paper_id === "p1")
-        ?.stage;
+      unwrap(service.listPaperSlots("p1", { isAdmin: true })).paperflow_stages.find(
+        (row) => row.state === "waiting",
+      )?.stage;
 
     const preview = unwrap(
       service.syncPapersFromOpenReview({ evidence: [reviewed], dryRun: true, nowIso: NOW }),

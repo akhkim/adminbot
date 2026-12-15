@@ -12829,12 +12829,14 @@ export class AdminBotService {
     if (applied) {
       return { ok: true, status: 200, payload: { mode: "duplicate", apply_action_id: applied.id } };
     }
-    const plan = this.planReminderReply(params);
+    // One clock for the plan and the apply: the execute-time re-check rebuilds the resolution from
+    // the review's updated_at, so a snooze planned a millisecond earlier would not match it.
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const plan = this.planReminderReply({ ...params, nowIso });
     if (!plan.ok) {
       return plan;
     }
     let applyError: string | undefined;
-    const nowIso = params.nowIso ?? new Date().toISOString();
     const match =
       plan.payload.mode === "apply"
         ? this.matchReminderReply({
