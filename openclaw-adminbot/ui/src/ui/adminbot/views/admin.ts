@@ -795,6 +795,9 @@ function submitSettingsForm(event: Event, props: AdminBotProps): void {
     applicant_sheet_id: getFormValue(data, "applicantSheetId"),
     applicant_last_reviewed_at: getFormValue(data, "applicantLastReviewedAt"),
     activeness_enabled: data.get("activenessEnabled") === "on",
+    ra_list_intake_enabled: data.get("raListIntakeEnabled") === "on",
+    ra_list_comment_replies_enabled: data.get("raListCommentRepliesEnabled") === "on",
+    ra_list_resolve_comments: data.get("raListResolveComments") === "on",
     activeness_exempt_member_ids: getFormValue(data, "activenessExemptIds")
       .split(/[\s,]+/u)
       .filter(Boolean),
@@ -878,6 +881,30 @@ function renderSettings(
                 name="applicantLastReviewedAt"
                 placeholder="2026-07-24T00:00:00.000Z"
                 .value=${settings.applicant_last_reviewed_at ?? ""}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Onboard and offboard from the RA List (each one still needs an admin's approval)</span>
+              <input
+                name="raListIntakeEnabled"
+                type="checkbox"
+                .checked=${settings.ra_list_intake_enabled === true}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Reply on the RA List comment when it is done or failed</span>
+              <input
+                name="raListCommentRepliesEnabled"
+                type="checkbox"
+                .checked=${settings.ra_list_comment_replies_enabled === true}
+              />
+            </label>
+            <label class="adminbot-form__field">
+              <span>Resolve that comment once it is done</span>
+              <input
+                name="raListResolveComments"
+                type="checkbox"
+                .checked=${settings.ra_list_resolve_comments === true}
               />
             </label>
             <label class="adminbot-form__field">

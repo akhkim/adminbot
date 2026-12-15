@@ -89,6 +89,7 @@ import {
   type DcsRosterSheetWriter,
   executorWithOnboardingGuide,
 } from "./onboarding-provisioning.js";
+import { executeRaListProposal } from "./server.ra-list-intake.js";
 import {
   createPaperMentorReferenceCheck,
   createPdfReferenceCheckHandler,
@@ -181,6 +182,21 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     enroll?: (proposal: AdminBotStoredProposal) => Promise<AdminBotExecutorOutcome>;
     dcsRoster?: DcsRosterSheetWriter;
   } = {};
+  // Onboarding and offboarding requested from the RA List or the CLI (server.ra-list-intake.ts),
+  // bound last like `enroll` because the run needs the route context.
+  const raListArm: {
+    run?: (proposal: AdminBotStoredProposal) => Promise<AdminBotExecutorOutcome>;
+  } = {};
+  const withRaList = (executor: AdminBotActionExecutor): AdminBotActionExecutor => ({
+    execute(proposal) {
+      if (proposal.type !== "lab_member.intake" && proposal.type !== "lab_member.offboard") {
+        return executor.execute(proposal);
+      }
+      return raListArm.run
+        ? raListArm.run(proposal)
+        : Promise.resolve({ handled: false, reason: "RA List intake is not wired" });
+    },
+  });
   const withOnboarding = (executor: AdminBotActionExecutor | undefined) =>
     executorWithOnboardingGuide(
       () => service,
@@ -239,7 +255,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       async execute(proposal) {
         try {
           return await referenceScans
-            .executor(withOnboarding(baseOptions.executor))
+            .executor(withRaList(withOnboarding(baseOptions.executor)))
             .execute(proposal);
         } finally {
           // Every calendar write, from whichever route or sweep proposed it, is executed here, so
@@ -677,6 +693,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(options.readCalendarAccess ? { readCalendarAccess: options.readCalendarAccess } : {}),
     ...(options.readCheckinCalendar ? { readCheckinCalendar: options.readCheckinCalendar } : {}),
     probeCheckinPage: options.probeCheckinPage ?? probeCheckinPage,
+    ...(options.raListGoogle ? { raListGoogle: options.raListGoogle } : {}),
     ...(options.readCalendarMembership
       ? { readCalendarMembership: options.readCalendarMembership }
       : {}),
@@ -739,6 +756,11 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
                 (event.details as { member_id?: unknown } | undefined)?.member_id === memberId,
             ),
       },
+      proposal,
+    );
+  raListArm.run = (proposal) =>
+    executeRaListProposal(
+      { ctx, ...(ctx.raListGoogle ? { comments: ctx.raListGoogle.comments } : {}) },
       proposal,
     );
   const slackChannelNamingSweepIntervalMs = options.slackChannelNamingSweepIntervalMs;
