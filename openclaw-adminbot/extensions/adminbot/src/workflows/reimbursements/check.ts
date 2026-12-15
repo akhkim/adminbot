@@ -85,14 +85,6 @@ const PASSES: Outcome = { failed: false, detail: "" };
 const EVALUATORS: Record<string, (evidence: AdminBotReimbursementEvidence, now: Date) => Outcome> =
   {
     "R0.1": (e) => (e.funder ? PASSES : fails("No reimbursement institute has been chosen.")),
-    "R0.3": (e) =>
-      e.grant_restricted
-        ? e.grant_category_open
-          ? PASSES
-          : fails(
-              "The expense is grant-restricted and nobody has confirmed the category is still open.",
-            )
-        : undefined,
 
     "R1.1": (e) =>
       e.form_signed ? PASSES : fails("The claimant section is incomplete or unsigned."),

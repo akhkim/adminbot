@@ -74,7 +74,6 @@ function readyDcsClaim(): ReimbursementClaim {
         currency: "CAD",
       },
       answers: {
-        grant_restricted: false,
         mixed_personal_business: false,
         has_legs_away_from_home: false,
         trip_extends_beyond_event: false,
@@ -132,10 +131,7 @@ describe("evaluateClaim", () => {
     const claim = newReimbursementClaim({ id: "c1", memberId: "m1", now: NOW });
     const funder = evaluateClaimStep(claim, "funder", CONTEXT);
     expect(funder.can_confirm).toBe(false);
-    expect(funder.items.map((item) => item.key)).toEqual([
-      "field:funder",
-      "question:grant_restricted",
-    ]);
+    expect(funder.items.map((item) => item.key)).toEqual(["field:funder"]);
     // Without a funder there is no ruleset, so the expense steps show no rules yet.
     expect(evaluateClaimStep(claim, "hotel", CONTEXT).items).toEqual([]);
   });
@@ -145,6 +141,21 @@ describe("evaluateClaim", () => {
     expect(finished.confirmed).toEqual([...REIMBURSEMENT_STEP_IDS]);
     expect(finished.finished_at).toBe(NOW.toISOString());
     // The steps agree with the gate the forms generator uses.
+    expect(
+      checkReimbursementPackage({ funder: "DCS", evidence: claimEvidence(finished), now: NOW })
+        .verdict,
+    ).toBe("ready_to_submit");
+  });
+
+  it("no longer asks about grant restrictions, even on a claim that answered yes before", () => {
+    const legacy = applyClaimPatch(
+      readyDcsClaim(),
+      { answers: { grant_restricted: true } },
+      CONTEXT,
+    );
+    const funder = evaluateClaimStep(legacy, "funder", CONTEXT);
+    expect(funder.items.map((item) => item.key)).toEqual(["field:funder"]);
+    const finished = confirmAll(legacy);
     expect(
       checkReimbursementPackage({ funder: "DCS", evidence: claimEvidence(finished), now: NOW })
         .verdict,
