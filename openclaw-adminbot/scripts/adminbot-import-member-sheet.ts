@@ -109,23 +109,24 @@ export function normalizeSheetValue(field: string, raw: string): string | undefi
 }
 
 /**
- * The sheet's number to write over the roster's, or undefined to leave the roster alone.
+ * The number to write over the roster's, or undefined to leave the roster alone.
  *
- * Only a roster value that is broken -- one cleaning would change, or one that still cannot be
- * dialled after cleaning -- is replaced, and only by a sheet number that is itself complete. A
- * member who has since typed a new, well-formed number keeps it even when the old list disagrees.
+ * A roster number that is usable once cleaned stays the member's number: only its shape is fixed
+ * ("(+86) 139…" -> "+86 139…"), even when the old list holds a different one, because the member
+ * may have changed numbers since. Only a roster value that is empty or still cannot be dialled after
+ * cleaning ("-7687", "+1 11111") is replaced, and only by a sheet number that is itself complete.
  */
 export function whatsappRepair(rosterValue: string, sheetRaw: string): string | undefined {
   const current = rosterValue.trim();
+  const cleaned = normalizePhoneNumber(current);
+  if (cleaned && phoneNumberProblem(cleaned) === undefined) {
+    return cleaned !== current ? cleaned : undefined;
+  }
   const candidate = normalizeSheetValue("whatsapp", sheetRaw);
   if (!candidate || phoneNumberProblem(candidate) !== undefined) {
     return undefined;
   }
-  const broken =
-    !current ||
-    normalizePhoneNumber(current) !== current ||
-    phoneNumberProblem(current) !== undefined;
-  return broken && candidate !== current ? candidate : undefined;
+  return candidate !== current ? candidate : undefined;
 }
 
 /** A bare handle becomes a profile URL; a full URL is kept only if it already validates. */

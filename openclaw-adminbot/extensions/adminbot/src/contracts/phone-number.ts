@@ -13,6 +13,10 @@
  */
 export function normalizePhoneNumber(raw: string): string {
   let value = raw
+    // Invisible direction and zero-width marks a number picks up when copied out of a contact card.
+    .replace(/[​-‏‪-‮⁠-⁩﻿]/g, "")
+    // Non-breaking and typographic hyphens and dashes read as an ordinary "-".
+    .replace(/[‐-―−]/g, "-")
     .replace(/["'‘’“”]/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -21,8 +25,9 @@ export function normalizePhoneNumber(raw: string): string {
   }
   // "(+49)151…", "(+49) 151…", "(0049) 151…" -> "+49 151…"
   value = value.replace(/^\(\s*(?:\+|00)(\d{1,4})\s*\)\s*/, "+$1 ");
-  // "0049 151…" -> "+49 151…". Two zeros then a digit is the international prefix, not a local 0.
-  value = value.replace(/^00(?=\d)/, "+");
+  // "0049 151…", "00-33-6…" -> "+49 151…", "+33-6…". Two zeros then a digit is the international
+  // prefix, not a local 0.
+  value = value.replace(/^00[\s.-]*(?=\d)/, "+");
   // "+33 00-33-6…", "+91 +91 8288…", "+44 (+44) 7…": the same code twice, keep one.
   value = value.replace(/^\+(\d{1,4})[\s.-]*\(?\s*(?:\+|00)[\s.-]*\1\s*\)?[\s.-]*/, "+$1 ");
   return value.replace(/[\s.-]+$/, "").trim();
