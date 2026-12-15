@@ -88,9 +88,10 @@ function nameKey(value: string): string {
 
 /**
  * Whether a folder's name is close enough to the convention to leave alone: the head professor's
- * first name, then the member's first name, last name, first two names or full name (a bracketed
- * nickname counts as a first name). Case, spaces, dashes and accents are ignored, so "Zhijing-Kim",
- * "zhijing andrew kim" and "Zhijing - Andrew" all pass. Anything else is renamed to
+ * first name and the member's name, in either order. The member's part is any one of their names
+ * (first, middle, last, or a bracketed nickname), that name with the last name, the first two names,
+ * or the full name. Case, spaces, dashes and accents are ignored, so "Zhijing-Kim",
+ * "zhijing andrew kim", "Zhijing - Andrew" and "Kim-Zhijing" all pass. Anything else is renamed to
  * oneOnOneFolderName().
  */
 export function oneOnOneFolderNameAccepted(
@@ -104,19 +105,18 @@ export function oneOnOneFolderNameAccepted(
   if (!owner || words.length === 0) {
     return false;
   }
+  const last = words.at(-1) ?? "";
+  const single = [...words, ...nicknames];
   const accepted = new Set(
     [
-      words[0],
-      words.at(-1) ?? "",
+      ...single,
+      ...single.map((name) => `${name}${last}`),
       words.slice(0, 2).join(""),
       words.join(""),
-      `${words[0]}${words.at(-1) ?? ""}`,
-      ...nicknames,
-      ...nicknames.map((nickname) => `${nickname}${words.at(-1) ?? ""}`),
     ]
       .map(nameKey)
       .filter(Boolean)
-      .map((member) => `${owner}${member}`),
+      .flatMap((member) => [`${owner}${member}`, `${member}${owner}`]),
   );
   return accepted.has(nameKey(folderName));
 }

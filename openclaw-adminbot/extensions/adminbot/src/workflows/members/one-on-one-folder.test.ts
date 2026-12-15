@@ -55,6 +55,18 @@ describe("oneOnOneFolderNameAccepted", () => {
     expect(oneOnOneFolderNameAccepted("Pat-Lopez", "Maria Garcia Lopez", "Pat")).toBe(true);
   });
 
+  it("accepts a middle name, alone or with the last name", () => {
+    expect(oneOnOneFolderNameAccepted("Pat-Garcia", "Maria Garcia Lopez", "Pat")).toBe(true);
+    expect(oneOnOneFolderNameAccepted("Pat-GarciaLopez", "Maria Garcia Lopez", "Pat")).toBe(true);
+    expect(oneOnOneFolderNameAccepted("Pat-Robin", "Alex Robin Sam Lee", "Pat")).toBe(true);
+  });
+
+  it("accepts the member's name before the professor's", () => {
+    for (const name of ["Kim-Pat", "Andrew-Pat", "AndrewKim-Pat", "andrew kim pat"]) {
+      expect(oneOnOneFolderNameAccepted(name, "Andrew Kim", "Pat"), name).toBe(true);
+    }
+  });
+
   it("accepts a bracketed nickname and ignores accents", () => {
     expect(oneOnOneFolderNameAccepted("Pat-Lily", "Yenshan (Lily) Chen", "Pat")).toBe(true);
     expect(oneOnOneFolderNameAccepted("Pat-LilyChen", "Yenshan (Lily) Chen", "Pat")).toBe(true);
@@ -62,11 +74,9 @@ describe("oneOnOneFolderNameAccepted", () => {
     expect(oneOnOneFolderNameAccepted("Pat-Jose", "José Núñez", "Pat")).toBe(true);
   });
 
-  it("rejects a name without the professor first, or with someone else's name", () => {
+  it("rejects a name without the professor, or with someone else's name", () => {
     for (const name of [
       "Andrew Kim",
-      "Kim-Pat",
-      "AndrewKim-Pat",
       "Pat",
       "Pat-Andy",
       "Pat-AndrewKim notes",
