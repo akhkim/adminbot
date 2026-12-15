@@ -6,6 +6,7 @@ import {
   rosterSyncRefusal,
   sameMemberType,
   rosterRowForMember,
+  rosterRowsForDeletedMember,
 } from "./roster-sync.js";
 
 const HEADER = [
@@ -246,6 +247,36 @@ describe("rosterRowForMember", () => {
         ada,
       ),
     ).toBeUndefined();
+  });
+});
+
+// Deleting a member has to take every row that would read them back in, duplicates included, but
+// never a row that names somebody else by id even when it shares an address.
+describe("rosterRowsForDeletedMember", () => {
+  const sheetRow = (sheet_row: number, emails: string[], member_id?: string) => ({
+    sheet_row,
+    name: "Someone",
+    emails,
+    member_type: "full",
+    ...(member_id ? { member_id } : {}),
+  });
+  const ada = member({ id: "ada", email: "ada@lab.test", former_member_ids: ["ada-old"] });
+
+  it("takes rows by id, former id and address, and leaves other members' rows", () => {
+    const rows = rosterRowsForDeletedMember(
+      {
+        rows: [
+          sheetRow(2, ["x@lab.test"], "ada"),
+          sheetRow(3, ["ada@lab.test"]),
+          sheetRow(4, [], "ada-old"),
+          sheetRow(5, ["ada@lab.test"], "bob"),
+          sheetRow(6, ["bob@lab.test"]),
+        ],
+        unidentifiable: [],
+      },
+      ada,
+    ).map((match) => match.sheet_row);
+    expect(rows).toEqual([2, 3, 4]);
   });
 });
 

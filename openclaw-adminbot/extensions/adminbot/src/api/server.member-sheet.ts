@@ -33,6 +33,7 @@ import {
   ROSTER_SHEET_SLACK_EMAIL_HEADERS,
   rosterColumnFor,
   rosterRowForMember,
+  rosterRowsForDeletedMember,
   sameMemberType,
   type RosterSheetParse,
 } from "../workflows/members/roster-sync.js";
@@ -963,4 +964,76 @@ export async function writeMemberTypeToSheet(
           : ran.reason,
         proposal_id: planned.proposal.id,
       };
+}
+
+/** How removing a deleted member's rows from the sheet went. */
+export type MemberSheetRemoval =
+  | { status: "done"; proposal_id: string; sheet_rows: number[] }
+  | { status: "skipped"; reason: string }
+  | { status: "failed"; reason: string; sheet_rows?: number[]; proposal_id?: string };
+
+/**
+ * Take a deleted member's rows off the roster tab, approved by the maintainer who deleted them.
+ *
+ * The nightly roster sync reads this tab into the database and files every row no record answers
+ * as a joiner, so a deleted member whose row stays is back the next morning. The rows are found by
+ * id and addresses on a fresh read and removed in one atomic `sheet.delete_rows`; the row numbers
+ * are resolved in the same request that deletes them, which keeps the window for a re-sort small.
+ */
+export async function removeMemberFromSheet(
+  service: AdminBotService,
+  source: MemberSheetSource,
+  member: AdminBotLabMember,
+  approver: MemberSheetApprover,
+  actor: string,
+): Promise<MemberSheetRemoval> {
+  const resolved = await source.resolveTab?.();
+  const tab = resolved?.tab || source.tab;
+  const sheetId = resolved?.gid;
+  if (sheetId === undefined) {
+    return {
+      status: "skipped",
+      reason: "the member sheet is configured without a tab gid, so its rows cannot be removed",
+    };
+  }
+  const grid = toSheetGrid(await source.read(rangeFor(tab)));
+  let parsed: RosterSheetParse;
+  try {
+    parsed = parseRosterSheet(
+      grid.header,
+      grid.rows.map((row) => ({ sheetRow: row.sheetRow, cells: row.cells })),
+    );
+  } catch (error) {
+    return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+  }
+  const rows = rosterRowsForDeletedMember(parsed, member).map((row) => row.sheet_row);
+  if (rows.length === 0) {
+    return { status: "skipped", reason: "no sheet row carries this member's id or addresses" };
+  }
+  const proposal = service.createProposal({
+    type: "sheet.delete_rows",
+    summary: `${actor}: remove deleted member ${member.name || member.id} from ${tab} (row${
+      rows.length === 1 ? "" : "s"
+    } ${rows.join(", ")})`,
+    target: { service: "google", channel: "sheets", target: source.spreadsheetId },
+    proposed_payload: {
+      spreadsheet_id: source.spreadsheetId,
+      sheet_id: sheetId,
+      tab,
+      member_id: member.id,
+      rows,
+    },
+  });
+  if (!proposal.ok) {
+    return { status: "failed", reason: proposal.error.message, sheet_rows: rows };
+  }
+  const ran = await approveAndExecute(
+    service,
+    proposal.payload,
+    approver,
+    "approved by the maintainer who deleted the member",
+  );
+  return ran.ok
+    ? { status: "done", proposal_id: proposal.payload.id, sheet_rows: rows }
+    : { status: "failed", reason: ran.reason, sheet_rows: rows, proposal_id: proposal.payload.id };
 }
