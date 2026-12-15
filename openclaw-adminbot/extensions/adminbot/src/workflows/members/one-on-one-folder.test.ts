@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import {
+  checkOneOnOneFolder,
+  oneOnOneFolderName,
+  oneOnOneFolderNudgeText,
+} from "./one-on-one-folder.js";
+
+const URL = "https://drive.google.com/drive/folders/1FoLdErAbCdEfGhIjKlMnOp";
+const PI = "pi@example.test";
+
+function check(read: Parameters<typeof checkOneOnOneFolder>[0]["read"], url = URL) {
+  return checkOneOnOneFolder({
+    url,
+    memberName: "Andrew Kim",
+    ownerFirstName: "Pat",
+    ownerEmails: [PI, "Pat.Alt@Example.test"],
+    read,
+  });
+}
+
+describe("oneOnOneFolderName", () => {
+  it("joins the first two name parts after the head professor's first name", () => {
+    expect(oneOnOneFolderName("Andrew Kim", "Pat")).toBe("Pat-AndrewKim");
+    expect(oneOnOneFolderName("  Maria  Garcia Lopez ", "Pat")).toBe("Pat-MariaGarcia");
+    expect(oneOnOneFolderName("Cher", "Pat")).toBe("Pat-Cher");
+  });
+
+  it("refuses a blank name", () => {
+    expect(() => oneOnOneFolderName(" ", "Pat")).toThrow();
+    expect(() => oneOnOneFolderName("Andrew Kim", "")).toThrow();
+  });
+});
+
+describe("checkOneOnOneFolder", () => {
+  it("passes a correctly named folder the head professor can edit", () => {
+    for (const role of ["writer", "owner", "organizer", "fileOrganizer"]) {
+      const verdict = check({
+        status: "found",
+        name: "Pat-AndrewKim",
+        permissions: [{ type: "user", role, emailAddress: PI }],
+      });
+      expect(verdict).toMatchObject({ nameOk: true, editAccessOk: true, readable: true });
+    }
+  });
+
+  it("matches the professor's other address in any case", () => {
+    const verdict = check({
+      status: "found",
+      name: "Pat-AndrewKim",
+      permissions: [{ type: "user", role: "writer", emailAddress: "pat.alt@example.test" }],
+    });
+    expect(verdict.editAccessOk).toBe(true);
+  });
+
+  it("flags a wrong name and says what it should be", () => {
+    const verdict = check({
+      status: "found",
+      name: "my 1:1 notes",
+      permissions: [{ type: "user", role: "writer", emailAddress: PI }],
+    });
+    expect(verdict).toMatchObject({
+      nameOk: false,
+      expectedName: "Pat-AndrewKim",
+      currentName: "my 1:1 notes",
+      editAccessOk: true,
+    });
+    expect(verdict.nameReason).toContain('"Pat-AndrewKim"');
+  });
+
+  it("does not count commenter, reader or an open link as edit access", () => {
+    for (const permissions of [
+      [{ type: "user", role: "commenter", emailAddress: PI }],
+      [{ type: "user", role: "reader", emailAddress: PI }],
+      [{ type: "anyone", role: "writer" }],
+      [{ type: "user", role: "writer", emailAddress: "someone@example.test" }],
+      [],
+    ]) {
+      const verdict = check({ status: "found", name: "Pat-AndrewKim", permissions });
+      expect(verdict.editAccessOk).toBe(false);
+      expect(verdict.nameOk).toBe(true);
+    }
+  });
+
+  it("never passes a folder whose sharing could not be listed", () => {
+    const verdict = check({
+      status: "found",
+      name: "Pat-AndrewKim",
+      permissionsError: "403 insufficientFilePermissions",
+    });
+    expect(verdict.editAccessOk).toBe(false);
+    expect(verdict.editAccessReason).toContain("403");
+  });
+
+  it("treats a missing or unreadable folder as an access problem", () => {
+    for (const read of [
+      { status: "missing" } as const,
+      { status: "unreadable", reason: "gog failed" } as const,
+    ]) {
+      const verdict = check(read);
+      expect(verdict).toMatchObject({
+        blank: false,
+        readable: false,
+        nameOk: false,
+        editAccessOk: false,
+        folderId: "1FoLdErAbCdEfGhIjKlMnOp",
+      });
+    }
+  });
+
+  it("handles a blank or unparseable link", () => {
+    expect(check(undefined, "  ")).toMatchObject({ blank: true, editAccessOk: false });
+    const bad = check(undefined, "https://example.test/not-drive");
+    expect(bad).toMatchObject({ blank: false, editAccessOk: false, readable: false });
+    expect(bad.folderId).toBeUndefined();
+  });
+});
+
+describe("oneOnOneFolderNudgeText", () => {
+  it("asks for both fixes, names Editor access and links the folder", () => {
+    const verdict = check({
+      status: "found",
+      name: "notes",
+      permissions: [{ type: "user", role: "reader", emailAddress: PI }],
+    });
+    const text = oneOnOneFolderNudgeText({
+      memberName: "Andrew Kim",
+      ownerFirstName: "Pat",
+      ownerEmail: PI,
+      url: URL,
+      verdict,
+      askRename: true,
+    });
+    expect(text.subject).toBe("Your 1:1 folder with Pat");
+    expect(text.message).toBe(
+      [
+        "Hi Andrew,",
+        "",
+        "Your 1:1 folder with Pat needs a quick fix:",
+        '- Rename the folder to "Pat-AndrewKim".',
+        `- Share the folder with Pat (${PI}) and give Pat "Editor" access.`,
+        "",
+        `Folder: ${URL}`,
+      ].join("\n"),
+    );
+  });
+
+  it("leaves the rename out once AdminBot has fixed the name", () => {
+    const verdict = check({ status: "found", name: "Pat-AndrewKim", permissions: [] });
+    const text = oneOnOneFolderNudgeText({
+      memberName: "Andrew Kim",
+      ownerFirstName: "Pat",
+      url: URL,
+      verdict,
+      askRename: false,
+    });
+    expect(text.message).not.toContain("Rename");
+    expect(text.message).toContain('give Pat "Editor" access');
+  });
+});

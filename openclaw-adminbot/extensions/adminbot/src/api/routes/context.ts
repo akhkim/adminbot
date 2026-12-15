@@ -1,5 +1,4 @@
 import type { CheckinCalendarReader } from "../../connectors/calendar-checkin.js";
-import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
@@ -37,6 +36,8 @@ import {
   AdminBotAuthService,
   type AdminBotMemberPrincipal,
 } from "../../workflows/identity/auth.js";
+import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
+import type { OneOnOneFolderReader } from "../../workflows/members/one-on-one-folder.js";
 import type { SlackDirectoryReader } from "../../workflows/members/slack-roster-sync.js";
 import type { CalendarInviteRunner } from "../../workflows/onboarding/calendar-invite.js";
 import type { AdminBotOnboardingSender } from "../../workflows/onboarding/guide-sender.js";
@@ -380,6 +381,10 @@ export type AdminBotMockServiceOptions = {
    * confirms nothing rather than marking every link as broken.
    */
   driveProbe?: AdminBotDriveProbe;
+  /** The 1:1 folder check's Drive reads (AdminBotServiceOptions.oneOnOneFolderReader). */
+  oneOnOneFolderReader?: OneOnOneFolderReader;
+  /** AdminBotServiceOptions.oneOnOneFolderCheckDelayMs; tests set it. */
+  oneOnOneFolderCheckDelayMs?: number;
   /**
    * The deck whose working-groups slide follows the roster. Unset means the preview and apply
    * routes answer 503 and profile saves schedule nothing.

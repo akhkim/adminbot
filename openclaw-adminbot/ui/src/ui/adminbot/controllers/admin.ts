@@ -454,6 +454,8 @@ export type AdminBotSettings = {
   venue_sources?: AdminBotVenueSource[];
   /** Lab-wide switch for the activeness sweep; it acts live only when this is true. */
   activeness_enabled?: boolean;
+  /** Lab-wide switch for the 1:1 folder check; it renames and nudges only when this is true. */
+  one_on_one_folder_check_enabled?: boolean;
   /** Members the activeness sweep never warns or pauses. */
   activeness_exempt_member_ids?: string[];
   updated_at: string;

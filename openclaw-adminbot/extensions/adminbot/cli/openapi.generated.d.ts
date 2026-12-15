@@ -3295,6 +3295,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/members/one-on-one-folders/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/one-on-one-folders/check */
+    post: operations["post-members-one-on-one-folders-check"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/members/profile-overview": {
     parameters: {
       query?: never;
@@ -6290,7 +6307,8 @@ export interface components {
         | "deadline.recommend"
         | "sheet.update_cells"
         | "sheet.append_rows"
-        | "slides.sync_working_groups";
+        | "slides.sync_working_groups"
+        | "drive.rename_folder";
       /** @enum {string} */
       risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
       summary: string;
@@ -6441,6 +6459,7 @@ export interface components {
         | "members.activeness_paused"
         | "members.activeness_restored"
         | "members.activeness_review_requested"
+        | "members.one_on_one_folder_checked"
         | "settings.updated"
         | "feedback.recorded"
         | "auth.login_succeeded"
@@ -11181,7 +11200,8 @@ export interface components {
         | "deadline.recommend"
         | "sheet.update_cells"
         | "sheet.append_rows"
-        | "slides.sync_working_groups";
+        | "slides.sync_working_groups"
+        | "drive.rename_folder";
       /** @enum {string} */
       risk_tier?: "T0" | "T1" | "T2" | "T3" | "T4";
       summary: string;
@@ -11265,7 +11285,8 @@ export interface components {
         | "deadline.recommend"
         | "sheet.update_cells"
         | "sheet.append_rows"
-        | "slides.sync_working_groups";
+        | "slides.sync_working_groups"
+        | "drive.rename_folder";
       /** @enum {string} */
       status: "executed" | "pending" | "approved" | "rejected";
       summary: string;
@@ -11825,6 +11846,7 @@ export interface components {
         [key: string]: unknown;
       };
       activeness_enabled?: boolean;
+      one_on_one_folder_check_enabled?: boolean;
       activeness_exempt_member_ids?: string[];
       updated_at: string;
     } & {
@@ -11874,6 +11896,7 @@ export interface components {
         [key: string]: unknown;
       };
       activeness_enabled?: boolean;
+      one_on_one_folder_check_enabled?: boolean;
       activeness_exempt_member_ids?: string[];
     } & {
       [key: string]: unknown;
@@ -23183,6 +23206,7 @@ export interface operations {
                 | "members.activeness_paused"
                 | "members.activeness_restored"
                 | "members.activeness_review_requested"
+                | "members.one_on_one_folder_checked"
                 | "settings.updated"
                 | "feedback.recorded"
                 | "auth.login_succeeded"
@@ -25226,6 +25250,46 @@ export interface operations {
       };
     };
   };
+  "post-members-one-on-one-folders-check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          member_ids?: unknown[];
+          live?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-members-profile-overview": {
     parameters: {
       query?: {
@@ -26300,7 +26364,8 @@ export interface operations {
                 | "rec_letter_overdue"
                 | "email_review"
                 | "automation_health"
-                | "outreach_ready";
+                | "outreach_ready"
+                | "one_on_one_folder";
               label: string;
               description: string;
               route: string;
@@ -26991,7 +27056,8 @@ export interface operations {
               | "deadline.recommend"
               | "sheet.update_cells"
               | "sheet.append_rows"
-              | "slides.sync_working_groups";
+              | "slides.sync_working_groups"
+              | "drive.rename_folder";
             /** @enum {string} */
             risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
             summary: string;
@@ -32285,7 +32351,8 @@ export interface operations {
               | "rec_letter_overdue"
               | "email_review"
               | "automation_health"
-              | "outreach_ready";
+              | "outreach_ready"
+              | "one_on_one_folder";
             dry_run: boolean;
             count: number;
             skipped: {
@@ -32586,7 +32653,8 @@ export interface operations {
             | "deadline.recommend"
             | "sheet.update_cells"
             | "sheet.append_rows"
-            | "slides.sync_working_groups";
+            | "slides.sync_working_groups"
+            | "drive.rename_folder";
           /** @enum {string} */
           risk_tier?: "T0" | "T1" | "T2" | "T3" | "T4";
           summary: string;
@@ -34131,6 +34199,7 @@ export interface operations {
             [key: string]: unknown;
           };
           activeness_enabled?: boolean;
+          one_on_one_folder_check_enabled?: boolean;
           activeness_exempt_member_ids?: string[];
         } & {
           [key: string]: unknown;

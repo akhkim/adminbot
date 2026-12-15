@@ -229,6 +229,10 @@ export const adminBotNudgeDomains = [
   // `subject_id` is the venue group key (`emnlp 2026`), which is what makes "once per venue" a
   // lookup -- a second batch of acceptances at the same conference a week later stays quiet.
   "outreach_ready",
+  // Asking a member to fix their 1:1 folder: rename it, or give the head professor Editor access.
+  // The `subject_id` is the folder id, so pointing the profile at a new folder starts a fresh
+  // ladder. The count picks the channel: Slack first, then an email follow-up.
+  "one_on_one_folder",
 ] as const;
 
 /**
