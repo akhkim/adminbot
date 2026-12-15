@@ -319,7 +319,7 @@ describe("API usage telemetry", () => {
     }
   });
 
-  it("refuses a non-admin power_user token", async () => {
+  it("refuses a non-admin's token, as it refuses their browser", async () => {
     const { baseUrl } = await start({ plainCliRole: "power_user" });
     const session = await signIn(baseUrl, "plain-c");
     const created = await call(baseUrl, "POST", "/auth/api-tokens", {
@@ -329,7 +329,7 @@ describe("API usage telemetry", () => {
     expect(created.status).toBe(201);
     const token = created.body.token as string;
     const whoami = await call(baseUrl, "GET", "/auth/session", { bearer: token });
-    expect(whoami.body.token_role).toBe("power_user");
+    expect(whoami.body.member.privilege_level).toBe("member");
     for (const path of [
       "/usage/summary",
       "/usage/requests",

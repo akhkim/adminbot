@@ -2353,6 +2353,59 @@
                     {
                       "type": "object",
                       "properties": {
+                        "member": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "privilege_level": {
+                              "type": "string",
+                              "enum": [
+                                "member",
+                                "admin",
+                                "external_collaborator",
+                                "trial",
+                                "maintainer"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "privilege_level"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "token_role": {},
+                        "limits": {}
+                      },
+                      "required": [
+                        "member",
+                        "expires_at",
+                        "scope",
+                        "operations"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
                         "token_role": {
                           "type": "string",
                           "const": "power_user"
