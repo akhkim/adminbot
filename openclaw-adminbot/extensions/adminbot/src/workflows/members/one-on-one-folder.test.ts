@@ -184,44 +184,87 @@ describe("checkOneOnOneFolder", () => {
 });
 
 describe("oneOnOneFolderNudgeText", () => {
-  it("asks for both fixes, names Editor access and links the folder", () => {
+  const BOT = "adminbot@example.test";
+  const text = (verdict: ReturnType<typeof check>, askRename: boolean, adminBotEmail?: string) =>
+    oneOnOneFolderNudgeText({
+      memberName: "Andrew Kim",
+      ownerFirstName: "Pat",
+      ownerEmail: PI,
+      ...(adminBotEmail ? { adminBotEmail } : {}),
+      url: URL,
+      verdict,
+      askRename,
+    });
+
+  it("gives numbered steps for both fixes, with the exact name and Editor access", () => {
     const verdict = check({
       status: "found",
       name: "notes",
       permissions: [{ type: "user", role: "reader", emailAddress: PI }],
     });
-    const text = oneOnOneFolderNudgeText({
-      memberName: "Andrew Kim",
-      ownerFirstName: "Pat",
-      ownerEmail: PI,
-      url: URL,
-      verdict,
-      askRename: true,
-    });
-    expect(text.subject).toBe("Your 1:1 folder with Pat");
-    expect(text.message).toBe(
+    const result = text(verdict, true, BOT);
+    expect(result.subject).toBe("Your 1:1 folder with Pat");
+    expect(result.message).toBe(
       [
         "Hi Andrew,",
         "",
-        "Your 1:1 folder with Pat needs a quick fix:",
-        '- Rename the folder to "Pat-AndrewKim".',
-        `- Share the folder with Pat (${PI}) and give Pat "Editor" access.`,
-        "",
-        `Folder: ${URL}`,
+        "Your 1:1 folder with Pat needs a quick fix. It takes about a minute:",
+        `1. Open the folder: ${URL}`,
+        '2. Click the folder\'s name at the top of the page, then click "Share".',
+        `3. Type ${PI}, set the role next to it to "Editor", and click "Share" (or "Send").`,
+        '4. Click the folder\'s name at the top of the page, click "Rename", and change it to exactly: Pat-AndrewKim',
       ].join("\n"),
     );
   });
 
   it("leaves the rename out once AdminBot has fixed the name", () => {
     const verdict = check({ status: "found", name: "Pat-AndrewKim", permissions: [] });
-    const text = oneOnOneFolderNudgeText({
-      memberName: "Andrew Kim",
-      ownerFirstName: "Pat",
-      url: URL,
-      verdict,
-      askRename: false,
-    });
-    expect(text.message).not.toContain("Rename");
-    expect(text.message).toContain('give Pat "Editor" access');
+    const result = text(verdict, false, BOT);
+    expect(result.message).not.toContain("Rename");
+    expect(result.message).toContain(`Type ${PI}, set the role next to it to "Editor"`);
+  });
+
+  it("asks for AdminBot's access when it cannot see who the folder is shared with", () => {
+    const verdict = check({ status: "found", name: "notes", permissionsError: "403" });
+    expect(verdict.sharingHidden).toBe(true);
+    expect(text(verdict, true, BOT).message).toBe(
+      [
+        "Hi Andrew,",
+        "",
+        "AdminBot cannot see who can open your 1:1 folder with Pat, so it cannot check it for you. It takes about a minute to fix:",
+        `1. Open the folder: ${URL}`,
+        '2. Click the folder\'s name at the top of the page, then click "Share".',
+        `3. Type ${BOT}, set the role next to it to "Editor", and click "Share" (or "Send").`,
+        `4. In the same window, check that ${PI} is listed as "Editor". If not, add it the same way.`,
+        "",
+        "AdminBot uses this access only to check the folder's name and sharing, and to rename it to Pat-AndrewKim if needed.",
+      ].join("\n"),
+    );
+  });
+
+  it("asks for AdminBot's access, and no rename, when it cannot open the folder", () => {
+    for (const read of [
+      { status: "missing" } as const,
+      { status: "unreadable", reason: "gog failed" } as const,
+    ]) {
+      const message = text(check(read), false, BOT).message;
+      expect(message).toContain("AdminBot cannot open your 1:1 folder with Pat");
+      expect(message).toContain(`3. Type ${BOT}, set the role next to it to "Editor"`);
+      expect(message).not.toContain("Rename");
+    }
+  });
+
+  it("falls back to the professor's access and the rename without AdminBot's address", () => {
+    const message = text(check({ status: "missing" }), false).message;
+    expect(message).toContain("AdminBot could not open your 1:1 folder with Pat. Please check it:");
+    expect(message).toContain(`Type ${PI}, set the role next to it to "Editor"`);
+    expect(message).toContain("change it to exactly: Pat-AndrewKim");
+  });
+
+  it("explains how to fix a link that is not a Drive folder", () => {
+    const message = text(check(undefined, "https://example.test/not-drive"), false, BOT).message;
+    expect(message).toContain("does not open a Google Drive folder");
+    expect(message).toContain("1. Open your 1:1 folder with Pat in Google Drive.");
+    expect(message).not.toContain(BOT);
   });
 });

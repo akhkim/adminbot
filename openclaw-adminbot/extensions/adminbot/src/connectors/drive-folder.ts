@@ -109,8 +109,9 @@ export async function renameDriveFolder(
 export function oneOnOneFolderReader(
   probe: AdminBotDriveProbe,
   readPermissions: (fileId: string) => Promise<OneOnOneFolderPermission[]>,
+  account?: string,
 ): OneOnOneFolderReader {
-  return async (folderId) => {
+  const reader: OneOnOneFolderReader = async (folderId) => {
     const found = await probe(folderId);
     if (found.status === "missing") {
       return { status: "missing" };
@@ -138,4 +139,8 @@ export function oneOnOneFolderReader(
       };
     }
   };
+  if (account) {
+    reader.account = account;
+  }
+  return reader;
 }
