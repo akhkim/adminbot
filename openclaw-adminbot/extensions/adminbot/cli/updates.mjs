@@ -1,10 +1,14 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const RELEASES_URL = "https://api.github.com/repos/akhkim/adminbot/releases?per_page=10";
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
-const NOTICE_INTERVAL_MS = 7 * CHECK_INTERVAL_MS;
+// Daily, not weekly: a CLI that lags the server is missing the operations added since, so people
+// should hear about a release on the first command of each day until they install it.
+const NOTICE_INTERVAL_MS = CHECK_INTERVAL_MS;
 
 function versionParts(version) {
   if (!/^\d+\.\d+\.\d+$/u.test(version)) {
@@ -158,8 +162,37 @@ export async function markCliUpdateNotified(stateFile, version, now = Date.now()
   }
 }
 
-export function cliUpdateNotice(update) {
-  return `AdminBot CLI ${update.version} is available. Changes: ${update.releaseUrl}\nUpdate: npm install --global ${update.url}\n`;
+export function cliUpdateNotice(update, currentVersion) {
+  const have = currentVersion ? ` (you have ${currentVersion})` : "";
+  return `AdminBot CLI ${update.version} is available${have}. Changes: ${update.releaseUrl}\nUpdate: adminbot update   (or: npm install --global ${update.url})\n`;
+}
+
+/**
+ * How this CLI was installed. A release package lives under node_modules and is updated from the
+ * release feed. Anything else is a source checkout (npm link, `npm install --global ./cli`), whose
+ * package.json version is not a release number, so release notices would be wrong for it: it is
+ * updated with git instead.
+ */
+export async function cliInstallKind(moduleUrl = import.meta.url) {
+  try {
+    const dir = await realpath(dirname(fileURLToPath(moduleUrl)));
+    return dir.split(sep).includes("node_modules") ? "package" : "source";
+  } catch {
+    return "package";
+  }
+}
+
+/**
+ * Installs a release the update check already verified (GitHub, this repository, the expected
+ * asset name). Runs npm with an argument list, never a shell string. Resolves to npm's exit code.
+ */
+export function installCliUpdate(update, { spawnImpl = spawn, stdio = "inherit" } = {}) {
+  return new Promise((resolve) => {
+    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+    const child = spawnImpl(npm, ["install", "--global", update.url], { stdio });
+    child.on("error", () => resolve(127));
+    child.on("close", (code) => resolve(code ?? 1));
+  });
 }
 
 export function cliUpdateStateFile(env) {

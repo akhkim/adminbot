@@ -1,0 +1,119 @@
+# Publish the AdminBot CLI after every deploy that changed it.
+#
+# Installed CLIs look for a newer `adminbot-cli-v*` GitHub release once a day (cli/updates.mjs) and
+# tell their user to run `adminbot update`. That only works if a release exists for every change, so
+# nobody has to remember to cut one: this workflow does it, after the deploy, so a released CLI never
+# names an API operation the live server does not have yet.
+#
+# The released version is MAJOR.MINOR from cli/package.json and, as the patch number, the count of
+# main's commits that changed a shipped CLI file. main is linear (squash merges), so that count only
+# grows, and a run for a commit that changed nothing in the CLI finds its release already there and
+# stops. Bump MAJOR.MINOR in package.json by hand only for a breaking change.
+#
+# Safety: `workflow_run` always runs this file as it is on main, and the job only takes a run of
+# main in this repository, never a fork's branch that happens to be called main. The token can write
+# releases and nothing else; no other secrets.
+name: AdminBot CLI release
+
+on:
+  workflow_run:
+    workflows: [Deploy to Aurora]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One release at a time; a queued newer run supersedes an older queued one.
+concurrency:
+  group: adminbot-cli-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: openclaw-adminbot
+
+jobs:
+  release:
+    name: Release the CLI if it changed
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Full history and tags: the patch number counts commits, and the notes list them.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out the version
+        id: version
+        run: |
+          # Shipped files only: a commit that only edits tests or the generator is not a release.
+          paths=(extensions/adminbot/cli ':!extensions/adminbot/cli/*.test.mjs'
+            ':!extensions/adminbot/cli/generate-client.mjs' ':!extensions/adminbot/cli/sdk-types.fixture.ts')
+          base="$(node -p 'require("./extensions/adminbot/cli/package.json").version.split(".").slice(0, 2).join(".")')"
+          patch="$(git rev-list --count HEAD -- "${paths[@]}")"
+          version="$base.$patch"
+          tag="adminbot-cli-v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=AdminBot CLI::$tag is already released; nothing to do"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+          previous="$(git tag --list 'adminbot-cli-*' --sort=-creatordate | head -n 1)"
+          {
+            echo "notes<<ADMINBOT_NOTES_END"
+            if [[ -n "$previous" ]]; then
+              git log --format='- %s' "$previous..HEAD" -- "${paths[@]}"
+            else
+              git log --format='- %s' -n 20 HEAD -- "${paths[@]}"
+            fi
+            echo "ADMINBOT_NOTES_END"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup
+        if: steps.version.outputs.exists == 'false'
+
+      - name: CLI tests and generated files
+        if: steps.version.outputs.exists == 'false'
+        run: |
+          pnpm --filter @adminbot/cli check:generated
+          pnpm --filter @adminbot/cli test
+
+      - name: Pack
+        if: steps.version.outputs.exists == 'false'
+        working-directory: openclaw-adminbot/extensions/adminbot/cli
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm pack
+          test -f "adminbot-cli-$VERSION.tgz"
+
+      - name: Publish the release
+        if: steps.version.outputs.exists == 'false'
+        working-directory: openclaw-adminbot/extensions/adminbot/cli
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NOTES: ${{ steps.version.outputs.notes }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG/adminbot-cli-$VERSION.tgz"
+          body="$(printf 'Already installed: run `adminbot update`.\n\nNew install (Node 22.19 or newer):\n\n```sh\nnpm install --global %s\n```\n\nChanges:\n\n%s\n' "$url" "$NOTES")"
+          gh release create "$TAG" "adminbot-cli-$VERSION.tgz" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$TARGET_SHA" \
+            --title "AdminBot CLI $VERSION" \
+            --notes "$body"

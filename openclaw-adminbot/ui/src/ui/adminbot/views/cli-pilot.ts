@@ -5,8 +5,9 @@ import { submitFeedback } from "../api/workspace.ts";
 import { loadStoredMemberSession } from "../auth/session.ts";
 import { fetchApiTokenAvailability } from "./api-tokens.ts";
 
-const setupGuide =
-  "https://github.com/akhkim/adminbot/blob/adminbot-cli-pilot-v2/openclaw-adminbot/extensions/adminbot/cli/README.md";
+// The newest CLI release: its notes carry the install command for that exact package, which a
+// README pinned to an old tag would not.
+const setupGuide = "https://github.com/akhkim/adminbot/releases/latest";
 
 export class CliPilotNotice extends LitElement {
   @property({ attribute: false }) baseUrl = "";
