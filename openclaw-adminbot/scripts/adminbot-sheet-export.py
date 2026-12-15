@@ -632,7 +632,7 @@ def request_payload(row):
     return payload if isinstance(payload, dict) else {}
 
 
-def pi_requests(slots, links):
+def pi_requests(slots, links, closed=False):
     """Every way a PI review gets requested, as one list; done once PI approval is recorded after it."""
     by_slot = {row['slot']: row for row in slots}
     approval = by_slot.get('pi_approval', {})
@@ -649,7 +649,11 @@ def pi_requests(slots, links):
                              # The PI marked this round read: the next move is the authors'.
                              'feedback_given': payload.get('reviewed') is True})
     ack = by_slot.get('authors_ack', {})
-    if ack.get('status') == 'provided':
+    # The website's gate (isAdminBotPaperAtPiGate in contracts/paper-slots.ts, used by My Desk): the authors signed
+    # off and the Drive PDF is on file, on a paper that is still open. A sign-off alone, or one on a rejected or
+    # finished paper, never reached her desk, so the sheet must not list it as waiting on her either.
+    settled = lambda name: by_slot.get(name, {}).get('status') in ('provided', 'waived')
+    if not closed and settled('authors_ack') and settled('drive_pdf_arxiv'):
         missing = [label for label, column in (('PDF', 'PDF'),) if not links[column]]
         requests.append({'type': 'Publication approval', 'at': parse_time(ack.get('provided_at')),
                          'by': ack.get('provided_by_member_id'), 'url': '', 'hard': None, 'soft': None,
@@ -1185,7 +1189,9 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     locked = {column: ('project link opens only for people invited to the project' if overleaf_kind(url) == 'project'
                        else 'read link does not open (link sharing is off or the link was reset)')
               for column, url in links.items() if url and (overleaf_kind(url) == 'project' or access.get(url) == 'restricted')}
-    requests, approved_at = pi_requests(slots, links)
+    # isPaperClosed (workflows/papers/paper-slots.ts): rejected, or marked done.
+    closed = record.get('venue_decision') == 'reject' or bool(str(artifacts.get('completed_at') or '').strip())
+    requests, approved_at = pi_requests(slots, links, closed)
     history = openreview_history(record, slots, openreview)
     review = openreview_best(history)
     stage = record.get('current_step')
@@ -1231,14 +1237,8 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     if top:
         label, rank = top['label'], top['rank']
     else:
-        deadline = deadline or {}
-        soft = deadline if deadline.get('soft_only') else deadline.get('soft')
-        label, rank = urgency(None if deadline.get('soft_only') else deadline.get('at'), soft and soft['at'], None, now,
-                              'Camera-ready' if 'camera' in (deadline.get('label') or '').lower() else 'Venue deadline',
-                              (soft or {}).get('label', '').lower() or 'early deadline')
-        deadline = deadline or None
-        rank = 10 + rank if label and rank <= 2 else 99
-        label = label if rank < 99 else ''
+        # A venue deadline alone is not urgent for the PI: only a review someone asked for is.
+        label, rank = '', 99
     # Every link in one cell, most useful first, each under its real name. The request's own link
     # leads as 'Sent for review' only when it is not already one of the paper's links.
     review_links = []
@@ -1330,8 +1330,10 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     row['_link_problems'] = link_problems
     upcoming = [d['at'] for d in ((deadline or {}).get('soft'), deadline) if d and d['at'] >= now]
     approaching = bool(upcoming) and min(upcoming) <= now + datetime.timedelta(days=APPROACHING_DAYS)
-    # Blocked reviews float to the top of their group: the PI cannot act until someone fixes the link.
-    row['_sort'] = (0 if approaching else 1, deadline['at'] if approaching else now, row['Conference'] if approaching else '',
+    # The PI's own queue leads the sheet (blocked links first, since nobody else can act on them), then
+    # papers whose venue deadline is near, then everything else. Blocked reviews also lead within each group.
+    row['_sort'] = (0 if status.startswith('Blocked:') else 1 if top and rank < 50 else 2,
+                    0 if approaching else 1, deadline['at'] if approaching else now, row['Conference'] if approaching else '',
                     0 if status.startswith('Blocked:') else 1,
                     0 if top and rank < 50 else 1, rank, (top or {}).get('effective_due') or (deadline or {}).get('at') or far,
                     priority(top) if top else 0, (top or {}).get('at') or now, -(updated.timestamp() if updated else 0), row['Paper'], record['id'])
