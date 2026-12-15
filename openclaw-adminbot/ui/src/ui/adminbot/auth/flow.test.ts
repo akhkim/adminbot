@@ -188,11 +188,12 @@ describe("memberPrivilegeLevel wiring", () => {
     mockLoginAndDevice({
       session_token: "sess",
       expires_at: "2026-08-01T00:00:00Z",
-      member: { id: "pat", privilege_level: "admin" },
+      member: { id: "pat", name: "Pat Example", privilege_level: "admin" },
       gateway: { url: "ws://127.0.0.1:18789" },
     });
     await submitMemberAuth(host);
     expect(host.memberPrivilegeLevel).toBe("admin");
+    expect(host.memberDisplayName).toBe("Pat Example");
     expect(host.connect).toHaveBeenCalled();
   });
 

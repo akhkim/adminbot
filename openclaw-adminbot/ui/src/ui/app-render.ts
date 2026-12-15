@@ -148,6 +148,7 @@ import {
   renderChangePasswordPopover,
   renderChangePasswordTrigger,
 } from "./adminbot/views/change-password.ts";
+import { renderCliDevicePage } from "./adminbot/views/cli-device-page.ts";
 import { renderLanding } from "./adminbot/views/landing.ts";
 import { renderLoginGate, renderSessionRestorePending } from "./adminbot/views/login-gate.ts";
 import { findOwnMember } from "./adminbot/views/profile-fields.ts";
@@ -1662,6 +1663,12 @@ export function renderApp(state: AppViewState) {
       ? () => updatableState.requestUpdate?.()
       : undefined;
   setLazyViewHost(requestHostUpdate);
+
+  // /device stands apart from the app shell and needs no profile read: once someone is signed in it
+  // is the whole page. Signed out, the anonymous branch below shows sign-in first.
+  if (state.cliDevicePage && (state.memberId || state.memberPrivilegeLevel)) {
+    return html` ${renderCliDevicePage(state)} ${renderGatewayUrlConfirmation(state)} `;
+  }
 
   // Unknown is not incomplete: preserve the requested page until the self read finishes.
   if (profileAccessState(state) === "loading") {

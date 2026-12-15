@@ -77,6 +77,15 @@ export const adminBotActionTypes = [
   // the same guarded path as the Members tab (no self-delete, no head professor, no credentialed
   // account).
   "lab_member.remove",
+  // A person onboarded from one RA List row (the research-assistant form's response sheet), as
+  // the Member Type the admin chose: the same Add-row path the Members page runs, filed as a
+  // proposal so the CLI and a sheet comment can prepare it and an admin approves it in the browser.
+  // The payload carries the row's values, so the approval card is what gets onboarded.
+  "lab_member.intake",
+  // A member moved to alumni (offboarded) from the CLI or an RA List comment. Its own type rather
+  // than a member edit so it waits for an admin's click like an intake does; executing it is the
+  // same Member Type change the Members tab makes, alumni welcome and channel moves included.
+  "lab_member.offboard",
   // The finished reimbursement package, mailed to the funder's office with the forms attached.
   //
   // Its own type rather than `email.send` for two reasons. The recipient is resolved from settings
@@ -2245,6 +2254,12 @@ export type AdminBotSettingsInput = {
   public_channel_inactivity_days?: number;
   /** See AdminBotSettings.public_channel_inactivity_exempt_channels. `[]` clears the list. */
   public_channel_inactivity_exempt_channels?: string[];
+  /** See AdminBotSettings.ra_list_intake_enabled. */
+  ra_list_intake_enabled?: boolean;
+  /** See AdminBotSettings.ra_list_comment_replies_enabled. */
+  ra_list_comment_replies_enabled?: boolean;
+  /** See AdminBotSettings.ra_list_resolve_comments. */
+  ra_list_resolve_comments?: boolean;
 };
 
 /** One member's practice-mode switch. */
@@ -2391,6 +2406,19 @@ export type AdminBotSettings = {
   public_channel_inactivity_days?: number;
   /** Public channels (names or ids) the inactivity sweep never touches. */
   public_channel_inactivity_exempt_channels?: string[];
+  /**
+   * The switch for onboarding and offboarding from the RA List (`applicant_sheet_id`) and the CLI
+   * (api/routes/ra-list-intake.ts). Off, absent included, refuses every filing route; a proposal
+   * filed while it was on still runs when approved, since an admin read and approved that one.
+   */
+  ra_list_intake_enabled?: boolean;
+  /**
+   * Whether AdminBot answers the RA List comment a request came from with "done" or "failed: why"
+   * once the approved proposal has run. Off leaves the comment alone.
+   */
+  ra_list_comment_replies_enabled?: boolean;
+  /** Whether a "done" reply also resolves the comment thread. A failure never resolves it. */
+  ra_list_resolve_comments?: boolean;
   updated_at: string;
 };
 
@@ -2972,6 +3000,8 @@ export type AdminBotAuditEvent = {
     | "lab_status.cleared"
     | "lab_interest.saved"
     | "lab_interest.withdrawn"
+    // A member pulled one group's addresses from Collaborate. Group and count only, never addresses.
+    | "lab_contacts.exported"
     // The Travel tab's location opt-in switched on or off. Never a position: an audit line per fix
     // would turn the trail into the location history the opt-in promises not to keep.
     | "location_sharing.enabled"

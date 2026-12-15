@@ -1,0 +1,127 @@
+/* Pending Actions (/pending-actions): one compact row per proposal. Title, one muted line of the
+   reason, the chips, and Execute / Remove. The full reason and the ids sit behind Details. */
+
+.pending-actions .page-views {
+  margin-bottom: var(--space-2);
+}
+
+.pending-actions__empty {
+  margin: var(--space-4) 0 0;
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.adminbot-action.pending-action {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+}
+
+.pending-action .adminbot-action__main {
+  gap: var(--space-1);
+}
+
+.pending-action__title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--text-strong);
+  font-size: var(--control-ui-text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.pending-action__reason {
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Details is a quiet inline link here, not the full-width section fold: a row has many of them. */
+.pending-action__details.adminbot-fold > summary {
+  display: inline-flex;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 400;
+}
+
+.pending-action__details.adminbot-fold > summary::after {
+  width: 5px;
+  height: 5px;
+  margin-left: 0;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
+}
+
+.pending-action__details.adminbot-fold > summary:hover {
+  color: var(--text);
+}
+
+.pending-action__details.adminbot-fold[open] > summary {
+  margin-bottom: var(--space-1);
+}
+
+.pending-action__full {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--control-ui-text-sm);
+  line-height: 1.5;
+}
+
+.pending-action__fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.pending-action__fields dt {
+  color: var(--muted);
+}
+
+.pending-action__fields dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.pending-action__fields code {
+  font-family: var(--mono);
+  font-size: var(--control-ui-text-xs);
+}
+
+/* Remove is the quiet one of the pair: no border until hovered. */
+.pending-action__remove.btn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.pending-action__remove.btn:hover:not(:disabled) {
+  border-color: var(--border);
+  color: var(--text);
+}
+
+/* On a phone the buttons drop under the text, still right of the checkbox. */
+@media (max-width: 640px) {
+  .adminbot-action.pending-action {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pending-action .adminbot-action__actions {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}

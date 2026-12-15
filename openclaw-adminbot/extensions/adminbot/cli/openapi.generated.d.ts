@@ -1574,6 +1574,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/lab-sharing/contacts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lab-sharing/contacts */
+    get: operations["get-lab-sharing-contacts"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/lab-sharing/discover": {
     parameters: {
       query?: never;
@@ -3408,6 +3425,74 @@ export interface paths {
     put?: never;
     /** POST /members/topic-channels/run */
     post: operations["post-members-topic-channels-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/membership/offboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /membership/offboard */
+    post: operations["post-membership-offboard"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/membership/ra-list/comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /membership/ra-list/comments */
+    get: operations["get-membership-ra-list-comments"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/membership/ra-list/intake": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /membership/ra-list/intake */
+    post: operations["post-membership-ra-list-intake"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/membership/ra-list/rows": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /membership/ra-list/rows */
+    get: operations["get-membership-ra-list-rows"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -6288,6 +6373,8 @@ export interface components {
         | "lab_member.enroll"
         | "dcs_roster.add_row"
         | "lab_member.remove"
+        | "lab_member.intake"
+        | "lab_member.offboard"
         | "reimbursement.submit"
         | "social_media.post_publicly"
         | "paper_publish.prepare"
@@ -6384,6 +6471,7 @@ export interface components {
         | "lab_status.cleared"
         | "lab_interest.saved"
         | "lab_interest.withdrawn"
+        | "lab_contacts.exported"
         | "location_sharing.enabled"
         | "location_sharing.disabled"
         | "slides.working_groups_planned"
@@ -7553,6 +7641,54 @@ export interface components {
       band: "core" | "related" | "peripheral" | "off_topic";
       segment_id: string;
       label: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportGroups: {
+      channels: components["schemas"]["ContactsExportGroup"][];
+      projects: components["schemas"]["ContactsExportGroup"][];
+      types: components["schemas"]["ContactsExportGroup"][];
+      people: ({
+        id: string;
+        name: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportGroup: {
+      key: string;
+      label: string;
+      count: number;
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportResult: {
+      group: {
+        /** @enum {string} */
+        kind: "member" | "type" | "channel" | "project";
+        key: string;
+        label: string;
+      } & {
+        [key: string]: unknown;
+      };
+      contacts: components["schemas"]["ContactsExportRow"][];
+      unreachable: ({
+        id: string;
+        name: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    ContactsExportRow: {
+      id: string;
+      name: string;
+      calendar?: string;
+      correspondence?: string;
+      account?: string;
     } & {
       [key: string]: unknown;
     };
@@ -9507,6 +9643,22 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    RaListApplicant: {
+      sheet_row: number;
+      name: string;
+      email: string;
+      preferred_name?: string;
+      personal_website?: string;
+      scholar_url?: string;
+      github_url?: string;
+      cv_url?: string;
+      current_city?: string;
+      research_topics?: string[];
+      hours_per_week?: number;
+      submitted_at?: string;
+    } & {
+      [key: string]: unknown;
+    };
     MemberSheetView: {
       spreadsheet_id: string;
       tab: string;
@@ -11181,6 +11333,8 @@ export interface components {
         | "lab_member.enroll"
         | "dcs_roster.add_row"
         | "lab_member.remove"
+        | "lab_member.intake"
+        | "lab_member.offboard"
         | "reimbursement.submit"
         | "social_media.post_publicly"
         | "paper_publish.prepare"
@@ -11266,6 +11420,8 @@ export interface components {
         | "lab_member.enroll"
         | "dcs_roster.add_row"
         | "lab_member.remove"
+        | "lab_member.intake"
+        | "lab_member.offboard"
         | "reimbursement.submit"
         | "social_media.post_publicly"
         | "paper_publish.prepare"
@@ -11868,7 +12024,6 @@ export interface components {
       public_channel_inactivity_enabled?: boolean;
       public_channel_inactivity_days?: number;
       public_channel_inactivity_exempt_channels?: string[];
-      updated_at: string;
     } & {
       [key: string]: unknown;
     };
@@ -11921,6 +12076,9 @@ export interface components {
       public_channel_inactivity_enabled?: boolean;
       public_channel_inactivity_days?: number;
       public_channel_inactivity_exempt_channels?: string[];
+      ra_list_intake_enabled?: boolean;
+      ra_list_comment_replies_enabled?: boolean;
+      ra_list_resolve_comments?: boolean;
     } & {
       [key: string]: unknown;
     };
@@ -14176,6 +14334,28 @@ export interface operations {
         content: {
           "application/json":
             | components["schemas"]["AdminBotAuthSessionView"]
+            | ({
+                member: {
+                  id: string;
+                  name: string;
+                  /** @enum {string} */
+                  privilege_level:
+                    | "member"
+                    | "admin"
+                    | "external_collaborator"
+                    | "trial"
+                    | "maintainer";
+                } & {
+                  [key: string]: unknown;
+                };
+                expires_at: string;
+                scope: string;
+                operations: string[];
+                token_role?: unknown;
+                limits?: unknown;
+              } & {
+                [key: string]: unknown;
+              })
             | ({
                 /** @constant */
                 token_role: "power_user";
@@ -18146,6 +18326,45 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-lab-sharing-contacts": {
+    parameters: {
+      query?: {
+        alumni?: string;
+        channel?: string;
+        member?: string;
+        project?: string;
+        type?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json":
+            | components["schemas"]["ContactsExportGroups"]
+            | components["schemas"]["ContactsExportResult"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -23137,6 +23356,7 @@ export interface operations {
                 | "lab_status.cleared"
                 | "lab_interest.saved"
                 | "lab_interest.withdrawn"
+                | "lab_contacts.exported"
                 | "location_sharing.enabled"
                 | "location_sharing.disabled"
                 | "slides.working_groups_planned"
@@ -25786,6 +26006,219 @@ export interface operations {
       };
     };
   };
+  "post-membership-offboard": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          comment_id?: string;
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotStoredProposal"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-membership-ra-list-comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            comments: ({
+              intent?:
+                | ({
+                    /** @constant */
+                    kind: "onboard";
+                    /** @enum {string} */
+                    member_type:
+                      | "interviewee"
+                      | "acquaintance"
+                      | "alumni"
+                      | "full"
+                      | "coauthor-major"
+                      | "own-pace-advisee"
+                      | "coauthor-minor"
+                      | "disappearing-coauthor"
+                      | "coauthor-discussant-or-designer"
+                      | "slightly-better-than-emails"
+                      | "external-prof"
+                      | "benefit-partner"
+                      | "benefit-direct-relative"
+                      | "adminbot-admin"
+                      | "adminbot-developer"
+                      | "mailing-list";
+                  } & {
+                    [key: string]: unknown;
+                  })
+                | ({
+                    /** @constant */
+                    kind: "offboard";
+                  } & {
+                    [key: string]: unknown;
+                  });
+              sheet_row?: number;
+              quoted?: string;
+              id: string;
+              author: string;
+              created_at: string;
+              content: string;
+            } & {
+              [key: string]: unknown;
+            })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-membership-ra-list-intake": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          comment_id?: string;
+          sheet_row?: number;
+          member_type?: string;
+          range?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotStoredProposal"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-membership-ra-list-rows": {
+    parameters: {
+      query?: {
+        range?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            applicants: (
+              | components["schemas"]["RaListApplicant"]
+              | ({
+                  member_id: string;
+                  sheet_row: number;
+                  name: string;
+                  email: string;
+                  preferred_name?: string;
+                  personal_website?: string;
+                  scholar_url?: string;
+                  github_url?: string;
+                  cv_url?: string;
+                  current_city?: string;
+                  research_topics?: string[];
+                  hours_per_week?: number;
+                  submitted_at?: string;
+                } & {
+                  [key: string]: unknown;
+                })
+            )[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-membership-sheet": {
     parameters: {
       query?: never;
@@ -27098,6 +27531,8 @@ export interface operations {
               | "lab_member.enroll"
               | "dcs_roster.add_row"
               | "lab_member.remove"
+              | "lab_member.intake"
+              | "lab_member.offboard"
               | "reimbursement.submit"
               | "social_media.post_publicly"
               | "paper_publish.prepare"
@@ -32695,6 +33130,8 @@ export interface operations {
             | "lab_member.enroll"
             | "dcs_roster.add_row"
             | "lab_member.remove"
+            | "lab_member.intake"
+            | "lab_member.offboard"
             | "reimbursement.submit"
             | "social_media.post_publicly"
             | "paper_publish.prepare"
@@ -34282,6 +34719,9 @@ export interface operations {
           public_channel_inactivity_enabled?: boolean;
           public_channel_inactivity_days?: number;
           public_channel_inactivity_exempt_channels?: string[];
+          ra_list_intake_enabled?: boolean;
+          ra_list_comment_replies_enabled?: boolean;
+          ra_list_resolve_comments?: boolean;
         } & {
           [key: string]: unknown;
         };

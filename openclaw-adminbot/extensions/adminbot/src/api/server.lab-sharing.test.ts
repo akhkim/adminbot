@@ -591,3 +591,193 @@ it("keeps a broadcast archive that members can read and only admins can add to",
   expect(after.status).toBeNull();
   expect(after.history).toHaveLength(2);
 });
+
+describe("Lab Sharing contacts export", () => {
+  async function seed(mock: ReturnType<typeof createAdminBotMockService>) {
+    for (const extra of [
+      { id: "member", member_type: "full", slack_channels: ["proj-x"] },
+      {
+        id: "pia",
+        name: "Pia Peer",
+        email: "pia@lab.test",
+        calendar_email: "pia.home@gmail.test",
+        correspondence_email: "pia@uni.test",
+        member_type: "full, coauthor-major",
+        slack_channels: ["proj-x", "general"],
+      },
+      {
+        id: "quiet",
+        name: "Quinn Quiet",
+        email: "quiet@lab.test",
+        member_type: "full",
+        slack_channels: ["proj-x"],
+        do_not_contact: true,
+      },
+      {
+        id: "gone",
+        name: "Gus Gone",
+        email: "gone@lab.test",
+        member_type: "alumni, full",
+        slack_channels: ["proj-x"],
+      },
+      {
+        id: "secret",
+        name: "Sam Secret",
+        email: "sam@lab.test",
+        member_type: "coauthor-major",
+        slack_channels: ["proj-secret"],
+      },
+    ]) {
+      const current = mock.store.getLabMember(extra.id);
+      const saved = mock.service.upsertLabMember(
+        withCompleteProfile({
+          ...(current ?? { privilege_level: "member" }),
+          ...extra,
+        } as AdminBotLabMemberInput),
+      );
+      if (!saved.ok) {
+        throw new Error(saved.error.message);
+      }
+    }
+    for (const paper of [
+      {
+        id: "paper-x",
+        title: "Shared Project",
+        authors: ["Mina Member", "Pia Peer", "Gus Gone", "Quinn Quiet"],
+        current_step: "experiments",
+      },
+      {
+        id: "paper-done",
+        title: "Finished Project",
+        authors: ["Mina Member", "Pia Peer"],
+        current_step: "social_posts",
+        artifacts: { completed_at: "2026-08-20T12:00:00.000Z" },
+      },
+      {
+        id: "paper-secret",
+        title: "Secret Project",
+        authors: ["Sam Secret", "Pia Peer"],
+        current_step: "brainstorming",
+      },
+    ]) {
+      const saved = mock.service.upsertPaper(paper);
+      if (!saved.ok) {
+        throw new Error(saved.error.message);
+      }
+    }
+  }
+
+  it("lists only the viewer's channels, resolves a group with both addresses, and audits counts only", async () => {
+    const { mock, baseUrl } = await startLab();
+    await seed(mock);
+    const member = await memberSession(mock, baseUrl, "member");
+    const url = `${baseUrl}/lab-sharing/contacts`;
+    expect((await fetch(url)).status).toBe(401);
+    expect(
+      (await fetch(url, { headers: { Authorization: `Bearer ${SERVICE_TOKEN}` } })).status,
+    ).toBe(403);
+
+    const groups = await (await fetch(url, { headers: member })).json();
+    expect(groups.channels).toEqual([{ key: "proj-x", label: "#proj-x", count: 1 }]);
+    expect(groups.types.map((group: { key: string }) => group.key)).toEqual([
+      "full",
+      "coauthor-major",
+    ]);
+    // Only ongoing projects the viewer is on, counted without the viewer, alumni or opted-out.
+    expect(groups.projects).toEqual([{ key: "paper-x", label: "Shared Project", count: 1 }]);
+    // Everyone exportable, by name: no viewer, no alumnus, no do-not-contact member.
+    expect(groups.people).toEqual([
+      { id: "admin", name: "Ada Admin" },
+      { id: "pia", name: "Pia Peer" },
+      { id: "secret", name: "Sam Secret" },
+    ]);
+
+    const channel = await fetch(`${url}?channel=%23proj-x`, { headers: member });
+    expect(channel.status).toBe(200);
+    const exported = await channel.json();
+    // The viewer, the alumnus and the do-not-contact member are all left out.
+    expect(exported.contacts).toEqual([
+      {
+        id: "pia",
+        name: "Pia Peer",
+        calendar: "pia.home@gmail.test",
+        correspondence: "pia@uni.test",
+        account: "pia@lab.test",
+      },
+    ]);
+    expect(exported.unreachable).toEqual([]);
+
+    expect((await fetch(`${url}?channel=proj-secret`, { headers: member })).status).toBe(403);
+    expect((await fetch(`${url}?channel=a&channel=b`, { headers: member })).status).toBe(400);
+    expect((await fetch(`${url}?channel=a&type=full`, { headers: member })).status).toBe(400);
+    expect((await fetch(`${url}?type=alumni`, { headers: member })).status).toBe(400);
+
+    const types = await (await fetch(`${url}?type=coauthor-major`, { headers: member })).json();
+    expect(types.contacts.map((row: { id: string }) => row.id)).toEqual(["pia", "secret"]);
+
+    const project = await (await fetch(`${url}?project=paper-x`, { headers: member })).json();
+    expect(project.group).toEqual({ kind: "project", key: "paper-x", label: "Shared Project" });
+    expect(project.contacts.map((row: { id: string }) => row.id)).toEqual(["pia"]);
+    // A project the viewer is not on and one that does not exist answer alike.
+    for (const id of ["paper-secret", "missing"]) {
+      const refused = await fetch(`${url}?project=${id}`, { headers: member });
+      expect(refused.status).toBe(403);
+      expect((await refused.json()).error.message).toBe("You can export a project you are on.");
+    }
+
+    // Hand-picked people: the opted-out member and the viewer drop out without a word.
+    const picked = await (
+      await fetch(`${url}?member=secret&member=quiet&member=member&member=pia`, { headers: member })
+    ).json();
+    expect(picked.group).toEqual({ kind: "member", key: "people", label: "Chosen people" });
+    expect(picked.contacts.map((row: { id: string }) => row.id)).toEqual(["pia", "secret"]);
+    const tooMany = new URLSearchParams(
+      Array.from({ length: 201 }, (_, index) => ["member", `m${index}`]),
+    );
+    expect((await fetch(`${url}?${tooMany}`, { headers: member })).status).toBe(400);
+
+    // Alumni come back only when asked; opted-out members never do.
+    const withAlumni = await (
+      await fetch(`${url}?channel=proj-x&alumni=1`, { headers: member })
+    ).json();
+    expect(withAlumni.contacts.map((row: { id: string }) => row.id)).toEqual(["gone", "pia"]);
+    const alumniGroups = await (await fetch(`${url}?alumni=1`, { headers: member })).json();
+    expect(alumniGroups.projects).toEqual([{ key: "paper-x", label: "Shared Project", count: 2 }]);
+
+    const audit = mock.store
+      .listAuditEvents()
+      .filter((row) => row.type === "lab_contacts.exported");
+    expect(audit).toHaveLength(5);
+    expect(audit[4]).toMatchObject({
+      details: { group_kind: "channel", group: "proj-x", count: 2, alumni: true },
+    });
+    expect(audit[0]).toMatchObject({
+      actor: "member",
+      details: { group_kind: "channel", group: "proj-x", count: 1 },
+    });
+    expect(JSON.stringify(audit)).not.toContain("@");
+  });
+
+  it("lets an admin export any channel", async () => {
+    const { mock, baseUrl } = await startLab();
+    await seed(mock);
+    const admin = await memberSession(mock, baseUrl, "admin");
+    const url = `${baseUrl}/lab-sharing/contacts`;
+    const groups = await (await fetch(url, { headers: admin })).json();
+    expect(groups.channels.map((group: { key: string }) => group.key)).toEqual([
+      "general",
+      "proj-secret",
+      "proj-x",
+    ]);
+    const secret = await (await fetch(`${url}?channel=proj-secret`, { headers: admin })).json();
+    expect(secret.contacts.map((row: { id: string }) => row.id)).toEqual(["secret"]);
+    // Every ongoing project, sorted by title; the finished one stays out.
+    expect(groups.projects.map((group: { key: string }) => group.key)).toEqual([
+      "paper-1",
+      "paper-secret",
+      "paper-x",
+    ]);
+    const project = await (await fetch(`${url}?project=paper-secret`, { headers: admin })).json();
+    expect(project.contacts.map((row: { id: string }) => row.id)).toEqual(["pia", "secret"]);
+  });
+});

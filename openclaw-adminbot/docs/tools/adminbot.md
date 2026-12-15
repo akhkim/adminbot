@@ -707,6 +707,41 @@ admin's approval. A resend is filed with `add_dcs_roster_row: false` so DCS is n
 second account. It needs an admin member
 session; the service token is refused.
 
+### Onboarding and offboarding from the RA List
+
+The RA List is the research-assistant form's response sheet (Settings > **Applicant response sheet
+id**). An admin can turn any row of it into an onboarding, or offboard a member, from the CLI, and
+the head professor's comments on the sheet ("onboard her as an interviewee", "offboard") can be
+used as the request. Nothing runs by itself and nothing is scheduled: every route only **files a
+proposal**, and an admin approves it on Pending Actions in the browser. CLI tokens cannot approve
+`lab_member.*` actions.
+
+| Operation                                                     | What it does                                                                                                                                 |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /membership/ra-list/rows`                                | The applicants as AdminBot reads them (by header, not by column letter), with `member_id` for anyone already in the lab.                     |
+| `GET /membership/ra-list/comments`                            | Open comments on the sheet, each with the `sheet_row` it is anchored to and the `intent` read from it, if any.                               |
+| `POST /membership/ra-list/intake {sheet_row, member_type}`    | Files `lab_member.intake` for that row. With `comment_id` instead, the row and Member Type come from the comment (a bare "onboard" is `full`). |
+| `POST /membership/offboard {member_id}` (or `{comment_id}`)   | Files `lab_member.offboard`, which moves the member to `alumni`.                                                                             |
+
+When approved, an intake runs the same steps as the Onboarding tab's **Add row** (member sheet row,
+member record, Slack, Calendar, DCS, onboarding guide), as the approving admin. It then fills the
+profile from the row: preferred name, website, Scholar, GitHub, CV, city, topics and hours. An
+intake refuses `alumni` and any type that grants admin rights, and refuses someone who is already
+a member. An offboard is the same as setting Member Type to `alumni` on the Lab Members tab. If the
+approving admin has since lost admin rights, the run does nothing and says why.
+
+Three switches in Settings, all off by default:
+
+- **Onboard and offboard from the RA List**: while off, every route above answers `409`.
+- **Reply on the RA List comment**: after the approved run, AdminBot replies on the comment the
+  request came from: `done: <name> onboarded as <type> (<id>)`, `done: <name> moved to alumni`, or
+  `failed: <reason>`. A reply that cannot be posted does not undo the change; it shows as
+  `comment_reply: failed: ...` on the execution's artifacts.
+- **Resolve that comment once it is done**: also resolves the thread, on success only.
+
+The comment calls go through gog as the AdminBot Google account (`drive.comments.list` read-only,
+`drive.replies.create` with `--allow-write`), so that account needs comment access to the RA List.
+
 ### Changing a Member Type
 
 Changing **Member type** on an existing member on the Lab Members tab re-onboards them and

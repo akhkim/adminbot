@@ -147,6 +147,8 @@ Website: `/members` · Who: member (edits: admin)
 | `get-lab_stats-member_map`                                           | GET `/lab_stats/member_map`                                          |
 | `get-member-map-coverage`                                            | GET `/member-map/coverage`                                           |
 | `get-member-map`                                                     | GET `/member-map`                                                    |
+| `get-membership-ra-list-comments`                                    | GET `/membership/ra-list/comments`                                   |
+| `get-membership-ra-list-rows`                                        | GET `/membership/ra-list/rows`                                       |
 | `get-nudges-campaigns`                                               | GET `/nudges/campaigns`                                              |
 | `get-nudges-escalated`                                               | GET `/nudges/escalated`                                              |
 | `post-lab-members-backfill-calendar-invites`                         | POST `/lab/members/backfill-calendar-invites` (dry-run)              |
@@ -172,6 +174,8 @@ Website: `/members` · Who: member (edits: admin)
 | `post-members-public-channel-inactivity-run`                         | POST `/members/public-channel-inactivity/run` (dry-run)              |
 | `post-members-thesis-milestones-run`                                 | POST `/members/thesis-milestones/run`                                |
 | `post-members-topic-channels-run`                                    | POST `/members/topic-channels/run`                                   |
+| `post-membership-offboard`                                           | POST `/membership/offboard`                                          |
+| `post-membership-ra-list-intake`                                     | POST `/membership/ra-list/intake`                                    |
 | `post-nudges-escalate-run`                                           | POST `/nudges/escalate/run`                                          |
 | `post-nudges-professor-digest-run`                                   | POST `/nudges/professor-digest/run` (dry-run)                        |
 | `post-nudges-send`                                                   | POST `/nudges/send`                                                  |
@@ -573,6 +577,7 @@ Website: `/lab-sharing` · Who: member
 
 | Operation ID                                                 | Route                                                        |
 | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| `get-lab-sharing-contacts`                                   | GET `/lab-sharing/contacts`                                  |
 | `get-lab-sharing-discover`                                   | GET `/lab-sharing/discover`                                  |
 | `get-lab-sharing-invites`                                    | GET `/lab-sharing/invites`                                   |
 | `get-lab-sharing-members`                                    | GET `/lab-sharing/members`                                   |

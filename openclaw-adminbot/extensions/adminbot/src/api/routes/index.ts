@@ -32,6 +32,7 @@ import { reimbursementStepsRoutes } from "./reimbursement-steps.js";
 import { reimbursementsRoutes } from "./reimbursements.js";
 import { reviewsRoutes } from "./reviews.js";
 import type { Route } from "./router.js";
+import { raListIntakeRoutes } from "./ra-list-intake.js";
 import { scheduledMemberChangeRoutes } from "./scheduled-member-changes.js";
 import { slackConversationRoutes } from "./slack-conversations.js";
 import { slidesRoutes } from "./slides.js";
@@ -68,6 +69,7 @@ export const AUTHENTICATED_ROUTES: readonly Route[] = [
   ...travelRoutes,
   ...eventsRoutes,
   ...scheduledMemberChangeRoutes,
+  ...raListIntakeRoutes,
   ...membersRoutes,
   ...meetingsRoutes,
   ...posterPrintingRoutes,

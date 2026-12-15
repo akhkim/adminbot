@@ -94,7 +94,15 @@ export function renderProfileSurface(state: AppViewState, scope: AdminBotSurface
         )}
         ${profileBlocked ? nothing : renderMeetupToggleSurface(state, scope)}
         ${profileBlocked ? nothing : renderFinancialNeeds(state)}
-        ${profileBlocked ? nothing : html`<adminbot-api-tokens></adminbot-api-tokens>`}
+        ${profileBlocked
+          ? nothing
+          : html`<adminbot-api-tokens
+              @cli-login-open=${() => {
+                // The /device page, for a member who landed on a bare /profile link.
+                state.openCliDevicePage();
+                requestHostUpdate?.();
+              }}
+            ></adminbot-api-tokens>`}
       `
     : nothing}`;
 }

@@ -33,11 +33,21 @@ import {
 // cycle has not been announced is still the thing a member wants to know exists. They render as
 // "Deadline TBA" and sort last, never as an expired or invented date.
 import { renderDateControl } from "../date-control.ts";
+import { renderPageViews, viewFromHash } from "./page-views.ts";
 
 const MS_DAY = 86_400_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type Filter = OpportunityCategory | "all";
+
+const VIEW_IDS: readonly Filter[] = ["all", ...OPPORTUNITY_CATEGORIES];
+
+function viewLabel(id: Filter): string {
+  return id === "all" ? "All" : OPPORTUNITY_CATEGORY_LABELS[id];
+}
+
+/** Rows drawn at first, and added by each "Show more". Keeps the first paint short and fast. */
+export const OPPORTUNITY_PAGE_SIZE = 20;
 
 // AoE (UTC-12): a wall-clock deadline maps to its UTC instant + 12h. Same convention as the
 // deadlines board, so a date means the same thing on both tabs.
@@ -121,6 +131,15 @@ export function categoryCount(category: Filter, items: BoardEntry[] = OPPORTUNIT
     : items.filter((item) => item.category === category).length;
 }
 
+/** Rows whose name or host contains the query, ignoring case. A blank query keeps every row. */
+export function searchRows(rows: Row[], query: string): Row[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) {
+    return rows;
+  }
+  return rows.filter(({ item }) => `${item.name} ${item.org ?? ""}`.toLowerCase().includes(needle));
+}
+
 const EMPTY_FORM: () => AdminBotOpportunityDraft = () => ({
   name: "",
   category: "rising_stars",
@@ -137,7 +156,10 @@ const EMPTY_FORM: () => AdminBotOpportunityDraft = () => ({
 // an explicit requestUpdate(), not a Lit reactive property: a declared property plus a class field
 // would shadow the generated accessor and silently break reactivity.
 class AdminbotOpportunitiesView extends LitElement {
+  /** Read from the address on connect, so a link or a reload keeps the chosen type. */
   private filter: Filter = "all";
+  private query = "";
+  private shown = OPPORTUNITY_PAGE_SIZE;
   private formOpen = false;
   private form = EMPTY_FORM();
   private deadlineTba = false;
@@ -178,6 +200,10 @@ class AdminbotOpportunitiesView extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    this.filter = viewFromHash(
+      VIEW_IDS.map((id) => ({ id })),
+      "all",
+    );
     void this.load();
   }
 
@@ -198,7 +224,24 @@ class AdminbotOpportunitiesView extends LitElement {
 
   private select(next: Filter): void {
     this.filter = next;
+    this.shown = OPPORTUNITY_PAGE_SIZE;
     this.requestUpdate();
+  }
+
+  private search(query: string): void {
+    this.query = query;
+    this.shown = OPPORTUNITY_PAGE_SIZE;
+    this.requestUpdate();
+  }
+
+  /** Draws the next page and moves focus to its first row, so a keyboard user carries on there. */
+  private showMore(): void {
+    const first = this.shown;
+    this.shown += OPPORTUNITY_PAGE_SIZE;
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      this.querySelectorAll<HTMLElement>(".opp-row")[first]?.focus();
+    });
   }
 
   private openForm(): void {
@@ -551,32 +594,38 @@ class AdminbotOpportunitiesView extends LitElement {
     `;
   }
 
-  private renderTabs(entries: BoardEntry[] = this.entries()) {
-    const tabs: Filter[] = ["all", ...OPPORTUNITY_CATEGORIES];
-    return html`
-      <div class="opp-tabs" role="tablist">
-        ${tabs.map((tab) => {
-          const count = categoryCount(tab, entries);
-          // An empty category is not a place to go: no "0" tab (ui/DESIGN.md rule 10).
-          if (count === 0 && tab !== "all" && this.filter !== tab) {
-            return nothing;
-          }
-          const label = tab === "all" ? "All" : OPPORTUNITY_CATEGORY_LABELS[tab];
-          const selected = this.filter === tab;
-          return html`
-            <button
-              class=${`opp-tab ${selected ? "is-active" : ""}`}
-              role="tab"
-              aria-selected=${selected ? "true" : "false"}
-              @click=${() => this.select(tab)}
-            >
-              ${label}
-              <span class="opp-tab-count">${count}</span>
-            </button>
-          `;
-        })}
+  private renderViews(entries: BoardEntry[]) {
+    // An empty category is not a place to go: no "0" tab (ui/DESIGN.md rule 10).
+    const views = VIEW_IDS.filter(
+      (id) => id === "all" || id === this.filter || categoryCount(id, entries) > 0,
+    ).map((id) => ({ id, label: viewLabel(id) }));
+    return renderPageViews({
+      label: "Opportunity type",
+      views,
+      active: this.filter,
+      onSelect: (id) => this.select(id),
+      testId: "opp-views",
+    });
+  }
+
+  /**
+   * Who it is for, notes and the application window: kept, but behind one "More" per row so the
+   * list reads as a list of names and dates (ui/DESIGN.md rule 15).
+   */
+  private renderMore(item: BoardEntry) {
+    if (!item.eligibility && !item.note && !item.application_window) {
+      return nothing;
+    }
+    return html`<details class="adminbot-fold opp-more" data-testid="opp-more">
+      <summary>More</summary>
+      <div class="opp-more__body">
+        ${item.application_window
+          ? html`<div class="opp-window">Applications: ${item.application_window}</div>`
+          : nothing}
+        ${item.eligibility ? html`<div class="opp-elig">${item.eligibility}</div>` : nothing}
+        ${item.note ? html`<div class="opp-note">${item.note}</div>` : nothing}
       </div>
-    `;
+    </details>`;
   }
 
   private renderRow({ item, instant }: Row, now: number) {
@@ -587,26 +636,16 @@ class AdminbotOpportunitiesView extends LitElement {
     // bundled row has no server-side identity to edit. The service re-checks both.
     const mine = contributed && this.signedIn;
     return html`
-      <div class="opp-row" style=${`--u:${urgencyColor(instant, now)}`}>
-        <div class="opp-when">
-          <span class="opp-date">
-            ${dated ? `${aoeDateLabel(item.deadline_aoe)} AoE` : "Deadline TBA"}
-          </span>
-          ${dated ? html`<span class="opp-rel">${relativeLabel(instant, now)}</span>` : nothing}
-          ${item.application_window
-            ? html`<span class="opp-window">${item.application_window}</span>`
-            : nothing}
-        </div>
+      <div class="opp-row" tabindex="-1" style=${`--u:${urgencyColor(instant, now)}`}>
         <div class="opp-body">
           <div class="opp-name">
-            ${item.name}
             ${item.link
-              ? html`<a href=${item.link} target="_blank" rel="noopener" title="Open program page"
-                  >↗</a
+              ? html`<a class="opp-title" href=${item.link} target="_blank" rel="noopener"
+                  >${item.name}<span class="opp-title__out" aria-hidden="true">↗</span></a
                 >`
-              : nothing}
+              : html`<span class="opp-title">${item.name}</span>`}
             ${contributed
-              ? html`<span class="opp-member-tag"
+              ? html`<span class="opp-member-tag" title=${item.submitted_by_name ?? ""}
                   >${item.submitted_by_name
                     ? `suggested by ${item.submitted_by_name}`
                     : "member-contributed"}</span
@@ -618,10 +657,72 @@ class AdminbotOpportunitiesView extends LitElement {
                 >`
               : nothing}
           </div>
-          ${item.org ? html`<div class="opp-org">${item.org}</div>` : nothing}
-          ${item.eligibility ? html`<div class="opp-elig">${item.eligibility}</div>` : nothing}
-          ${item.note ? html`<div class="opp-note">${item.note}</div>` : nothing}
+          <div class="opp-sub">
+            ${item.org ? html`<span class="opp-org">${item.org}</span>` : nothing}
+            ${this.renderMore(item)}
+          </div>
         </div>
+        <div class="opp-when">
+          <span class="opp-date" title=${dated ? "Anywhere on Earth" : nothing}>
+            ${dated ? aoeDateLabel(item.deadline_aoe) : "Deadline TBA"}
+          </span>
+          ${dated ? html`<span class="opp-rel">${relativeLabel(instant, now)}</span>` : nothing}
+        </div>
+        <!-- Not offered on an entry still awaiting review: a letter is a real ask of a
+             professor, and it should rest on a program the lab has vetted. Shown on hover or
+             focus, not as a button repeated down the list (ui/DESIGN.md rule 14). -->
+        ${this.signedIn && this.requestLetter && !pending
+          ? html`<button
+              class="opp-letter"
+              type="button"
+              data-testid="opp-request-letter"
+              @click=${() => this.requestLetter?.(item)}
+            >
+              Request a letter
+            </button>`
+          : nothing}
+        ${mine
+          ? html`<div class="opp-actions">
+              ${pending
+                ? html`
+                    <button
+                      class="opp-form-btn opp-form-btn--primary opp-decide"
+                      ?disabled=${this.busy}
+                      @click=${() => void this.decide(item.id, "approve")}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      class="opp-form-btn opp-decide"
+                      ?disabled=${this.busy}
+                      @click=${() => void this.decide(item.id, "reject")}
+                    >
+                      Reject
+                    </button>
+                  `
+                : nothing}
+              <button
+                class="opp-edit"
+                title="Edit"
+                aria-label="Edit"
+                ?disabled=${this.busy}
+                @click=${() => this.editOpp(item.id)}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                </svg>
+              </button>
+              <button
+                class="opp-delete"
+                title="Remove"
+                aria-label="Remove"
+                ?disabled=${this.busy}
+                @click=${() => this.deleteOpp(item.id)}
+              >
+                &times;
+              </button>
+            </div>`
+          : nothing}
         <!-- Where it came from, when nobody submitted it. A candidate a sweep filed is a claim
              about somebody else's page, so the reviewer gets the line it was read out of and a
              link to check it -- the same bargain the deadline proposal below makes. -->
@@ -675,59 +776,6 @@ class AdminbotOpportunitiesView extends LitElement {
               </div>
             </div>`
           : nothing}
-        <!-- Not offered on an entry still awaiting review: a letter is a real ask of a
-             professor, and it should rest on a program the lab has vetted. Shown on hover or
-             focus, not as a button repeated down the list (ui/DESIGN.md rule 14). -->
-        ${this.signedIn && this.requestLetter && !pending
-          ? html`<button
-              class="opp-letter"
-              type="button"
-              data-testid="opp-request-letter"
-              @click=${() => this.requestLetter?.(item)}
-            >
-              Request a letter
-            </button>`
-          : nothing}
-        ${mine
-          ? html`<div class="opp-actions">
-              ${pending
-                ? html`
-                    <button
-                      class="opp-form-btn opp-form-btn--primary opp-decide"
-                      ?disabled=${this.busy}
-                      @click=${() => void this.decide(item.id, "approve")}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      class="opp-form-btn opp-decide"
-                      ?disabled=${this.busy}
-                      @click=${() => void this.decide(item.id, "reject")}
-                    >
-                      Reject
-                    </button>
-                  `
-                : nothing}
-              <button
-                class="opp-edit"
-                title="Edit"
-                ?disabled=${this.busy}
-                @click=${() => this.editOpp(item.id)}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                </svg>
-              </button>
-              <button
-                class="opp-delete"
-                title="Remove"
-                ?disabled=${this.busy}
-                @click=${() => this.deleteOpp(item.id)}
-              >
-                &times;
-              </button>
-            </div>`
-          : nothing}
       </div>
     `;
   }
@@ -735,464 +783,46 @@ class AdminbotOpportunitiesView extends LitElement {
   override render() {
     const now = Date.now();
     const entries = this.entries();
-    const rows = opportunityRows(this.filter, entries);
+    const matched = searchRows(opportunityRows(this.filter, entries), this.query);
+    const visible = matched.slice(0, this.shown);
+    const rest = matched.length - visible.length;
     return html`
-      <style>
-        .opportunities-view {
-          padding: 0 0 var(--space-6);
-        }
-        .opportunities-view .intro {
-          color: var(--muted);
-          font-size: 13.5px;
-          margin: 0 0 var(--space-4);
-        }
-        .opp-tabs {
-          display: flex;
-          flex-wrap: wrap;
-          gap: var(--space-2);
-          margin-bottom: var(--space-4);
-        }
-        .opp-tab {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 6px 12px;
-          border: 1px solid var(--border, #26324a);
-          border-radius: 999px;
-          background: var(--bg-elevated);
-          color: var(--text, #d7e2f4);
-          font-size: 13px;
-          cursor: pointer;
-        }
-        .opp-tab.is-active {
-          border-color: var(--accent, #4f8cff);
-          color: var(--accent, #4f8cff);
-        }
-        .opp-tab-count {
-          color: var(--muted);
-          font-size: 11.5px;
-          font-variant-numeric: tabular-nums;
-        }
-        .opp-tab.is-active .opp-tab-count {
-          color: inherit;
-        }
-        .opp-list {
-          display: flex;
-          flex-direction: column;
-        }
-        /* A row of the list, not a card (ui/DESIGN.md): a hairline between rows, no side padding,
-           and the hover ground as the only affordance. Urgency colours the relative date only. */
-        .opp-row {
-          display: grid;
-          grid-template-columns: 160px 1fr auto auto;
-          gap: var(--space-3);
-          padding: var(--space-3) 0;
-          border-bottom: 1px solid var(--border);
-          align-items: start;
-        }
-        .opp-row:hover {
-          background: var(--bg-hover);
-        }
-        .opp-row > .opp-proposal {
-          grid-column: 2 / -1;
-        }
-        .opp-row:last-child {
-          border-bottom: 0;
-        }
-        .opp-when {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-        }
-        .opp-date {
-          font-variant-numeric: tabular-nums;
-          font-size: 13px;
-        }
-        .opp-rel {
-          color: var(--u);
-          font-size: 11.5px;
-          font-weight: 600;
-        }
-        .opp-window {
-          color: var(--muted);
-          font-size: 11px;
-          margin-top: 2px;
-        }
-        .opp-name {
-          font-size: 13.5px;
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 6px;
-        }
-        .opp-org {
-          color: var(--muted);
-          font-size: 12px;
-          margin-top: 2px;
-        }
-        .opp-elig {
-          color: var(--muted);
-          font-size: 12px;
-          margin-top: 4px;
-        }
-        .opp-note {
-          color: var(--muted);
-          font-size: 11.5px;
-          margin-top: 4px;
-        }
-        .opp-letter {
-          font: inherit;
-          font-size: 12.5px;
-          white-space: nowrap;
-          color: var(--accent);
-          background: none;
-          border: 0;
-          padding: 2px 0;
-          cursor: pointer;
-          opacity: 0;
-          transition: opacity 0.12s;
-        }
-        .opp-letter:hover {
-          text-decoration: underline;
-        }
-        .opp-row:hover .opp-letter,
-        .opp-row:focus-within .opp-letter {
-          opacity: 1;
-        }
-        /* No hover on a touch screen: the link stays, quiet, under the entry. */
-        @media (hover: none) {
-          .opp-letter {
-            opacity: 1;
-            justify-self: start;
-          }
-        }
-        .opp-notice {
-          margin: 0 0 12px;
-          padding: 8px 12px;
-          border-radius: 8px;
-          font-size: 13px;
-          border: 1px solid var(--border, #26324a);
-        }
-        .opp-notice--success {
-          border-color: color-mix(in srgb, var(--ok) 40%, transparent);
-          color: var(--ok);
-          background: var(--ok-subtle);
-        }
-        .opp-notice--error {
-          border-color: color-mix(in srgb, var(--danger) 40%, transparent);
-          color: var(--danger);
-          background: var(--danger-subtle);
-        }
-        .opp-pending-tag {
-          font-size: 10px;
-          font-weight: 600;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          color: var(--warn);
-          background: var(--warn-subtle);
-          padding: 1px 6px;
-          border-radius: 4px;
-          flex-shrink: 0;
-        }
-        .opp-decide {
-          padding: 3px 10px;
-          font-size: 12px;
-        }
-        /* The refresh sweep's finding, sitting under the entry it is about. Framed as a quote
-           rather than as a value, because it is a reading of somebody else's page and the
-           reviewer's job is to judge it. */
-        .opp-proposal {
-          margin-top: 8px;
-          padding: 8px 10px;
-          border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
-          border-radius: 6px;
-          background: var(--accent-subtle);
-          display: grid;
-          gap: 6px;
-        }
-        .opp-proposal__head {
-          display: flex;
-          align-items: baseline;
-          gap: 8px;
-          flex-wrap: wrap;
-          font-size: 13px;
-        }
-        .opp-proposal__evidence {
-          margin: 0;
-          padding-left: 10px;
-          border-left: 2px solid var(--border-strong);
-          color: var(--muted, #94a3b8);
-          font-size: 12px;
-          line-height: 1.45;
-          white-space: pre-wrap;
-        }
-        .opp-proposal__actions {
-          display: flex;
-          gap: 8px;
-        }
-        .opp-edit:disabled,
-        .opp-delete:disabled,
-        .opp-decide:disabled {
-          opacity: 0.5;
-          cursor: default;
-        }
-        .opp-member-tag {
-          font-size: 10px;
-          font-weight: 600;
-          text-transform: uppercase;
-          letter-spacing: 0.5px;
-          color: var(--accent, #4f8cff);
-          background: var(--accent-subtle);
-          padding: 1px 6px;
-          border-radius: 4px;
-          flex-shrink: 0;
-        }
-        .opp-delete {
-          background: none;
-          border: none;
-          border-radius: 6px;
-          color: var(--danger);
-          font-size: 18px;
-          line-height: 1;
-          cursor: pointer;
-          padding: 2px 6px;
-          align-self: start;
-          transition: color 0.12s;
-        }
-        .opp-delete:hover {
-          color: var(--danger);
-        }
-        .opp-actions {
-          display: flex;
-          gap: 4px;
-          align-self: start;
-        }
-        .opp-edit {
-          background: none;
-          border: none;
-          border-radius: 6px;
-          color: var(--muted);
-          cursor: pointer;
-          padding: 2px 6px;
-          display: flex;
-          align-items: center;
-          transition: color 0.12s;
-        }
-        .opp-edit svg {
-          width: 14px;
-          height: 14px;
-        }
-        .opp-edit:hover {
-          color: var(--accent, #4f8cff);
-        }
-        .opp-fab {
-          width: 48px;
-          height: 48px;
-          border-radius: 50%;
-          border: 1px solid var(--border, #26324a);
-          background: var(--bg-elevated);
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          margin: var(--space-3) 0 0 auto;
-          flex-shrink: 0;
-          padding: 0;
-          transition:
-            background 0.12s,
-            border-color 0.12s;
-        }
-        .opp-fab svg {
-          width: 20px;
-          height: 20px;
-          stroke: var(--text, #d7e2f4);
-          stroke-width: 2;
-          fill: none;
-          transition: stroke 0.12s;
-        }
-        .opp-fab:hover {
-          background: var(--accent-subtle);
-          border-color: var(--accent, #4f8cff);
-        }
-        .opp-fab:hover svg {
-          stroke: var(--accent, #4f8cff);
-        }
-        .opp-form-backdrop {
-          position: fixed;
-          inset: 0;
-          background: rgba(0, 0, 0, 0.55);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 100;
-        }
-        .opp-confirm-backdrop {
-          position: fixed;
-          inset: 0;
-          background: rgba(0, 0, 0, 0.55);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          z-index: 100;
-        }
-        .opp-confirm {
-          background: var(--bg-elevated);
-          border: 1px solid var(--border, #26324a);
-          border-radius: 12px;
-          padding: 20px 24px;
-          min-width: 260px;
-          box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
-        }
-        .opp-confirm-text {
-          margin: 0 0 16px;
-          font-size: 14px;
-          color: var(--text, #d7e2f4);
-        }
-        .opp-confirm-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: 8px;
-        }
-        .opp-form {
-          background: var(--bg-elevated);
-          border: 1px solid var(--border, #26324a);
-          border-radius: 12px;
-          padding: 24px;
-          width: min(420px, 90vw);
-          max-height: 85vh;
-          overflow-y: auto;
-          display: flex;
-          flex-direction: column;
-          gap: 14px;
-          box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
-        }
-        .opp-form-title {
-          margin: 0;
-          font-size: 16px;
-          font-weight: 600;
-          color: var(--text, #d7e2f4);
-        }
-        .opp-form-field {
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-        .opp-form-label {
-          font-size: 12px;
-          font-weight: 500;
-          color: var(--muted);
-        }
-        .opp-form-input {
-          padding: 8px 10px;
-          border: 1px solid var(--input);
-          border-radius: 6px;
-          background: transparent;
-          color: var(--text, #d7e2f4);
-          font-size: 13px;
-          font-family: inherit;
-          transition: border-color 0.12s;
-        }
-        .opp-form-input::placeholder {
-          color: var(--muted);
-        }
-        .opp-form-input:focus {
-          outline: none;
-          border-color: var(--accent, #4f8cff);
-        }
-        .opp-form-input--grow {
-          flex: 1;
-          min-width: 0;
-        }
-        .opp-form-textarea {
-          resize: vertical;
-          min-height: 48px;
-        }
-        .opp-form-actions {
-          display: flex;
-          justify-content: flex-end;
-          gap: 8px;
-          margin-top: 4px;
-        }
-        .opp-form-btn {
-          padding: 7px 16px;
-          border: 1px solid var(--border, #26324a);
-          border-radius: 6px;
-          background: var(--bg);
-          color: var(--text, #d7e2f4);
-          font-size: 13px;
-          cursor: pointer;
-        }
-        .opp-form-btn--primary {
-          background: var(--accent, #4f8cff);
-          border-color: var(--accent, #4f8cff);
-          color: var(--accent-foreground);
-        }
-        .opp-form-btn--primary:hover {
-          opacity: 0.9;
-        }
-        .opp-form-btn--danger {
-          background: var(--danger);
-          border-color: var(--danger);
-          color: var(--destructive-foreground);
-        }
-        .opp-form-btn--danger:hover {
-          opacity: 0.9;
-        }
-        .opp-deadline-row {
-          display: flex;
-          gap: 8px;
-          align-items: center;
-        }
-        .opp-tba-badge {
-          padding: 8px 12px;
-          border: 1px solid var(--border, #26324a);
-          border-radius: 6px;
-          background: var(--bg);
-          color: var(--muted);
-          font-size: 13px;
-          font-style: italic;
-        }
-        .opp-tba-toggle {
-          padding: 7px 12px;
-          border: 1px solid var(--border, #26324a);
-          border-radius: 6px;
-          background: var(--bg);
-          color: var(--muted);
-          font-size: 12px;
-          font-weight: 600;
-          cursor: pointer;
-          white-space: nowrap;
-          flex-shrink: 0;
-        }
-        .opp-tba-toggle--active {
-          border-color: var(--accent, #4f8cff);
-          color: var(--accent, #4f8cff);
-          background: var(--accent-subtle);
-        }
-        .opp-tba-toggle:hover {
-          border-color: var(--accent, #4f8cff);
-        }
-        @media (max-width: 640px) {
-          .opp-row {
-            grid-template-columns: 1fr;
-          }
-        }
-      </style>
       <section class="opportunities-view">
         ${this.notice
           ? html`<p class=${`opp-notice opp-notice--${this.notice.kind}`}>${this.notice.text}</p>`
           : nothing}
-        ${this.renderTabs(entries)}
+        ${this.renderViews(entries)}
+        <input
+          class="adminbot-filter-bar__search opp-search"
+          type="search"
+          aria-label="Search opportunities"
+          placeholder="Search"
+          autocomplete="off"
+          data-testid="opp-search"
+          .value=${live(this.query)}
+          @input=${(e: Event) => this.search((e.target as HTMLInputElement).value)}
+        />
         <div class="opp-list">
-          ${rows.length === 0
-            ? html`<p class="intro">Nothing listed here yet.</p>`
-            : rows.map((row) => this.renderRow(row, now))}
+          ${matched.length === 0
+            ? html`<p class="intro">${this.query.trim() ? "No match." : "Nothing listed yet."}</p>`
+            : visible.map((row) => this.renderRow(row, now))}
         </div>
+        ${rest > 0
+          ? html`<button
+              class="btn btn--sm opp-show-more"
+              type="button"
+              data-testid="opp-show-more"
+              @click=${() => this.showMore()}
+            >
+              Show more (${rest})
+            </button>`
+          : nothing}
         ${this.signedIn
           ? html`<button
               class="opp-fab"
               type="button"
               title="Add opportunity"
+              aria-label="Add opportunity"
               @click=${() => this.openForm()}
             >
               <svg viewBox="0 0 24 24">

@@ -2353,6 +2353,59 @@
                     {
                       "type": "object",
                       "properties": {
+                        "member": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "privilege_level": {
+                              "type": "string",
+                              "enum": [
+                                "member",
+                                "admin",
+                                "external_collaborator",
+                                "trial",
+                                "maintainer"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "privilege_level"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "token_role": {},
+                        "limits": {}
+                      },
+                      "required": [
+                        "member",
+                        "expires_at",
+                        "scope",
+                        "operations"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
                         "token_role": {
                           "type": "string",
                           "const": "power_user"
@@ -8935,6 +8988,85 @@
                     "error"
                   ],
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab-sharing/contacts": {
+      "get": {
+        "operationId": "get-lab-sharing-contacts",
+        "summary": "GET /lab-sharing/contacts",
+        "tags": [
+          "lab-sharing"
+        ],
+        "x-source": "src/api/server.lab-sharing.ts",
+        "parameters": [
+          {
+            "name": "alumni",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ContactsExportGroups"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContactsExportResult"
+                    }
+                  ]
                 }
               }
             }
@@ -18238,6 +18370,7 @@
                               "lab_status.cleared",
                               "lab_interest.saved",
                               "lab_interest.withdrawn",
+                              "lab_contacts.exported",
                               "location_sharing.enabled",
                               "location_sharing.disabled",
                               "slides.working_groups_planned",
@@ -22537,6 +22670,362 @@
         }
       }
     },
+    "/membership/offboard": {
+      "post": {
+        "operationId": "post-membership-offboard",
+        "summary": "POST /membership/offboard",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "comment_id": {
+                    "type": "string"
+                  },
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotStoredProposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/ra-list/comments": {
+      "get": {
+        "operationId": "get-membership-ra-list-comments",
+        "summary": "GET /membership/ra-list/comments",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "intent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "onboard"
+                                  },
+                                  "member_type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "interviewee",
+                                      "acquaintance",
+                                      "alumni",
+                                      "full",
+                                      "coauthor-major",
+                                      "own-pace-advisee",
+                                      "coauthor-minor",
+                                      "disappearing-coauthor",
+                                      "coauthor-discussant-or-designer",
+                                      "slightly-better-than-emails",
+                                      "external-prof",
+                                      "benefit-partner",
+                                      "benefit-direct-relative",
+                                      "adminbot-admin",
+                                      "adminbot-developer",
+                                      "mailing-list"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "member_type"
+                                ],
+                                "additionalProperties": true
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "offboard"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": true
+                              }
+                            ]
+                          },
+                          "sheet_row": {
+                            "type": "number"
+                          },
+                          "quoted": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "author",
+                          "created_at",
+                          "content"
+                        ],
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "comments"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/ra-list/intake": {
+      "post": {
+        "operationId": "post-membership-ra-list-intake",
+        "summary": "POST /membership/ra-list/intake",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "comment_id": {
+                    "type": "string"
+                  },
+                  "sheet_row": {
+                    "type": "number"
+                  },
+                  "member_type": {
+                    "type": "string"
+                  },
+                  "range": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotStoredProposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/ra-list/rows": {
+      "get": {
+        "operationId": "get-membership-ra-list-rows",
+        "summary": "GET /membership/ra-list/rows",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicants": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/RaListApplicant"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "sheet_row": {
+                                "type": "number"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "preferred_name": {
+                                "type": "string"
+                              },
+                              "personal_website": {
+                                "type": "string"
+                              },
+                              "scholar_url": {
+                                "type": "string"
+                              },
+                              "github_url": {
+                                "type": "string"
+                              },
+                              "cv_url": {
+                                "type": "string"
+                              },
+                              "current_city": {
+                                "type": "string"
+                              },
+                              "research_topics": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "hours_per_week": {
+                                "type": "number"
+                              },
+                              "submitted_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "sheet_row",
+                              "name",
+                              "email"
+                            ],
+                            "additionalProperties": true
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "applicants"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/membership/sheet": {
       "get": {
         "operationId": "get-membership-sheet",
@@ -24723,6 +25212,8 @@
                         "lab_member.enroll",
                         "dcs_roster.add_row",
                         "lab_member.remove",
+                        "lab_member.intake",
+                        "lab_member.offboard",
                         "reimbursement.submit",
                         "social_media.post_publicly",
                         "paper_publish.prepare",
@@ -34226,6 +34717,8 @@
                       "lab_member.enroll",
                       "dcs_roster.add_row",
                       "lab_member.remove",
+                      "lab_member.intake",
+                      "lab_member.offboard",
                       "reimbursement.submit",
                       "social_media.post_publicly",
                       "paper_publish.prepare",
@@ -36776,6 +37269,15 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "ra_list_intake_enabled": {
+                    "type": "boolean"
+                  },
+                  "ra_list_comment_replies_enabled": {
+                    "type": "boolean"
+                  },
+                  "ra_list_resolve_comments": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": true
@@ -40055,6 +40557,8 @@
               "lab_member.enroll",
               "dcs_roster.add_row",
               "lab_member.remove",
+              "lab_member.intake",
+              "lab_member.offboard",
               "reimbursement.submit",
               "social_media.post_publicly",
               "paper_publish.prepare",
@@ -40263,6 +40767,7 @@
               "lab_status.cleared",
               "lab_interest.saved",
               "lab_interest.withdrawn",
+              "lab_contacts.exported",
               "location_sharing.enabled",
               "location_sharing.disabled",
               "slides.working_groups_planned",
@@ -43489,6 +43994,162 @@
           "band",
           "segment_id",
           "label"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportGroups": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "channels",
+          "projects",
+          "types",
+          "people"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportGroup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportResult": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "member",
+                  "type",
+                  "channel",
+                  "project"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "key",
+              "label"
+            ],
+            "additionalProperties": true
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportRow"
+            }
+          },
+          "unreachable": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "group",
+          "contacts",
+          "unreachable"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "calendar": {
+            "type": "string"
+          },
+          "correspondence": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "additionalProperties": true
       },
@@ -49878,6 +50539,56 @@
         ],
         "additionalProperties": true
       },
+      "RaListApplicant": {
+        "type": "object",
+        "properties": {
+          "sheet_row": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "preferred_name": {
+            "type": "string"
+          },
+          "personal_website": {
+            "type": "string"
+          },
+          "scholar_url": {
+            "type": "string"
+          },
+          "github_url": {
+            "type": "string"
+          },
+          "cv_url": {
+            "type": "string"
+          },
+          "current_city": {
+            "type": "string"
+          },
+          "research_topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hours_per_week": {
+            "type": "number"
+          },
+          "submitted_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sheet_row",
+          "name",
+          "email"
+        ],
+        "additionalProperties": true
+      },
       "MemberSheetView": {
         "type": "object",
         "properties": {
@@ -54907,6 +55618,8 @@
               "lab_member.enroll",
               "dcs_roster.add_row",
               "lab_member.remove",
+              "lab_member.intake",
+              "lab_member.offboard",
               "reimbursement.submit",
               "social_media.post_publicly",
               "paper_publish.prepare",
@@ -55033,6 +55746,8 @@
               "lab_member.enroll",
               "dcs_roster.add_row",
               "lab_member.remove",
+              "lab_member.intake",
+              "lab_member.offboard",
               "reimbursement.submit",
               "social_media.post_publicly",
               "paper_publish.prepare",
@@ -56554,15 +57269,11 @@
             "items": {
               "type": "string"
             }
-          },
-          "updated_at": {
-            "type": "string"
           }
         },
         "required": [
           "paper_escalation_business_days",
-          "cv_recency_window_months",
-          "updated_at"
+          "cv_recency_window_months"
         ],
         "additionalProperties": true
       },
@@ -56720,6 +57431,15 @@
             "items": {
               "type": "string"
             }
+          },
+          "ra_list_intake_enabled": {
+            "type": "boolean"
+          },
+          "ra_list_comment_replies_enabled": {
+            "type": "boolean"
+          },
+          "ra_list_resolve_comments": {
+            "type": "boolean"
           }
         },
         "additionalProperties": true

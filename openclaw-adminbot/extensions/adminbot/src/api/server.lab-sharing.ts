@@ -70,6 +70,10 @@ export async function handleLabSharingRoute(
     sendServiceResult(res, service.labSharing().list(memberId));
     return;
   }
+  if (req.method === "GET" && url.pathname === "/lab-sharing/contacts") {
+    sendServiceResult(res, service.labSharing().contacts(memberId, url.searchParams));
+    return;
+  }
   if (req.method === "GET" && url.pathname === "/lab-sharing/members") {
     sendServiceResult(
       res,

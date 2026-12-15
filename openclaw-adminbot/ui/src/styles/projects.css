@@ -69,6 +69,7 @@
 
 .projects-nav {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   margin: 2px 0 6px 30px;
 }
@@ -83,6 +84,8 @@
   color: var(--muted);
   font-size: var(--control-ui-text-xs);
   text-decoration: none;
+  /* A long title must end in an ellipsis inside the sidebar, not push the row off its edge. */
+  min-width: 0;
 }
 
 .projects-nav__item:hover,
@@ -92,6 +95,7 @@
 }
 
 .projects-nav__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

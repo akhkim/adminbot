@@ -10,8 +10,9 @@ import {
   type AdminBotLabMember,
   type AdminBotPrivilegeLevel,
 } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import type { AdminBotApiToken } from "../../contracts/api-tokens.js";
+import { ADMINBOT_CLI_DEVICE_PATH } from "../../contracts/control-ui.js";
 import {
   DEVICE_LOGIN_POLL_SECONDS,
   DEVICE_LOGIN_TTL_MS,
@@ -42,12 +43,14 @@ import {
 import type { AdminBotAuthResponse, AdminBotAuthStore, AdminBotMemberPrincipal } from "./auth.js";
 
 /**
- * Where the Control UI asks the member to approve a CLI login: My Profile, which already sends a
- * signed-out visitor through sign-in and back. `?cliLogin` opens the approval card and carries no
- * code: the member types the code from their own terminal, and only that code finds and approves
- * the request (RFC 8628 without a "complete" link). A link someone else sent approves nothing.
+ * Where the Control UI asks the member to approve a CLI login: `/device`, which is My Profile with
+ * the code box open (My Profile already sends a signed-out visitor through sign-in and back). The
+ * path carries no code: the member types the code from their own terminal, and only that code
+ * finds and approves the request (RFC 8628 without a "complete" link). A link someone else sent
+ * approves nothing. The CLI prints this link even with --no-browser, so it must open the box by
+ * itself; a bare `/profile` did not, and members found no place to type the code.
  */
-export const ADMINBOT_CLI_LOGIN_PATH = "/profile";
+export const ADMINBOT_CLI_LOGIN_PATH = ADMINBOT_CLI_DEVICE_PATH;
 
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 // Coarser than the token stamp: the member row is the roster's payload, so writing it on every
@@ -149,6 +152,18 @@ export type AdminBotDeviceLoginPoll =
       member: { id: string; name: string };
     };
 
+/**
+ * True when a token may not touch credentials: change a password or sign-in email, view as
+ * someone, or mint another token. Every token otherwise has its owner's website rights; these
+ * stay behind a browser sign-in for everyone but a maintainer, who can do them from the CLI too.
+ */
+export function adminBotIsRestrictedToken(principal: AdminBotMemberPrincipal): boolean {
+  const token = principal.apiToken;
+  return Boolean(
+    token && (token.role || !adminBotIsMaintainer(principal.member.privilege_level)),
+  );
+}
+
 export class AdminBotApiTokenService {
   private readonly store: AdminBotApiTokenStore;
   private readonly levels: Set<AdminBotPrivilegeLevel>;
@@ -183,7 +198,7 @@ export class AdminBotApiTokenService {
   }
 
   // `cli_role` no longer gates anything: every member whose level may hold a token can sign the
-  // CLI in, and every token is scoped by its owner's web role (authorizePersonalTokenRequest). The
+  // CLI in, and every token has its owner's website rights (authorizePersonalTokenRequest). The
   // field stays readable, and an already-enrolled member keeps getting the fixed-lifetime pilot
   // token format, which an older server refuses rather than reading as a wildcard.
   /**
@@ -267,8 +282,8 @@ export class AdminBotApiTokenService {
         apiToken: {
           id: token.id,
           name: token.name,
-          // Wildcard tokens issued before member scoping are scoped the same way.
-          role: "power_user" as const,
+          // No role: every token, of either format, does what its owner's browser session does.
+          // The routes' own checks for the owner's level apply exactly as on the website.
         },
       },
     };
@@ -495,7 +510,7 @@ export class AdminBotApiTokenService {
         user_code: shown,
         verification_uri: base,
         // No code in the link: see ADMINBOT_CLI_LOGIN_PATH.
-        verification_uri_complete: `${base}?cliLogin`,
+        verification_uri_complete: base,
         expires_in: DEVICE_LOGIN_TTL_MS / 1000,
         interval: DEVICE_LOGIN_POLL_SECONDS,
       },
@@ -669,7 +684,7 @@ export class AdminBotApiTokenService {
     if (principal.impersonator) {
       return fail(403, "stop viewing as this member before creating tokens");
     }
-    if (principal.apiToken || !this.allowedFor(principal)) {
+    if (adminBotIsRestrictedToken(principal) || !this.allowedFor(principal)) {
       return fail(403, "API tokens are not available for your account");
     }
     return undefined;

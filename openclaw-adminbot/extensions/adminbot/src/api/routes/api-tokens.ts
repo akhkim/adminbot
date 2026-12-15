@@ -3,6 +3,7 @@
 //
 // See docs/adminbot/api-tokens.md.
 
+import { adminBotIsRestrictedToken } from "../../workflows/identity/api-tokens.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { runWithApiToken } from "../../workflows/identity/api-token-context.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
@@ -80,6 +81,9 @@ async function handleMemberRoute(
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/api-tokens") {
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
     const body = readRecord(await readJson(req, 4096));
     res.setHeader("Cache-Control", "no-store");
     sendAuthResult(
@@ -103,11 +107,17 @@ async function handleMemberRoute(
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/device/lookup") {
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
     const body = readRecord(await readJson(req, 4096));
     sendAuthResult(res, await ctx.apiTokens.describeDeviceLogin(principal, body.user_code), secure);
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/device/approve") {
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
     const body = readRecord(await readJson(req, 4096));
     sendAuthResult(
       res,
@@ -125,13 +135,13 @@ async function handleMemberRoute(
 }
 
 /**
- * Refuses a request made with an API token, for the three routes a token must never reach: changing
- * the owner's password or email, and impersonation. A leaked token can then neither lock its owner
- * out of their account nor act as somebody else; everything else a signed-in browser can do, a
- * token can do too (see docs/adminbot/api-tokens.md).
+ * Refuses a request made with a scoped API token, for the routes such a token must never reach:
+ * changing the owner's password or email, and impersonation. A leaked token can then neither lock
+ * its owner out of their account nor act as somebody else. A maintainer's token is unscoped and
+ * passes (see docs/adminbot/api-tokens.md).
  */
 export function refuseApiToken(res: ServerResponse, principal: AdminBotMemberPrincipal): boolean {
-  if (!principal.apiToken) {
+  if (!adminBotIsRestrictedToken(principal)) {
     return false;
   }
   sendJson(res, 403, {

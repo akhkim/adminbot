@@ -24,6 +24,10 @@ export type AdminBotSettingsSaveInput = {
   venue_sources?: AdminBotVenueSource[];
   activeness_enabled?: boolean;
   one_on_one_folder_check_enabled?: boolean;
+  /** RA List onboarding/offboarding requests (still admin-approved), the comment reply, the resolve. */
+  ra_list_intake_enabled?: boolean;
+  ra_list_comment_replies_enabled?: boolean;
+  ra_list_resolve_comments?: boolean;
   activeness_exempt_member_ids?: string[];
   public_channel_inactivity_enabled?: boolean;
   public_channel_inactivity_days?: number;

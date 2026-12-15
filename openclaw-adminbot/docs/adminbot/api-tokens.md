@@ -90,88 +90,51 @@ maintainer can also do the few things that could take an account or the roster o
 A plain admin is refused these with 403, and nothing is changed. Only a maintainer can make
 someone a maintainer, so the first maintainers are set directly in the database.
 
-## Who is scoped, and no enrolment step
+## What a token can do: its owner's website rights
 
-Every token a member holds is scoped by the owner's current website role and the pilot route
-rules in `src/api/routes/pilot-access.ts`. There is no enrolment step: any member the deployment
-allows tokens for (`ADMINBOT_API_TOKEN_LEVELS`, default admin and member) can run
-`adminbot login` and approve it. Alumni, trial members and external collaborators cannot use
-tokens, whatever that setting says.
+The CLI is how a member's agent works for them, so a token does what its owner's browser session
+does, with the same checks for their level, and no more. There is no enrolment step: any member
+the deployment allows tokens for (`ADMINBOT_API_TOKEN_LEVELS`, default admin and member) can run
+`adminbot login` and approve it. Alumni, trial members and external collaborators cannot hold
+tokens, whatever that setting says, and a token held from before is refused once they become one.
 
-- A member's token is limited to the member allowlist (`memberPaths`) plus the handler-level
-  blocks below. An admin's token keeps admin scope minus the browser-only admin routes
-  (`/internal/*`, `POST /lab/members/{id}/email`, `/auth/*` other than registrations) and the
-  access-change blocks below.
-- Tokens issued before this change keep working and are now scoped the same way. This applies to
-  both formats: `abt_p1_` (the 30-day, 30 requests a minute pilot format) and the older
-  `abt_` wildcard format (no fixed expiry, 600 requests a minute). The format is a lifetime and
-  rate-limit choice, not a scope choice.
-- A token can list and revoke its owner's own tokens (`adminbot auth tokens list` and `revoke`),
-  but never mints tokens, revokes them all, pairs a device or changes a password. Those need the
-  browser session.
-- `cli_role` stays readable on the member record. It no longer gates sign-in. A member with
-  `cli_role=power_user` still gets the `abt_p1_` format; clearing it does not end a token.
-- The member allowlist also covers `/me/practice`, `/nudges/snooze`, reading and editing own
-  reimbursement claims and confirming their steps, `/reference-check/pdf` (not with
-  `checker=gptzero`, a paid service), and `PUT /lab-sharing/status`.
-- Still on the website: filing, submitting, deleting or deciding reimbursement claims, messaging
-  other people, the LinkedIn and X paper drafts and `/privacy/tasks` (each runs a model), and
-  every other paid or model-backed run.
-- The maintainer role (PR #700) is not handled here. A maintainer-pilot-token rule belongs in #700.
+- A member's token reaches what a member reaches on the website, and is refused what the website
+  refuses them (admin pages, someone else's project, other members' records).
+- An admin's token has admin rights. The maintainer-only actions above stay refused for an admin,
+  as on the website.
+- A maintainer's token can do everything the maintainer can do in the browser.
+- The rights are judged per request from the owner's current level, so a promotion or demotion
+  applies to tokens already issued.
 
-Run `adminbot permissions` after signing in. It returns the actual website role,
-expiry, budget and every operation admitted to the corresponding handler. Each entry
-includes a CLI command, HTTP method and path. The handler checks the target record
-and any workflow-specific conditions.
+Account security stays behind a browser sign-in for everyone except a maintainer. An admin's
+or member's token cannot:
 
-| Area               | Member                                                                                                                           | Administrator                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Projects           | Create a project. Edit, progress or delete an authored project. Complete its checklist and write a personal weekly note.         | Can manage the lab’s projects using the existing admin rules.                                       |
-| Profile and roster | Edit own profile and schedule. Browse the member directory and qualifying reviewers. File a member request.                      | Existing roster management and enrollment rights.                                                   |
-| Shared work        | Member views of Lab Sharing, meetings, events, opportunities and deadlines. Manage own submissions, interests, drafts and RSVPs. | Existing admin views, settings and decision rules.                                                  |
-| Requests and tools | Manage own logistics requests, use reimbursements, upload a consenting author's PaperMentor draft, retrieve own results.         | Existing operational permissions. Owner-only actions and paid-work quotas still apply.              |
-| Authentication     | Approve tokens in the browser and revoke the current token with `adminbot logout`.                                               | Same token and device-management boundary. PI-specific actions still require the designated person. |
-
-Project authorship is decided against the stored project before an update. Suggested
-projects expose discovery metadata. A member token cannot retrieve another member's
-private notes or reimbursements via an embedded project checklist. Private Drive PDFs for
-draft generation must be attached by the member. The token provides no database or shell login.
-
-Pilot-format tokens use the longer `abt_p1_` format, a single stored `power_user` scope,
-a maximum fixed lifetime of 30 days, and 30 requests per minute shared across the
-member's pilot tokens on the single service process. An older server refuses that format
-after rollback instead of reading it as a wildcard token.
-
-A token, an admin's included, cannot change anyone's `privilege_level`, Member Type,
-`cli_role`, `access_overrides`, `email` or `correspondence_email`, create an admin, or schedule a
-member change (`POST /lab/scheduled-member-changes`, which the sweep later replays as the
-service). Those return 403 and are done in the browser. Restating an unchanged value is allowed.
-It also cannot merge members, rename a member id, write or onboard membership-sheet rows,
-change workspace settings, file, approve or run `lab_member.*` proposals, or approve sign-ups and
-claims as the PI. Each of those can grant access or move a reset address another way.
-
-Maintain the member method/path table in `src/api/routes/pilot-access.ts`, the route isolation tests and the
-packaged agent skill together. Regenerate the API contract after route changes.
-The standard CLI and generated SDK expose the full catalog. The server enforces the
-scope for every client, and the token grants no database or shell credential.
-
-## Wildcard token rights
-
-A wildcard-format token is scoped exactly like a pilot token (see above): the owner's web role,
-the member allowlist or the admin scope minus the browser-only routes, and the handler-level
-access-change blocks. It differs only in lifetime and rate limit. Approve-then-execute governance
-is unchanged. It cannot:
-
-- change the owner's password or email,
+- change the owner's password or sign-in email (`/auth/password`, `/auth/email`),
 - change anyone's sign-in email (`POST /lab/members/{id}/email`),
-- start or stop impersonation,
-- create tokens, revoke them all, approve a CLI sign-in or pair a device.
+- start or stop view-as (`/auth/impersonate`),
+- mint a token, approve another CLI sign-in or pair a device.
 
-So a leaked token cannot lock its owner out, act as somebody else or mint more tokens, and
-changing the password revokes every token. Impersonation sessions cannot create tokens.
+So a leaked token of theirs cannot lock them out, act as somebody else or mint more tokens.
+Changing the password revokes every token. A token can still list and revoke its owner's tokens,
+including "revoke all". A maintainer's token can do all of the above: it is as powerful as their
+browser session, so keep it on a trusted machine and revoke it if it may have leaked.
 
-This holds for a maintainer's token too: a maintainer changes another member's sign-in email on
-the website, not from the CLI.
+`adminbot permissions` returns the owner's level, the token's expiry, a one-line scope and every
+operation the token may call (`allOperations` in `src/api/routes/pilot-access.ts`: the whole
+contract less the sign-in steps, and less the credential routes unless the owner is a maintainer).
+Each route still applies its own checks for the owner's level.
+
+## Token formats
+
+The format sets lifetime and rate limit only, not scope.
+
+- `abt_p1_` (pilot format): at most 30 days, and 30 requests a minute shared across the member's
+  pilot tokens. A member with `cli_role=power_user` gets this format; clearing it does not end a
+  token. An older server refuses the format after rollback instead of reading it as a wildcard.
+- `abt_` (wildcard format): see the lifetime table below.
+
+The pilot route allowlist in `src/api/routes/pilot-access.ts` (`memberPaths`, `pilotOperation`)
+now applies only to a token stored with an explicit scope; the server no longer issues one.
 
 ## Wildcard token lifetime
 
@@ -191,12 +154,15 @@ call. Paths added later cannot forget this.
 1. `POST /auth/device/start {name, expires_in_days}` (anonymous, rate-limited by IP). It returns
    a `device_code` (32 random bytes, kept by the CLI only), a `user_code` such as `WDJB-MJHT`, the
    approval URL and a 10-minute expiry.
-2. The CLI opens `/profile?cliLogin` (`verification_uri_complete`). The link carries no code;
-   any value on `cliLogin` is ignored and the parameter is dropped from the address bar. My
-   Profile shows the sign-in card, which needs a signed-in browser and asks for the code from
-   the terminal. Only once it is typed does `POST /auth/device/lookup {user_code}` return the
-   token name, role, expiry and requesting IP, with **Approve** and **Deny**. Wrong codes are
-   limited per member.
+2. The CLI prints and opens `/device` (both `verification_uri` and `verification_uri_complete`),
+   like github.com/login/device. It is a page of its own, outside the app shell, and carries no
+   code. Signed out, it shows the sign-in form first and then the page, still at `/device`; it
+   names who is signed in, with **Sign out** for the wrong account. **Enter a terminal code**
+   under API tokens on My Profile opens the same page, and older links to `/profile?cliLogin`
+   open the code box on My Profile (any value on `cliLogin` is ignored and the parameter is
+   dropped). The page asks for the code from the terminal. Only once it is typed does
+   `POST /auth/device/lookup {user_code}` return the token name, role, expiry and requesting IP,
+   with **Approve** and **Deny**. Wrong codes are limited per member.
 3. `POST /auth/device/approve {user_code}` writes `auth.api_token.cli_login_approved` (approver
    and requesting IP) first, and only then marks the request approved, so no token is issued
    without its audit record. The token is held for the CLI.
@@ -276,18 +242,18 @@ commit stays in history: revoke it, which is what makes it harmless.
 
 ## Code map
 
-| Concern                                                  | Where                                                                                                                               |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------ |
-| Format, checksum, eligibility, rate limit                | `workflows/identity/api-token-format.ts`                                                                                            |
-| Token service (mint, list, revoke, resolve, device flow) | `workflows/identity/api-tokens.ts`                                                                                                  |
-| Request attribution context                              | `workflows/identity/api-token-context.ts`                                                                                           |
-| Store: `adminbot_api_tokens`                             | `persistence/sqlite.ts`, `persistence/postgres-auth.ts`                                                                             |
-| Principal resolution                                     | `api/routes/session.ts` (`abt_` bearer, before sessions)                                                                            |
-| Routes                                                   | `api/routes/api-tokens.ts` (`/auth/api-tokens*`, `/auth/device/*`)                                                                  |
-| UI                                                       | `ui/src/ui/adminbot/views/api-tokens.ts` (token list and CLI approval card), `surfaces/profile.ts`, `app-settings.ts` (`?cliLogin`) |
-| OpenAPI and CLI aliases                                  | `tooling/openapi-routes.ts`, `cli/aliases.mjs` (`auth tokens list                                                                   | revoke | revoke-all`) |
-| CLI                                                      | `cli/adminbot.mjs`, `cli/keychain.mjs`, `cli/login.mjs`                                                                             |
-| Secret scan                                              | `scripts/check-secrets.mjs`, `git-hooks/pre-commit`, `.github/workflows/ci.yaml`, `test/scripts/check-secrets.test.ts`              |
+| Concern                                                  | Where                                                                                                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------ |
+| Format, checksum, eligibility, rate limit                | `workflows/identity/api-token-format.ts`                                                                                                                      |
+| Token service (mint, list, revoke, resolve, device flow) | `workflows/identity/api-tokens.ts`                                                                                                                            |
+| Request attribution context                              | `workflows/identity/api-token-context.ts`                                                                                                                     |
+| Store: `adminbot_api_tokens`                             | `persistence/sqlite.ts`, `persistence/postgres-auth.ts`                                                                                                       |
+| Principal resolution                                     | `api/routes/session.ts` (`abt_` bearer, before sessions)                                                                                                      |
+| Routes                                                   | `api/routes/api-tokens.ts` (`/auth/api-tokens*`, `/auth/device/*`)                                                                                            |
+| UI                                                       | `ui/src/ui/adminbot/views/api-tokens.ts` (token list and CLI approval card), `views/cli-device-page.ts` (`/device`), `surfaces/profile.ts`, `app-settings.ts` |
+| OpenAPI and CLI aliases                                  | `tooling/openapi-routes.ts`, `cli/aliases.mjs` (`auth tokens list                                                                                             | revoke | revoke-all`) |
+| CLI                                                      | `cli/adminbot.mjs`, `cli/keychain.mjs`, `cli/login.mjs`                                                                                                       |
+| Secret scan                                              | `scripts/check-secrets.mjs`, `git-hooks/pre-commit`, `.github/workflows/ci.yaml`, `test/scripts/check-secrets.test.ts`                                        |
 
 ## Not in scope
 

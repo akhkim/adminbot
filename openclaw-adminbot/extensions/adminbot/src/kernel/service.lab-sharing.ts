@@ -9,6 +9,7 @@ import { parseLabSharingDiscoveryQuery } from "../contracts/lab-sharing-discover
 import { validateHelpInterest } from "../contracts/lab-sharing-interest.js";
 import { validateHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotServiceStore } from "./service.js";
+import { exportLabSharingContacts } from "./service.lab-sharing-contacts.js";
 import { searchLabSharingMembers } from "./service.lab-sharing-members.js";
 import { LabSharingStatusService } from "./service.lab-sharing-status.js";
 
@@ -30,6 +31,9 @@ export class LabSharingService {
   ) {}
   directorStatus() {
     return new LabSharingStatusService(this.store);
+  }
+  contacts(memberId: string, params: URLSearchParams) {
+    return exportLabSharingContacts(this.store, this.ownsPaper, this.allPapers, memberId, params);
   }
   searchMembers(memberId: string, query: string) {
     return searchLabSharingMembers(this.store, this.ownsPaper, memberId, query);

@@ -4769,9 +4769,13 @@
   align-items: center;
 }
 
+/* One line, cut with an ellipsis at the column's edge; the full title is the tooltip. A block, not
+   inline-flex, because text-overflow does nothing in a flex box -- a long title ran 1,700px wide. */
 .profile__project-chip {
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-sm, 4px);
   border: 1px solid var(--border);
@@ -8271,6 +8275,21 @@ adminbot-deadline-timezone {
   font-size: var(--control-ui-text-md);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+/* A long project name or note keeps to two lines; the whole of it is on hover. */
+.lab-sharing-request__project,
+.lab-sharing-request__note {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.lab-sharing-requests__more {
+  align-self: flex-start;
+  margin-top: var(--space-2);
 }
 
 .lab-sharing-row__meta {

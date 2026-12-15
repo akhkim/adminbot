@@ -33,6 +33,7 @@ import {
   readGogDrivePermissions,
   readGogSheetRows,
 } from "../src/connectors/gog.js";
+import { createGogRaListGoogle } from "../src/connectors/gog-drive-comments.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
 import { createAdminBotMessageExecutor } from "../src/connectors/message.js";
@@ -983,6 +984,9 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // The token is read per call, so a deployment that adds SLACK_BOT_TOKEN later starts working
     // without a restart -- and one without it fails the call, which the route turns into a 503
     // the form can explain rather than a silent pass.
+    // The RA List (Settings > applicant sheet) and its comments, for the onboarding and
+    // offboarding requests an admin then approves. Off until Settings turns it on.
+    raListGoogle: createGogRaListGoogle(),
     readCalendarMembership: createGogCalendarMembershipReader(),
     readCalendarAccess: createGogCalendarAccessReader(),
     readCheckinCalendar: createGogCheckinCalendarReader(),

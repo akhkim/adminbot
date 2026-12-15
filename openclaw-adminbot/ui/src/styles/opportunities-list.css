@@ -1,0 +1,484 @@
+/* The Opportunities board (views/opportunities.ts): a list of programs with their deadlines, one
+   row each, plus the add/edit dialog. The type tabs use the shared .page-views bar. */
+
+.opportunities-view {
+  padding: 0 0 var(--space-6);
+}
+.opportunities-view .intro {
+  color: var(--muted);
+  font-size: 13.5px;
+  margin: 0 0 var(--space-4);
+}
+.opp-list {
+  display: flex;
+  flex-direction: column;
+}
+/* Rows, not cards (ui/DESIGN.md rule 7): name and host on the left, the deadline on the right, a
+   hairline between rows, no side padding. Who it is for sits behind each row's "More". Urgency
+   colours the relative date only. */
+.opp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  align-items: start;
+}
+.opp-row:hover {
+  background: var(--bg-hover);
+}
+.opp-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.opp-row:last-child {
+  border-bottom: 0;
+}
+.opp-row > .opp-proposal {
+  grid-column: 1 / -1;
+}
+.opp-body {
+  min-width: 0;
+}
+.opp-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--control-ui-text-md, 14px);
+}
+.opp-title {
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 550;
+}
+a.opp-title:hover {
+  text-decoration: underline;
+}
+a.opp-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.opp-title__out {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+.opp-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-3);
+}
+.opp-org {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm, 12.5px);
+}
+.opp-when {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+.opp-date {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--control-ui-text-sm, 13px);
+  white-space: nowrap;
+}
+.opp-rel {
+  color: var(--u);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+/* The shared fold, made small enough to sit beside the host on one line. */
+.opp-more.adminbot-fold > summary {
+  display: inline-flex;
+  min-height: 28px;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm, 12.5px);
+  font-weight: 400;
+}
+.opp-more.adminbot-fold > summary:hover {
+  color: var(--text);
+}
+.opp-more.adminbot-fold > summary::after {
+  width: 5px;
+  height: 5px;
+  margin-left: 0;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
+  border-color: currentColor;
+}
+.opp-more.adminbot-fold[open] {
+  flex-basis: 100%;
+}
+.opp-more.adminbot-fold[open] > summary {
+  margin-bottom: 0;
+}
+.opp-more__body {
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-1);
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm, 12.5px);
+  line-height: 1.45;
+}
+.opp-search {
+  display: block;
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+.opp-show-more {
+  margin-top: var(--space-3);
+}
+.opp-letter {
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.opp-letter:hover {
+  text-decoration: underline;
+}
+.opp-row:hover .opp-letter,
+.opp-row:focus-within .opp-letter {
+  opacity: 1;
+}
+/* No hover on a touch screen: the link stays, quiet, under the entry. */
+@media (hover: none) {
+  .opp-letter {
+    opacity: 1;
+    justify-self: start;
+  }
+}
+.opp-notice {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  border: 1px solid var(--border, #26324a);
+}
+.opp-notice--success {
+  border-color: color-mix(in srgb, var(--ok) 40%, transparent);
+  color: var(--ok);
+  background: var(--ok-subtle);
+}
+.opp-notice--error {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger);
+  background: var(--danger-subtle);
+}
+.opp-pending-tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--warn);
+  background: var(--warn-subtle);
+  padding: 1px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.opp-decide {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+/* The refresh sweep's finding, sitting under the entry it is about. Framed as a quote
+   rather than as a value, because it is a reading of somebody else's page and the
+   reviewer's job is to judge it. */
+.opp-proposal {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: 6px;
+  background: var(--accent-subtle);
+  display: grid;
+  gap: 6px;
+}
+.opp-proposal__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.opp-proposal__evidence {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--muted, #94a3b8);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.opp-proposal__actions {
+  display: flex;
+  gap: 8px;
+}
+.opp-edit:disabled,
+.opp-delete:disabled,
+.opp-decide:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.opp-member-tag {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--accent, #4f8cff);
+  background: var(--accent-subtle);
+  padding: 1px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  /* A long suggester name stops at the row's edge instead of pushing past a phone screen. */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opp-delete {
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--danger);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  align-self: start;
+  transition: color 0.12s;
+}
+.opp-delete:hover {
+  color: var(--danger);
+}
+.opp-actions {
+  display: flex;
+  gap: 4px;
+  align-self: start;
+}
+.opp-edit {
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 2px 6px;
+  display: flex;
+  align-items: center;
+  transition: color 0.12s;
+}
+.opp-edit svg {
+  width: 14px;
+  height: 14px;
+}
+.opp-edit:hover {
+  color: var(--accent, #4f8cff);
+}
+.opp-fab {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--border, #26324a);
+  background: var(--bg-elevated);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: var(--space-3) 0 0 auto;
+  flex-shrink: 0;
+  padding: 0;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+.opp-fab svg {
+  width: 20px;
+  height: 20px;
+  stroke: var(--text, #d7e2f4);
+  stroke-width: 2;
+  fill: none;
+  transition: stroke 0.12s;
+}
+.opp-fab:hover {
+  background: var(--accent-subtle);
+  border-color: var(--accent, #4f8cff);
+}
+.opp-fab:hover svg {
+  stroke: var(--accent, #4f8cff);
+}
+.opp-form-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+.opp-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+}
+.opp-confirm {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border, #26324a);
+  border-radius: 12px;
+  padding: 20px 24px;
+  min-width: 260px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+}
+.opp-confirm-text {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--text, #d7e2f4);
+}
+.opp-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.opp-form {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border, #26324a);
+  border-radius: 12px;
+  padding: 24px;
+  width: min(420px, 90vw);
+  max-height: 85vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+}
+.opp-form-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text, #d7e2f4);
+}
+.opp-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.opp-form-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.opp-form-input {
+  padding: 8px 10px;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text, #d7e2f4);
+  font-size: 13px;
+  font-family: inherit;
+  transition: border-color 0.12s;
+}
+.opp-form-input::placeholder {
+  color: var(--muted);
+}
+.opp-form-input:focus {
+  outline: none;
+  border-color: var(--accent, #4f8cff);
+}
+.opp-form-input--grow {
+  flex: 1;
+  min-width: 0;
+}
+.opp-form-textarea {
+  resize: vertical;
+  min-height: 48px;
+}
+.opp-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.opp-form-btn {
+  padding: 7px 16px;
+  border: 1px solid var(--border, #26324a);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text, #d7e2f4);
+  font-size: 13px;
+  cursor: pointer;
+}
+.opp-form-btn--primary {
+  background: var(--accent, #4f8cff);
+  border-color: var(--accent, #4f8cff);
+  color: var(--accent-foreground);
+}
+.opp-form-btn--primary:hover {
+  opacity: 0.9;
+}
+.opp-form-btn--danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--destructive-foreground);
+}
+.opp-form-btn--danger:hover {
+  opacity: 0.9;
+}
+.opp-deadline-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.opp-tba-badge {
+  padding: 8px 12px;
+  border: 1px solid var(--border, #26324a);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
+}
+.opp-tba-toggle {
+  padding: 7px 12px;
+  border: 1px solid var(--border, #26324a);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.opp-tba-toggle--active {
+  border-color: var(--accent, #4f8cff);
+  color: var(--accent, #4f8cff);
+  background: var(--accent-subtle);
+}
+.opp-tba-toggle:hover {
+  border-color: var(--accent, #4f8cff);
+}
+@media (max-width: 640px) {
+  .opp-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .opp-letter,
+  .opp-actions {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
