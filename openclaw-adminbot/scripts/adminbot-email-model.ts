@@ -72,6 +72,7 @@ const reminderReplySchema = z
     evidenceUrl: z.string().max(1000).nullable(),
     until: z.string().max(40).nullable(),
     movedElsewhere: z.boolean(),
+    decision: z.enum(["accept", "reject"]).nullable(),
     confidence: z.number().min(0).max(1),
   })
   .strict();
@@ -524,6 +525,10 @@ until is an ISO date (yyyy-mm-dd) only for needs_time when they named when to co
 
 movedElsewhere is true only when the paper left this venue's track entirely (a journal, another
 conference), so no later stage of this cycle will happen either.
+
+decision is "accept" or "reject" only when the reply reports the venue's verdict on the paper
+("It is rejected.", "Accepted!", "we got in"), else null. A verdict is news about the paper, not
+not_applicable: for a reply that only gives the verdict, use intent done with decision set.
 
 confidence is how sure you are of intent. A one-word "yes" to a yes/no question is clear. Anything
 mixed, conditional, or about something other than the reminder is low.

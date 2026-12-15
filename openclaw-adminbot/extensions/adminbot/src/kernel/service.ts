@@ -735,6 +735,7 @@ import {
   reminderTargets,
 } from "./service.reminder-replies.js";
 import {
+  applySummaryVerb,
   autoApplyReminderReply,
   bareAddress,
   executeReminderReplyApply,
@@ -12404,6 +12405,7 @@ export class AdminBotService {
       evidence: payload.sender_evidence,
       sender: payload.review.sender,
       rosterAddresses: roster,
+      now: new Date(payload.review.updated_at),
     });
     if (!verdict.ok) {
       return `not safe to apply without an admin: ${verdict.why}`;
@@ -12552,6 +12554,49 @@ export class AdminBotService {
           ? { ok: true, status: 200, payload: { evidence_recorded: false } }
           : serviceError(confirmed.status, confirmed.error.message);
       }
+      case "paper_venue_decision": {
+        const paper = this.store.getPaper(resolution.paper_id);
+        if (!paper) {
+          return serviceError(404, "paper not found");
+        }
+        // Only onto an undecided paper. A recorded verdict came from the website, OpenReview or an
+        // earlier reply, and a stray "rejected" on an old thread must not overwrite any of them.
+        if ((paper.venue_decision ?? "pending") !== "pending") {
+          return serviceError(409, `the paper is already recorded as ${paper.venue_decision}`);
+        }
+        // The same gate the author's own card applies: an acceptance needs the Overleaf link filed.
+        if (
+          resolution.decision === "accept" &&
+          !isAdminBotPaperAcceptanceUnblocked(this.store.listPaperSlots(paper.id))
+        ) {
+          return serviceError(409, adminBotPaperAcceptanceNeedsOverleafReason);
+        }
+        const saved = this.upsertPaper(
+          { ...paper, venue_decision: resolution.decision },
+          { actor },
+        );
+        if (!saved.ok) {
+          return saved;
+        }
+        const evidence = this.recordPaperflowEvidence({
+          paperId: paper.id,
+          stage: "decision",
+          messageId: review.message_id,
+          ...(review.subject ? { subject: review.subject } : {}),
+          sender: review.sender,
+          recordedBy,
+          note: `${resolution.decision === "accept" ? "accepted" : "rejected"}: ${resolution.note}`,
+          actor,
+        });
+        if (!evidence.ok) {
+          return evidence;
+        }
+        return {
+          ok: true,
+          status: 200,
+          payload: { evidence_recorded: evidence.payload.recorded },
+        };
+      }
       case "reminder_snoozed": {
         const snoozed = this.snoozeNudge({
           domain: resolution.domain,
@@ -12623,6 +12668,7 @@ export class AdminBotService {
       evidence: params.senderEvidence,
       sender: params.sender,
       rosterAddresses: member ? memberAddresses(member) : [],
+      now: new Date(nowIso),
     });
     if (!verdict.ok) {
       const { resolution, summary } = reminderReplyResolution(
@@ -12652,12 +12698,16 @@ export class AdminBotService {
         member_id: match.member_id,
         member_name: match.member_name,
         resolution: verdict.resolution,
-        summary: `Mark ${label} done: ${match.member_name} replied to the reminder`,
+        summary: `${applySummaryVerb(verdict.resolution)}: ${label} (${match.member_name} replied to the reminder)`,
         label,
         receipt: {
           to: bareAddress(params.sender),
           subject: reminderReplyReceiptSubject(match.reminder_subject),
-          body: reminderReplyConfirmationBody({ memberName: match.member_name, label }),
+          body: reminderReplyConfirmationBody({
+            memberName: match.member_name,
+            label,
+            resolution: verdict.resolution,
+          }),
         },
       },
     };
@@ -12727,7 +12777,7 @@ export class AdminBotService {
       plan.payload.mode === "apply" &&
       match &&
       params.senderEvidence &&
-      plan.payload.resolution.kind === "paperflow_evidence" &&
+      plan.payload.resolution.kind !== "dismissed" &&
       plan.payload.receipt
     ) {
       const outcome = await autoApplyReminderReply(this.reminderReplyAutoDeps(), {
@@ -12737,7 +12787,7 @@ export class AdminBotService {
           sender: params.sender,
           ...(params.subject ? { subject: params.subject } : {}),
           category: "reminder_reply",
-          reason: `reply to "${match.reminder_subject}": done`,
+          reason: `reply to "${match.reminder_subject}": ${params.reading.decision ?? params.reading.intent}`,
           ...(params.receivedAt ? { received_at: params.receivedAt } : {}),
           updated_at: nowIso,
         },

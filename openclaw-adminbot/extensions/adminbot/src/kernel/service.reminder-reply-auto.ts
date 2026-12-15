@@ -2,12 +2,14 @@
  * Replies to reminders, applied without a reviewer when that is safe, and undone on request.
  *
  * service.reminder-replies.ts turns one reply into one resolution. This decides whether that
- * resolution may be applied with no admin ("safe auto"), and runs it when it may. Safe auto is
- * narrow on purpose: an authenticated reply from the member's roster address, on the reminder's
- * own thread, not forwarded, reading as a plain "done" for exactly one open PaperFlow stage. The
- * member then gets a fixed-template receipt from the bot mailbox, and replying "undo" puts it
- * back. Everything else -- including every other kind of resolution -- goes to the review queue
- * as an `email_review.resolve` proposal and changes nothing until an admin approves it.
+ * resolution may be applied with no admin ("safe auto"), and runs it when it may. Safe auto needs
+ * an authenticated reply from the member's roster address, on the reminder's own thread, not
+ * forwarded, about exactly one open item, read confidently AND confirmed by a deterministic check
+ * of the member's own words: a plain "done", a plain "accepted"/"rejected", or a short plain note
+ * for "doesn't apply" and "need more time". What gets written is always rebuilt here with a fixed
+ * note, never the model's. The member then gets a fixed-template receipt from the bot mailbox, and
+ * replying "undo" puts it back. Everything else goes to the review queue as an
+ * `email_review.resolve` proposal and changes nothing until an admin approves it.
  *
  * Off by default (ADMINBOT_REMINDER_REPLY_AUTO_ENABLED). It writes to members.
  */
@@ -24,12 +26,17 @@ import type {
   AdminBotReminderReplyMatch,
   AdminBotReminderReplyReading,
   AdminBotReminderReplyTarget,
+  AdminBotReplyVenueDecision,
 } from "../contracts/email-review.js";
 import type { AdminBotNudgeLedgerRecord, AdminBotNudgeDomain } from "../contracts/paper-cycle.js";
 import type { AdminBotPaperSlotRecord } from "../contracts/paper-slots.js";
 import { adminBotPaperflowStages } from "../contracts/paperflow-stages.js";
 import type { AdminBotServiceResponse, AdminBotServiceStore } from "./service.js";
-import { parseEmailReviewResolution } from "./service.reminder-replies.js";
+import {
+  isPreDecisionStage,
+  parseEmailReviewResolution,
+  reminderReplySnoozeDays,
+} from "./service.reminder-replies.js";
 
 export const REMINDER_REPLY_AUTO_ENABLED_ENV = "ADMINBOT_REMINDER_REPLY_AUTO_ENABLED";
 
@@ -437,25 +444,7 @@ function plainWords(line: string): string {
  * longer than a plain done and its words are not on the list.
  */
 export function isPlainDoneReply(text: string, memberName: string): boolean {
-  const all = text.split(/\r?\n/u);
-  const signature = all.findIndex((line) => signatureMarker.test(line.trim()));
-  const own = (signature >= 0 ? all.slice(0, signature).join("\n") : text).trim();
-  if (!own || own.length > 200 || /\?/u.test(own) || /(https?:|www\.|\b\S+\.\S+\/)/iu.test(own)) {
-    return false;
-  }
-  const names = new Set(
-    [memberName, ...memberName.split(/\s+/u)].map(plainWords).filter((name) => name.length > 0),
-  );
-  const lines = own
-    .split(/\r?\n/u)
-    .map(plainWords)
-    .filter((line) => line.length > 0);
-  let index = 0;
-  // A greeting line of at most one more word: "Hi", "Hi Andrew", "Dear all".
-  if (/^(hi|hello|hey|dear)( \p{L}+)?$/u.test(lines[index] ?? "")) {
-    index += 1;
-  }
-  const done = lines[index];
+  const done = singleLineReply(text, memberName);
   if (done === undefined) {
     return false;
   }
@@ -467,15 +456,101 @@ export function isPlainDoneReply(text: string, memberName: string): boolean {
     core = core.slice(yes[0].length);
   }
   core = core.replace(/\s*\b(thanks|thank you|cheers)$/u, "").trim();
-  if (!(doneCore.has(core) || (core === "" && hadYes))) {
-    return false;
+  return doneCore.has(core) || (core === "" && hadYes);
+}
+
+/** A URL in any of the shapes a mail client leaves it. */
+const urlLike = /(https?:|www\.|\b\S+\.\S+\/)/iu;
+
+/** The member's own text: everything above the first signature marker, trimmed. */
+function ownText(text: string): string {
+  const all = text.split(/\r?\n/u);
+  const signature = all.findIndex((line) => signatureMarker.test(line.trim()));
+  return (signature >= 0 ? all.slice(0, signature).join("\n") : text).trim();
+}
+
+function nameSet(memberName: string): Set<string> {
+  return new Set(
+    [memberName, ...memberName.split(/\s+/u)].map(plainWords).filter((name) => name.length > 0),
+  );
+}
+
+/**
+ * The one content line of a reply that is otherwise only a greeting, sign-offs and the member's
+ * name, in plainWords form; undefined for anything else. The frame every fixed-list check reads.
+ */
+function singleLineReply(text: string, memberName: string): string | undefined {
+  const own = ownText(text);
+  if (!own || own.length > 200 || /\?/u.test(own) || urlLike.test(own)) {
+    return undefined;
+  }
+  const names = nameSet(memberName);
+  const lines = own
+    .split(/\r?\n/u)
+    .map(plainWords)
+    .filter((line) => line.length > 0);
+  let index = 0;
+  // A greeting line of at most one more word: "Hi", "Hi Andrew", "Dear all".
+  if (/^(hi|hello|hey|dear)( \p{L}+)?$/u.test(lines[index] ?? "")) {
+    index += 1;
+  }
+  const core = lines[index];
+  if (core === undefined) {
+    return undefined;
   }
   for (const line of lines.slice(index + 1)) {
     if (!signOff.has(line) && !names.has(line)) {
-      return false;
+      return undefined;
     }
   }
-  return hasCleanSignatureTail(text, names);
+  return hasCleanSignatureTail(text, names) ? core : undefined;
+}
+
+const decisionLine =
+  /^(?:(?:unfortunately|sadly|good news|great news|happy to say|yes|no|update)\s+)?(?:(?:it|this|the paper|our paper|this paper|the submission|we)\s+)?(?:(?:is|was|got|has been|have been|were|its)\s+)?(accepted|rejected|accept|reject|in)(?:\s+(?:unfortunately|sadly))?$/u;
+
+/**
+ * The verdict a reply states and nothing else: "It is rejected.", "Accepted!", "We got in".
+ *
+ * The decision counterpart of isPlainDoneReply, with the same frame: a greeting, one line from a
+ * fixed shape, sign-offs and the member's name. "Rejected at ICML, resubmitting to NeurIPS" is
+ * not plain, and goes to an admin, because it says more than the verdict.
+ */
+export function plainDecisionReply(
+  text: string,
+  memberName: string,
+): AdminBotReplyVenueDecision | undefined {
+  const line = singleLineReply(text, memberName);
+  if (line === undefined) {
+    return undefined;
+  }
+  const core = line.replace(/\s*\b(thanks|thank you|cheers)$/u, "").trim();
+  const found = decisionLine.exec(core);
+  if (!found) {
+    return undefined;
+  }
+  const word = found[1];
+  // "in" only as "we got in"; "it is in" means submitted, not accepted.
+  if (word === "in") {
+    return /^(?:(?:good news|great news|yes)\s+)?we got in$/u.test(core) ? "accept" : undefined;
+  }
+  return word === "accepted" || word === "accept" ? "accept" : "reject";
+}
+
+/**
+ * A short note in the member's own words with nothing riding along: no link, no question, no
+ * forwarded or unknown structure under the signature. What "it went to a journal" or "give me two
+ * weeks" looks like. Nothing of its text is written anywhere; it only has to be plainly that.
+ */
+export function isPlainShortReply(text: string, memberName: string): boolean {
+  const own = ownText(text);
+  return (
+    own.length > 0 &&
+    own.length <= 300 &&
+    !/\?/u.test(own) &&
+    !urlLike.test(own) &&
+    hasCleanSignatureTail(text, nameSet(memberName))
+  );
 }
 
 /** Every `<id@host>` token in In-Reply-To and References, in order, without duplicates. */
@@ -556,15 +631,15 @@ export function parseSenderEvidence(raw: unknown): ReminderReplySenderEvidence |
   };
 }
 
-/** The only resolution the safe path writes: done, on one stage, with a fixed note and no URL. */
-export type ReminderReplySafeResolution = Extract<
+/** What the safe path writes: any real resolution, built here with a fixed note and no URL. */
+export type ReminderReplySafeResolution = Exclude<
   AdminBotEmailReviewResolution,
-  { kind: "paperflow_evidence" }
+  { kind: "dismissed" }
 >;
 
 export function safeAutoResolution(
   target: Pick<AdminBotReminderReplyTarget, "paper_id" | "stage">,
-): ReminderReplySafeResolution {
+): Extract<AdminBotEmailReviewResolution, { kind: "paperflow_evidence" }> {
   return {
     kind: "paperflow_evidence",
     paper_id: target.paper_id ?? "",
@@ -594,6 +669,8 @@ export function safeAutoVerdict(params: {
   evidence: ReminderReplySenderEvidence | undefined;
   sender: string;
   rosterAddresses: readonly string[];
+  /** The reply's own clock (the review's updated_at), so a snooze rebuilds identically. */
+  now: Date;
 }): ReminderReplySafeAutoVerdict {
   const no = (why: string): ReminderReplySafeAutoVerdict => ({ ok: false, why });
   const { evidence, reading, match } = params;
@@ -623,24 +700,11 @@ export function safeAutoVerdict(params: {
   if (!match.reminder_message_id || !evidence.references?.includes(match.reminder_message_id)) {
     return no("not a direct reply to the reminder itself (its Message-ID is not referenced)");
   }
-  if (reading.intent !== "done") {
-    return no(
-      reading.intent === "question"
-        ? "the member asked a question"
-        : `the reply reads as ${reading.intent}, not done`,
-    );
-  }
-  if (reading.moved_elsewhere) {
-    return no("the reply says the paper moved elsewhere");
+  if (reading.intent === "question") {
+    return no("the member asked a question");
   }
   if (!(reading.confidence >= reminderReplyAutoMinConfidence)) {
     return no(`only ${Math.round(reading.confidence * 100)}% confident`);
-  }
-  if (
-    evidence.authored_text === undefined ||
-    !isPlainDoneReply(evidence.authored_text, match.member_name)
-  ) {
-    return no("the reply is more than a plain done");
   }
   const open = match.targets.filter((target) => target.open);
   if (open.length !== 1) {
@@ -651,10 +715,140 @@ export function safeAutoVerdict(params: {
     );
   }
   const target = open[0]!;
-  if (target.domain !== "paperflow_stage" || !target.paper_id || !target.stage) {
-    return no("only a PaperFlow stage is settled without an admin");
+  const authored = evidence.authored_text;
+  if (authored === undefined) {
+    return no("the reply's own text was not kept");
   }
-  return { ok: true, target, resolution: safeAutoResolution(target) };
+  const built = safeResolutionFor(target, reading, authored, match.member_name, params.now);
+  return "why" in built ? no(built.why) : { ok: true, target, resolution: built.resolution };
+}
+
+/** Fixed notes: what the record says the member did, never the member's or the model's words. */
+const fixedNotes = {
+  done: "member replied done to the reminder",
+  skipped: "member replied that this does not apply",
+  waived: "member replied that this is not needed",
+} as const;
+
+/**
+ * The one write a confident reading of a plain reply supports on one open target, or why not.
+ *
+ * Each arm pairs the model's reading with a deterministic check of the member's own text, and
+ * builds the resolution from the target alone. A mail written to steer the model fails the text
+ * check however the model reads it, and nothing it says can reach the record.
+ */
+function safeResolutionFor(
+  target: AdminBotReminderReplyTarget,
+  reading: AdminBotReminderReplyReading,
+  authored: string,
+  memberName: string,
+  now: Date,
+): { resolution: ReminderReplySafeResolution } | { why: string } {
+  const paperStage =
+    target.domain === "paperflow_stage" && target.paper_id && target.stage
+      ? { paper_id: target.paper_id, stage: target.stage }
+      : undefined;
+
+  // A verdict. The text alone must state the same one the model read.
+  if (reading.decision) {
+    if (!paperStage || !isPreDecisionStage(paperStage.stage)) {
+      return { why: "the reply reports a venue decision, but the reminder was not about one" };
+    }
+    if (plainDecisionReply(authored, memberName) !== reading.decision) {
+      return { why: "the reply is more than a plain accepted or rejected" };
+    }
+    return {
+      resolution: {
+        kind: "paper_venue_decision",
+        paper_id: paperStage.paper_id,
+        decision: reading.decision,
+        note: `member replied ${reading.decision === "accept" ? "accepted" : "rejected"} to the reminder`,
+      },
+    };
+  }
+
+  if (reading.intent === "done") {
+    if (reading.moved_elsewhere) {
+      return { why: "the reply says the paper moved elsewhere" };
+    }
+    if (!isPlainDoneReply(authored, memberName)) {
+      return { why: "the reply is more than a plain done" };
+    }
+    if (paperStage) {
+      return { resolution: safeAutoResolution(paperStage) };
+    }
+    if (target.domain === "rec_letter_reminder" && target.request_id && target.schools?.length) {
+      return {
+        resolution: {
+          kind: "rec_letter_submitted",
+          request_id: target.request_id,
+          schools: target.schools,
+        },
+      };
+    }
+    if (target.domain === "rec_letter_overdue" && target.request_id) {
+      return {
+        resolution: {
+          kind: "rec_letter_confirmed",
+          request_id: target.request_id,
+          member_id: target.member_id,
+        },
+      };
+    }
+    // A slot is settled by its artifact, a ledger row by whatever its sweep checks: a sentence is
+    // neither, so the person who can check it decides.
+    return { why: `"done" cannot settle ${target.label} without the thing itself` };
+  }
+
+  if (!isPlainShortReply(authored, memberName)) {
+    return { why: "the reply says more than a short plain note" };
+  }
+  // The words must not plainly say something else: "Done" read as "does not apply" is a model
+  // talked out of what the member wrote, and the member's words win by going to an admin.
+  if (isPlainDoneReply(authored, memberName) || plainDecisionReply(authored, memberName)) {
+    return { why: "the reply's own words say something other than the reading" };
+  }
+
+  if (reading.intent === "not_applicable") {
+    if (paperStage) {
+      return {
+        resolution: {
+          kind: "paperflow_skipped",
+          paper_id: paperStage.paper_id,
+          stage: paperStage.stage,
+          note: fixedNotes.skipped,
+          ...(reading.moved_elsewhere ? { later_stages: true } : {}),
+        },
+      };
+    }
+    if (target.domain === "paper_slot" && target.paper_id && target.slot) {
+      return {
+        resolution: {
+          kind: "paper_slot_waived",
+          paper_id: target.paper_id,
+          slot: target.slot,
+          note: fixedNotes.waived,
+        },
+      };
+    }
+    return { why: `"does not apply" cannot settle ${target.label} without an admin` };
+  }
+
+  // needs_time. Both letter mails are said once per deadline: no cadence for a snooze to pause.
+  if (target.domain === "rec_letter_reminder" || target.domain === "rec_letter_overdue") {
+    return { why: "a letter deadline is not snoozed" };
+  }
+  // Always the full cap, from the reply's own clock, never the member's date: the re-check at
+  // execute time rebuilds exactly this, and a reply cannot buy more than the cap anyway.
+  return {
+    resolution: {
+      kind: "reminder_snoozed",
+      domain: target.domain,
+      subject_id: target.subject_id,
+      member_id: target.member_id,
+      until: new Date(now.getTime() + reminderReplySnoozeDays * 24 * 60 * 60 * 1000).toISOString(),
+    },
+  };
 }
 
 function firstName(memberName: string): string {
@@ -676,16 +870,58 @@ export function reminderReplyReceiptSubject(reminderSubject: string): string {
 export function reminderReplyConfirmationBody(params: {
   memberName: string;
   label: string;
+  resolution?: ReminderReplySafeResolution;
 }): string {
   return [
     `Hi ${firstName(params.memberName)},`,
     "",
-    `Thanks, I've marked ${params.label} as done.`,
+    receiptLine(params.label, params.resolution),
     "",
     `If that's wrong, reply "undo" to this email and I'll put it back.`,
     "",
     "AdminBot",
   ].join("\n");
+}
+
+/** What the receipt says was done, per kind. Only the roster's name and the target's label vary. */
+export function receiptLine(label: string, resolution?: ReminderReplySafeResolution): string {
+  switch (resolution?.kind) {
+    case undefined:
+    case "paperflow_evidence":
+      return `Thanks, I've marked ${label} as done.`;
+    case "paper_venue_decision":
+      return `Thanks, I've recorded the paper as ${resolution.decision === "accept" ? "accepted" : "rejected"} (${label}).`;
+    case "paperflow_skipped":
+      return resolution.later_stages
+        ? `Thanks, I've marked ${label} and the stages after it as not applying.`
+        : `Thanks, I've marked ${label} as not applying.`;
+    case "paper_slot_waived":
+      return `Thanks, I've marked ${label} as not needed.`;
+    case "rec_letter_submitted":
+    case "rec_letter_confirmed":
+      return `Thanks, I've marked ${label} as submitted.`;
+    case "reminder_snoozed":
+      return `Thanks, I'll hold the reminder about ${label} until ${resolution.until.slice(0, 10)}.`;
+  }
+}
+
+/** The short verb for an apply's summary line, matching the receipt. */
+export function applySummaryVerb(resolution: ReminderReplySafeResolution): string {
+  switch (resolution.kind) {
+    case "paperflow_evidence":
+      return "Mark done";
+    case "paper_venue_decision":
+      return resolution.decision === "accept" ? "Record accepted" : "Record rejected";
+    case "paperflow_skipped":
+      return "Mark not applying";
+    case "paper_slot_waived":
+      return "Waive";
+    case "rec_letter_submitted":
+    case "rec_letter_confirmed":
+      return "Mark submitted";
+    case "reminder_snoozed":
+      return `Snooze until ${resolution.until.slice(0, 10)}`;
+  }
 }
 
 /** The line after an undo: it is back the way it was, and a person will pick it up. */
@@ -740,6 +976,14 @@ export type ReminderReplyUndoState =
     }
   | { kind: "rec_letter_confirmed"; request_id: string; member_id: string }
   | {
+      kind: "venue_decision";
+      paper_id: string;
+      decision: AdminBotReplyVenueDecision;
+      /** What the paper held before; the apply only ever writes onto an undecided paper. */
+      previous: "pending" | null;
+      message_id: string;
+    }
+  | {
       kind: "snooze";
       domain: AdminBotNudgeDomain;
       subject_id: string;
@@ -749,6 +993,8 @@ export type ReminderReplyUndoState =
 
 type UndoStore = Pick<
   AdminBotServiceStore,
+  | "getPaper"
+  | "savePaper"
   | "listPaperflowEvidence"
   | "deletePaperflowEvidence"
   | "listPaperSlots"
@@ -818,6 +1064,16 @@ export function snapshotForUndo(
         request_id: resolution.request_id,
         member_id: resolution.member_id,
       };
+    case "paper_venue_decision": {
+      const paper = store.getPaper(resolution.paper_id);
+      return {
+        kind: "venue_decision",
+        paper_id: resolution.paper_id,
+        decision: resolution.decision,
+        previous: paper?.venue_decision === "pending" ? "pending" : null,
+        message_id: messageId,
+      };
+    }
     case "reminder_snoozed":
       return {
         kind: "snooze",
@@ -910,6 +1166,29 @@ export function revertUndoState(
         ? { ok: true, status: 200, payload: { reverted: "letter request reopened" } }
         : failure(undone.status, undone.error.message);
     }
+    case "venue_decision": {
+      const paper = store.getPaper(state.paper_id);
+      if (!paper) {
+        return failure(404, "paper not found");
+      }
+      if (paper.venue_decision !== state.decision) {
+        return failure(409, "the decision was changed after the reply; leaving it as it is");
+      }
+      const restored = { ...paper, updated_at: new Date().toISOString() };
+      if (state.previous) {
+        restored.venue_decision = state.previous;
+      } else {
+        delete restored.venue_decision;
+      }
+      store.savePaper(restored);
+      const row = store
+        .listPaperflowEvidence(state.paper_id)
+        .find((entry) => entry.stage === "decision");
+      if (row && row.recorded_by === "reply" && row.message_id === state.message_id) {
+        store.deletePaperflowEvidence(state.paper_id, "decision");
+      }
+      return { ok: true, status: 200, payload: { reverted: "decision cleared" } };
+    }
     case "snooze": {
       const current = store
         .listNudgeLedger(state.domain)
@@ -943,7 +1222,14 @@ export function parseUndoState(raw: string | undefined): ReminderReplyUndoState 
     const value = JSON.parse(raw) as { kind?: unknown };
     return value &&
       typeof value === "object" &&
-      ["paperflow", "paper_slot", "rec_letter_schools", "rec_letter_confirmed", "snooze"].includes(
+      [
+        "paperflow",
+        "paper_slot",
+        "rec_letter_schools",
+        "rec_letter_confirmed",
+        "venue_decision",
+        "snooze",
+      ].includes(
         String(value.kind),
       )
       ? (value as ReminderReplyUndoState)
@@ -982,7 +1268,7 @@ export function parseApplyPayload(
   if (
     !row ||
     !resolution ||
-    resolution.kind !== "paperflow_evidence" ||
+    resolution.kind === "dismissed" ||
     !evidence ||
     !review ||
     typeof review.message_id !== "string" ||
@@ -1015,7 +1301,9 @@ export function expectedReceipt(
     to: apply.receipt_to,
     subject: reminderReplyReceiptSubject(apply.reminder_subject),
     body:
-      kind === "applied" ? reminderReplyConfirmationBody(params) : reminderReplyUndoBody(params),
+      kind === "applied"
+        ? reminderReplyConfirmationBody({ ...params, resolution: apply.resolution })
+        : reminderReplyUndoBody(params),
   };
 }
 
@@ -1088,8 +1376,11 @@ export function executeReminderReplyApply(
       message_id: payload.review.message_id,
       reminder_action_id: payload.reminder_action_id,
       resolution: payload.resolution.kind,
-      paper_id: payload.resolution.paper_id,
-      stage: payload.resolution.stage,
+      ...("paper_id" in payload.resolution ? { paper_id: payload.resolution.paper_id } : {}),
+      ...("stage" in payload.resolution ? { stage: payload.resolution.stage } : {}),
+      ...("request_id" in payload.resolution
+        ? { request_id: payload.resolution.request_id }
+        : {}),
       sender_auth: payload.sender_evidence.method ?? "none",
     },
   });
@@ -1231,7 +1522,7 @@ export async function autoApplyReminderReply(
       summary: params.summary,
       target: { service: "adminbot", channel: "adminbot", target: params.review.message_id },
       proposed_payload: payload,
-      rationale: `${params.match.member_name} replied "done" to "${params.match.reminder_subject}" on its own thread, from an authenticated roster address (${params.evidence.method}).`,
+      rationale: `${params.match.member_name} replied "${params.reading.decision ?? params.reading.intent}" to "${params.match.reminder_subject}" on its own thread, from an authenticated roster address (${params.evidence.method}).`,
       undo_plan: `The member replies "undo" to the receipt.`,
       idempotency_key: key,
     },
@@ -1267,7 +1558,7 @@ export async function autoApplyReminderReply(
     sourceActionId: applyId,
     kind: "applied",
     ...receipt,
-    summary: `Tell ${params.match.member_name} ${params.label} was marked done`,
+    summary: `Tell ${params.match.member_name} what their reply settled (${params.label})`,
     account: params.account,
     key: `reminder_reply.confirm:${params.review.message_id}`,
   });

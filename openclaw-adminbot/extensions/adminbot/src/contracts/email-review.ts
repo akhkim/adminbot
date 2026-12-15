@@ -49,7 +49,22 @@ export type AdminBotEmailReviewResolution =
       member_id: string;
       until: string;
     }
+  /**
+   * The venue's verdict, in the author's own words ("It is rejected."). Sets the paper's
+   * `venue_decision`, which is what closes reviews, rebuttal and decision and, on an accept, opens
+   * camera-ready. Recorded as decision-stage evidence too, so the chase stops in the same write.
+   */
+  | {
+      kind: "paper_venue_decision";
+      paper_id: string;
+      decision: AdminBotReplyVenueDecision;
+      note: string;
+    }
   | { kind: "dismissed" };
+
+/** The two verdicts an author can report back; "pending" is never something a reply says. */
+export const adminBotReplyVenueDecisions = ["accept", "reject"] as const;
+export type AdminBotReplyVenueDecision = (typeof adminBotReplyVenueDecisions)[number];
 
 export const adminBotEmailReviewResolutionKinds = [
   "paperflow_evidence",
@@ -58,6 +73,7 @@ export const adminBotEmailReviewResolutionKinds = [
   "rec_letter_submitted",
   "rec_letter_confirmed",
   "reminder_snoozed",
+  "paper_venue_decision",
   "dismissed",
 ] as const satisfies ReadonlyArray<AdminBotEmailReviewResolution["kind"]>;
 
@@ -131,6 +147,12 @@ export type AdminBotReminderReplyReading = {
    * later stage of this cycle will happen either.
    */
   moved_elsewhere: boolean;
+  /**
+   * The venue's verdict, when the reply reports one ("rejected", "we got in"). Separate from the
+   * intent because a decision is neither "done" nor "not applicable": it is the outcome the decision
+   * stage waits for, and only it can open camera-ready.
+   */
+  decision?: AdminBotReplyVenueDecision;
   confidence: number;
 };
 

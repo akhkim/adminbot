@@ -2099,6 +2099,7 @@ export async function fileReminderReply(
           ...(read.evidenceUrl ? { evidence_url: read.evidenceUrl } : {}),
           ...(read.until ? { until: read.until } : {}),
           moved_elsewhere: read.movedElsewhere,
+          ...(read.decision ? { decision: read.decision } : {}),
           confidence: read.confidence,
         },
         senderEvidence,
