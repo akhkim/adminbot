@@ -1,3 +1,4 @@
+import { normalizePhoneNumber } from "./phone-number.js";
 // Exact aliases only: never guess an unfamiliar person's city or institution.
 export const MEMBER_CITY_OPTIONS = ["Zurich", "Tübingen", "Toronto"] as const;
 export const MEMBER_AFFILIATION_OPTIONS = [
@@ -110,6 +111,11 @@ export function normalizeMemberProfileValues<T extends object>(input: T): T {
       const key = value.trim().toLowerCase();
       fields[field] = Object.hasOwn(aliases[field]!, key) ? aliases[field]![key] : value;
     }
+  }
+  // Cleaned on every write path (profile, admin edit, import) so a doubled country code or a
+  // pasted quote never reaches the roster or the PeopleList export again.
+  if (typeof fields.whatsapp === "string") {
+    fields.whatsapp = normalizePhoneNumber(fields.whatsapp);
   }
   return normalized;
 }

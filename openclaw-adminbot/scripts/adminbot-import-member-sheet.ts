@@ -11,10 +11,20 @@
 // no roster member is reported and skipped rather than creating anyone: admission goes through
 // registration approval, and inventing members from a spreadsheet would route around it.
 //
-// Never overwrites. A field the roster already holds is left alone and reported as a conflict when
-// the sheet disagrees, so an import can only ever fill blanks. Re-running is therefore safe.
+// Never overwrites, with one exception: a WhatsApp number the roster holds in a broken shape (a
+// placeholder, a spreadsheet-evaluated "-7687", a doubled country code, a stray quote) is replaced
+// by the sheet's number when that one is clean -- see whatsappRepair. Any other field the roster
+// already holds is left alone and reported as a conflict when the sheet disagrees, so re-running is
+// safe.
+//
+// The lab's historical WhatsApp list (the "MemberWhatsApp" tab: Name, Twitter, Gmail for calendar,
+// WhatsApp) has the same column names, so a CSV export of that tab runs through here unchanged.
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  normalizePhoneNumber,
+  phoneNumberProblem,
+} from "../extensions/adminbot/src/contracts/phone-number.js";
 
 type Row = Record<string, string>;
 
@@ -83,6 +93,12 @@ export function normalizeSheetValue(field: string, raw: string): string | undefi
       // non-ASCII letters are ordinary in real ids ("~Tung-Yu_Wu1", "~Emilia_Wiśnios1").
       return /^~\p{L}[\p{L}\p{N}_.-]*[0-9]$/u.test(id) ? id : undefined;
     }
+    case "whatsapp": {
+      // A cell the sheet itself evaluated ("+1-914-…" typed into a USER_ENTERED cell becomes a
+      // negative sum) or a placeholder is not a number anyone can message; drop it, never send it.
+      const phone = normalizePhoneNumber(value);
+      return phone && phoneNumberProblem(phone) !== "too_short" ? phone : undefined;
+    }
     case "personal_website":
     case "lesswrong_url":
     case "avatar_url":
@@ -90,6 +106,26 @@ export function normalizeSheetValue(field: string, raw: string): string | undefi
     default:
       return value;
   }
+}
+
+/**
+ * The sheet's number to write over the roster's, or undefined to leave the roster alone.
+ *
+ * Only a roster value that is broken -- one cleaning would change, or one that still cannot be
+ * dialled after cleaning -- is replaced, and only by a sheet number that is itself complete. A
+ * member who has since typed a new, well-formed number keeps it even when the old list disagrees.
+ */
+export function whatsappRepair(rosterValue: string, sheetRaw: string): string | undefined {
+  const current = rosterValue.trim();
+  const candidate = normalizeSheetValue("whatsapp", sheetRaw);
+  if (!candidate || phoneNumberProblem(candidate) !== undefined) {
+    return undefined;
+  }
+  const broken =
+    !current ||
+    normalizePhoneNumber(current) !== current ||
+    phoneNumberProblem(current) !== undefined;
+  return broken && candidate !== current ? candidate : undefined;
 }
 
 /** A bare handle becomes a profile URL; a full URL is kept only if it already validates. */
@@ -220,6 +256,7 @@ async function run(params: {
   const unmatched: string[] = [];
   const dropped: string[] = [];
   const conflicts: string[] = [];
+  const repairs: string[] = [];
   const plans: Array<{ id: string; name: string; patch: Record<string, unknown> }> = [];
 
   for (const row of params.rows) {
@@ -240,6 +277,14 @@ async function run(params: {
       const alreadySet = Array.isArray(existing)
         ? existing.some(Boolean)
         : String(existing ?? "").trim() !== "";
+      if (alreadySet && field === "whatsapp") {
+        const repaired = whatsappRepair(String(existing), raw);
+        if (repaired) {
+          patch[field] = repaired;
+          repairs.push(`${name}: "${String(existing)}" -> "${repaired}"`);
+          continue;
+        }
+      }
       if (alreadySet) {
         const current = Array.isArray(existing) ? existing.join(", ") : String(existing);
         // Compare the *normalized* sheet value, not the raw cell. The roster holds what a previous
@@ -276,7 +321,8 @@ async function run(params: {
   const fields = plans.reduce((sum, plan) => sum + Object.keys(plan.patch).length, 0);
   console.log(`sheet rows      : ${params.rows.length}`);
   console.log(`matched by name : ${matched}`);
-  console.log(`would fill      : ${fields} blank fields across ${plans.length} members`);
+  console.log(`would write     : ${fields} fields across ${plans.length} members`);
+  console.log(`whatsapp fixes  : ${repairs.length} (broken roster number replaced by the sheet's)`);
   console.log(`conflicts       : ${conflicts.length} (roster kept, sheet ignored)`);
   console.log(`unusable cells  : ${dropped.length} (dropped, rest of the row still imported)`);
   if (unmatched.length) {
@@ -292,6 +338,12 @@ async function run(params: {
     }
     if (dropped.length > 40) {
       console.log(`  … and ${dropped.length - 40} more`);
+    }
+  }
+  if (repairs.length) {
+    console.log(`\nWhatsApp numbers to repair:`);
+    for (const line of repairs) {
+      console.log(`  ${line}`);
     }
   }
   if (conflicts.length) {

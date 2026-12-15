@@ -11,7 +11,11 @@ import {
   type AdminBotMemberLocationEntry,
   redactConfidentialMemberFields,
 } from "../../contracts/actions.js";
-import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
+import {
+  adminBotIsAdminOrAbove,
+  adminBotIsMaintainer,
+  isAdminBotFullMember,
+} from "../../contracts/actions.js";
 import { ADMIN_LIST_PAGE_SIZE, pageOf, readAdminListPage } from "../../contracts/list-page.js";
 import { SELF_MAINTAINER_REMOVAL_REFUSAL } from "../../contracts/maintainers.js";
 import {
@@ -119,6 +123,7 @@ export const membersRoutes: readonly Route[] = [
       isAdmin:
         principal.kind === "member" && adminBotIsAdminOrAbove(principal.member.privilege_level),
       isMemberSession: principal.kind === "member",
+      isFullMember: principal.kind === "member" && isAdminBotFullMember(principal.member),
     };
     const view = url.searchParams.get("view");
     if (view !== null && view !== "summary") {
@@ -231,6 +236,7 @@ export const membersRoutes: readonly Route[] = [
                   principal.kind === "member" &&
                   adminBotIsAdminOrAbove(principal.member.privilege_level),
                 isMemberSession: principal.kind === "member",
+                isFullMember: principal.kind === "member" && isAdminBotFullMember(principal.member),
               }),
             },
           }

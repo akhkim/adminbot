@@ -29,8 +29,8 @@ describe("member field visibility", () => {
     }
   });
 
-  it("keeps a phone number and an application off the roster", () => {
-    for (const key of ["whatsapp", "intake_form_url", "personal_circumstances"]) {
+  it("keeps an application and personal circumstances off the roster", () => {
+    for (const key of ["intake_form_url", "personal_circumstances"]) {
       expect(adminBotMemberFieldVisibility(key), key).toBe("self");
     }
   });
@@ -55,6 +55,7 @@ describe("member field visibility", () => {
       isAdmin: false,
       isMemberSession: true,
     });
+    // No isFullMember: an external collaborator or trial member does not get the phone number.
     expect(seen.whatsapp).toBeUndefined();
     expect(seen.intake_form_url).toBeUndefined();
     expect(seen.personal_circumstances).toBeUndefined();
@@ -80,6 +81,48 @@ describe("member field visibility", () => {
       isMemberSession: true,
     });
     expect(admin.intake_form_url).toBe("https://forms.google.com/response");
+  });
+});
+
+describe("WhatsApp is visible to full lab members only", () => {
+  it("labels it as a members field, not a self or lab field", () => {
+    expect(adminBotMemberFieldVisibility("whatsapp")).toBe("members");
+  });
+
+  it("serves it to another full member", () => {
+    const seen = redactConfidentialMemberFields(member, {
+      memberId: "ada",
+      isAdmin: false,
+      isMemberSession: true,
+      isFullMember: true,
+    });
+    expect(seen.whatsapp).toBe("+1 555 0100");
+    // The rest of the confidential set stays stripped.
+    expect("intake_form_url" in seen).toBe(false);
+    expect("personal_circumstances" in seen).toBe(false);
+  });
+
+  it("strips it for external collaborators, trials and the service principal", () => {
+    for (const viewer of [
+      { memberId: "ext", isAdmin: false, isMemberSession: true, isFullMember: false },
+      { memberId: "ext", isAdmin: false, isMemberSession: true },
+      { isAdmin: false },
+      // A non-session caller cannot claim full membership.
+      { isAdmin: false, isFullMember: true },
+    ]) {
+      const seen = redactConfidentialMemberFields(member, viewer);
+      expect("whatsapp" in seen).toBe(false);
+    }
+  });
+
+  it("still shows a member their own number", () => {
+    const own = redactConfidentialMemberFields(member, {
+      memberId: "mei",
+      isAdmin: false,
+      isMemberSession: true,
+      isFullMember: false,
+    });
+    expect(own.whatsapp).toBe("+1 555 0100");
   });
 });
 

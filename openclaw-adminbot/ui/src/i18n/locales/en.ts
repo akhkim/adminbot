@@ -2967,6 +2967,7 @@ export const en: TranslationMap = {
     onboardingChecklistDone: "Your setup checklist",
     visibility: {
       self: "Only you and the admins",
+      members: "Lab members only",
     },
     mapVisibility: {
       label: "Show me on the lab map as",

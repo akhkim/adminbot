@@ -1013,9 +1013,6 @@ export const adminBotConfidentialMemberFields = [
   // for a roster their current collaborators read: "applying for PhDs in December" is a fact about
   // a job search, and a member should not have to weigh who else sees it before answering.
   "next_position",
-  // A personal phone number. It is on the record because the admins need to reach somebody on a
-  // conference day, not so that the roster publishes it to everyone who opens devtools.
-  "whatsapp",
   // Their application. It is the most one-reader document on the record -- written for the people
   // deciding, and nobody else's to reread afterwards.
   "intake_form_url",
@@ -1030,6 +1027,17 @@ export const adminBotConfidentialMemberFields = [
 ] as const;
 
 /**
+ * Record fields readable by full lab members (member, admin, maintainer) and nobody else.
+ *
+ * A personal phone number. Most of the lab already shares one big WhatsApp group, so the number is
+ * not a secret between full members, and near a deadline -- or when somebody rarely opens Slack --
+ * it is how one member reaches another (Zhijing, 2026-12-15). It is still stripped for external
+ * collaborators, trial members and the service principal: they are not in that group, and a CLI
+ * token or devtools would otherwise publish every member's number to them.
+ */
+export const adminBotFullMemberOnlyFields = ["whatsapp"] as const;
+
+/**
  * Whether an answer is written for the lab or for the member and the admins.
  *
  * Public-to-lab is the default and the reason the roster is useful: names, topics, GitHub,
@@ -1041,7 +1049,10 @@ export const adminBotConfidentialMemberFields = [
  * member composing a coauthor email from their own paper reads it off the roster; making it
  * self-only would silently downgrade those to the directory address instead.
  */
-export function adminBotMemberFieldVisibility(key: string): "lab" | "self" {
+export function adminBotMemberFieldVisibility(key: string): "lab" | "members" | "self" {
+  if ((adminBotFullMemberOnlyFields as readonly string[]).includes(key)) {
+    return "members";
+  }
   return (adminBotConfidentialMemberFields as readonly string[]).includes(key) ||
     (adminBotScheduleMemberFields as readonly string[]).includes(key) ||
     (adminBotStaffOnlyMemberFields as readonly string[]).includes(key)
@@ -1152,7 +1163,13 @@ export const adminBotNeverServedMemberFields: ReadonlySet<string> = new Set([
  */
 export function redactConfidentialMemberFields<T extends { id?: string }>(
   member: T,
-  viewer: { memberId?: string; isAdmin: boolean; isMemberSession?: boolean },
+  viewer: {
+    memberId?: string;
+    isAdmin: boolean;
+    isMemberSession?: boolean;
+    /** Viewer is a member session at member/admin/maintainer level. Absent means no. */
+    isFullMember?: boolean;
+  },
 ): T {
   const entitled = viewer.isAdmin || Boolean(viewer.memberId && viewer.memberId === member.id);
   // A non-member principal (the service token) is entitled to the schedule but not to the
@@ -1163,6 +1180,11 @@ export function redactConfidentialMemberFields<T extends { id?: string }>(
   const copy = { ...member } as Record<string, unknown>;
   for (const field of [...adminBotConfidentialMemberFields, ...adminBotOwnerOnlyMemberFields]) {
     delete copy[field];
+  }
+  if (!(viewer.isMemberSession && viewer.isFullMember)) {
+    for (const field of adminBotFullMemberOnlyFields) {
+      delete copy[field];
+    }
   }
   if (viewer.isMemberSession) {
     for (const field of adminBotScheduleMemberFields) {

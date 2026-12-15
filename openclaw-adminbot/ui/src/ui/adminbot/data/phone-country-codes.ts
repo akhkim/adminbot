@@ -1,3 +1,4 @@
+import { normalizePhoneNumber } from "../../../../../extensions/adminbot/src/contracts/phone-number.js";
 // Country calling codes for the phone controls on the profile page.
 //
 // A member types the local part of their number and picks the country, rather than typing a "+"
@@ -136,7 +137,10 @@ export const PHONE_COUNTRIES: readonly PhoneCountry[] = [
  * what preserves the free-text values already on the roster.
  */
 export function splitPhoneNumber(value: string): { dial: string; local: string } {
-  const trimmed = value.trim();
+  // Cleaned first, so a stored "+33 00-33-6…" or a quoted paste opens with its code in the
+  // country box instead of being left whole in the number box -- which is how the code got
+  // entered twice in the first place.
+  const trimmed = normalizePhoneNumber(value);
   if (!trimmed.startsWith("+") && !trimmed.startsWith("(+")) {
     return { dial: "", local: trimmed };
   }
@@ -155,11 +159,16 @@ export function splitPhoneNumber(value: string): { dial: string; local: string }
 
 /** Joins a picked country code and a typed local number back into the stored single string. */
 export function joinPhoneNumber(dial: string, local: string): string {
-  const number = local.trim();
+  const number = normalizePhoneNumber(local);
   if (!number) {
     return "";
   }
-  return dial ? `${dial} ${number}` : number;
+  // A number typed with its own code ("+91 9…" or "0091 9…") already says which country it is;
+  // prefixing the picked code as well is what stored "+91 +91 9…". The typed code wins.
+  if (number.startsWith("+")) {
+    return number;
+  }
+  return dial ? normalizePhoneNumber(`${dial} ${number}`) : number;
 }
 
 /** What the country picker displays for a country: the code first, then the name to search by. */
