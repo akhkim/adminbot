@@ -5,7 +5,9 @@
 
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { isApiTokenShaped, isPowerUserToken } from "../../workflows/identity/api-token-format.js";
+import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
+import { adminBotIsRestrictedToken } from "../../workflows/identity/api-tokens.js";
+import { isApiTokenShaped } from "../../workflows/identity/api-token-format.js";
 import type {
   AdminBotAuthResponse,
   AdminBotMemberPrincipal,
@@ -13,7 +15,7 @@ import type {
 import { sendJson } from "../server.http.js";
 import type { AdminBotRouteContext, AdminBotPrincipal } from "./context.js";
 import { deviceClock, remoteIp } from "./origin.js";
-import { pilotOperation } from "./pilot-access.js";
+import { contractOperation, pilotOperation } from "./pilot-access.js";
 import { noteUsagePrincipal } from "./usage.js";
 
 export const SESSION_COOKIE = "adminbot_session";
@@ -91,7 +93,7 @@ export function sendAuthResult<T>(
 // Resolve a bearer once, including when an /auth handler asks for it again.
 const tokenPrincipals = new WeakMap<IncomingMessage, AdminBotMemberPrincipal>();
 
-/** Apply the pilot boundary before public, auth, and normal dispatch, including future routes. */
+/** Apply the CLI token boundary (scoped by the owner's web role) before public, auth, and normal dispatch, including future routes. */
 export async function authorizePersonalTokenRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -99,15 +101,40 @@ export async function authorizePersonalTokenRequest(
   url: URL,
 ): Promise<boolean> {
   const bearer = bearerToken(req);
-  if (!bearer || !isPowerUserToken(bearer)) return true;
+  if (!bearer || !isApiTokenShaped(bearer)) return true;
   const principal = await resolvePrincipal(req, ctx);
-  if (principal?.kind !== "member" || principal.apiToken?.role !== "power_user") {
+  if (principal?.kind !== "member" || !principal.apiToken) {
     sendJson(res, 401, { error: { message: "API token expired, revoked or ineligible" } });
     return false;
   }
-  const admin = principal.member.privilege_level === "admin";
+  // An unscoped token goes to the route like its owner's browser session, and the route's own
+  // checks for their level decide. Only someone else's sign-in email stays on the website, except
+  // for a maintainer; the /auth/ credential routes ask adminBotIsRestrictedToken themselves.
+  if (!principal.apiToken.role) {
+    if (
+      adminBotIsRestrictedToken(principal) &&
+      contractOperation(url.pathname, req.method)?.path === "/lab/members/{members_id}/email"
+    ) {
+      sendJson(res, 403, {
+        error: { message: "Change sign-in emails on the website: a token cannot." },
+      });
+      return false;
+    }
+    return true;
+  }
+  const admin = adminBotIsAdminOrAbove(principal.member.privilege_level);
   const op = pilotOperation(url.pathname, req.method, admin);
   if (op) {
+    if (
+      !admin &&
+      op.id === "post-reference-check-pdf" &&
+      url.searchParams.get("checker") === "gptzero"
+    ) {
+      sendJson(res, 403, {
+        error: { message: "The GPTZero check is a paid service: use the website." },
+      });
+      return false;
+    }
     if (!admin && op.path.startsWith("/papers/{papers_id}")) {
       // PUT creates a new project or rechecks authorship against the stored row
       // inside upsertOwnPaper. Every other operation requires an existing paper.
@@ -122,7 +149,9 @@ export async function authorizePersonalTokenRequest(
     return true;
   }
   sendJson(res, 403, {
-    error: { message: "Outside power_user access. Run adminbot whoami for allowed operations." },
+    error: {
+      message: "Outside CLI token access. Run adminbot permissions for allowed operations.",
+    },
   });
   return false;
 }
@@ -157,8 +186,7 @@ async function findPrincipal(
       if (cached) return cached;
       const resolved = await ctx.apiTokens.resolve(bearer, remoteIp(req, ctx.trustProxyHeaders));
       if (resolved.ok) {
-        if (resolved.principal.apiToken?.role === "power_user")
-          tokenPrincipals.set(req, resolved.principal);
+        tokenPrincipals.set(req, resolved.principal);
         return resolved.principal;
       }
       if (resolved.status === 429) {
@@ -207,7 +235,10 @@ export function bearerToken(req: IncomingMessage): string | undefined {
   return match?.[1]?.trim() || undefined;
 }
 
-export function cookieToken(req: IncomingMessage): string | undefined {
+export function cookieToken(
+  req: IncomingMessage,
+  name: string = SESSION_COOKIE,
+): string | undefined {
   const header = req.headers.cookie;
   if (typeof header !== "string") {
     return undefined;
@@ -217,7 +248,7 @@ export function cookieToken(req: IncomingMessage): string | undefined {
     if (index === -1) {
       continue;
     }
-    if (pair.slice(0, index).trim() === SESSION_COOKIE) {
+    if (pair.slice(0, index).trim() === name) {
       return pair.slice(index + 1).trim() || undefined;
     }
   }

@@ -1042,7 +1042,8 @@
 .my-work__done-summary,
 .recent-edits__summary,
 .adminbot-time-availability__deadline-add-summary,
-.projects-nav__toggle {
+.projects-nav__toggle,
+.contacts-export__advanced-summary {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -1053,14 +1054,16 @@
 .my-work__done-summary::-webkit-details-marker,
 .recent-edits__summary::-webkit-details-marker,
 .adminbot-time-availability__deadline-add-summary::-webkit-details-marker,
-.projects-nav__toggle::-webkit-details-marker {
+.projects-nav__toggle::-webkit-details-marker,
+.contacts-export__advanced-summary::-webkit-details-marker {
   display: none;
 }
 
 .my-work__done-summary::after,
 .recent-edits__summary::after,
 .adminbot-time-availability__deadline-add-summary::after,
-.projects-nav__toggle::after {
+.projects-nav__toggle::after,
+.contacts-export__advanced-summary::after {
   content: "";
   flex: none;
   width: 5px;
@@ -1074,7 +1077,8 @@
 details[open] > .my-work__done-summary::after,
 details[open] > .recent-edits__summary::after,
 details[open] > .adminbot-time-availability__deadline-add-summary::after,
-details[open] > .projects-nav__toggle::after {
+details[open] > .projects-nav__toggle::after,
+details[open] > .contacts-export__advanced-summary::after {
   transform: rotate(225deg);
 }
 
@@ -1120,6 +1124,12 @@ details[open] > .projects-nav__toggle::after {
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  max-width: 100%;
+}
+
+/* A select is as wide as its longest option; a long paper title must not widen the form. */
+.adminbot-form__field select {
+  max-width: 100%;
 }
 
 .adminbot-form__field--wide {
@@ -2930,8 +2940,9 @@ details[open] > .projects-nav__toggle::after {
 
 .adminbot-member-sheet__papers {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
+  max-width: 220px;
   margin: 4px 0;
 }
 
@@ -2940,19 +2951,21 @@ details[open] > .projects-nav__toggle::after {
   background: transparent;
 }
 
-/* Two lines, not one, and never wider than the column. The tag is inline-flex, where
-   text-overflow does nothing, so the old one-line cut showed no ellipsis and clipped the pill's own
-   edge -- and papers in a series share a long prefix, so every tag read the same. */
+/* One line beside its "+N more", never wider than the column. A block, not the tag's inline-flex
+   (where text-overflow does nothing), so the cut ends in an ellipsis; the full title is in the
+   tooltip and the roster search. Two wrapped lines plus a line for "+N more" made rows five tall. */
 .adminbot-tag--paper {
-  display: -webkit-box;
-  max-width: min(220px, 100%);
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-md);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adminbot-member-sheet__papers .adminbot-tag--more {
+  flex: none;
 }
 
 .adminbot-paper-gantt__missing {
@@ -4933,6 +4946,31 @@ details[open] > .projects-nav__toggle::after {
   box-sizing: border-box;
 }
 
+/* A long run opens clamped to about ten lines, fading out; the toggle under it (a <details>, so
+   no state to keep) lifts the clamp. */
+.cron-run-entry:has(> .cron-run-entry__expand:not([open])) > .cron-run-entry__body.is-long {
+  max-height: 15em;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.cron-run-entry__expand > summary {
+  cursor: pointer;
+  padding: 0 12px 8px;
+  color: var(--accent, currentColor);
+  font-size: 0.9em;
+  list-style: none;
+}
+
+.cron-run-entry__expand > summary::-webkit-details-marker {
+  display: none;
+}
+
+.cron-run-entry__expand[open] .cron-run-entry__expand-more,
+.cron-run-entry__expand:not([open]) .cron-run-entry__expand-less {
+  display: none;
+}
+
 @media (max-width: 1100px) {
   .cron-job.list-item {
     display: flex;
@@ -5561,6 +5599,13 @@ details[open] > .projects-nav__toggle::after {
   display: grid;
   gap: 4px;
   min-width: 0;
+}
+
+/* A row's lines can carry one unbroken token (a 64-character device id): let it wrap anywhere, or
+   the grid sizes the row to that word and it runs past a phone's edge. */
+.list-main > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .list-title {
@@ -12471,4 +12516,44 @@ select.input:focus {
 
 .ab-filters__chip {
   cursor: pointer;
+}
+
+/* Collaborate's five views reuse the page tab bar; the count says what is waiting behind one. */
+/* Every view stays in sight: on a phone the tabs wrap onto a second line instead of
+   hiding off the edge, where a first-time member would never find them. */
+.page-views {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  row-gap: var(--space-1);
+}
+
+.page-views a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--control-ui-text-md, 1rem);
+  min-height: 44px;
+}
+
+.page-views__count {
+  min-width: 1.5em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 600;
+  text-align: center;
+}
+
+.lab-sharing__empty-view {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-6);
+}
+
+.lab-sharing-ask__more > summary {
+  margin-block: var(--space-2);
 }

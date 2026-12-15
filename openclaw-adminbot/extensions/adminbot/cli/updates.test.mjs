@@ -3,7 +3,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkForCliUpdate, cliUpdateNotice, markCliUpdateNotified } from "./updates.mjs";
+import {
+  checkForCliUpdate,
+  cliInstallKind,
+  cliUpdateNotice,
+  markCliUpdateNotified,
+} from "./updates.mjs";
 
 const release = (version, tag = `adminbot-cli-v${version}`) => ({
   tag_name: tag,
@@ -16,7 +21,7 @@ const release = (version, tag = `adminbot-cli-v${version}`) => ({
   ],
 });
 
-await test("update check picks the newest CLI asset and limits notices to weekly", async (t) => {
+await test("update check picks the newest CLI asset and repeats the notice daily", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "adminbot-update-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const stateFile = join(dir, "update-check.json");
@@ -40,11 +45,11 @@ await test("update check picks the newest CLI asset and limits notices to weekly
   const cached = await checkForCliUpdate({ ...options, now: 1_800_000_000_001 });
   assert.equal(calls, 1);
   assert.equal(cached.notify, false);
-  const week = await checkForCliUpdate({
+  const nextDay = await checkForCliUpdate({
     ...options,
-    now: 1_800_000_000_000 + 7 * 24 * 60 * 60 * 1000,
+    now: 1_800_000_000_000 + 24 * 60 * 60 * 1000,
   });
-  assert.equal(week.notify, true);
+  assert.equal(nextDay.notify, true);
   assert.equal(calls, 2);
   const updated = await checkForCliUpdate({
     ...options,
@@ -79,4 +84,12 @@ await test("release failures and invalid asset URLs never block commands or show
   });
   assert.equal(offline.unavailable, true);
   assert.equal(offline.notify, false);
+});
+
+await test("installs under node_modules are release packages; anything else is a source checkout", async () => {
+  assert.equal(await cliInstallKind(import.meta.url), "source");
+  assert.equal(
+    await cliInstallKind("file:///nonexistent/lib/node_modules/@adminbot/cli/updates.mjs"),
+    "package",
+  );
 });

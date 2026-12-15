@@ -281,11 +281,16 @@ export async function deleteLabMemberAsAdmin(
   baseUrl: string,
   options: { force?: boolean } = {},
 ): Promise<
-  AuthResult<{ deleted_id: string; deleted_name: string; removed: Record<string, number> }>
+  | AuthResult<DeletedLabMember>
+  // The service's own 409 sentence (head professor, last maintainer, or a sign-in credential), so
+  // the page can say which one and offer the deliberate force delete only for the credential.
+  | { ok: false; kind: "refused"; message: string; needsForce: boolean }
 > {
+  // `force` rides in the query as well as the body: a DELETE body is dropped by some proxies.
+  const query = options.force === true ? "?force=true" : "";
   const result = await authedJson(
     baseUrl,
-    `/lab/members/${encodeURIComponent(memberId)}`,
+    `/lab/members/${encodeURIComponent(memberId)}${query}`,
     "DELETE",
     sessionToken,
     { force: options.force === true },
@@ -297,17 +302,27 @@ export async function deleteLabMemberAsAdmin(
     if (result.response.status === 403) {
       return { ok: false, kind: "forbidden" };
     }
+    const message = (result.body as { error?: { message?: unknown } } | null)?.error?.message;
+    if (result.response.status === 409 && typeof message === "string" && message.trim()) {
+      return {
+        ok: false,
+        kind: "refused",
+        message: message.trim(),
+        needsForce: /sign-in credential/iu.test(message),
+      };
+    }
     return { ok: false, ...mapErrorResponse(result.response, result.body, { weakOn400: false }) };
   }
-  return {
-    ok: true,
-    value: result.body as {
-      deleted_id: string;
-      deleted_name: string;
-      removed: Record<string, number>;
-    },
-  };
+  return { ok: true, value: result.body as DeletedLabMember };
 }
+
+/** What the delete route answers: the record removed, and whether its roster-sheet row went too. */
+export type DeletedLabMember = {
+  deleted_id: string;
+  deleted_name: string;
+  removed: Record<string, number>;
+  sheet?: { status: "done" | "skipped" | "failed"; reason?: string; sheet_rows?: number[] };
+};
 
 export async function fetchMembersWithoutEmail(
   sessionToken: string,
@@ -561,6 +576,22 @@ export type MemberProfileOverviewRow = {
    * present-but-empty row means.
    */
   activity?: MemberActivityCounts;
+  /** Last authenticated CLI/API-token request. */
+  last_cli_at?: string;
+  /**
+   * The service's one "is this person around" answer over every channel, the CLI and Slack
+   * included -- the same derivation the dormant reminder sweep reads. Optional for the same
+   * rolling-deploy reason as `activity`.
+   */
+  engagement?: MemberEngagement;
+};
+
+export type MemberEngagementChannel = "web_login" | "web_seen" | "cli" | "self_edit" | "slack";
+
+export type MemberEngagement = {
+  last_active_at?: string;
+  last_channel?: MemberEngagementChannel;
+  channels: Partial<Record<MemberEngagementChannel, string>>;
 };
 
 export type MemberActivityCounts = {

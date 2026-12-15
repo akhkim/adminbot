@@ -97,5 +97,28 @@ describe("disengagement cron", () => {
       "disengagement sweep: 1 onboarding reminder(s), 0 escalation(s), 1 dormant-account reminder(s), 1 skipped",
     );
     expect(stdout).toContain("skipped m-cy: member has no slack_user_id");
+    // An older service, or the policy switched on: no preview, so no preview line.
+    expect(stdout).not.toContain("preview only");
+  });
+
+  it("lists the engagement policy's preview as not sent", () => {
+    const body = JSON.stringify({
+      reminded: [],
+      escalated: [],
+      dormant: [],
+      skipped: [],
+      enforced: false,
+      preview: {
+        would_remind: [{ member_id: "m-di", audience: "coauthor-minor", channel: "email" }],
+        would_escalate: [{ member_id: "m-ed", audience: "full" }],
+      },
+    });
+    const { status, stdout } = run(0, `${body}\n200`);
+    expect(status).toBe(0);
+    expect(stdout).toContain(
+      "engagement policy (preview only, nothing sent): 1 would be reminded, 1 would be escalated",
+    );
+    expect(stdout).toContain("would remind m-di (coauthor-minor, email)");
+    expect(stdout).toContain("would escalate m-ed (full)");
   });
 });

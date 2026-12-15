@@ -96,7 +96,9 @@ export type AppViewState = {
   memberPasswordConfirm: string;
   loginMode: import("./adminbot/auth/flow.ts").LoginMode;
   passwordResetToken: string;
+  checkinReturn?: import("./adminbot/auth/checkin-return.ts").CheckinReturn | null;
   cliLoginOpen: boolean;
+  cliDevicePage: boolean;
   passwordResetSent: boolean;
   passwordResetDone: boolean;
   loginShowMemberPassword: boolean;
@@ -228,6 +230,7 @@ export type AppViewState = {
   // self-edit row and sort it first. Null in break-glass gateway-token-only
   // access, where no row is "mine".
   memberId: string | null;
+  memberDisplayName: string | null;
   // Signed-in member's onboarding checklist (null until loaded/if unavailable), and whether they
   // have explicitly acknowledged the dashboard's standing warning card for it in this browser.
   adminBotOnboarding: import("./adminbot/auth/session.ts").MemberOnboarding | null;
@@ -540,6 +543,8 @@ export type AppViewState = {
   adminBotMeetingNudgeBusy?: boolean;
   adminBotMeetingNudgeError?: string | null;
   adminBotMeetingRosters?: MeetingRosters;
+  adminBotMeetingCheckins?: import("./adminbot/api/meetings.ts").MeetingCheckinEntries;
+  adminBotMeetingCheckinBoard?: import("./adminbot/api/meetings.ts").MeetingCheckinBoard;
   adminBotMemberDetails?: import("./adminbot/controllers/member-detail.ts").AdminBotMemberDetails;
   adminBotDuplicatePairs?: import("./adminbot/controllers/member-detail.ts").AdminBotDuplicatePairs;
   // What the lab has told this member. Undefined is "not read yet"; [] is a real "nothing".
@@ -1041,6 +1046,7 @@ export type AppViewState = {
     refreshSessionsAfterChat: Map<string, import("./ui-types.js").ChatSessionRefreshTarget>;
     connect: () => void;
     setTab: (tab: Tab) => void;
+    openCliDevicePage: () => void;
     setChatMobileControlsOpen: (
       open: boolean,
       options?: { trigger?: HTMLElement | null; restoreFocus?: boolean },

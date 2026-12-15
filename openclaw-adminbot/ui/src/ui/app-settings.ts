@@ -1,7 +1,13 @@
-import { ADMINBOT_PASSWORD_RESET_PATH } from "../../../extensions/adminbot/src/contracts/control-ui.js";
+import {
+  ADMINBOT_CHECKIN_MEETING_PARAM,
+  ADMINBOT_CHECKIN_STATE_PARAM,
+  ADMINBOT_CLI_DEVICE_PATH,
+  ADMINBOT_PASSWORD_RESET_PATH,
+} from "../../../extensions/adminbot/src/contracts/control-ui.js";
 // Control UI module implements app settings behavior.
 import { roleScopesAllow } from "../../../src/shared/operator-scope-compat.js";
 import { t } from "../i18n/index.ts";
+import { isAdminPrivilegeLevel } from "./adminbot/access.ts";
 import { registerAdminBotPageReads } from "./adminbot/auth/page-reads.ts";
 import { loadStoredMemberSession } from "./adminbot/auth/session.ts";
 import { ensureAdminQueuesForTab } from "./adminbot/controllers/admin-queues.ts";
@@ -130,8 +136,11 @@ type SettingsHost = ProfileGateState & {
   guestReimbursements?: boolean;
   pendingGatewayToken?: string | null;
   passwordResetToken?: string;
+  checkinReturn?: import("./adminbot/auth/checkin-return.ts").CheckinReturn | null;
   // The code from `adminbot auth login`'s link, shown on My Profile for the member to approve.
   cliLoginOpen?: boolean;
+  // On /device, the standalone page `adminbot login` prints. The address stays /device while it shows.
+  cliDevicePage?: boolean;
   loginMode?: import("./adminbot/auth/flow.ts").LoginMode;
   requestUpdate?: () => void;
   updateComplete?: Promise<unknown>;
@@ -267,8 +276,34 @@ function applyNativeControlAuth(host: SettingsHost) {
   }
 }
 
+/** Whether `pathname` is the /device page, under the app's base path if it has one. */
+function isCliDevicePath(pathname: string | undefined, basePath: string | undefined): boolean {
+  const path = (pathname ?? "").replace(/\/+$/, "").toLowerCase();
+  return path === `${normalizeBasePath(basePath ?? "").toLowerCase()}${ADMINBOT_CLI_DEVICE_PATH}`;
+}
+
+/** Opens the /device page from inside the app (My Profile's "Enter a terminal code"). */
+export function openCliDevicePage(host: SettingsHost) {
+  host.cliDevicePage = true;
+  if (typeof window === "undefined" || !window.location?.href) {
+    return;
+  }
+  const url = new URL(window.location.href);
+  url.pathname = `${normalizeBasePath(host.basePath ?? "")}${ADMINBOT_CLI_DEVICE_PATH}`;
+  url.search = "";
+  url.hash = "";
+  updateBrowserHistory(url, false);
+}
+
 export function applySettingsFromUrl(host: SettingsHost) {
   applyNativeControlAuth(host);
+  // /device, the link the CLI prints, is a page of its own (cli-device-page.ts) chosen by path alone,
+  // so it is read before the early return below for addresses with no query. Signed out, the sign-in
+  // form shows first and the page follows. Any query on it is ignored.
+  if (isCliDevicePath(window.location.pathname, host.basePath)) {
+    host.cliDevicePage = true;
+    host.authGateVisible = true;
+  }
   if (!window.location.search && !window.location.hash) {
     return;
   }
@@ -359,6 +394,18 @@ export function applySettingsFromUrl(host: SettingsHost) {
     }
     params.delete("passwordReset");
     hashParams.delete("passwordReset");
+    shouldCleanUrl = true;
+  }
+
+  // From "Sign in" on a meeting check-in page. Left in the URL, unlike the token above: the state is
+  // worthless without the cookie it is paired with, and a phone that reloads this tab while the
+  // member is in their password manager would otherwise forget which meeting to go back to.
+  const checkinMeeting = normalizeOptionalString(params.get(ADMINBOT_CHECKIN_MEETING_PARAM));
+  const checkinState = normalizeOptionalString(params.get(ADMINBOT_CHECKIN_STATE_PARAM));
+  if (checkinMeeting && checkinState) {
+    host.checkinReturn = { meeting: checkinMeeting, state: checkinState };
+    host.authGateVisible = true;
+    params.set("signedOut", "login");
     shouldCleanUrl = true;
   }
 
@@ -562,7 +609,7 @@ async function refreshAccessibleTab(host: SettingsHost, opts?: TabRefreshOptions
       : loadAdminBot(
           app,
           // A plain member asked in "admin" mode spends five reads on queues the service refuses.
-          app.memberPrivilegeLevel === "admin" ? "admin" : "general",
+          isAdminPrivilegeLevel(app.memberPrivilegeLevel) ? "admin" : "general",
           needsPapers,
           Boolean(app.adminBotData?.loadedAt && needsPapers && papersMissingFor(app)),
         );
@@ -775,6 +822,8 @@ export function onPopState(host: SettingsHost) {
   // Ahead of the tab lookup: the sign-in gate and the guest reimbursement tool are overlays on the
   // current tab, so Back off one of them changes only this and leaves the path alone.
   syncSignedOutViewWithLocation(host);
+  // Back onto /device shows that page again; Back off it returns to the app.
+  host.cliDevicePage = isCliDevicePath(window.location.pathname, host.basePath);
   const resolved = tabFromPath(window.location.pathname, host.basePath);
   if (!resolved) {
     return;
@@ -888,6 +937,10 @@ export function syncUrlWithTab(host: SettingsHost, tab: Tab, replace: boolean) {
   const href = typeof window === "undefined" ? undefined : window.location?.href;
   const pathname = typeof window === "undefined" ? undefined : window.location?.pathname;
   if (!href || !pathname) {
+    return;
+  }
+  // The /device page keeps its own address until the member leaves it.
+  if (host.cliDevicePage) {
     return;
   }
   const targetPath = normalizePath(pathForTab(tab, host.basePath));

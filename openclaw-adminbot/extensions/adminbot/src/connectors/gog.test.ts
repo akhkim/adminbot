@@ -1080,6 +1080,55 @@ describe("sheet.update_cells", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("deletes roster rows bottom-up in one batchUpdate, so earlier deletes do not shift later ones", async () => {
+    const run = vi.fn(async (_args: string[]) => {});
+    const executor = createGogAdminBotExecutor({ run });
+
+    await executor.execute(
+      proposal("sheet.delete_rows", {
+        spreadsheet_id: "1ZqdaRze",
+        sheet_id: 1516467851,
+        rows: [28, 107, 28],
+      }),
+    );
+
+    const args = run.mock.calls[0]?.[0] ?? [];
+    expect(args).toEqual(
+      expect.arrayContaining(["api", "call", "sheets", "v4", "sheets.spreadsheets.batchUpdate"]),
+    );
+    expect(args).toContain("--allow-write");
+    expect(JSON.parse(args[args.indexOf("--params") + 1] ?? "")).toEqual({
+      spreadsheetId: "1ZqdaRze",
+    });
+    expect(JSON.parse(args[args.indexOf("--body") + 1] ?? "")).toEqual({
+      requests: [
+        {
+          deleteDimension: {
+            range: { sheetId: 1516467851, dimension: "ROWS", startIndex: 106, endIndex: 107 },
+          },
+        },
+        {
+          deleteDimension: {
+            range: { sheetId: 1516467851, dimension: "ROWS", startIndex: 27, endIndex: 28 },
+          },
+        },
+      ],
+    });
+  });
+
+  it("refuses to delete the header row or an unbounded set", async () => {
+    const run = vi.fn(async () => {});
+    const executor = createGogAdminBotExecutor({ run });
+    for (const rows of [[1], [], Array.from({ length: 21 }, (_, index) => index + 2)]) {
+      await expect(
+        executor.execute(
+          proposal("sheet.delete_rows", { spreadsheet_id: "1ZqdaRze", sheet_id: 0, rows }),
+        ),
+      ).rejects.toThrow();
+    }
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("appends a roster row as typed, inserting rather than overwriting", async () => {
     const run = vi.fn(async () => {});
     const executor = createGogAdminBotExecutor({ run });

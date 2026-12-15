@@ -2,7 +2,7 @@
 // that stops a practising member's writes before any handler runs (kernel/practice-mode.ts says
 // why every write, not only the sends).
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AdminBotPracticeAccount } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, type AdminBotPracticeAccount } from "../../contracts/actions.js";
 import {
   PRACTICE_CHECKLIST,
   PRACTICE_NOT_SENT_CODE,
@@ -112,7 +112,7 @@ function practiceView(
   account: AdminBotPracticeAccount | undefined,
   principal: AdminBotMemberPrincipal,
 ) {
-  const isAdmin = principal.member.privilege_level === "admin";
+  const isAdmin = adminBotIsAdminOrAbove(principal.member.privilege_level);
   return {
     enabled: account?.enabled === true,
     allow_self_toggle: account?.allow_self_toggle ?? true,
@@ -145,12 +145,12 @@ export const practiceRoutes: readonly Route[] = [
         .filter((event) => event.details?.background !== true)
         .slice(0, LOG_LIMIT)
         .map((event) => ({
-        id: event.id,
-        type: event.type,
-        timestamp: event.timestamp,
-        ...(event.action_id ? { action_id: event.action_id } : {}),
-        details: event.details ?? {},
-      }));
+          id: event.id,
+          type: event.type,
+          timestamp: event.timestamp,
+          ...(event.action_id ? { action_id: event.action_id } : {}),
+          details: event.details ?? {},
+        }));
       sendJson(res, 200, {
         ...practiceView(ctx.service.practiceAccount(memberId), principal),
         checklist: checklistFor(ctx, memberId),

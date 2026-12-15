@@ -109,14 +109,15 @@ export const renderPaperMentorPage = (
   renderLazyView(
     lazyPaperMentor,
     () =>
-      html`<adminbot-papermentor
-          .baseUrl=${baseUrl}
-          .sessionToken=${sessionToken}
-        ></adminbot-papermentor>
+      // Slotted in, the admins' checks become PaperMentor's Submissions tab rather than a list
+      // that runs on beneath every other view.
+      html`<adminbot-papermentor .baseUrl=${baseUrl} .sessionToken=${sessionToken}>
         ${showCitationChecks
           ? html`<adminbot-openreview-citation-checks
+              slot="submissions"
               .baseUrl=${baseUrl}
               .sessionToken=${sessionToken}
             ></adminbot-openreview-citation-checks>`
-          : nothing}`,
+          : nothing}
+      </adminbot-papermentor>`,
   );

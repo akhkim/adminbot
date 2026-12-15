@@ -1,4 +1,5 @@
 import { html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
 import { t } from "../../../i18n/index.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../external-link.ts";
@@ -7,6 +8,18 @@ import type {
   MeetingAttendanceNudgePreview,
   MeetingAttendanceNudgeResult,
   MeetingAttendee,
+  MeetingCheckin,
+  MeetingCheckinAttendance,
+  MeetingCheckinBoard,
+  MeetingCheckinEntries,
+  MeetingCheckinException,
+  MeetingCheckinExceptionInput,
+  MeetingCheckinLink,
+  MeetingCheckinLinkInput,
+  MeetingCheckinSetupRow,
+  MeetingCheckinSyncFlag,
+  MeetingCheckinSyncResult,
+  MeetingCheckinUpcoming,
   MeetingRecord,
   MeetingRosters,
   MeetingSeries,
@@ -76,6 +89,36 @@ export type AdminBotMeetingsProps = {
    * who has been missing meetings reads the calendar, so it is not something to do on every load
    * of a tab most people open to watch a recording.
    */
+  /**
+   * Admin only: each series' check-in link (`<baseUrl>/m/<id>`) and who checked in on its latest
+   * meeting day. Read when the series opens; a member's view has no such section.
+   */
+  checkins?: {
+    entries: MeetingCheckinEntries;
+    /** The AdminBot service address the public link lives on. */
+    baseUrl: string;
+    onLoad: (topic: string) => void;
+    onSaveLink: (input: MeetingCheckinLinkInput) => void;
+    onMap: (topic: string, checkinId: string, memberId: string) => void;
+    /** Remove a check-in: the page is public, so a junk name can land on the list. */
+    onDelete: (topic: string, checkinId: string) => void;
+    /** Move or cancel one meeting; without `input`, put it back on its usual day and time. */
+    onException: (topic: string, occurrenceDate: string, input?: MeetingCheckinShift) => void;
+  };
+  /**
+   * Admin only: every series' check-in link at once -- which have one, a draft for the rest with a
+   * button that creates them all -- and attendance by series and by member. Read on first open.
+   */
+  checkinBoard?: {
+    board: MeetingCheckinBoard | undefined;
+    baseUrl: string;
+    onOpen: () => void;
+    onCreateAll: () => void;
+    /** Read the lab calendar against every link. */
+    onSync: () => void;
+    /** Answer a calendar flag by moving or cancelling the meeting it is about. */
+    onResolve: (topic: string, occurrenceDate: string, input: MeetingCheckinShift) => void;
+  };
   nudge?: {
     preview: MeetingAttendanceNudgePreview | null;
     result: MeetingAttendanceNudgeResult | null;
@@ -85,6 +128,9 @@ export type AdminBotMeetingsProps = {
     onSend: () => void;
   };
 };
+
+/** A one-week move or cancellation, as the admin picks it. */
+export type MeetingCheckinShift = Omit<MeetingCheckinExceptionInput, "topic" | "occurrence_date">;
 
 function formatStart(startedAt: string): string {
   const parsed = new Date(startedAt);
@@ -209,6 +255,9 @@ function attendanceSourceLabel(source: MeetingAttendee["source"]): string {
   }
   if (source === "video_snapshot") {
     return t("adminbotMeetings.sourceSnapshot");
+  }
+  if (source === "checkin") {
+    return t("adminbotMeetings.sourceCheckin");
   }
   return source === "transcript"
     ? t("adminbotMeetings.sourceTranscript")
@@ -473,6 +522,9 @@ function renderSeries(props: AdminBotMeetingsProps, series: MeetingSeries, index
       @toggle=${(event: Event) => {
         if ((event.currentTarget as HTMLDetailsElement).open) {
           props.onOpenSeries(series.key);
+          if (props.checkins && !props.checkins.entries[series.topic]) {
+            props.checkins.onLoad(series.topic);
+          }
         }
       }}
     >
@@ -485,6 +537,7 @@ function renderSeries(props: AdminBotMeetingsProps, series: MeetingSeries, index
           · ${t("adminbotMeetings.seriesLatest", { date: formatDay(series.latest_started_at) })}
         </span>
       </summary>
+      ${props.checkins ? renderCheckinSection(props, props.checkins, series.topic) : nothing}
       ${page?.error ? html`<p class="callout danger" role="alert">${page.error}</p>` : nothing}
       ${!page || (page.loading && meetings.length === 0)
         ? renderSkeleton({
@@ -520,6 +573,921 @@ function renderSeries(props: AdminBotMeetingsProps, series: MeetingSeries, index
         : nothing}
     </details>
   `;
+}
+
+const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+/** "Mondays", "Mondays and Thursdays", "Every other Monday" -- what the series' link answers to. */
+export function checkinScheduleLabel(
+  link: Pick<MeetingCheckinLink, "weekday" | "weekdays" | "every_weeks">,
+): string {
+  const days = (link.weekdays?.length ? link.weekdays : [link.weekday]).map(
+    (day) => WEEKDAY_NAMES[day] ?? "",
+  );
+  if ((link.every_weeks ?? 1) === 2) {
+    return t("adminbotMeetings.checkin.everyOther", { days: joinAnd(days) });
+  }
+  return joinAnd(days.map((day) => `${day}s`));
+}
+
+function joinAnd(items: string[]): string {
+  return items.length > 1
+    ? `${items.slice(0, -1).join(", ")} ${t("adminbotMeetings.checkin.and")} ${items.at(-1)}`
+    : (items[0] ?? "");
+}
+
+/** "09:30" shifted by `delta` minutes, clamped to the day. */
+function shiftClock(time: string, delta: number): string {
+  const match = /^(\d{1,2}):(\d{2})$/u.exec(time);
+  if (!match) {
+    return time;
+  }
+  const total = Math.min(
+    24 * 60 - 1,
+    Math.max(0, Number(match[1]) * 60 + Number(match[2]) + delta),
+  );
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** The public address an admin pastes into the invite. */
+export function meetingCheckinUrl(baseUrl: string, id: string): string {
+  return `${baseUrl.replace(/\/+$/u, "")}/m/${encodeURIComponent(id)}`;
+}
+
+function copyCheckinUrl(event: Event, url: string) {
+  const button = event.currentTarget as HTMLButtonElement;
+  void navigator.clipboard?.writeText(url).then(() => {
+    button.textContent = t("adminbotMeetings.checkin.copied");
+    setTimeout(() => {
+      button.textContent = t("adminbotMeetings.checkin.copy");
+    }, 1500);
+  });
+}
+
+function meetingClock(iso: string, timezone: string): string {
+  const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
+  try {
+    return new Date(iso).toLocaleTimeString([], { ...options, timeZone: timezone });
+  } catch {
+    return new Date(iso).toLocaleTimeString([], options);
+  }
+}
+
+/** "Mon 7 Dec" for a "YYYY-MM-DD" calendar day, whatever the viewer's zone. */
+export function shortDay(date: string): string {
+  const at = new Date(`${date}T12:00:00Z`);
+  if (Number.isNaN(at.getTime())) {
+    return date;
+  }
+  return at.toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+}
+
+/**
+ * The series' next meetings, each with what an admin can do to it: move it (another day, another
+ * start, another Zoom room) or cancel it, and undo either. Rows and hairlines like the checklist;
+ * the move form folds out under its own row so the list stays one line per week.
+ */
+function renderUpcoming(
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+  link: MeetingCheckinLink,
+  upcoming: readonly MeetingCheckinUpcoming[],
+  busy: boolean,
+) {
+  if (!upcoming.length) {
+    return nothing;
+  }
+  const row = (entry: MeetingCheckinUpcoming) => {
+    const from = shortDay(entry.occurrence_date);
+    const change =
+      entry.state === "cancelled"
+        ? html`<span class="meetings__upcoming-change cancelled">
+            ${t("adminbotMeetings.checkin.cancelled")}
+          </span>`
+        : entry.state === "moved"
+          ? html`<span class="meetings__upcoming-change moved">
+              ${entry.date === entry.occurrence_date
+                ? t("adminbotMeetings.checkin.movedTime", { time: entry.time })
+                : t("adminbotMeetings.checkin.movedTo", {
+                    day: shortDay(entry.date),
+                    time: entry.time,
+                  })}
+              ${entry.zoom_join_url && entry.zoom_join_url !== link.zoom_join_url
+                ? html` · ${t("adminbotMeetings.checkin.otherZoom")}`
+                : nothing}
+            </span>`
+          : html`<span class="muted">${entry.time}</span>`;
+    const source =
+      entry.state !== "scheduled" && entry.source === "calendar"
+        ? html`<span class="muted meetings__upcoming-source">
+            ${t("adminbotMeetings.checkin.fromCalendar")}
+          </span>`
+        : nothing;
+    const submitMove = (event: Event) => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget as HTMLFormElement);
+      const value = (name: string) => {
+        const field = data.get(name);
+        return typeof field === "string" ? field.trim() : "";
+      };
+      const zoom = value("zoom_join_url");
+      checkins.onException(topic, entry.occurrence_date, {
+        kind: "moved",
+        date: value("date") || entry.occurrence_date,
+        time: value("time") || entry.time,
+        ...(zoom ? { zoom_join_url: zoom } : {}),
+      });
+    };
+    const actions =
+      entry.state === "scheduled"
+        ? html`<details class="meetings__upcoming-move">
+              <summary class="btn btn--sm" data-testid="meetings-upcoming-move">
+                ${t("adminbotMeetings.checkin.move")}
+              </summary>
+              <form
+                class="adminbot-form"
+                aria-label=${t("adminbotMeetings.checkin.moveTitle", { day: from })}
+                @submit=${submitMove}
+              >
+                <div class="meetings__checkin-fields">
+                  <label class="adminbot-form__field">
+                    <span>${t("adminbotMeetings.checkin.moveDate")}</span>
+                    ${renderDateControl(
+                      html`<input
+                        name="date"
+                        type="date"
+                        required
+                        .value=${live(entry.occurrence_date)}
+                      />`,
+                    )}
+                  </label>
+                  <label class="adminbot-form__field">
+                    <span>${t("adminbotMeetings.checkin.moveTime")}</span>
+                    <input name="time" type="time" required .value=${live(entry.time)} />
+                  </label>
+                </div>
+                <label class="adminbot-form__field">
+                  <span>${t("adminbotMeetings.checkin.moveZoom")}</span>
+                  <input name="zoom_join_url" type="url" placeholder=${link.zoom_join_url} />
+                  <small class="muted">${t("adminbotMeetings.checkin.moveZoomHint")}</small>
+                </label>
+                <div class="adminbot-form__actions">
+                  <button class="btn btn--sm primary" type="submit" ?disabled=${busy}>
+                    ${t("adminbotMeetings.checkin.moveSave")}
+                  </button>
+                </div>
+              </form>
+            </details>
+            <button
+              class="btn btn--sm"
+              type="button"
+              data-testid="meetings-upcoming-cancel"
+              ?disabled=${busy}
+              @click=${() =>
+                checkins.onException(topic, entry.occurrence_date, { kind: "cancelled" })}
+            >
+              ${t("adminbotMeetings.checkin.cancel")}
+            </button>`
+        : html`<button
+            class="btn btn--sm"
+            type="button"
+            data-testid="meetings-upcoming-undo"
+            ?disabled=${busy}
+            @click=${() => checkins.onException(topic, entry.occurrence_date)}
+          >
+            ${t("adminbotMeetings.checkin.undo")}
+          </button>`;
+    return html`<li
+      class="meetings__upcoming-row"
+      data-state=${entry.state}
+      data-testid="meetings-upcoming-row"
+    >
+      <span class="meetings__upcoming-day">${from}</span>
+      ${change} ${source}
+      <span class="meetings__upcoming-actions">${actions}</span>
+    </li>`;
+  };
+  return html`<div class="meetings__checkin-group" data-testid="meetings-checkin-upcoming">
+    <h5 class="meetings__checkin-grouphead">${t("adminbotMeetings.checkin.upcoming")}</h5>
+    <ul class="meetings__upcoming">
+      ${repeat(
+        upcoming,
+        (entry) => entry.occurrence_date,
+        (entry) => row(entry),
+      )}
+    </ul>
+  </div>`;
+}
+
+/**
+ * The day's checklist: who came on time, who came late, and which lab members have not checked in.
+ * "Not checked in" is the roster minus the matched check-ins, so an unmatched name stays on it
+ * until an admin matches it.
+ */
+function renderCheckinChecklist(
+  props: AdminBotMeetingsProps,
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+  date: string,
+  list: readonly MeetingCheckin[],
+  busy: boolean,
+  timezone: string,
+  exception?: MeetingCheckinException,
+) {
+  const head = html`<h4 class="meetings__subhead">
+    ${t("adminbotMeetings.checkin.day", { date })}
+  </h4>`;
+  // A cancelled week has no checklist: nobody is missing from a meeting that did not happen.
+  if (exception?.kind === "cancelled") {
+    return html`${head}
+      <p class="meetings__checkin-shifted cancelled" data-testid="meetings-checkin-cancelled">
+        ${t("adminbotMeetings.checkin.dayCancelled")}
+      </p>`;
+  }
+  const movedLine =
+    exception?.kind === "moved"
+      ? html`<p class="meetings__checkin-shifted moved" data-testid="meetings-checkin-moved">
+          ${t("adminbotMeetings.checkin.dayMoved", {
+            day: shortDay(exception.date ?? date),
+            time: exception.time ?? "",
+          })}
+        </p>`
+      : nothing;
+  const onTime = list.filter((checkin) => checkin.status !== "late");
+  const late = list.filter((checkin) => checkin.status === "late");
+  const arrived = new Set(
+    list.flatMap((checkin) => (checkin.member_id ? [checkin.member_id] : [])),
+  );
+  const missing = props.members.filter((member) => !arrived.has(member.id));
+  const group = (key: "onTime" | "late", rows: readonly MeetingCheckin[]) => html`<div
+    class="meetings__checkin-group"
+    data-testid=${`meetings-checkin-${key}`}
+  >
+    <h5 class="meetings__checkin-grouphead ${key}">
+      ${t(`adminbotMeetings.checkin.${key}Group`, { count: String(rows.length) })}
+    </h5>
+    ${rows.length
+      ? html`<ul class="meetings__checkins">
+          ${repeat(
+            rows,
+            (checkin) => checkin.id,
+            (checkin) => renderCheckinRow(props, checkins, topic, checkin, busy, timezone),
+          )}
+        </ul>`
+      : html`<p class="muted meetings__checkin-none">${t("adminbotMeetings.checkin.nobody")}</p>`}
+  </div>`;
+  // Said in the open rather than in a tooltip, which a phone never shows.
+  const locationNote = list.some((checkin) => checkin.location)
+    ? html`<p class="muted" data-testid="meetings-checkin-location-note">
+        ${t("adminbotMeetings.checkin.locationNote")}
+      </p>`
+    : nothing;
+  return html`${head} ${movedLine} ${locationNote} ${group("onTime", onTime)} ${group("late", late)}
+    <div class="meetings__checkin-group" data-testid="meetings-checkin-missing">
+      <h5 class="meetings__checkin-grouphead missing">
+        ${t("adminbotMeetings.checkin.missingGroup", { count: String(missing.length) })}
+      </h5>
+      ${missing.length
+        ? html`<p class="meetings__checkin-missing">
+            ${missing.map((member) => member.name).join(", ")}
+          </p>`
+        : html`<p class="muted meetings__checkin-none">
+            ${t("adminbotMeetings.checkin.everyone")}
+          </p>`}
+    </div>`;
+}
+
+function renderCheckinRow(
+  props: AdminBotMeetingsProps,
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+  checkin: MeetingCheckin,
+  busy: boolean,
+  timezone: string,
+) {
+  // The meeting's own clock, as the person checking in saw it on the confirmation.
+  const time = meetingClock(checkin.checked_in_at, timezone);
+  const status =
+    checkin.status === "late"
+      ? t("adminbotMeetings.checkin.late")
+      : t("adminbotMeetings.checkin.onTime");
+  // A matched row shows the roster name; the typed text stays for rows nobody has matched yet.
+  const matched = checkin.member_id
+    ? props.members.find((entry) => entry.id === checkin.member_id)
+    : undefined;
+  const name = matched?.name ?? checkin.display_name;
+  return html`<li class="meetings__checkin-row" data-testid="meetings-checkin-row">
+    <span class="meetings__checkin-name">${name}</span>
+    <span class="muted">${time} · ${status}</span>
+    ${checkin.location
+      ? html`<span class="muted">
+          ${checkin.location.latitude.toFixed(4)}, ${checkin.location.longitude.toFixed(4)}
+          (±${Math.round(checkin.location.accuracy_m)} m)
+        </span>`
+      : html`<span class="muted">${t("adminbotMeetings.checkin.noLocation")}</span>`}
+    ${checkin.member_id
+      ? nothing
+      : html`<form
+          class="meetings__checkin-map"
+          data-testid="meetings-checkin-unmatched"
+          @submit=${(event: Event) => {
+            event.preventDefault();
+            const value = new FormData(event.currentTarget as HTMLFormElement).get("member_id");
+            if (typeof value === "string" && value) {
+              checkins.onMap(topic, checkin.id, value);
+            }
+          }}
+        >
+          <select
+            name="member_id"
+            required
+            aria-label=${t("adminbotMeetings.checkin.mapTo", { name: checkin.display_name })}
+          >
+            <option value="">${t("adminbotMeetings.checkin.unmatched")}</option>
+            ${props.members.map(
+              (member) => html`<option value=${member.id}>${member.name}</option>`,
+            )}
+          </select>
+          <button class="btn btn--sm" type="submit" ?disabled=${busy}>
+            ${t("adminbotMeetings.checkin.map")}
+          </button>
+        </form>`}
+    <button
+      class="meetings__checkin-remove"
+      type="button"
+      data-testid="meetings-checkin-remove"
+      aria-label=${t("adminbotMeetings.checkin.removeLabel", { name })}
+      ?disabled=${busy}
+      @click=${() => {
+        if (window.confirm(t("adminbotMeetings.checkin.removeConfirm", { name }))) {
+          checkins.onDelete(topic, checkin.id);
+        }
+      }}
+    >
+      ${t("adminbotMeetings.checkin.remove")}
+    </button>
+  </li>`;
+}
+
+function renderCheckinForm(
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+  link: MeetingCheckinOverviewLink,
+  busy: boolean,
+) {
+  const submit = (event: Event) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget as HTMLFormElement);
+    const field = (name: string): string => {
+      const value = data.get(name);
+      return typeof value === "string" ? value.trim() : "";
+    };
+    const zoom = field("zoom_join_url");
+    const form = event.currentTarget as HTMLFormElement;
+    const weekdays = data
+      .getAll("weekdays")
+      .map(Number)
+      .filter((day) => Number.isInteger(day));
+    const firstDay = form.querySelector<HTMLInputElement>('input[name="weekdays"]');
+    // A day is the one thing the native `required` cannot say for a checkbox group.
+    firstDay?.setCustomValidity(weekdays.length ? "" : t("adminbotMeetings.checkin.pickDay"));
+    if (!weekdays.length) {
+      firstDay?.reportValidity();
+      return;
+    }
+    if (!zoom) {
+      return;
+    }
+    const everyWeeks = field("every_weeks") === "2" ? 2 : 1;
+    const anchor = field("anchor_date");
+    checkins.onSaveLink({
+      topic,
+      zoom_join_url: zoom,
+      weekday: weekdays[0],
+      weekdays,
+      every_weeks: everyWeeks,
+      ...(everyWeeks === 2 && anchor ? { anchor_date: anchor } : {}),
+      time: field("time"),
+      timezone: field("timezone"),
+      window_before_min: Number(field("window_before_min")),
+      window_after_min: Number(field("window_after_min")),
+      ...(link && field("effective_from") ? { effective_from: field("effective_from") } : {}),
+    });
+  };
+  const timezone = link?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const days = link?.weekdays?.length ? link.weekdays : [link?.weekday ?? 1];
+  const everyWeeks = link?.every_weeks ?? 1;
+  return html`<details class="adminbot-fold meetings__checkin-edit" ?open=${!link}>
+    <summary>
+      ${link ? t("adminbotMeetings.checkin.edit") : t("adminbotMeetings.checkin.create")}
+    </summary>
+    <form class="adminbot-form" data-testid="meetings-checkin-form" @submit=${submit}>
+      <label class="adminbot-form__field">
+        <span>${t("adminbotMeetings.checkin.zoomUrl")}</span>
+        <input
+          name="zoom_join_url"
+          type="url"
+          required
+          placeholder="https://…zoom.us/j/…"
+          .value=${link?.zoom_join_url ?? ""}
+        />
+      </label>
+      <fieldset class="meetings__checkin-days" data-testid="meetings-checkin-days">
+        <legend>${t("adminbotMeetings.checkin.weekday")}</legend>
+        ${[1, 2, 3, 4, 5, 6, 0].map(
+          (day) =>
+            html`<label class="meetings__checkin-day">
+              <input
+                type="checkbox"
+                name="weekdays"
+                value=${String(day)}
+                .checked=${live(days.includes(day))}
+                @change=${(event: Event) =>
+                  (event.currentTarget as HTMLInputElement).form
+                    ?.querySelector<HTMLInputElement>('input[name="weekdays"]')
+                    ?.setCustomValidity("")}
+              />
+              <span>${(WEEKDAY_NAMES[day] ?? "").slice(0, 3)}</span>
+            </label>`,
+        )}
+      </fieldset>
+      <div class="meetings__checkin-fields">
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.repeats")}</span>
+          <select
+            name="every_weeks"
+            @change=${(event: Event) => {
+              const select = event.currentTarget as HTMLSelectElement;
+              const anchor = select.form?.querySelector<HTMLElement>(".meetings__checkin-anchor");
+              if (anchor) {
+                anchor.hidden = select.value !== "2";
+              }
+            }}
+          >
+            <option value="1" ?selected=${everyWeeks === 1}>
+              ${t("adminbotMeetings.checkin.everyWeek")}
+            </option>
+            <option value="2" ?selected=${everyWeeks === 2}>
+              ${t("adminbotMeetings.checkin.everyOtherWeek")}
+            </option>
+          </select>
+        </label>
+        <label class="adminbot-form__field meetings__checkin-anchor" ?hidden=${everyWeeks !== 2}>
+          <span>${t("adminbotMeetings.checkin.anchor")}</span>
+          ${renderDateControl(
+            html`<input name="anchor_date" type="date" .value=${live(link?.anchor_date ?? "")} />`,
+          )}
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.time")}</span>
+          <input name="time" type="time" required .value=${live(link?.time ?? "09:30")} />
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.timezone")}</span>
+          <input name="timezone" required .value=${timezone} />
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.before")}</span>
+          <input
+            name="window_before_min"
+            type="number"
+            min="0"
+            max="180"
+            .value=${String(link?.window_before_min ?? 10)}
+          />
+        </label>
+        <label class="adminbot-form__field">
+          <span>${t("adminbotMeetings.checkin.after")}</span>
+          <input
+            name="window_after_min"
+            type="number"
+            min="0"
+            max="180"
+            .value=${String(link?.window_after_min ?? 5)}
+          />
+        </label>
+      </div>
+      ${link
+        ? html`<label class="adminbot-form__field meetings__checkin-effective">
+            <span>${t("adminbotMeetings.checkin.effectiveFrom")}</span>
+            ${renderDateControl(html`<input name="effective_from" type="date" />`)}
+            <small class="muted">${t("adminbotMeetings.checkin.effectiveHint")}</small>
+          </label>`
+        : nothing}
+      <div class="adminbot-form__actions">
+        <button class="btn btn--sm primary" type="submit" ?disabled=${busy}>
+          ${busy ? t("adminbotMeetings.checkin.saving") : t("adminbotMeetings.checkin.save")}
+        </button>
+      </div>
+    </form>
+  </details>`;
+}
+
+type MeetingCheckinOverviewLink = NonNullable<MeetingCheckinEntries[string]["overview"]>["link"];
+
+/**
+ * Admin only: the series' check-in link with a copy button, who checked in on its latest meeting
+ * day, and a match control on each name that did not resolve to a member. Rows and a hairline, no
+ * box: it sits at the top of the series as the thing an admin does before the meeting.
+ */
+function renderCheckinSection(
+  props: AdminBotMeetingsProps,
+  checkins: NonNullable<AdminBotMeetingsProps["checkins"]>,
+  topic: string,
+) {
+  const entry = checkins.entries[topic];
+  if (!entry || (entry.loading && !entry.overview)) {
+    return nothing;
+  }
+  const overview = entry.overview;
+  const link = overview?.link ?? null;
+  const busy = Boolean(entry.busy || entry.loading);
+  const url = link ? meetingCheckinUrl(checkins.baseUrl, link.id) : "";
+  const list = overview?.checkins ?? [];
+  // The schedule before the last permanent change, so an admin sees why older weeks differ.
+  const era = link?.history?.at(-1);
+  return html`<section class="meetings__checkin" data-testid="meetings-checkin">
+    ${entry.error ? html`<p class="callout danger" role="alert">${entry.error}</p>` : nothing}
+    ${link
+      ? html`<div class="meetings__checkin-link">
+            <span class="meetings__checkin-label">${t("adminbotMeetings.checkin.title")}</span>
+            <code data-testid="meetings-checkin-url">${url}</code>
+            <button
+              class="btn btn--sm"
+              type="button"
+              data-testid="meetings-checkin-copy"
+              @click=${(event: Event) => copyCheckinUrl(event, url)}
+            >
+              ${t("adminbotMeetings.checkin.copy")}
+            </button>
+          </div>
+          <p class="muted meetings__checkin-window">
+            ${t("adminbotMeetings.checkin.window", {
+              schedule: checkinScheduleLabel(link),
+              start: link.time,
+              from: shiftClock(link.time, -link.window_before_min),
+              to: shiftClock(link.time, link.window_after_min),
+              timezone: link.timezone,
+            })}
+          </p>
+          ${era
+            ? html`<p class="muted meetings__checkin-window" data-testid="meetings-checkin-was">
+                ${t("adminbotMeetings.checkin.was", {
+                  until: shortDay(era.until),
+                  schedule: checkinScheduleLabel({
+                    weekday: era.weekday,
+                    weekdays: era.weekdays ?? [],
+                    every_weeks: era.every_weeks ?? 1,
+                  }),
+                  time: era.time,
+                })}
+              </p>`
+            : nothing}
+          ${renderUpcoming(checkins, topic, link, overview?.upcoming ?? [], busy)}`
+      : nothing}
+    ${link && overview?.occurrence_date
+      ? renderCheckinChecklist(
+          props,
+          checkins,
+          topic,
+          overview.occurrence_date,
+          list,
+          busy,
+          link.timezone,
+          overview.exception,
+        )
+      : nothing}
+    ${renderCheckinForm(checkins, topic, link, busy)}
+  </section>`;
+}
+
+/** Whether the lab calendar keeps this link, and whether its invite carries it yet. */
+function renderCalendarState(calendar: MeetingCheckinLink["calendar"]) {
+  if (!calendar) {
+    return nothing;
+  }
+  const state = calendar.following ? calendar.invite : "left";
+  return html`<span
+    class="meetings__board-flag ${state === "left" || state === "waiting" ? "warn" : ""}"
+    data-testid="meetings-board-calendar"
+    >${t(`adminbotMeetings.board.calendar.${state}`)}</span
+  >`;
+}
+
+/** One series in the board: its link and schedule, or the draft "create all" would save. */
+function renderBoardSeriesRow(row: MeetingCheckinSetupRow, baseUrl: string) {
+  if (row.link) {
+    const url = meetingCheckinUrl(baseUrl, row.link.id);
+    return html`<li class="meetings__board-row" data-testid="meetings-board-linked">
+      <span class="meetings__board-topic">${row.topic}</span>
+      <span class="muted">${checkinScheduleLabel(row.link)} · ${row.link.time}</span>
+      ${renderCalendarState(row.link.calendar)}
+      <button
+        class="btn btn--sm meetings__board-action"
+        type="button"
+        @click=${(event: Event) => copyCheckinUrl(event, url)}
+      >
+        ${t("adminbotMeetings.checkin.copy")}
+      </button>
+    </li>`;
+  }
+  const draft = row.draft;
+  const schedule = checkinScheduleLabel({
+    weekday: draft.weekdays[0] ?? 1,
+    weekdays: draft.weekdays,
+    every_weeks: draft.every_weeks,
+  });
+  return html`<li class="meetings__board-row" data-testid="meetings-board-draft">
+    <span class="meetings__board-topic">${row.topic}</span>
+    <span class="muted">
+      ${t("adminbotMeetings.board.draft", { schedule, time: draft.time })}
+      ${draft.from_group_meeting ? html` · ${t("adminbotMeetings.board.fromSettings")}` : nothing}
+    </span>
+    ${!draft.zoom_join_url
+      ? html`<span class="meetings__board-flag warn">${t("adminbotMeetings.board.noZoom")}</span>`
+      : draft.zoom_from_recording
+        ? html`<span class="meetings__board-flag"
+            >${t("adminbotMeetings.board.zoomFromRecording")}</span
+          >`
+        : nothing}
+  </li>`;
+}
+
+/** A member's last meetings as dots: blue on time, amber late, an empty ring missed. */
+function renderAttendanceDots(recent: MeetingCheckinAttendance["members"][number]["recent"]) {
+  return html`<span class="meetings__dots" aria-hidden="true">
+    ${recent.map(
+      (entry) =>
+        html`<span
+          class="meetings__dot meetings__dot--${entry.status}"
+          title=${`${entry.date} · ${entry.topic} · ${t(`adminbotMeetings.board.status.${entry.status}`)}`}
+        ></span>`,
+    )}
+  </span>`;
+}
+
+function renderAttendance(attendance: MeetingCheckinAttendance) {
+  const members = attendance.members.toSorted(
+    (left, right) => (left.rate ?? 2) - (right.rate ?? 2) || left.name.localeCompare(right.name),
+  );
+  return html`<h4 class="meetings__subhead">
+      ${t("adminbotMeetings.board.attendance", { weeks: String(attendance.weeks) })}
+    </h4>
+    ${attendance.series.length
+      ? html`<ul class="meetings__board-list" data-testid="meetings-board-series">
+          ${attendance.series.map(
+            (series) => html`<li class="meetings__board-row">
+              <span class="meetings__board-topic">${series.topic}</span>
+              <span class="muted">
+                ${t("adminbotMeetings.board.seriesLine", {
+                  meetings: String(series.meeting_dates.length),
+                  checkins: String(series.checkins),
+                  late: String(series.late),
+                })}
+                ${series.unmatched
+                  ? html` ·
+                      <span class="meetings__board-flag warn">
+                        ${t("adminbotMeetings.board.unmatched", {
+                          count: String(series.unmatched),
+                        })}
+                      </span>`
+                  : nothing}
+              </span>
+            </li>`,
+          )}
+        </ul>`
+      : html`<p class="muted">${t("adminbotMeetings.board.noMeetings")}</p>`}
+    ${members.length
+      ? html`<table class="meetings__members" data-testid="meetings-board-members">
+          <thead>
+            <tr>
+              <th scope="col">${t("adminbotMeetings.board.member")}</th>
+              <th scope="col">${t("adminbotMeetings.board.rate")}</th>
+              <th scope="col">${t("adminbotMeetings.board.lateCol")}</th>
+              <th scope="col">${t("adminbotMeetings.board.recent")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${members.map(
+              (member) => html`<tr>
+                <th scope="row">${member.name}</th>
+                <td>
+                  ${member.rate === null
+                    ? html`<span class="muted">—</span>`
+                    : html`<strong>${Math.round(member.rate * 100)}%</strong>
+                        <span class="muted">${member.attended}/${member.expected}</span>`}
+                </td>
+                <td>${member.late || html`<span class="muted">0</span>`}</td>
+                <td>${renderAttendanceDots(member.recent)}</td>
+              </tr>`,
+            )}
+          </tbody>
+        </table>`
+      : nothing}`;
+}
+
+/**
+ * Admin only: every series' check-in link in one place. Series with a link show their schedule and
+ * a copy button; the rest show the draft "Create check-in links for all series" would save, with a
+ * flag when the Zoom address came from a recording or is missing. Attendance by series and by
+ * member sits under it. A closed fold after the list, read on first open.
+ */
+function renderCheckinBoard(board: NonNullable<AdminBotMeetingsProps["checkinBoard"]>) {
+  const state = board.board;
+  const series = state?.series ?? [];
+  const drafts = series.filter((row) => !row.link && row.draft.zoom_join_url);
+  const created = state?.lastCreate;
+  return html`<details
+    class="card adminbot-card adminbot-card--wide adminbot-fold meetings__board"
+    data-testid="meetings-board"
+    @toggle=${(event: Event) => {
+      if ((event.currentTarget as HTMLDetailsElement).open && !state?.series && !state?.loading) {
+        board.onOpen();
+      }
+    }}
+  >
+    <summary>${t("adminbotMeetings.board.title")}</summary>
+    ${state?.error ? html`<p class="callout danger" role="alert">${state.error}</p>` : nothing}
+    ${state?.loading && !state.series
+      ? renderSkeleton({
+          shape: "lines",
+          count: 4,
+          label: t("adminbotMeetings.board.loading"),
+          testId: "meetings-board-loading",
+        })
+      : nothing}
+    ${state?.series
+      ? html`<ul class="meetings__board-list" data-testid="meetings-board-links">
+            ${series.map((row) => renderBoardSeriesRow(row, board.baseUrl))}
+          </ul>
+          ${drafts.length
+            ? html`<div class="adminbot-form__actions">
+                <button
+                  class="btn btn--sm primary"
+                  type="button"
+                  data-testid="meetings-board-create-all"
+                  ?disabled=${Boolean(state.busy)}
+                  @click=${() => board.onCreateAll()}
+                >
+                  ${state.busy
+                    ? t("adminbotMeetings.board.creating")
+                    : t("adminbotMeetings.board.createAll", { count: String(drafts.length) })}
+                </button>
+              </div>`
+            : series.length && series.every((row) => row.link)
+              ? html`<p class="muted">${t("adminbotMeetings.board.allLinked")}</p>`
+              : nothing}
+          ${created
+            ? html`<p class="muted" data-testid="meetings-board-created" role="status">
+                ${t("adminbotMeetings.board.created", { count: String(created.created.length) })}
+                ${created.skipped.map((skip) => html`<br />${skip.topic}: ${skip.reason}`)}
+              </p>`
+            : nothing}`
+      : nothing}
+    ${state?.series ? renderCalendarSync(board) : nothing}
+    ${state?.attendance ? renderAttendance(state.attendance) : nothing}
+  </details>`;
+}
+
+/**
+ * The calendar check: a button, what it applied by itself, and what it would not decide alone,
+ * each with the one-click answer it most likely needs (cancel a week with no event, move a week to
+ * where a stray event or recording sits).
+ */
+function renderCalendarSync(board: NonNullable<AdminBotMeetingsProps["checkinBoard"]>) {
+  const state = board.board;
+  const sync = state?.sync;
+  const followed = state?.calendar;
+  return html`<div class="meetings__sync" data-testid="meetings-sync">
+    ${followed
+      ? html`<p class="muted" data-testid="meetings-sync-followed">
+            ${t(
+              followed.calendar === "read"
+                ? "adminbotMeetings.board.followed"
+                : "adminbotMeetings.board.followedUnavailable",
+              { when: formatStart(followed.checked_at) },
+            )}
+          </p>
+          ${followed.problems.length
+            ? html`<h5 class="meetings__checkin-grouphead late">
+                  ${t("adminbotMeetings.board.syncFlags", {
+                    count: String(followed.problems.length),
+                  })}
+                </h5>
+                <ul class="meetings__sync-list" data-testid="meetings-sync-problems">
+                  ${followed.problems.map(
+                    (problem) => html`<li class="meetings__sync-row">
+                      <span>${problem.message}</span>
+                    </li>`,
+                  )}
+                </ul>`
+            : nothing}`
+      : nothing}
+    <div class="adminbot-form__actions">
+      <button
+        class="btn btn--sm"
+        type="button"
+        data-testid="meetings-sync-run"
+        ?disabled=${Boolean(state?.syncing)}
+        @click=${() => board.onSync()}
+      >
+        ${state?.syncing ? t("adminbotMeetings.board.syncing") : t("adminbotMeetings.board.sync")}
+      </button>
+    </div>
+    ${sync ? renderSyncResult(board, sync) : nothing}
+  </div>`;
+}
+
+function renderSyncResult(
+  board: NonNullable<AdminBotMeetingsProps["checkinBoard"]>,
+  sync: MeetingCheckinSyncResult,
+) {
+  const clean = !sync.applied.length && !sync.flags.length && !sync.followed?.problems.length;
+  return html`<div role="status" data-testid="meetings-sync-result">
+    ${sync.calendar === "unavailable"
+      ? html`<p class="muted">${t("adminbotMeetings.board.syncUnavailable")}</p>`
+      : nothing}
+    ${clean ? html`<p class="muted">${t("adminbotMeetings.board.syncClean")}</p>` : nothing}
+    ${sync.applied.length
+      ? html`<ul class="meetings__sync-list" data-testid="meetings-sync-applied">
+          ${sync.applied.map(
+            (entry) =>
+              html`<li class="meetings__sync-row">
+                ${entry.action === "moved"
+                  ? t("adminbotMeetings.board.syncApplied", {
+                      topic: entry.topic,
+                      from: shortDay(entry.occurrence_date),
+                      day: shortDay(entry.date),
+                      time: entry.time,
+                    })
+                  : t("adminbotMeetings.board.syncRestored", {
+                      topic: entry.topic,
+                      from: shortDay(entry.occurrence_date),
+                    })}
+              </li>`,
+          )}
+        </ul>`
+      : nothing}
+    ${sync.flags.length
+      ? html`<h5 class="meetings__checkin-grouphead late">
+            ${t("adminbotMeetings.board.syncFlags", { count: String(sync.flags.length) })}
+          </h5>
+          <ul class="meetings__sync-list" data-testid="meetings-sync-flags">
+            ${sync.flags.map((flag) => renderSyncFlag(board, flag))}
+          </ul>`
+      : nothing}
+  </div>`;
+}
+
+function renderSyncFlag(
+  board: NonNullable<AdminBotMeetingsProps["checkinBoard"]>,
+  flag: MeetingCheckinSyncFlag,
+) {
+  const occurrence = flag.occurrence_date;
+  const action =
+    occurrence && flag.kind === "missing_event"
+      ? html`<button
+          class="btn btn--sm"
+          type="button"
+          data-testid="meetings-sync-cancel"
+          @click=${() => board.onResolve(flag.topic, occurrence, { kind: "cancelled" })}
+        >
+          ${t("adminbotMeetings.board.flagCancel", { day: shortDay(occurrence) })}
+        </button>`
+      : occurrence &&
+          flag.time &&
+          (flag.kind === "unscheduled_event" || flag.kind === "unscheduled_recording")
+        ? html`<button
+            class="btn btn--sm"
+            type="button"
+            data-testid="meetings-sync-move"
+            @click=${() =>
+              board.onResolve(flag.topic, occurrence, {
+                kind: "moved",
+                date: flag.date,
+                time: flag.time,
+              })}
+          >
+            ${t("adminbotMeetings.board.flagMove", { day: shortDay(occurrence) })}
+          </button>`
+        : nothing;
+  return html`<li class="meetings__sync-row" data-kind=${flag.kind}>
+    <span>${flag.message}</span>
+    ${action}
+  </li>`;
 }
 
 /**
@@ -732,6 +1700,9 @@ export function renderAdminBotMeetings(props: AdminBotMeetingsProps) {
       <!-- Where older meetings live: one link line after the list, not a card ahead of it. -->
       ${renderArchiveLinks()}
       <!-- Admin tools are rare paths: closed folds after the list, never ahead of it. -->
+      ${props.viewerIsAdmin && props.checkinBoard
+        ? renderCheckinBoard(props.checkinBoard)
+        : nothing}
       ${props.viewerIsAdmin && props.nudge ? renderNudgePanel(props.nudge) : nothing}
       ${props.viewerIsAdmin ? renderFileForm(props) : nothing}
     </section>

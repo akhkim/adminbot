@@ -7,12 +7,14 @@ import { promisify } from "node:util";
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import type { AdminBotDriveProbe } from "../contracts/drive-links.js";
 import type { AdminBotActionExecutor } from "../kernel/service.js";
+import { checkinCalendarReader, setCheckinNote } from "./calendar-checkin.js";
 import {
   calendarMembershipReader,
   removeFilteredCalendarAttendees,
   calendarAccessReader,
   revokeCalendarAccess,
 } from "./calendar-membership.js";
+import { oneOnOneFolderReader, renameDriveFolder } from "./drive-folder.js";
 import { renderEmailBodyHtml, renderEmailBodyText } from "./email-html.js";
 import { classifyMailSendFailure, isRetryableMailSendFailure } from "./mail-send-failure.js";
 
@@ -417,6 +419,10 @@ export function createGogCalendarMembershipReader(env?: NodeJS.ProcessEnv) {
   return calendarMembershipReader(createGogCapture(env));
 }
 
+export function createGogCheckinCalendarReader(env?: NodeJS.ProcessEnv) {
+  return checkinCalendarReader(createGogCapture(env));
+}
+
 export function createGogAdminBotExecutor(
   options: GogAdminBotExecutorOptions = {},
 ): AdminBotActionExecutor {
@@ -451,6 +457,14 @@ export function createGogAdminBotExecutor(
           args[args.indexOf("--add-attendee") + 1] = missing.join(",");
           await run(args);
         }
+        return { handled: true };
+      }
+      if (proposal.type === "drive.rename_folder") {
+        await renameDriveFolder(requirePayload(proposal), capture, run);
+        return { handled: true };
+      }
+      if (proposal.type === "calendar.set_checkin_note") {
+        await setCheckinNote(requirePayload(proposal), capture, run);
         return { handled: true };
       }
       if (proposal.type === "calendar.revoke_lab_calendar") {
@@ -684,6 +698,7 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
     // Plain mail, no attachment: the letters themselves are not in it, only the fact that they are
     // due and where to read the requests.
     case "logistics.rec_letter_reminder":
+    case "logistics.urgent_signature_notice":
     case "professor.escalation_digest":
     case "logistics.rec_letter_overdue_check":
       return buildEmailArgs(proposal, false);
@@ -715,6 +730,8 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
       return buildReminderReplyConfirmArgs(proposal);
     case "sheet.append_rows":
       return buildSheetAppendArgs(proposal);
+    case "sheet.delete_rows":
+      return buildSheetDeleteRowsArgs(proposal);
     case "paper_integrity.sheet_scores":
       return buildIntegrityScoreArgs(proposal);
     default:
@@ -754,6 +771,58 @@ export function buildSheetAppendArgs(proposal: AdminBotStoredProposal): string[]
     "INSERT_ROWS",
     "--values-json",
     JSON.stringify(values),
+  );
+  return args;
+}
+
+/**
+ * Whole rows out of one tab, by the tab's gid and 1-based sheet row numbers.
+ *
+ * One `deleteDimension` request per row, highest row first, all in a single batchUpdate: deleting
+ * from the bottom up means no request shifts a row a later one names, and the batch is atomic, so
+ * a refused request leaves every row in place. The header (row 1) is never deletable.
+ */
+export function buildSheetDeleteRowsArgs(proposal: AdminBotStoredProposal): string[] {
+  const payload = requirePayload(proposal);
+  const spreadsheetId = requireString(payload, "spreadsheet_id");
+  const sheetId = payload.sheet_id;
+  if (typeof sheetId !== "number" || !Number.isInteger(sheetId) || sheetId < 0) {
+    throw new Error("sheet.delete_rows proposed_payload.sheet_id must be the tab's numeric gid");
+  }
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  if (
+    rows.length === 0 ||
+    rows.length > 20 ||
+    rows.some((row) => typeof row !== "number" || !Number.isInteger(row) || row < 2)
+  ) {
+    throw new Error(
+      "sheet.delete_rows proposed_payload.rows must be one to twenty sheet row numbers below the header",
+    );
+  }
+  const ordered = [...new Set(rows as number[])].toSorted((a, b) => b - a);
+  const requests = ordered.map((row) => ({
+    deleteDimension: {
+      range: { sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row },
+    },
+  }));
+  const args = rootArgs(
+    "api.call,api.sheets.spreadsheets.batchupdate",
+    optionalString(payload, "account"),
+    true,
+  );
+  args.push(
+    "api",
+    "call",
+    "sheets",
+    "v4",
+    "sheets.spreadsheets.batchUpdate",
+    "--params",
+    JSON.stringify({ spreadsheetId }),
+    "--scope",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "--allow-write",
+    "--body",
+    JSON.stringify({ requests }),
   );
   return args;
 }
@@ -1229,6 +1298,15 @@ export function createGogDriveProbe(
         : { status: "unreadable", reason: firstLine(text) };
     }
   };
+}
+
+/** The 1:1 folder check's Drive reads: the folder probe, then its sharing. Read-only both. */
+export function createGogOneOnOneFolderReader(env?: NodeJS.ProcessEnv) {
+  return oneOnOneFolderReader(
+    createGogDriveProbe(env ? { env } : {}),
+    (fileId) => readGogDrivePermissions(fileId, env ? { env } : {}),
+    optionalAccount(env),
+  );
 }
 
 function firstLine(text: string): string {

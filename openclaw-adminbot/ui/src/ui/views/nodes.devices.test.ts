@@ -190,3 +190,31 @@ describe("nodes devices pending rendering", () => {
     expect(details[1]).toBe("requested: roles: node, operator \u00b7 scopes: operator.read");
   });
 });
+
+describe("nodes devices paired list", () => {
+  it("shows ten paired devices and folds the rest under a count", () => {
+    const paired = Array.from({ length: 23 }, (_, i) => ({
+      deviceId: `device-${i}`,
+      displayName: `Device ${i}`,
+      roles: ["operator"],
+      scopes: ["operator.read"],
+    }));
+    const container = renderNodesContainer({ devicesList: { pending: [], paired } });
+    const fold = container.querySelector<HTMLDetailsElement>('[data-testid="devices-more"]');
+    expect(fold).toBeInstanceOf(HTMLDetailsElement);
+    expect(fold?.open).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent?.trim()).toBe("13 more paired devices");
+    // Every device is still on the page, just behind the fold: nothing to manage is lost.
+    expect(container.textContent).toContain("Device 22");
+  });
+
+  it("leaves a short list unfolded", () => {
+    const container = renderNodesContainer({
+      devicesList: {
+        pending: [],
+        paired: [{ deviceId: "d", displayName: "Only", roles: [], scopes: [] }],
+      },
+    });
+    expect(container.querySelector('[data-testid="devices-more"]')).toBeNull();
+  });
+});

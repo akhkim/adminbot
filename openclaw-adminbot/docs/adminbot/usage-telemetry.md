@@ -96,7 +96,7 @@ Only admins and the service token (`privilegedOnly`):
     calls are left out.
   - Dropped off: members who used the CLI before but not in the last 30 days.
 
-A non-admin token, including a `power_user` pilot token, gets 403 on all four.
+A non-admin token gets 403 on all four, as the non-admin's browser does.
 
 ### Performance
 

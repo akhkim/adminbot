@@ -53,7 +53,7 @@ export type MeetingAttendee = {
   member_id?: string;
   display_name: string;
   minutes?: number;
-  source: "participant_report" | "video_snapshot" | "transcript" | "manual";
+  source: "participant_report" | "video_snapshot" | "transcript" | "checkin" | "manual";
   present: boolean;
 };
 
@@ -268,6 +268,360 @@ export async function createMeeting(
     return { ok: false, ...calendarFailure(result.response, result.body) };
   }
   return { ok: true, value: result.body as MeetingRecord };
+}
+
+// ---------------------------------------------------------------------------
+// Meeting check-in links (`/m/<id>`)
+//
+// Mirrors extensions/adminbot/src/contracts/meeting-checkins.ts. Admin session only; the public
+// page itself is served by the service, not by this UI.
+// ---------------------------------------------------------------------------
+
+export type MeetingCheckinLink = {
+  id: string;
+  topic: string;
+  zoom_join_url: string;
+  /** 0 Sunday .. 6 Saturday: the first of `weekdays`. */
+  weekday: number;
+  /** Every weekday the series meets, ascending. */
+  weekdays: number[];
+  /** 1 every week, 2 every other week (counted from the week of `anchor_date`). */
+  every_weeks: 1 | 2;
+  anchor_date?: string;
+  time: string;
+  timezone: string;
+  window_before_min: number;
+  window_after_min: number;
+  /** One-week moves and cancellations, by the day each meeting was scheduled for. */
+  exceptions?: MeetingCheckinException[];
+  /** Schedules before a permanent change, oldest first; each applies to days before `until`. */
+  history?: Array<{
+    until: string;
+    weekday: number;
+    weekdays?: number[];
+    every_weeks?: 1 | 2;
+    time: string;
+    timezone: string;
+  }>;
+  /** The lab calendar series this link follows; absent on a link kept by hand. */
+  calendar?: {
+    series_id: string;
+    title: string;
+    /** False when the calendar cannot decide the schedule any more. */
+    following: boolean;
+    invite: "off" | "current" | "waiting";
+  };
+};
+
+/** The last automatic check of the lab calendar. */
+export type MeetingCheckinCalendarReport = {
+  checked_at: string;
+  calendar: "read" | "unavailable";
+  created: number;
+  updated: number;
+  invites: { state: "off" | "on" | "waiting"; written: number; failed: number };
+  problems: { topic: string; message: string }[];
+};
+
+export type MeetingCheckinException = {
+  occurrence_date: string;
+  kind: "moved" | "cancelled";
+  date?: string;
+  time?: string;
+  zoom_join_url?: string;
+  /** An admin set it, or the lab calendar did (a later calendar read may replace it). */
+  source: "admin" | "calendar";
+  created_by: string;
+  created_at: string;
+};
+
+/** One of the next meetings: where and when it happens, after any move or cancellation. */
+export type MeetingCheckinUpcoming = {
+  occurrence_date: string;
+  date: string;
+  weekday: number;
+  time: string;
+  starts_at: string;
+  state: "scheduled" | "moved" | "cancelled";
+  zoom_join_url?: string;
+  source?: MeetingCheckinException["source"];
+};
+
+export type MeetingCheckinExceptionInput = {
+  topic: string;
+  occurrence_date: string;
+  kind: "moved" | "cancelled";
+  date?: string;
+  time?: string;
+  zoom_join_url?: string;
+};
+
+export type MeetingCheckinSyncFlag = {
+  link_id: string;
+  topic: string;
+  kind: "unscheduled_event" | "missing_event" | "schedule_mismatch" | "unscheduled_recording";
+  /** The scheduled meeting it is about, or the one it most likely stands in for. */
+  occurrence_date?: string;
+  date: string;
+  time?: string;
+  source: "calendar" | "recording";
+  message: string;
+};
+
+export type MeetingCheckinSyncResult = {
+  applied: Array<{
+    link_id: string;
+    topic: string;
+    occurrence_date: string;
+    action: "moved" | "restored";
+    date: string;
+    time: string;
+  }>;
+  flags: MeetingCheckinSyncFlag[];
+  calendar?: "read" | "unavailable";
+  followed?: MeetingCheckinCalendarReport;
+};
+
+export type MeetingCheckin = {
+  id: string;
+  occurrence_date: string;
+  display_name: string;
+  member_id?: string;
+  status: "on_time" | "late";
+  checked_in_at: string;
+  /** How they said who they were: AdminBot sign-in, an email, or a typed name. */
+  via?: "account" | "email" | "name";
+  /** Optional browser-reported coordinates; not proof of physical presence. */
+  location?: { latitude: number; longitude: number; accuracy_m: number };
+};
+
+export type MeetingCheckinOverview = {
+  link: MeetingCheckinLink | null;
+  occurrence_date: string | null;
+  /** The shown day's move or cancellation, if it had one. */
+  exception?: MeetingCheckinException;
+  checkins: MeetingCheckin[];
+  unmatched: MeetingCheckin[];
+  /** The next meetings from today, with moves and cancellations applied. */
+  upcoming?: MeetingCheckinUpcoming[];
+};
+
+export type MeetingCheckinLinkInput = {
+  topic: string;
+  zoom_join_url: string;
+  weekday?: number;
+  weekdays?: number[];
+  every_weeks?: 1 | 2;
+  anchor_date?: string;
+  time?: string;
+  timezone?: string;
+  window_before_min?: number;
+  window_after_min?: number;
+  /** A schedule change applies from this day; earlier meetings keep the old one. */
+  effective_from?: string;
+};
+
+/** A recorded series, with its link or a draft of one read off its recordings. */
+export type MeetingCheckinSetupRow = {
+  series_key: string;
+  topic: string;
+  count: number;
+  link: MeetingCheckinLink | null;
+  draft: {
+    weekdays: number[];
+    time: string;
+    timezone: string;
+    every_weeks: 1 | 2;
+    anchor_date?: string;
+    zoom_join_url?: string;
+    /** The Zoom address came from a recording's meeting id: worth a glance before sharing. */
+    zoom_from_recording: boolean;
+    /** The draft is the lab's group meeting schedule rather than an inference. */
+    from_group_meeting: boolean;
+  };
+};
+
+export type MeetingCheckinAttendance = {
+  since: string;
+  weeks: number;
+  series: {
+    link_id: string;
+    topic: string;
+    meeting_dates: string[];
+    checkins: number;
+    on_time: number;
+    late: number;
+    unmatched: number;
+  }[];
+  members: {
+    member_id: string;
+    name: string;
+    expected: number;
+    attended: number;
+    late: number;
+    rate: number | null;
+    recent: { date: string; topic: string; status: "on_time" | "late" | "missed" }[];
+  }[];
+};
+
+export type MeetingCheckinCreateAll = {
+  created: MeetingCheckinLink[];
+  skipped: { topic: string; reason: string }[];
+};
+
+/** Admin: every series' link state and the attendance summary, read when the panel opens. */
+export type MeetingCheckinBoard = {
+  loading?: boolean;
+  busy?: boolean;
+  series?: MeetingCheckinSetupRow[];
+  /** The last automatic calendar check; absent until the server has run one. */
+  calendar?: MeetingCheckinCalendarReport;
+  attendance?: MeetingCheckinAttendance;
+  lastCreate?: MeetingCheckinCreateAll;
+  /** The last calendar check, and whether one is running. */
+  sync?: MeetingCheckinSyncResult;
+  syncing?: boolean;
+  error?: string;
+};
+
+/** Per series topic: the admin's view of its check-in link, read when the series opens. */
+export type MeetingCheckinEntries = Record<
+  string,
+  { loading?: boolean; busy?: boolean; overview?: MeetingCheckinOverview; error?: string }
+>;
+
+async function checkinCall<T>(
+  baseUrl: string,
+  path: string,
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  sessionToken: string,
+  body?: unknown,
+): Promise<AuthResult<T>> {
+  const result = await authedJson(baseUrl, path, method, sessionToken, body);
+  if ("unreachable" in result) {
+    return { ok: false, kind: "unreachable" };
+  }
+  if (!result.response.ok) {
+    return { ok: false, ...calendarFailure(result.response, result.body) };
+  }
+  return { ok: true, value: result.body as T };
+}
+
+/** A series' check-in link and its latest meeting day's check-ins. */
+export function fetchMeetingCheckins(
+  seriesTopic: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins?series=${encodeURIComponent(seriesTopic)}`,
+    "GET",
+    sessionToken,
+  );
+}
+
+/** Create a series' link, or change the one it has (the token stays). */
+export function saveMeetingCheckinLink(
+  input: MeetingCheckinLinkInput,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinLink>> {
+  return checkinCall(baseUrl, "/meeting-checkins/links", "POST", sessionToken, input);
+}
+
+/** Every series with its link or a draft of one. */
+export function fetchMeetingCheckinSeries(
+  sessionToken: string,
+  baseUrl: string,
+): Promise<
+  AuthResult<{ series: MeetingCheckinSetupRow[]; calendar?: MeetingCheckinCalendarReport }>
+> {
+  return checkinCall(baseUrl, "/meeting-checkins/series", "GET", sessionToken);
+}
+
+/** A link for every series that has none, from its draft. */
+export function createAllMeetingCheckinLinks(
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinCreateAll>> {
+  return checkinCall(baseUrl, "/meeting-checkins/links/all", "POST", sessionToken, {});
+}
+
+/** Attendance by series and by member over the last `weeks` weeks. */
+export function fetchMeetingCheckinAttendance(
+  weeks: number,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinAttendance>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins/attendance?weeks=${encodeURIComponent(String(weeks))}`,
+    "GET",
+    sessionToken,
+  );
+}
+
+/** Say which member an unmatched check-in was; answers the day's refreshed overview. */
+export function mapMeetingCheckin(
+  checkinId: string,
+  memberId: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins/${encodeURIComponent(checkinId)}/member`,
+    "PUT",
+    sessionToken,
+    { member_id: memberId },
+  );
+}
+
+/** Remove a check-in that should not be there; answers the day's refreshed overview. */
+export function deleteMeetingCheckin(
+  checkinId: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins/${encodeURIComponent(checkinId)}`,
+    "DELETE",
+    sessionToken,
+  );
+}
+
+/** Move one meeting (day, time, Zoom room) or cancel it; answers the series' refreshed overview. */
+export function setMeetingCheckinException(
+  input: MeetingCheckinExceptionInput,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(baseUrl, "/meeting-checkins/exceptions", "PUT", sessionToken, input);
+}
+
+/** Put one meeting back on its usual day and time. */
+export function clearMeetingCheckinException(
+  topic: string,
+  occurrenceDate: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinOverview>> {
+  return checkinCall(
+    baseUrl,
+    `/meeting-checkins/exceptions?series=${encodeURIComponent(topic)}&date=${encodeURIComponent(occurrenceDate)}`,
+    "DELETE",
+    sessionToken,
+  );
+}
+
+/** Read the lab calendar against every link: apply clear moves, flag the rest. */
+export function syncMeetingCheckins(
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<MeetingCheckinSyncResult>> {
+  return checkinCall(baseUrl, "/meeting-checkins/sync", "POST", sessionToken, {});
 }
 
 // ---------------------------------------------------------------------------

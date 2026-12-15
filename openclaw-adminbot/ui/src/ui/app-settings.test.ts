@@ -6,7 +6,10 @@ import {
   applyResolvedTheme,
   applySettings,
   applySettingsFromUrl,
+  onPopState,
+  openCliDevicePage,
   setTabFromRoute,
+  syncUrlWithTab,
   syncThemeWithSettings,
 } from "./app-settings.ts";
 import type { ThemeMode, ThemeName } from "./theme.ts";
@@ -34,6 +37,9 @@ type Tab =
   | "adminbotArrReviewers";
 
 type SettingsHost = {
+  cliDevicePage?: boolean;
+  cliLoginOpen?: boolean;
+  authGateVisible?: boolean;
   settings: {
     gatewayUrl: string;
     token: string;
@@ -91,16 +97,18 @@ type SettingsHost = {
 
 function setTestWindowUrl(urlString: string) {
   const current = new URL(urlString);
+  const moveTo = (_state: unknown, _title: string, nextUrl: string | URL) => {
+    const next = new URL(String(nextUrl), current.toString());
+    current.href = next.toString();
+    current.protocol = next.protocol;
+    current.host = next.host;
+    current.pathname = next.pathname;
+    current.search = next.search;
+    current.hash = next.hash;
+  };
   const history = {
-    replaceState: vi.fn((_state: unknown, _title: string, nextUrl: string | URL) => {
-      const next = new URL(String(nextUrl), current.toString());
-      current.href = next.toString();
-      current.protocol = next.protocol;
-      current.host = next.host;
-      current.pathname = next.pathname;
-      current.search = next.search;
-      current.hash = next.hash;
-    }),
+    replaceState: vi.fn(moveTo),
+    pushState: vi.fn(moveTo),
   };
   const locationLike = {
     get href() {
@@ -424,6 +432,22 @@ describe("applySettingsFromUrl", () => {
     expect(window.location.search).toBe("?signedOut=login");
   });
 
+  it("remembers the meeting a visitor came from to sign in, across a reload of the tab", () => {
+    setTestWindowUrl("https://control.example/?checkin=abcdefghij&checkinState=the-state");
+    for (const _load of ["first", "reload"]) {
+      const host = createHost("overview") as SettingsHost & {
+        authGateVisible?: boolean;
+        checkinReturn?: unknown;
+      };
+
+      applySettingsFromUrl(host);
+
+      expect(host.checkinReturn).toEqual({ meeting: "abcdefghij", state: "the-state" });
+      expect(host.authGateVisible).toBe(true);
+      expect(new URLSearchParams(window.location.search).get("signedOut")).toBe("login");
+    }
+  });
+
   it("opens the CLI sign-in card from the link and strips the parameter", () => {
     setTestWindowUrl("https://control.example/profile?cliLogin");
     const host = createHost("profile") as SettingsHost & { cliLoginOpen?: boolean };
@@ -432,6 +456,59 @@ describe("applySettingsFromUrl", () => {
 
     expect(host.cliLoginOpen).toBe(true);
     expect(window.location.search).toBe("");
+  });
+
+  it("opens /device as a page of its own, sign-in first, the link the CLI prints", () => {
+    setTestWindowUrl("https://control.example/device/");
+    const host = createHost("profile");
+
+    applySettingsFromUrl(host);
+
+    expect(host.cliDevicePage).toBe(true);
+    expect(host.authGateVisible).toBe(true);
+    expect(host.cliLoginOpen).toBeFalsy();
+  });
+
+  it("finds /device under the app's base path", () => {
+    setTestWindowUrl("https://control.example/admin/device");
+    const host = { ...createHost("profile"), basePath: "/admin" };
+
+    applySettingsFromUrl(host);
+
+    expect(host.cliDevicePage).toBe(true);
+  });
+
+  it("leaves /device shut on a bare /profile", () => {
+    setTestWindowUrl("https://control.example/profile");
+    const host = createHost("profile");
+
+    applySettingsFromUrl(host);
+
+    expect(host.cliDevicePage).toBeFalsy();
+    expect(host.cliLoginOpen).toBeFalsy();
+  });
+
+  it("keeps the address on /device while the page shows", () => {
+    const { location } = setTestWindowUrl("https://control.example/device");
+    const host = { ...createHost("profile"), cliDevicePage: true };
+
+    syncUrlWithTab(host, "profile", true);
+
+    expect(location.pathname).toBe("/device");
+  });
+
+  it("opens /device from inside the app and drops it again on Back", () => {
+    const { history, location } = setTestWindowUrl("https://control.example/profile?x=1#tokens");
+    const host = createHost("profile");
+
+    openCliDevicePage(host);
+    expect(host.cliDevicePage).toBe(true);
+    expect(history.pushState).toHaveBeenCalledTimes(1);
+    expect(`${location.pathname}${location.search}${location.hash}`).toBe("/device");
+
+    history.replaceState({}, "", "https://control.example/profile"); // what Back leaves behind
+    onPopState(host);
+    expect(host.cliDevicePage).toBe(false);
   });
 
   it("ignores any code carried in an old or forwarded cliLogin link", () => {

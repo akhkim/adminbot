@@ -1,4 +1,5 @@
-import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
+import type { CheckinCalendarReader } from "../../connectors/calendar-checkin.js";
+import type { RaListGoogle } from "../../connectors/gog-drive-comments.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
@@ -22,6 +23,7 @@ import { ReferenceScans } from "../../kernel/reference-scans.js";
 import type { ActiveChannelReader } from "../../kernel/service.active-channels.js";
 import { AdminBotService, type AdminBotServiceStore } from "../../kernel/service.js";
 import type { AdminBotActionExecutor, AdminBotServiceOptions } from "../../kernel/service.js";
+import type { PublicChannelInactivityReader } from "../../kernel/service.public-channel-inactivity.js";
 import type { ApiUsageLog } from "../../persistence/api-usage.js";
 import type { createCollaboratorChatRequestStore } from "../../persistence/collaborator-chat-requests.js";
 import type { ErrorLog } from "../../persistence/error-log.js";
@@ -36,6 +38,8 @@ import {
   AdminBotAuthService,
   type AdminBotMemberPrincipal,
 } from "../../workflows/identity/auth.js";
+import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
+import type { OneOnOneFolderReader } from "../../workflows/members/one-on-one-folder.js";
 import type { SlackDirectoryReader } from "../../workflows/members/slack-roster-sync.js";
 import type { CalendarInviteRunner } from "../../workflows/onboarding/calendar-invite.js";
 import type { AdminBotOnboardingSender } from "../../workflows/onboarding/guide-sender.js";
@@ -50,8 +54,10 @@ import type { OutreachConfig } from "../../workflows/papers/paper-outreach.js";
 import type { AdminBotReimbursementWorkflow } from "../../workflows/reimbursements/workflow.js";
 import type { AcceptanceSheet } from "../acceptance-sheet.js";
 import type { CallSheetSource } from "../call-sheet-config.js";
+import type { MeetingCheckinSignin } from "../meeting-checkin-signin.js";
 import type { createNotificationDraftHandler } from "../notification-drafts.js";
 import { createPdfReferenceCheckHandler } from "../pdf-reference-check.js";
+import type { MeetingCheckinLimiter } from "../server.meeting-checkin.js";
 import type { MemberSheetSource } from "../server.member-sheet.js";
 import type { DcsRosterSheetSource } from "../server.member-type-change.js";
 import { createPublicDeadlineLimiter } from "../server.public-deadline-proposals.js";
@@ -117,9 +123,16 @@ export type AdminBotRouteContext = {
     channelIds: string[],
   ) => Promise<ReadonlyMap<string, number>>;
   resolveSlackUserIdsByEmail?: (emails: string[]) => Promise<ReadonlyMap<string, string>>;
+  // The RA List's rows and comments (routes/ra-list-intake.ts). Unset, those routes answer 503.
+  raListGoogle?: RaListGoogle;
   readCalendarMembership?: CalendarMembershipReader;
   readCalendarAccess?: CalendarAccessReader;
+  // Reads the lab calendar's recurring meetings for check-in links. Unset, links are set by hand.
+  readCheckinCalendar?: CheckinCalendarReader;
+  // Whether a public check-in address answers without a sign-in; tests pass their own.
+  probeCheckinPage?: (url: string) => Promise<boolean>;
   readActiveChannels?: ActiveChannelReader;
+  readPublicChannels?: PublicChannelInactivityReader;
   readSlackDirectory?: SlackDirectoryReader;
   readMailThreads?: MailThreadReader;
   readSlackConversation?: SlackConversationReader;
@@ -168,6 +181,8 @@ export type AdminBotRouteContext = {
   refusedOrigins: Set<string>;
   anonymousRateLimiter: AnonymousRateLimiter;
   publicDeadlineLimiter: ReturnType<typeof createPublicDeadlineLimiter>;
+  meetingCheckinLimiter: MeetingCheckinLimiter;
+  meetingCheckinSignin: MeetingCheckinSignin;
   // Only true when this process is known to sit behind a trusted reverse proxy (Render, Fly,
   // etc.) that sets X-Forwarded-For itself. Otherwise a caller could hand-write that header to
   // spoof the IP rate-limiting and login-location keys off of — see remoteIp().
@@ -245,6 +260,8 @@ export type DevicePairingApprover = (params: {
 export type AnonymousRateLimiter = { check(ip: string | undefined): boolean };
 
 export type AdminBotMockServiceOptions = {
+  /** The service clock (AdminBotServiceOptions.now); tests pin it. */
+  now?: () => Date;
   /** Pause between nudge campaign DMs (AdminBotServiceOptions.nudgeCampaignPaceMs); tests set 0. */
   nudgeCampaignPaceMs?: number;
   databasePath?: string;
@@ -285,6 +302,11 @@ export type AdminBotMockServiceOptions = {
   // Members who approve publication and mark paper feedback reviewed alongside the PI. Falls back
   // to process.env.ADMINBOT_PI_APPROVER_IDS, and is host configuration for the same reason.
   piApproverIds?: readonly string[];
+  // Admins to promote to maintainer at startup while the lab has no maintainer at all (see
+  // workflows/identity/maintainer-bootstrap.ts). Falls back to ADMINBOT_BOOTSTRAP_MAINTAINERS, then
+  // to the rollout defaults. Host configuration because an admin must never be able to name
+  // themselves.
+  bootstrapMaintainerIds?: readonly string[];
   referenceScanDependencies?: ReferenceScanDependencies;
   pdfReferenceChecker?: PdfReferenceChecker;
   // Automatic citation checks of the OpenReview account's own submissions. Injecting a reader
@@ -364,6 +386,10 @@ export type AdminBotMockServiceOptions = {
    * confirms nothing rather than marking every link as broken.
    */
   driveProbe?: AdminBotDriveProbe;
+  /** The 1:1 folder check's Drive reads (AdminBotServiceOptions.oneOnOneFolderReader). */
+  oneOnOneFolderReader?: OneOnOneFolderReader;
+  /** AdminBotServiceOptions.oneOnOneFolderCheckDelayMs; tests set it. */
+  oneOnOneFolderCheckDelayMs?: number;
   /**
    * The deck whose working-groups slide follows the roster. Unset means the preview and apply
    * routes answer 503 and profile saves schedule nothing.
@@ -453,10 +479,18 @@ export type AdminBotMockServiceOptions = {
   // roster email against the workspace directory.
   resolveSlackUserIdsByEmail?: (emails: string[]) => Promise<ReadonlyMap<string, string>>;
   // Complete future event inventory for the Sunday membership policy.
+  // The RA List's rows and comments (routes/ra-list-intake.ts). Unset, those routes answer 503.
+  raListGoogle?: RaListGoogle;
   readCalendarMembership?: CalendarMembershipReader;
   readCalendarAccess?: CalendarAccessReader;
+  // Reads the lab calendar's recurring meetings for check-in links. Unset, links are set by hand.
+  readCheckinCalendar?: CheckinCalendarReader;
+  // Whether a public check-in address answers without a sign-in; tests pass their own.
+  probeCheckinPage?: (url: string) => Promise<boolean>;
   // Complete human membership of the two active channels; unavailable reads fail closed.
   readActiveChannels?: ActiveChannelReader;
+  // Every public channel's members and recent history, for the inactivity sweep; unset answers 503.
+  readPublicChannels?: PublicChannelInactivityReader;
   // The whole Slack workspace (users.list) for the daily roster sync; unset answers 503.
   readSlackDirectory?: SlackDirectoryReader;
   // The mail AdminBot exchanged with a member (read-only gog search); unset answers 503.
@@ -494,6 +528,9 @@ export type AdminBotMockServiceOptions = {
   // How often the host checks whether the daily CV sweep is due (hourly in the host); the sweep
   // itself runs at most once per 24 hours. Disabled when unset.
   cvSweepCheckIntervalMs?: number;
+  // How often check-in links are made to match the lab calendar (hourly in the host). Disabled when
+  // unset.
+  checkinCalendarIntervalMs?: number;
   // How often the location sheet sync runs (hourly in the host). Disabled when unset.
   locationSheetSyncIntervalMs?: number;
   reviewSlackProfilePhoto?: NonNullable<AdminBotServiceOptions["reviewSlackProfilePhoto"]>;

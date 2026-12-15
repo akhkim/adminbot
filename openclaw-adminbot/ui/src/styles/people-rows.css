@@ -137,13 +137,21 @@
   }
 }
 
-/* Nudges recipients: the same rows -- a checkbox, the person, and three short columns. */
+/* Nudges recipients: the same rows -- a checkbox, the person, and three short columns. The list
+   scrolls in its own box: grown to full height, a lab of 150 put the message and Send three
+   thousand pixels below the search that picks who gets it. */
 .adminbot-nudge-recipients .adminbot-member-sheet__scroll {
-  max-height: none;
-  overflow-y: visible;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
   border: 0;
   border-radius: 0;
   cursor: auto;
+}
+.adminbot-nudge-recipients thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
 }
 .adminbot-nudge-recipients table {
   width: 100%;

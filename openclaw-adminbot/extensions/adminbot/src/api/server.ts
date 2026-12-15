@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createArxivProbe } from "../connectors/arxiv.js";
+import { probeCheckinPage } from "../connectors/checkin-page-probe.js";
 import { createOllamaEmbedder } from "../connectors/embeddings.js";
 import { appendGogSheetRows, readGogSheetRows } from "../connectors/gog.js";
 import { selectIpGeolocator } from "../connectors/ip-geolocation.js";
@@ -56,6 +57,10 @@ import { createAccountApprovedEmailRunner } from "../workflows/identity/account-
 import { runWithApiToken } from "../workflows/identity/api-token-context.js";
 import { AdminBotApiTokenService } from "../workflows/identity/api-tokens.js";
 import { AdminBotAuthService } from "../workflows/identity/auth.js";
+import {
+  bootstrapMaintainers,
+  parseBootstrapMaintainerIds,
+} from "../workflows/identity/maintainer-bootstrap.js";
 import { createPasswordResetEmailRunner } from "../workflows/identity/password-reset-email.js";
 import { createCalendarInviteRunner } from "../workflows/onboarding/calendar-invite.js";
 import { createDcsRosterSheetRecorder } from "../workflows/onboarding/dcs-roster-sheet.js";
@@ -73,6 +78,8 @@ import { parseOutreachConfig } from "../workflows/papers/paper-outreach.js";
 import { createLocalWorkshopMatcher } from "../workflows/papers/workshop-match-llm.js";
 import { createAcceptanceSheet } from "./acceptance-sheet.js";
 import { defaultCallSheet } from "./call-sheet-config.js";
+import { MEETING_CHECKIN_PREFIX } from "./meeting-checkin-page.js";
+import { CHECKIN_SESSION_COOKIE, createMeetingCheckinSignin } from "./meeting-checkin-signin.js";
 import { memberSheetSource, resolveMemberSheetConfig } from "./member-sheet-config.js";
 import { createNotificationDraftHandler } from "./notification-drafts.js";
 import {
@@ -82,6 +89,7 @@ import {
   type DcsRosterSheetWriter,
   executorWithOnboardingGuide,
 } from "./onboarding-provisioning.js";
+import { executeRaListProposal } from "./server.ra-list-intake.js";
 import {
   createPaperMentorReferenceCheck,
   createPdfReferenceCheckHandler,
@@ -97,9 +105,9 @@ import type {
 } from "./routes/context.js";
 import type { AdminBotMockServiceOptions } from "./routes/context.js";
 import { runCvDailySweep } from "./routes/directory.js";
-import { runLocationSheetSync } from "./routes/location-sheet.js";
 import { recordServerRouteError } from "./routes/error-log.js";
 import { AUTHENTICATED_ROUTES } from "./routes/index.js";
+import { runLocationSheetSync } from "./routes/location-sheet.js";
 import { readGroupMeetingInvite } from "./routes/meetings.js";
 import { memberEnrollmentContext } from "./routes/onboarding.js";
 import { DEFAULT_ALLOWED_ORIGINS, applyCors, parseOrigins, remoteIp } from "./routes/origin.js";
@@ -109,11 +117,14 @@ import { dispatchRoute } from "./routes/router.js";
 import {
   ApiTokenRateLimitedError,
   authorizePersonalTokenRequest,
+  cookieToken,
+  requestIsSecure,
   resolvePrincipal,
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
 import { previewCallSheetPush } from "./server.call-sheet.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
+import { createMeetingCheckinLimiter, serveMeetingCheckin } from "./server.meeting-checkin.js";
 import { executeMemberEnrollment } from "./server.member-onboarding.js";
 import { readMemberSheet } from "./server.member-sheet.js";
 import {
@@ -127,6 +138,7 @@ import {
 import { servePublicRoute } from "./server.public.js";
 import { createSheetPageReads } from "./sheet-page-reads.js";
 
+const CHECKIN_CALENDAR_FIRST_MS = 60 * 1000;
 // Long enough that a deploy's restart has settled before CVs start downloading.
 const CV_SWEEP_FIRST_CHECK_MS = 2 * 60 * 1000;
 
@@ -170,6 +182,21 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     enroll?: (proposal: AdminBotStoredProposal) => Promise<AdminBotExecutorOutcome>;
     dcsRoster?: DcsRosterSheetWriter;
   } = {};
+  // Onboarding and offboarding requested from the RA List or the CLI (server.ra-list-intake.ts),
+  // bound last like `enroll` because the run needs the route context.
+  const raListArm: {
+    run?: (proposal: AdminBotStoredProposal) => Promise<AdminBotExecutorOutcome>;
+  } = {};
+  const withRaList = (executor: AdminBotActionExecutor): AdminBotActionExecutor => ({
+    execute(proposal) {
+      if (proposal.type !== "lab_member.intake" && proposal.type !== "lab_member.offboard") {
+        return executor.execute(proposal);
+      }
+      return raListArm.run
+        ? raListArm.run(proposal)
+        : Promise.resolve({ handled: false, reason: "RA List intake is not wired" });
+    },
+  });
   const withOnboarding = (executor: AdminBotActionExecutor | undefined) =>
     executorWithOnboardingGuide(
       () => service,
@@ -228,7 +255,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       async execute(proposal) {
         try {
           return await referenceScans
-            .executor(withOnboarding(baseOptions.executor))
+            .executor(withRaList(withOnboarding(baseOptions.executor)))
             .execute(proposal);
         } finally {
           // Every calendar write, from whichever route or sweep proposed it, is executed here, so
@@ -259,6 +286,30 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     store = new AdminBotMemoryStore();
     service = new AdminBotService(store, wiredOptions);
   }
+  // A lab with no maintainer has nobody who can grant the role, so the host's allowlist fills it.
+  // The stores here are synchronous, so this settles in microtasks, before any request is read.
+  void bootstrapMaintainers(
+    store,
+    options.bootstrapMaintainerIds ??
+      parseBootstrapMaintainerIds(process.env.ADMINBOT_BOOTSTRAP_MAINTAINERS),
+  )
+    .then((result) => {
+      if (result.status === "maintainer_exists") {
+        return;
+      }
+      if (result.status === "bootstrapped") {
+        console.info("adminbot: promoted to maintainer:", result.promoted.join(", "));
+      }
+      if (result.skipped.length > 0) {
+        console.warn(
+          "adminbot: maintainer bootstrap skipped:",
+          result.skipped.map((skip) => `${skip.id} (${skip.reason})`).join(", "),
+        );
+      }
+    })
+    .catch((error: unknown) => {
+      console.error("adminbot: maintainer bootstrap failed", error);
+    });
   const memberDrafts =
     store instanceof AdminBotSqliteStore ? store.memberDraftStore() : createMemberDraftStore();
   const failedRequestLedger =
@@ -640,10 +691,14 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       ? { resolveSlackUserIdsByEmail: options.resolveSlackUserIdsByEmail }
       : {}),
     ...(options.readCalendarAccess ? { readCalendarAccess: options.readCalendarAccess } : {}),
+    ...(options.readCheckinCalendar ? { readCheckinCalendar: options.readCheckinCalendar } : {}),
+    probeCheckinPage: options.probeCheckinPage ?? probeCheckinPage,
+    ...(options.raListGoogle ? { raListGoogle: options.raListGoogle } : {}),
     ...(options.readCalendarMembership
       ? { readCalendarMembership: options.readCalendarMembership }
       : {}),
     ...(options.readActiveChannels ? { readActiveChannels: options.readActiveChannels } : {}),
+    ...(options.readPublicChannels ? { readPublicChannels: options.readPublicChannels } : {}),
     ...(options.readSlackDirectory ? { readSlackDirectory: options.readSlackDirectory } : {}),
     ...(options.readMailThreads ? { readMailThreads: options.readMailThreads } : {}),
     ...(options.readSlackConversation
@@ -672,6 +727,10 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     refusedOrigins: new Set<string>(),
     anonymousRateLimiter: createAnonymousRateLimiter(),
     publicDeadlineLimiter: createPublicDeadlineLimiter(),
+    meetingCheckinLimiter: createMeetingCheckinLimiter(),
+    meetingCheckinSignin: createMeetingCheckinSignin(
+      options.now ? () => options.now!().getTime() : undefined,
+    ),
     trustProxyHeaders:
       options.trustProxyHeaders ?? trimmedEnv(process.env.ADMINBOT_TRUST_PROXY) === "1",
     memberApproverIds:
@@ -698,6 +757,11 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
                 (event.details as { member_id?: unknown } | undefined)?.member_id === memberId,
             ),
       },
+      proposal,
+    );
+  raListArm.run = (proposal) =>
+    executeRaListProposal(
+      { ctx, ...(ctx.raListGoogle ? { comments: ctx.raListGoogle.comments } : {}) },
       proposal,
     );
   const slackChannelNamingSweepIntervalMs = options.slackChannelNamingSweepIntervalMs;
@@ -741,6 +805,32 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         )
       : undefined;
   cvSweepFirstCheck?.unref();
+  // Keeps check-in links, and the invites that carry them, in step with the lab calendar. Soon after
+  // start as well, for the reason the CV sweep is.
+  const { readCheckinCalendar } = options;
+  const checkinCalendarIntervalMs = options.checkinCalendarIntervalMs ?? 0;
+  const syncCheckinCalendar = () => {
+    if (readCheckinCalendar) {
+      void service
+        .syncMeetingCheckinCalendar(
+          readCheckinCalendar,
+          options.probeCheckinPage ?? probeCheckinPage,
+        )
+        .catch((error: unknown) => console.error("adminbot check-in calendar sync failed", error));
+    }
+  };
+  const checkinCalendarOn = Boolean(readCheckinCalendar) && checkinCalendarIntervalMs > 0;
+  const checkinCalendarTimer = checkinCalendarOn
+    ? setInterval(syncCheckinCalendar, checkinCalendarIntervalMs)
+    : undefined;
+  checkinCalendarTimer?.unref();
+  const checkinCalendarFirst = checkinCalendarOn
+    ? setTimeout(
+        syncCheckinCalendar,
+        Math.min(checkinCalendarIntervalMs, CHECKIN_CALENDAR_FIRST_MS),
+      )
+    : undefined;
+  checkinCalendarFirst?.unref();
   // Mirrors the configured member's location history into their private sheet. Each run appends
   // only rows whose id is missing, so running hourly, and once soon after every deploy, is safe.
   const locationSheetSyncIntervalMs = options.locationSheetSyncIntervalMs;
@@ -873,6 +963,8 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         clearInterval(meetupSweepTimer);
       }
       clearTimeout(cvSweepFirstCheck);
+      clearTimeout(checkinCalendarFirst);
+      clearInterval(checkinCalendarTimer);
       clearTimeout(locationSheetFirstCheck);
       if (locationSheetTimer) {
         clearInterval(locationSheetTimer);
@@ -891,6 +983,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
 function serviceOptions(options: AdminBotMockServiceOptions): AdminBotServiceOptions {
   return {
     deadlineDataset: () => readDeadlineDataset(),
+    ...(options.now ? { now: options.now } : {}),
     ...(typeof options.auditRetentionDays === "number"
       ? { auditRetentionDays: options.auditRetentionDays }
       : {}),
@@ -905,6 +998,10 @@ function serviceOptions(options: AdminBotMockServiceOptions): AdminBotServiceOpt
       ? { polishSlackProfilePhoto: options.polishSlackProfilePhoto }
       : {}),
     ...(options.driveProbe ? { driveProbe: options.driveProbe } : {}),
+    ...(options.oneOnOneFolderReader ? { oneOnOneFolderReader: options.oneOnOneFolderReader } : {}),
+    ...(typeof options.oneOnOneFolderCheckDelayMs === "number"
+      ? { oneOnOneFolderCheckDelayMs: options.oneOnOneFolderCheckDelayMs }
+      : {}),
     ...(options.slidesWorkingGroups ? { slidesWorkingGroups: options.slidesWorkingGroups } : {}),
     // Defaulted here rather than injected from the launcher, like `venuePapersReader` above:
     // both are credential-free reads of a public API, so the composition root has nothing to add
@@ -917,7 +1014,37 @@ function serviceOptions(options: AdminBotMockServiceOptions): AdminBotServiceOpt
 
 async function routeRequest(req: IncomingMessage, res: ServerResponse, ctx: AdminBotRouteContext) {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
-  if (!applyCors(req, res, ctx.allowedOrigins, ctx.refusedOrigins)) {
+  // The public meeting check-in page (./server.meeting-checkin.ts). Ahead of the CORS gate: its
+  // own form posts carry this service's Origin, and it sends no CORS headers for anyone to read.
+  if (
+    url.pathname.startsWith(MEETING_CHECKIN_PREFIX) &&
+    (await serveMeetingCheckin(
+      req,
+      res,
+      url,
+      ctx.service,
+      ctx.meetingCheckinLimiter,
+      remoteIp(req, ctx.trustProxyHeaders),
+      async (request) => {
+        // Signed in to AdminBot in this browser, either carried over from the Control UI or on
+        // this host: the session names the member, so checking in is one tap. SameSite=Lax keeps
+        // another site's form from posting with it. An admin viewing as somebody is not them.
+        for (const token of [cookieToken(request, CHECKIN_SESSION_COOKIE), cookieToken(request)]) {
+          const principal = token ? await ctx.auth.resolveSession(token) : undefined;
+          if (principal?.kind === "member" && !principal.impersonator) {
+            return principal.member;
+          }
+        }
+        return undefined;
+      },
+      requestIsSecure(req, ctx.trustProxyHeaders),
+      ctx.trustProxyHeaders,
+      ctx.meetingCheckinSignin,
+    ))
+  ) {
+    return;
+  }
+  if (!applyCors(req, res, ctx.allowedOrigins, ctx.refusedOrigins, ctx.trustProxyHeaders)) {
     sendJson(res, 403, { error: { message: "origin is not allowed" } });
     return;
   }

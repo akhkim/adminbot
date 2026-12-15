@@ -69,9 +69,9 @@ async function startLab(): Promise<Lab> {
     ["m-alpha", "member"],
     ["m-beta", "member"],
     ["m-admin", "admin"],
-    ["ayush-nangia", "admin"],
-    ["andrew-kim", "admin"],
-    ["zhijing-jin", "admin"],
+    ["m-keeper-a", "maintainer"],
+    ["m-keeper-b", "maintainer"],
+    ["m-keeper-c", "maintainer"],
   ] as const) {
     const seeded = mock.service.upsertLabMember(
       withCompleteProfile({
@@ -333,14 +333,14 @@ describe("eligibility reads", () => {
 const ATTEST_NOTE = "admin-only reason for confirming the hours";
 
 describe("attestations", () => {
-  it("lets only the three maintainers' CLI tokens manage a reasoned special case", async () => {
+  it("lets only maintainers' CLI tokens manage a reasoned special case", async () => {
     const lab = await startLab();
     const body = JSON.stringify({
       member_id: "m-alpha",
       criterion: "special_case",
       note: "Professor approved a one-off exception.",
     });
-    for (const who of ["m-admin", "ayush-nangia", "andrew-kim", "zhijing-jin"]) {
+    for (const who of ["m-admin", "m-keeper-a", "m-keeper-b", "m-keeper-c"]) {
       expect(
         (await call(lab, who, "/logistics/eligibility-attestations", { method: "POST", body }))
           .status,
@@ -354,7 +354,7 @@ describe("attestations", () => {
         body,
       })).status,
     ).toBe(403);
-    const token = await apiToken(lab, "ayush-nangia");
+    const token = await apiToken(lab, "m-keeper-a");
     const created = await fetch(`${lab.baseUrl}/logistics/eligibility-attestations`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -392,7 +392,7 @@ describe("attestations", () => {
         headers: { Authorization: `Bearer ${otherToken}` },
       })).status,
     ).toBe(403);
-    for (const who of ["andrew-kim", "zhijing-jin"]) {
+    for (const who of ["m-keeper-b", "m-keeper-c"]) {
       const maintainer = await apiToken(lab, who);
       expect(
         (await fetch(`${lab.baseUrl}/logistics/eligibility-attestations/${activeId}`, {

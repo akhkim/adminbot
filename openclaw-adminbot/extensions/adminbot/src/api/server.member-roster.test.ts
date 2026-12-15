@@ -117,7 +117,9 @@ describe("GET /lab/members/roster", () => {
     const publicPage = await (await get("?location=Zurich", member)).json();
     expect(publicPage.members).toHaveLength(1);
     expect(publicPage.members[0]).not.toHaveProperty("personal_circumstances");
-    expect(publicPage.members[0]).not.toHaveProperty("whatsapp");
+    // WhatsApp is members-level since 2026-12-15: a full member sees a peer's number (external
+    // collaborators do not; see member-visibility.test.ts). It is still never a search key.
+    expect(publicPage.members[0]).toHaveProperty("whatsapp", "+15551234567");
     expect((await (await get("?q=15551234567", member)).json()).total).toBe(0);
     expect((await get(`?meeting=${resolveGroupMeetingEventId()}`, member)).status).toBe(403);
     expect(reader).not.toHaveBeenCalled();

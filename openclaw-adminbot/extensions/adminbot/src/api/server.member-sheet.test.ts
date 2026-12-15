@@ -138,6 +138,32 @@ describe("editing the roster", () => {
     expect(proposals).toHaveLength(0);
   });
 
+  it("does not propose a partial activity update when the membership cell changed", async () => {
+    const { service, proposals } = fakeService();
+    const result = await proposeMemberSheetEdits(
+      service,
+      source([
+        ["Name", "Email", "Membership", "Active (1/0)"],
+        ["Yuen Chen", "yuenc2@illinois.edu", "full", "0"],
+      ]),
+      {
+        edits: [
+          { sheet_row: 2, column: 2, value: "coauthor-major" },
+          { sheet_row: 2, column: 3, value: "1" },
+        ],
+        expected: { "2:2": "alumni", "2:3": "0" },
+      },
+      "andrew",
+      { allOrNothing: true },
+    );
+    if ("error" in result) {
+      throw new Error(result.error.message);
+    }
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.proposal).toBeUndefined();
+    expect(proposals).toHaveLength(0);
+  });
+
   it("says when an edit touches a column that decides access", async () => {
     const { service, proposals } = fakeService();
     const result = await proposeMemberSheetEdits(
@@ -451,9 +477,7 @@ describe("defaultMemberSheet", () => {
       "Members",
     );
     // A bare range names no tab, so it must not be mistaken for one.
-    expect(resolveMemberSheetConfig({ ADMINBOT_MEMBER_SHEET_RANGE: "A:Z" }).tab).toBe(
-      "PeopleList",
-    );
+    expect(resolveMemberSheetConfig({ ADMINBOT_MEMBER_SHEET_RANGE: "A:Z" }).tab).toBe("PeopleList");
   });
 
   it("lets the environment point at another sheet entirely", () => {

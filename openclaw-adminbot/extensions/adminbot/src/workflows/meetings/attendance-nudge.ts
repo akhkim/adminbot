@@ -20,6 +20,8 @@ import { normalizeName } from "./attendance.js";
 
 /** How many consecutive absences make a pattern worth a message. */
 export const adminBotMeetingAbsenceStreak = 2;
+/** A stale attendance record cannot justify asking somebody to join the next weekly meeting. */
+export const adminBotMeetingNudgeMaxAgeDays = 14;
 
 /** One person who has missed the streak, and which meetings they missed. */
 export type AdminBotMeetingAbsence = {
@@ -41,6 +43,52 @@ export type AdminBotMeetingAbsence = {
  */
 export function hasKnownAttendance(meeting: AdminBotMeetingRecord): boolean {
   return (meeting.attendees ?? []).some((attendee) => attendee.present);
+}
+
+/** One scheduled local day's recordings count as one meeting, with attendance from every recording. */
+export type GroupMeetingOccurrence = AdminBotMeetingRecord & { representative_id: string };
+
+export function groupMeetingOccurrences(
+  meetings: readonly AdminBotMeetingRecord[],
+  schedule: GroupMeetingSchedule,
+): GroupMeetingOccurrence[] {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: schedule.timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+  });
+  const byDay = new Map<string, GroupMeetingOccurrence>();
+  for (const meeting of meetings) {
+    const started = new Date(meeting.started_at);
+    if (Number.isNaN(started.getTime())) {
+      continue;
+    }
+    const parts = Object.fromEntries(
+      formatter.formatToParts(started).map((part) => [part.type, part.value]),
+    );
+    const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(
+      String(parts.weekday),
+    );
+    if (weekday !== schedule.weekday) {
+      continue;
+    }
+    const date = `${parts.year}-${parts.month}-${parts.day}`;
+    const existing = byDay.get(date);
+    if (existing) {
+      existing.attendees = [...(existing.attendees ?? []), ...(meeting.attendees ?? [])];
+      continue;
+    }
+    byDay.set(date, {
+      ...meeting,
+      // The date is the stable nudge-ledger key even if another recording of this day arrives.
+      id: `group-meeting:${date}`,
+      representative_id: meeting.id,
+      attendees: [...(meeting.attendees ?? [])],
+    });
+  }
+  return [...byDay.values()];
 }
 
 /**

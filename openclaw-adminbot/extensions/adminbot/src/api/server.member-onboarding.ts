@@ -27,6 +27,7 @@ import type {
   AdminBotLabMemberInput,
   AdminBotStoredProposal,
 } from "../contracts/actions.js";
+import { adminBotIsAdminOrAbove } from "../contracts/actions.js";
 import type {
   AdminBotExecutorOutcome,
   AdminBotService,
@@ -54,6 +55,8 @@ export type NewMemberOnboardingDeps = {
   /** Absent: each step is queued for approval rather than approved here. */
   approver?: MemberSheetApprover;
   actor: string;
+  /** True only for a maintainer at the keyboard; see `onboardingGrantsAdmin`. */
+  mayGrantAdmin?: boolean;
   memberSheet?: MemberSheetSource;
   dcsRoster?: DcsRosterSheetSource;
   readGroupMeeting?: () => Promise<
@@ -218,6 +221,24 @@ export type NewMemberOnboardingResult = {
   onboarding?: NewMemberGuideStep;
 };
 
+export const ADMIN_GRANT_REFUSAL =
+  "Only a maintainer can grant or remove admin or maintainer access.";
+
+/** True when creating somebody from this input would make them an admin or above. */
+export function onboardingGrantsAdmin(input: AdminBotLabMemberInput): boolean {
+  return adminBotIsAdminOrAbove(newMemberRecord(input).privilege_level);
+}
+
+/** True when carrying out a `lab_member.enroll` for this member would make them an admin. */
+export function enrollmentGrantsAdmin(member: AdminBotLabMember): boolean {
+  return (
+    member.privilege_level === "external_collaborator" &&
+    adminBotIsAdminOrAbove(
+      privilegeForMemberTypeChange(member, member.member_type)?.privilege_level,
+    )
+  );
+}
+
 /**
  * Steps 1-3 for a person who is not on the roster yet.
  *
@@ -234,6 +255,11 @@ export async function onboardNewMember(
     skipSheet?: string;
   },
 ): Promise<AdminBotServiceResponse<NewMemberOnboardingResult>> {
+  // Closed unless the route says otherwise: a Member Type column must not hand out a role the
+  // person clicking could not hand out on the Members tab.
+  if (!deps.mayGrantAdmin && onboardingGrantsAdmin(input)) {
+    return { ok: false, status: 403, error: { message: ADMIN_GRANT_REFUSAL } };
+  }
   const saved = deps.service.upsertLabMember(newMemberRecord(input), options.origin);
   if (!saved.ok) {
     return saved;

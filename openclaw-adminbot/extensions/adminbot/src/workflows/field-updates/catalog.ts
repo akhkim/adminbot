@@ -6,6 +6,7 @@
 // being changed. The catalog is deliberately the fields an admin would say in a sentence.
 import {
   adminBotConfidentialMemberFields,
+  adminBotFullMemberOnlyFields,
   adminBotMemberStatuses,
   adminBotPaperPresentationTypes,
   adminBotPaperSteps,
@@ -162,9 +163,16 @@ export function findField(kind: FieldUpdateSubjectKind, name: string): FieldSpec
   );
 }
 
-const confidential = new Set<string>(adminBotConfidentialMemberFields);
+// Members-only fields too: a diff can be posted where external collaborators read it.
+const confidential = new Set<string>([
+  ...adminBotConfidentialMemberFields,
+  ...adminBotFullMemberOnlyFields,
+]);
 
-/** Whether a diff must hide this field's values (see adminBotConfidentialMemberFields). */
+/**
+ * Whether a diff must hide this field's values (see adminBotConfidentialMemberFields and
+ * adminBotFullMemberOnlyFields).
+ */
 export function isConfidentialField(kind: FieldUpdateSubjectKind, field: string): boolean {
   return kind === "member" && confidential.has(field);
 }

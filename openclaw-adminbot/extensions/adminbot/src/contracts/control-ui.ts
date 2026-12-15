@@ -44,6 +44,14 @@ export function resolveAdminBotControlUiUrl(env: NodeJS.ProcessEnv = process.env
  */
 export const ADMINBOT_PASSWORD_RESET_PATH = "/reset-password";
 
+/**
+ * Where a member types the code `adminbot auth login` printed, like github.com/login/device. The
+ * page is My Profile with the code box already open, so it carries no code of its own: a link
+ * someone else sent opens an empty box. `/profile?cliLogin` still opens the same box for links
+ * older CLIs printed.
+ */
+export const ADMINBOT_CLI_DEVICE_PATH = "/device";
+
 export function buildPasswordResetUrl(params: { token: string; controlUiUrl?: string }): string {
   const base = stripTrailingSlashes(params.controlUiUrl?.trim() || DEFAULT_ADMINBOT_CONTROL_UI_URL);
   const query = new URLSearchParams({ passwordReset: params.token });
@@ -54,4 +62,23 @@ export function buildPasswordResetUrl(params: { token: string; controlUiUrl?: st
   // destination in the URL also makes the link legible in an inbox: what it does is now readable
   // before it is clicked, which is the one thing a password link should not be coy about.
   return `${base}${ADMINBOT_PASSWORD_RESET_PATH}?${query.toString()}`;
+}
+
+/**
+ * Where "Sign in" on a meeting check-in page goes, and the parameters the Control UI reads there.
+ * The state is the service's own (api/meeting-checkin-signin.ts); the Control UI only hands it back.
+ */
+export const ADMINBOT_CHECKIN_MEETING_PARAM = "checkin";
+export const ADMINBOT_CHECKIN_STATE_PARAM = "checkinState";
+
+export function buildCheckinSignInUrl(params: {
+  controlUiUrl: string;
+  meeting: string;
+  state: string;
+}): string {
+  const query = new URLSearchParams({
+    [ADMINBOT_CHECKIN_MEETING_PARAM]: params.meeting,
+    [ADMINBOT_CHECKIN_STATE_PARAM]: params.state,
+  });
+  return `${stripTrailingSlashes(params.controlUiUrl)}/?${query.toString()}`;
 }

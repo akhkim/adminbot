@@ -156,12 +156,26 @@ export const adminBotNudgeDomains = [
   // from minting a second invitation every night for the same person.
   "alumni_slack_invite",
   // A member who has never signed in, chased on its own clock. Same ledger as the rest so somebody
-  // dormant is not also being Slacked about a poster in the same hour.
+  // dormant is not also being Slacked about a poster in the same hour. The rule behind it has no
+  // end, so its counts are unbounded; the per-group policy counts on `engagement_reminder` instead.
   "dormant_account",
+  // The per-group standing reminder (contracts/engagement.ts), counted per quiet spell against the
+  // group's `max_reminders`. Its own domain rather than `dormant_account` so the policy starts every
+  // member at zero: inheriting the old rule's counts would escalate some members on the first pass
+  // and leave anybody already past the maximum with no reminder and no escalation, ever.
+  "engagement_reminder",
+  // When the standing reminder last put a member on the professor's desk. Read to escalate once
+  // per spell, kept off the count so an escalation never reads as one more reminder sent.
+  "engagement_escalation",
   // The ladder after a manual onboarding email: two Slack reminders, then the professor. Separate
   // from `dormant_account` because it is a bounded sequence with an end, not a standing reminder --
   // and while it is running it owns the member, so the two cannot both chase the same person.
   "onboarding_followup",
+  // One row per member, stamped by every long-term reminder (contracts/engagement.ts lists them):
+  // the dormant and alumni reminders, the onboarding chase, profile fields, weekly notes. Not a
+  // subject of its own but the shared clock across them -- each sweep keeps its own cadence on its
+  // own domain, and this row is what stops the five adding up to a message a day.
+  "long_term_reminder",
   // The workshop recommendations for one conference, sent in the fortnight before its first
   // workshop deadline. A say-once domain rather than a counting one: this is an announcement about
   // an event, not a request repeated until somebody answers, so the ledger question is "have we
@@ -183,6 +197,9 @@ export const adminBotNudgeDomains = [
   // announcement about a date, not a request repeated until somebody answers, and the `subject_id`
   // carries the deadline so a school date that moves re-arms it against the new one.
   "rec_letter_reminder",
+  // A signature request said to the head professor once per request per deadline; the `subject_id`
+  // carries the deadline, so a moved date re-arms it and a repeat filing does not.
+  "urgent_signature",
   // The head professor's daily escalation digest. One `sent` row is the once-a-day gate; one row
   // per item counts how many digests it has been in, which is what escalates its wording. Counting
   // rather than say-once because the digest repeats until the thing is resolved.
@@ -212,6 +229,10 @@ export const adminBotNudgeDomains = [
   // `subject_id` is the venue group key (`emnlp 2026`), which is what makes "once per venue" a
   // lookup -- a second batch of acceptances at the same conference a week later stays quiet.
   "outreach_ready",
+  // Asking a member to fix their 1:1 folder: rename it, or give the head professor Editor access.
+  // The `subject_id` is the folder id, so pointing the profile at a new folder starts a fresh
+  // ladder. The count picks the channel: Slack first, then an email follow-up.
+  "one_on_one_folder",
 ] as const;
 
 /**

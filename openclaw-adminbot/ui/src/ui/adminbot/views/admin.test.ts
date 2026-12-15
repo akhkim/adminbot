@@ -12,7 +12,12 @@ import {
 import type { AdminBotLabMemberSaveInput } from "../controllers/members.ts";
 import { PROFILE_FIELDS } from "../member-fields.ts";
 import { seedMemberSearch } from "../member-search-seed.ts";
-import { renderAdminBot, resetAdminViewSessionState, type AdminBotProps } from "./admin.ts";
+import {
+  pendingActionHeadline,
+  renderAdminBot,
+  resetAdminViewSessionState,
+  type AdminBotProps,
+} from "./admin.ts";
 
 function member(overrides: Partial<AdminBotLabMember> = {}): AdminBotLabMember {
   return { ...members[0]!, ...overrides };
@@ -1568,6 +1573,26 @@ const paper = (overrides: Partial<AdminBotPaperRecord> = {}): AdminBotPaperRecor
   ...overrides,
 });
 
+describe("renderAdminBot members panel — possible duplicates", () => {
+  it("keeps the duplicate pairs folded under a one-line count", () => {
+    const twins = [member(), member({ id: "pat-2", name: "Pat Doe", email: "pat@lab.co" })];
+    const container = renderToDiv(
+      baseProps({
+        mode: "admin",
+        onMergeMembers: () => undefined,
+        data: { ...createEmptyAdminBotDashboardData(), members: twins, loadedAt: Date.now() },
+      }),
+    );
+
+    const card = container.querySelector('[data-testid="member-duplicates"]');
+    const fold = card?.querySelector("details");
+    // The roster is what the page is for; the pairs wait behind their count until asked for.
+    expect(fold?.open).toBe(false);
+    expect(fold?.querySelector("summary")?.textContent).toContain("One pair looks");
+    expect(fold?.querySelectorAll(".adminbot-duplicate")).toHaveLength(1);
+  });
+});
+
 describe("renderAdminBot members panel — authored papers", () => {
   it("lists a member's papers in their first cell, above the rest of the row", () => {
     const container = renderToDiv(
@@ -1606,9 +1631,9 @@ describe("renderAdminBot members panel — authored papers", () => {
     expect(container.querySelector(".adminbot-member-sheet__papers")).toBeNull();
   });
 
-  // A lab with 1,500 papers: each row names a few and counts the rest, and the paper dropdown --
+  // A lab with 1,500 papers: each row names one and counts the rest, and the paper dropdown --
   // one option per title -- gives way to the search box, which already matches titles.
-  it("names three papers per row and leaves a long title list to search", () => {
+  it("names one paper per row and leaves a long title list to search", () => {
     const many = Array.from({ length: 45 }, (_, index) =>
       paper({ id: `paper-${index}`, title: `Paper ${index}` }),
     );
@@ -1620,8 +1645,8 @@ describe("renderAdminBot members panel — authored papers", () => {
       }),
     );
     const strip = container.querySelector("tbody tr td .adminbot-member-sheet__papers");
-    expect(strip?.querySelectorAll(".adminbot-tag--paper")).toHaveLength(3);
-    expect(strip?.querySelector(".adminbot-tag--more")?.textContent).toContain("+42 more");
+    expect(strip?.querySelectorAll(".adminbot-tag--paper")).toHaveLength(1);
+    expect(strip?.querySelector(".adminbot-tag--more")?.textContent).toContain("+44 more");
     expect(container.querySelector('select[name="paper"]')).toBeNull();
     // The rest are still findable: every title stays on the row for the search and filters.
     const row = container.querySelector<HTMLTableRowElement>("tbody tr")!;
@@ -2534,9 +2559,9 @@ describe("pending actions bulk clear", () => {
     expect(host.querySelector(".adminbot-action-bulk__all")?.textContent).toContain("Select all 2");
   });
 
-  it("keeps the remove button disabled until something is ticked", () => {
+  it("shows the remove button only once something is ticked", () => {
     const idle = drawActions().querySelector<HTMLButtonElement>(".adminbot-action-bulk button");
-    expect(idle?.disabled).toBe(true);
+    expect(idle).toBeNull();
 
     const armed = drawActions({ selectedActionIds: ["act_one"] }).querySelector<HTMLButtonElement>(
       ".adminbot-action-bulk button",
@@ -2590,6 +2615,75 @@ describe("pending actions bulk clear", () => {
     expect(bar?.textContent?.toLowerCase()).not.toContain("execute");
   });
 
+  it("draws each proposal as a short row with its reason and ids folded away", () => {
+    const held = {
+      ...proposal("act_held", ""),
+      type: "email_review.resolve",
+      summary:
+        "Resolve held email from ana@example.org: dismiss [The email asks for a deadline change, but senderIsAuthorized is false.]",
+    };
+    const host = drawActions({
+      data: {
+        ...createEmptyAdminBotDashboardData(),
+        proposals: [held],
+        loadedAt: Date.now(),
+      },
+    });
+    const row = host.querySelector('[data-testid="pending-action-act_held"]');
+    expect(row?.querySelector(".pending-action__title")?.textContent?.trim()).toBe(
+      "Held email from ana@example.org: dismiss",
+    );
+    expect(row?.querySelector(".pending-action__reason")?.textContent).toContain(
+      "senderIsAuthorized",
+    );
+    const details = row?.querySelector<HTMLDetailsElement>(
+      '[data-testid="pending-action-details"]',
+    );
+    expect(details?.open).toBe(false);
+    expect(details?.textContent).toContain("hash_act_held");
+    expect(details?.textContent).toContain("act_held");
+    // The hash and id live only behind the fold.
+    const outside = [...(row?.querySelectorAll(".adminbot-action__main > *") ?? [])]
+      .filter((node) => node !== details)
+      .map((node) => node.textContent)
+      .join(" ");
+    expect(outside).not.toContain("hash_act_held");
+  });
+
+  it("execute and remove hand back the row's proposal", () => {
+    const approved: string[] = [];
+    const removed: string[] = [];
+    const host = drawActions({
+      connected: true,
+      onApprove: (item) => approved.push(item.id),
+      onRemove: (item) => removed.push(item.id),
+    });
+    const [execute, remove] = host.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="pending-action-act_two"] .adminbot-action__actions button',
+    );
+    execute?.click();
+    remove?.click();
+    expect(approved).toEqual(["act_two"]);
+    expect(removed).toEqual(["act_two"]);
+  });
+
+  it("splits the page into proposals and held emails", () => {
+    const host = drawActions();
+    const tabs = host.querySelectorAll('[data-testid="pending-actions-views"] [role="tab"]');
+    expect([...tabs].map((tab) => tab.getAttribute("data-view"))).toEqual(["actions", "emails"]);
+    expect(host.querySelector('[data-testid="pending-actions"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="email-review-queue"]')).toBeNull();
+  });
+
+  it("says so in one line when nothing waits for approval", () => {
+    const host = drawActions({
+      data: { ...createEmptyAdminBotDashboardData(), proposals: [], loadedAt: Date.now() },
+    });
+    expect(host.querySelector('[data-testid="pending-actions-empty"]')?.textContent).toContain(
+      "Nothing to approve",
+    );
+  });
+
   it("freezes the per-row buttons while a bulk clear is running", () => {
     const host = drawActions({ selectedActionIds: ["act_one"], bulkActionBusy: true });
     const rowButtons = host.querySelectorAll<HTMLButtonElement>(".adminbot-action__actions button");
@@ -2600,6 +2694,21 @@ describe("pending actions bulk clear", () => {
     expect(
       host.querySelector<HTMLButtonElement>(".adminbot-action-bulk button")?.textContent,
     ).toContain("Removing");
+  });
+});
+
+describe("pendingActionHeadline", () => {
+  it("shortens a held-email summary and splits off the reason", () => {
+    expect(
+      pendingActionHeadline("Resolve held email from x@y.org: dismiss (paperflow_bcc)"),
+    ).toEqual({ title: "Held email from x@y.org: dismiss", reason: "paperflow_bcc" });
+  });
+
+  it("leaves a plain summary whole", () => {
+    expect(pendingActionHeadline("Send the weekly digest")).toEqual({
+      title: "Send the weekly digest",
+      reason: "",
+    });
   });
 });
 

@@ -8,8 +8,11 @@ import {
   adminBotRegistrationStatuses,
   type AdminBotRegistrationStatus,
 } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 import { allowedGatewayScopesForPrivilege } from "../../workflows/identity/device-pairing-scopes.js";
+import { MEETING_CHECKIN_PREFIX } from "../meeting-checkin-page.js";
+import { isCheckinSecret } from "../meeting-checkin-signin.js";
 import { sendJson, readRecord, readJson, asString } from "../server.http.js";
 import { enrollNewMember, queueNewMemberGuide } from "../server.member-onboarding.js";
 import { handleApiTokenRoute, refuseApiToken } from "./api-tokens.js";
@@ -24,7 +27,7 @@ import {
 } from "./guards.js";
 import { memberOnboardingDeps } from "./onboarding.js";
 import { deviceClock, remoteIp } from "./origin.js";
-import { pilotOperations } from "./pilot-access.js";
+import { allOperations, pilotOperations } from "./pilot-access.js";
 import {
   sendAuthResult,
   requestIsSecure,
@@ -103,9 +106,22 @@ export async function handleAuthRoute(
       sendJson(res, 401, { error: { message: "authentication required" } });
       return;
     }
-    const view =
-      principal.apiToken?.role === "power_user"
+    const view = !principal.apiToken
+      ? ctx.auth.sessionView(principal)
+      : !principal.apiToken.role
         ? {
+            member: {
+              id: principal.member.id,
+              name: principal.member.name,
+              privilege_level: principal.member.privilege_level,
+            },
+            expires_at: principal.session.expires_at,
+            scope: adminBotIsMaintainer(principal.member.privilege_level)
+              ? "Everything your website session can do, including passwords, sign-in emails, view-as and tokens."
+              : "Everything your website session can do for your role, except passwords, sign-in emails, view-as and minting tokens: use the website for those.",
+            operations: allOperations(adminBotIsMaintainer(principal.member.privilege_level)),
+          }
+        : {
             token_role: "power_user" as const,
             member: {
               id: principal.member.id,
@@ -113,14 +129,14 @@ export async function handleAuthRoute(
               privilege_level: principal.member.privilege_level,
             },
             expires_at: principal.session.expires_at,
-            scope:
-              principal.member.privilege_level === "admin"
-                ? "Your admin account permissions apply. PI-only, personal and approval rules still apply."
-                : "Create projects and edit projects you own or coauthor. Manage your own profile, schedule, notes, drafts, requests and RSVPs. Shared boards and directory use their member views.",
+            scope: adminBotIsAdminOrAbove(principal.member.privilege_level)
+              ? "Your admin account permissions apply. PI-only, personal and approval rules still apply."
+              : "Create projects and edit projects you own or coauthor. Manage your own profile, schedule, notes, drafts, requests, practice settings and your own reimbursement claims (read and confirm steps). Shared boards and directory use their member views. Messaging others, model or paid runs, filing reimbursements and access changes stay on the website.",
+            // Pilot-format tokens share 30 a minute and last 30 days; wildcard-format tokens
+            // issued before this scoping keep their own, higher, budget and lifetime.
             limits: { requests_per_minute_per_member: 30, maximum_token_days: 30 },
-            operations: pilotOperations(principal.member.privilege_level === "admin"),
-          }
-        : ctx.auth.sessionView(principal);
+            operations: pilotOperations(adminBotIsAdminOrAbove(principal.member.privilege_level)),
+          };
     sendJson(res, 200, view);
     return;
   }
@@ -142,6 +158,41 @@ export async function handleAuthRoute(
       await ctx.auth.startImpersonation({ admin: principal, memberId: asString(body.member_id) }),
       requestIsSecure(req, ctx.trustProxyHeaders),
     );
+    return;
+  }
+  // The Control UI, signed in, sends this member back to a check-in page as themselves.
+  if (req.method === "POST" && url.pathname === "/auth/checkin-code") {
+    const principal = await resolvePrincipal(req, ctx);
+    // The bearer and nothing else: it is what the check-in page will hold, so it has to be the
+    // session that was checked, never a cookie that came along.
+    const session = bearerToken(req);
+    if (!principal || principal.kind !== "member" || !session) {
+      sendJson(res, 401, { error: { message: "authentication required" } });
+      return;
+    }
+    if (refuseApiToken(res, principal)) {
+      return;
+    }
+    if (principal.impersonator) {
+      sendJson(res, 403, {
+        error: { message: "a meeting cannot be checked in to while viewing as another member" },
+      });
+      return;
+    }
+    const body = readRecord(await readJson(req));
+    const link = ctx.service.meetingCheckins().linkForToken(asString(body.meeting));
+    if (!link) {
+      sendJson(res, 404, { error: { message: "meeting check-in link not found" } });
+      return;
+    }
+    const state = asString(body.state);
+    if (!isCheckinSecret(state)) {
+      sendJson(res, 400, { error: { message: "state is required" } });
+      return;
+    }
+    const code = ctx.meetingCheckinSignin.issue({ session, meeting: link.id, state });
+    res.setHeader("Cache-Control", "no-store");
+    sendJson(res, 200, { path: `${MEETING_CHECKIN_PREFIX}${link.id}?code=${code}` });
     return;
   }
   if (req.method === "POST" && url.pathname === "/auth/impersonate/stop") {
@@ -385,6 +436,9 @@ export async function handlePairDeviceRoute(
     sendJson(res, 401, { error: { message: "member session required" } });
     return;
   }
+  if (refuseApiToken(res, principal)) {
+    return;
+  }
   if (!ctx.devicePairingApprover) {
     sendJson(res, 503, { error: { message: "device pairing is not configured" } });
     return;
@@ -433,6 +487,9 @@ export async function handleDeviceTokenRoute(
   const principal = await resolvePrincipal(req, ctx);
   if (!principal || principal.kind !== "member") {
     sendJson(res, 401, { error: { message: "member session required" } });
+    return;
+  }
+  if (refuseApiToken(res, principal)) {
     return;
   }
   if (!ctx.deviceTokenIssuer) {

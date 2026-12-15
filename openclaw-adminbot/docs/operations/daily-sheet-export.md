@@ -16,6 +16,15 @@ PI review readiness follows the existing PaperFlow gate: authors' acknowledgment
 
 Run `scripts/adminbot-sheet-export.py --full-people` on Aurora against the configured database for a full prepared snapshot. The generator performs no Google writes. The legacy `--people-export` option can reorder an existing export, and the default mode provides a small allowlist; neither is used by the daily job. `scripts/adminbot-sheet-refresh.py` is the separately authorized operator delivery entry point. It checks the exact Google writer, destination tab IDs and whole-tab protection before publishing. Never copy live rows to a personal machine.
 
+Before contacting Google, the refresh also checks the SQLite database and its WAL modification
+times. If neither has received a write in 24 hours, it refuses to publish. This prevents a
+retired database from overwriting live AdminBot member changes; it does not make that database
+current. The Aurora export cron was paused on December 8, 2026 after its configured database
+stopped changing on November 27. Keep it paused until the export reads the current production
+ledger and a fresh snapshot has been checked against live AdminBot records. A status-only
+correction to a protected PeopleList row must be made by the designated Google writer while
+the export is paused.
+
 Delivery uses one Sheets `spreadsheets.batchUpdate` request to clear old **values** and write both snapshots with literal `stringValue` cells atomically, preserving formatting and protection. Deleted rows cannot linger, and formula-looking text cannot execute. Empty datasets, duplicate IDs, unexpected headers and oversized cells are rejected before writing. Exact readback is compared with the database snapshot before recording a success timestamp. A rejected atomic update leaves the previous export intact; a readback failure records no new success timestamp.
 
 The `# adminbot-protected-sheet-export` cron job runs as `nangia`, uses the authorized AdminBot Google identity, a nonblocking `flock`, and a 300-second timeout. Existing cron lines were preserved and the new line read back exactly once. Code, destination metadata, success metadata and count/error-only logs live under `/h/405/nangia/` with private permissions. Google credentials remain in the private on-host keyring; the job reads only Google account/keyring settings from the approved AdminBot environment file. It requires these existing permissions and Google's APIs to remain available. There is no spreadsheet-to-database path and no Mac runtime dependency.
@@ -225,3 +234,23 @@ Destination config keys: `private_people_spreadsheet_id` and `private_people_she
 Without them the run skips the private write. The AdminBot Google account needs edit access to the workbook; viewers
 are named people only. The workbook lives in a restricted subfolder of the Zhijing–Ayush 1:1 folder, because that
 folder itself is shared by link.
+
+## Deleting a member removes their PeopleList row (December 15, 2026)
+
+While the export is paused, nothing else takes a deleted member off PeopleList, and the nightly
+roster sync reads any row it cannot match to a record as a new person. So `DELETE
+/lab/members/:id` now finds every PeopleList row that is that person (their id or a merged-away
+id, or no id and one of their addresses) and deletes those rows in one approved
+`sheet.delete_rows` action (policy T2 admin), approved by the maintainer who deleted the member.
+Rows are deleted bottom-up in a single `spreadsheets.batchUpdate`, at most 20 per call, and never
+the header row. The response carries `sheet: {status: done | skipped | failed, ...}`; a failed
+sheet step leaves the record deleted and says which rows still need removing.
+
+PaperList has no per-member rows: its author text comes from the paper records and changes only
+when the export runs again.
+
+A member who can still sign in is refused with 409 unless the maintainer passes `force`. From the
+CLI: `adminbot call delete-lab-members-by-members-id MEMBER_ID --force true` (sent as
+`?force=true`, since a DELETE carries no body there). On the website, the Members page asks a
+second question naming the sign-in account, and only that yes sends `force`. The head-professor,
+self-delete and last-maintainer refusals cannot be forced.

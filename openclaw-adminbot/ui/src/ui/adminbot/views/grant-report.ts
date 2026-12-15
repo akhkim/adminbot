@@ -63,6 +63,10 @@ const AREA_COLORS: Record<SafetyAreaId, string> = {
   aiSolve: "#5fc9a0",
 };
 
+/** Papers listed before "Show all": the whole list is in the copied table, so the page need not
+ * scroll through every paper to reach it. */
+const PAPER_PREVIEW = 20;
+
 function copyToClipboard(text: string): void {
   void navigator.clipboard?.writeText(text);
 }
@@ -76,6 +80,7 @@ class AdminbotGrantReportView extends LitElement {
   private areaFilter: SafetyAreaId | null = null;
   private openSections = new Set<string>();
   private copied: string | null = null;
+  private showAllPapers = false;
 
   protected override createRenderRoot(): HTMLElement {
     return this;
@@ -95,6 +100,7 @@ class AdminbotGrantReportView extends LitElement {
 
   private toggleArea(area: SafetyAreaId): void {
     this.areaFilter = this.areaFilter === area ? null : area;
+    this.showAllPapers = false;
     this.requestUpdate();
   }
 
@@ -144,7 +150,7 @@ class AdminbotGrantReportView extends LitElement {
     return html`
       <div class=${`gr-paper ${paper.origin === "curated" ? "" : "is-unconfirmed"}`}>
         <div class="gr-paper-head">
-          <span class="gr-paper-title">
+          <span class="gr-paper-title" title=${paper.title}>
             ${paper.link
               ? html`<a href=${paper.link} target="_blank" rel="noopener">${paper.title}</a>`
               : paper.title}
@@ -168,7 +174,9 @@ class AdminbotGrantReportView extends LitElement {
         </div>
         <div class="gr-paper-meta">
           ${paper.venue ? html`<span>${paper.venue}</span>` : nothing}
-          ${paper.authors ? html`<span class="gr-authors">${paper.authors}</span>` : nothing}
+          ${paper.authors
+            ? html`<span class="gr-authors" title=${paper.authors}>${paper.authors}</span>`
+            : nothing}
         </div>
         <div class="gr-chips">
           ${this.renderAreaChips(paper)}
@@ -243,7 +251,22 @@ class AdminbotGrantReportView extends LitElement {
           ${this.renderCopyButton("area-map", areaMapMarkdown(papers, this.proposal), "Copy table")}
         </span>
       </div>
-      <div class="gr-papers">${shown.map((paper) => this.renderPaperRow(paper))}</div>
+      <div class="gr-papers">
+        ${(this.showAllPapers ? shown : shown.slice(0, PAPER_PREVIEW)).map((paper) =>
+          this.renderPaperRow(paper),
+        )}
+      </div>
+      ${!this.showAllPapers && shown.length > PAPER_PREVIEW
+        ? html`<button
+            class="gr-copy gr-show-all"
+            @click=${() => {
+              this.showAllPapers = true;
+              this.requestUpdate();
+            }}
+          >
+            Show all ${shown.length}
+          </button>`
+        : nothing}
     `;
   }
 
@@ -603,6 +626,9 @@ class AdminbotGrantReportView extends LitElement {
           cursor: pointer;
           white-space: nowrap;
         }
+        .gr-show-all {
+          margin-top: var(--space-3, 12px);
+        }
         .gr-copy:hover {
           color: var(--accent, #4f8cff);
           border-color: var(--accent, #4f8cff);
@@ -625,8 +651,15 @@ class AdminbotGrantReportView extends LitElement {
           gap: 8px;
           flex-wrap: wrap;
         }
+        /* Long titles and author lists stop at two lines and one; the full text is on hover and
+           in the copied table, so one paper never takes a screen to itself. */
         .gr-paper-title {
           font-size: 13.5px;
+          min-width: 0;
+          display: -webkit-box;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
+          overflow: hidden;
         }
         .gr-paper-title a {
           color: inherit;
@@ -641,6 +674,11 @@ class AdminbotGrantReportView extends LitElement {
         }
         .gr-authors {
           color: var(--muted, #66799a);
+          min-width: 0;
+          max-width: 100%;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
         .gr-chips {
           display: flex;

@@ -82,6 +82,9 @@ export const settingsSchema = Type.Object(
     location_audience_event_id: Type.Optional(Type.String()),
     applicant_sheet_id: Type.Optional(Type.String()),
     applicant_last_reviewed_at: Type.Optional(Type.String()),
+    ra_list_intake_enabled: Type.Optional(Type.Boolean()),
+    ra_list_comment_replies_enabled: Type.Optional(Type.Boolean()),
+    ra_list_resolve_comments: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );

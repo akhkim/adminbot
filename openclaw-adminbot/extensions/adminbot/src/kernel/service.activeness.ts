@@ -5,9 +5,15 @@
  * is a preview unless the caller says `live`.
  */
 import { randomUUID } from "node:crypto";
-import type { AdminBotAuditEvent, AdminBotLabMember } from "../contracts/actions.js";
+import type {
+  AdminBotAuditEvent,
+  AdminBotLabMember,
+  AdminBotPaperRecord,
+} from "../contracts/actions.js";
+import { paperInvolvesMember } from "../contracts/paper-involvement.js";
 import { ADMINBOT_ACTIVE_CHANNELS } from "../workflows/members/access-audit.js";
 import {
+  ADMINBOT_ACTIVENESS_RULES,
   buildActivenessWarning,
   isSubjectToActiveness,
   judgeActiveness,
@@ -24,6 +30,9 @@ type ActivenessStore = Pick<
   | "listPaperWeeklyUpdates"
   | "listAuditEventsSince"
   | "recordAudit"
+  | "listPapers"
+  | "listProposalsByType"
+  | "getSettings"
 >;
 
 const EVENTS = {
@@ -35,6 +44,7 @@ const EVENTS = {
 } as const;
 
 const SLACK_ID = /^[UW][A-Z0-9]+$/u;
+const DAY_MS = 86_400_000;
 
 function activenessStates(
   store: Pick<AdminBotServiceStore, "listAuditEventsSince">,
@@ -65,22 +75,28 @@ function activenessStates(
   return states;
 }
 
+/** Members an admin has exempted in the lab settings. */
+function exemptIds(store: Pick<AdminBotServiceStore, "getSettings">): Set<string> {
+  return new Set(store.getSettings()?.activeness_exempt_member_ids ?? []);
+}
+
 /** Why this invite must wait: the account belongs to somebody the policy has paused. */
 export function activenessInviteBlock(
-  store: Pick<AdminBotServiceStore, "listAuditEventsSince" | "listLabMembers">,
+  store: Pick<AdminBotServiceStore, "listAuditEventsSince" | "listLabMembers" | "getSettings">,
   channel: string,
   userId: string,
 ): string | undefined {
   if (!ADMINBOT_ACTIVE_CHANNELS.includes(channel)) {
     return undefined;
   }
+  const exempt = exemptIds(store);
   const states = activenessStates(store);
   const paused = store
     .listLabMembers()
     .find(
       (member) =>
         member.slack_user_id?.trim() === userId &&
-        isSubjectToActiveness(member) &&
+        isSubjectToActiveness(member, exempt.has(member.id)) &&
         states.get(member.id)?.paused_at,
     );
   return paused
@@ -206,10 +222,109 @@ async function inviteBack(
   return failures;
 }
 
+/**
+ * The people to tell before this member is paused: the mentor and first author of the papers they
+ * are on that are still moving. Somebody on no tracked paper has no leads, and the sweep says so
+ * rather than guessing (the backtest found many dormant or onboarding-only records). Never the
+ * member themselves, never an exempt member (they are not subject, and must not be nagged), and
+ * only leads with a Slack account to be told on.
+ */
+export function activenessLeads(
+  member: AdminBotLabMember,
+  papers: readonly AdminBotPaperRecord[],
+  members: readonly AdminBotLabMember[],
+  exempt: ReadonlySet<string>,
+): AdminBotLabMember[] {
+  const byId = new Map(members.map((row) => [row.id, row]));
+  const leads = new Map<string, AdminBotLabMember>();
+  for (const paper of papers) {
+    if (paper.venue_decision === "reject" || paper.artifacts?.completed_at) {
+      continue;
+    }
+    if (!paperInvolvesMember(paper, member.id, member.name)) {
+      continue;
+    }
+    for (const id of [paper.mentor_member_id, paper.first_author_member_id]) {
+      const lead = id ? byId.get(id) : undefined;
+      if (
+        lead &&
+        lead.id !== member.id &&
+        !exempt.has(lead.id) &&
+        SLACK_ID.test(lead.slack_user_id?.trim() ?? "")
+      ) {
+        leads.set(lead.id, lead);
+      }
+    }
+  }
+  return [...leads.values()];
+}
+
+/**
+ * File one Slack message per lead, for an admin to approve. Nothing is approved or sent here: a
+ * lead hears about this only if a person decides they should. Filing twice for the same warning
+ * is a no-op, so both the warn and the pause step may call it.
+ */
+function proposeLeadWarnings(
+  service: AdminBotService,
+  store: ActivenessStore,
+  member: AdminBotLabMember,
+  leads: readonly AdminBotLabMember[],
+  warnedAt: string,
+  pauseOn: string | undefined,
+): { filed: number; failures: string[] } {
+  const filedKeys = new Set(
+    store.listProposalsByType("slack.send_message").map((proposal) => proposal.idempotency_key),
+  );
+  let filed = 0;
+  const failures: string[] = [];
+  for (const lead of leads) {
+    const key = `activeness-lead-warning:${member.id}:${lead.id}:${warnedAt}`;
+    if (filedKeys.has(key)) {
+      continue;
+    }
+    const target = `user:${lead.slack_user_id?.trim()}`;
+    const when = pauseOn ? ` on ${pauseOn.slice(0, 10)}` : " in about a week";
+    const proposed = service.createProposal({
+      type: "slack.send_message",
+      risk_tier: "T3",
+      summary: `Warn ${lead.name}: ${member.name} may be paused from the active channels`,
+      target: {
+        service: "slack",
+        channel: "slack",
+        target,
+        recipientName: lead.name,
+        member_id: lead.id,
+      },
+      evidence: [{ source: "adminbot", id: `lab_member:${member.id}` }],
+      proposed_payload: {
+        tool: "message",
+        action: "send",
+        channel: "slack",
+        target,
+        message: [
+          `Heads up: ${member.name}, who you work with on a paper, has had no meeting attendance or project update recently (or an incomplete profile).`,
+          `AdminBot has warned them, and pauses their access to the lab's active Slack channels${when} unless that changes. Your email and other accounts are not touched.`,
+          "If they are away or this looks wrong, tell a lab admin.",
+        ].join("\n\n"),
+      },
+      idempotency_key: key,
+      undo_plan: "Send a follow-up in Slack saying the warning was withdrawn.",
+    });
+    if (proposed.ok) {
+      filed += 1;
+    } else {
+      failures.push(proposed.error.message);
+    }
+  }
+  return { filed, failures };
+}
+
 export type ActivenessRow = ActivenessVerdict & {
   member_id: string;
   name: string;
   step: ActivenessStep;
+  /** Who is told, through an approval, before a pause. Set on warn and pause rows only. */
+  lead_member_ids?: string[];
 };
 
 export async function runActivenessSweep(
@@ -218,8 +333,13 @@ export async function runActivenessSweep(
   options: { actor: string; live?: boolean; now?: Date },
 ) {
   const now = options.now ?? new Date();
-  const live = options.live === true;
+  const settings = store.getSettings();
+  // Both switches, so the cron's env flag alone cannot act: the lab setting must also be on.
+  const labEnabled = settings?.activeness_enabled === true;
+  const live = options.live === true && labEnabled;
+  const exempt = new Set(settings?.activeness_exempt_member_ids ?? []);
   const members = store.listLabMembers();
+  const papers = store.listPapers();
   const meetings = store.listMeetings();
   const updates = lastUpdates(store);
   const states = activenessStates(store);
@@ -233,6 +353,7 @@ export async function runActivenessSweep(
     const lastUpdateAt = updates.get(member.id);
     const verdict = judgeActiveness({
       member,
+      exempt: exempt.has(member.id),
       meetings,
       ...(lastUpdateAt ? { lastUpdateAt } : {}),
       state,
@@ -242,7 +363,15 @@ export async function runActivenessSweep(
     if (!step) {
       continue;
     }
-    actions.push({ ...verdict, step, member_id: member.id, name: member.name });
+    const leads =
+      step === "warn" || step === "pause" ? activenessLeads(member, papers, members, exempt) : [];
+    actions.push({
+      ...verdict,
+      step,
+      member_id: member.id,
+      name: member.name,
+      ...(leads.length ? { lead_member_ids: leads.map((lead) => lead.id) } : {}),
+    });
     if (!live) {
       continue;
     }
@@ -285,6 +414,15 @@ export async function runActivenessSweep(
       // Nothing delivered means no clock started: nobody is paused without having been told.
       if (reached) {
         done(EVENTS.warned);
+        // Filed for approval now, so the leads' notice can be approved well inside the week.
+        proposeLeadWarnings(
+          service,
+          store,
+          member,
+          leads,
+          now.toISOString(),
+          new Date(now.getTime() + ADMINBOT_ACTIVENESS_RULES.warning_days * DAY_MS).toISOString(),
+        ).failures.forEach(fail);
       } else {
         needs_person.push(member.id);
       }
@@ -293,6 +431,18 @@ export async function runActivenessSweep(
       if (!userId || !SLACK_ID.test(userId)) {
         needs_person.push(member.id);
         continue;
+      }
+      // Before the removal, in case this member was warned before leads were told: a no-op when
+      // the warning step already filed them.
+      if (state.warned_at) {
+        proposeLeadWarnings(
+          service,
+          store,
+          member,
+          leads,
+          state.warned_at,
+          undefined,
+        ).failures.forEach(fail);
       }
       const result = await removeFromActiveChannels(service, member, userId, state.warned_at ?? "");
       result.failures.forEach(fail);
@@ -308,7 +458,7 @@ export async function runActivenessSweep(
       done(step === "clear" ? EVENTS.cleared : EVENTS.reviewed);
     }
   }
-  return { live, actions, failed, needs_person };
+  return { live, lab_enabled: labEnabled, actions, failed, needs_person };
 }
 
 /** An admin's override: let somebody back in now and give them a fresh window. */

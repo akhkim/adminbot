@@ -14,8 +14,10 @@ import type {
   AdminBotSheetValueRange,
   AdminBotStoredProposal,
 } from "../contracts/actions.js";
+import { adminBotMemberTypeTokens } from "../contracts/actions.js";
 import { adminBotIsGmailAddress } from "../contracts/member-outreach-email.js";
 import type { AdminBotService, AdminBotServiceResponse } from "../kernel/service.js";
+import { ACTIVE_CHANNEL_TOKENS } from "../workflows/members/active-channel-audit.js";
 import { subgroupForMemberType } from "../workflows/members/collaborator-subgroups.js";
 import {
   planSheetEdits,
@@ -31,6 +33,7 @@ import {
   ROSTER_SHEET_SLACK_EMAIL_HEADERS,
   rosterColumnFor,
   rosterRowForMember,
+  rosterRowsForDeletedMember,
   sameMemberType,
   type RosterSheetParse,
 } from "../workflows/members/roster-sync.js";
@@ -179,6 +182,7 @@ export async function proposeMemberSheetEdits(
   source: MemberSheetSource,
   request: MemberSheetEditRequest,
   actor: string,
+  options?: { allOrNothing?: boolean },
 ): Promise<MemberSheetEditResult | { error: { status: number; message: string } }> {
   const edits: SheetCellEdit[] = (request.edits ?? []).map((edit) => ({
     sheetRow: edit.sheet_row,
@@ -211,7 +215,7 @@ export async function proposeMemberSheetEdits(
   }));
   const accessTouched = touchesAccess(grid.header, edits);
 
-  if (plan.updates.length === 0) {
+  if (plan.updates.length === 0 || (options?.allOrNothing && conflicts.length > 0)) {
     // Nothing to write is not an error: every edit was a conflict, or a no-op. Both are answers
     // the tab has to show rather than a failed request.
     return {
@@ -893,17 +897,51 @@ export async function writeMemberTypeToSheet(
     };
   }
   const value = member.member_type ?? "";
-  if (sameMemberType(row.member_type, value)) {
-    return { status: "skipped", reason: `row ${row.sheet_row} already says "${row.member_type}"` };
+  const cells = grid.rows.find((candidate) => candidate.sheetRow === row.sheet_row)?.cells;
+  if (!cells) {
+    return { status: "failed", reason: `row ${row.sheet_row} disappeared from the sheet` };
+  }
+  const sheetCells = cells;
+  const sheetRow = row.sheet_row;
+  const edits: { sheet_row: number; column: number; value: string }[] = [];
+  const expected: Record<string, string> = {};
+  function add(column: number, next: string): void {
+    if (column < 0 || (sheetCells[column] ?? "") === next) {
+      return;
+    }
+    edits.push({ sheet_row: sheetRow, column, value: next });
+    expected[`${sheetRow}:${column}`] = sheetCells[column] ?? "";
+  }
+  if (!sameMemberType(row.member_type, value)) {
+    add(typeAt, value);
+  }
+  // PeopleList is an export, but an AdminBot member edit reaches its Membership cell before the
+  // next export. Keep the adjacent derived cells in the same approved write so they cannot show
+  // the previous activity state for hours. Older editable roster tabs lack these headings.
+  const activeAt = rosterColumnFor(grid.header, ["Active (1/0)"]);
+  const reviewAt = rosterColumnFor(grid.header, ["Membership review"]);
+  if (activeAt >= 0 && reviewAt >= 0) {
+    const status = (member.status ?? "").trim().toLowerCase();
+    const tokens = adminBotMemberTypeTokens(value);
+    const inactive =
+      ["inactive", "alumni", "removed"].includes(status) || tokens.includes("alumni");
+    const active = !inactive && ACTIVE_CHANNEL_TOKENS.some((token) => tokens.includes(token));
+    add(activeAt, active ? "1" : "0");
+    add(rosterColumnFor(grid.header, ["Status"]), member.status ?? "");
+    add(reviewAt, inactive ? "Review inactive" : status ? `Recorded ${status}` : "Status unknown");
+  }
+  if (edits.length === 0) {
+    return { status: "skipped", reason: `row ${row.sheet_row} already matches the member record` };
   }
   const planned = await proposeMemberSheetEdits(
     service,
     source,
     {
-      edits: [{ sheet_row: row.sheet_row, column: typeAt, value }],
-      expected: { [`${row.sheet_row}:${typeAt}`]: row.member_type },
+      edits,
+      expected,
     },
     actor,
+    { allOrNothing: true },
   );
   if ("error" in planned) {
     return { status: "failed", reason: planned.error.message };
@@ -926,4 +964,76 @@ export async function writeMemberTypeToSheet(
           : ran.reason,
         proposal_id: planned.proposal.id,
       };
+}
+
+/** How removing a deleted member's rows from the sheet went. */
+export type MemberSheetRemoval =
+  | { status: "done"; proposal_id: string; sheet_rows: number[] }
+  | { status: "skipped"; reason: string }
+  | { status: "failed"; reason: string; sheet_rows?: number[]; proposal_id?: string };
+
+/**
+ * Take a deleted member's rows off the roster tab, approved by the maintainer who deleted them.
+ *
+ * The nightly roster sync reads this tab into the database and files every row no record answers
+ * as a joiner, so a deleted member whose row stays is back the next morning. The rows are found by
+ * id and addresses on a fresh read and removed in one atomic `sheet.delete_rows`; the row numbers
+ * are resolved in the same request that deletes them, which keeps the window for a re-sort small.
+ */
+export async function removeMemberFromSheet(
+  service: AdminBotService,
+  source: MemberSheetSource,
+  member: AdminBotLabMember,
+  approver: MemberSheetApprover,
+  actor: string,
+): Promise<MemberSheetRemoval> {
+  const resolved = await source.resolveTab?.();
+  const tab = resolved?.tab || source.tab;
+  const sheetId = resolved?.gid;
+  if (sheetId === undefined) {
+    return {
+      status: "skipped",
+      reason: "the member sheet is configured without a tab gid, so its rows cannot be removed",
+    };
+  }
+  const grid = toSheetGrid(await source.read(rangeFor(tab)));
+  let parsed: RosterSheetParse;
+  try {
+    parsed = parseRosterSheet(
+      grid.header,
+      grid.rows.map((row) => ({ sheetRow: row.sheetRow, cells: row.cells })),
+    );
+  } catch (error) {
+    return { status: "failed", reason: error instanceof Error ? error.message : String(error) };
+  }
+  const rows = rosterRowsForDeletedMember(parsed, member).map((row) => row.sheet_row);
+  if (rows.length === 0) {
+    return { status: "skipped", reason: "no sheet row carries this member's id or addresses" };
+  }
+  const proposal = service.createProposal({
+    type: "sheet.delete_rows",
+    summary: `${actor}: remove deleted member ${member.name || member.id} from ${tab} (row${
+      rows.length === 1 ? "" : "s"
+    } ${rows.join(", ")})`,
+    target: { service: "google", channel: "sheets", target: source.spreadsheetId },
+    proposed_payload: {
+      spreadsheet_id: source.spreadsheetId,
+      sheet_id: sheetId,
+      tab,
+      member_id: member.id,
+      rows,
+    },
+  });
+  if (!proposal.ok) {
+    return { status: "failed", reason: proposal.error.message, sheet_rows: rows };
+  }
+  const ran = await approveAndExecute(
+    service,
+    proposal.payload,
+    approver,
+    "approved by the maintainer who deleted the member",
+  );
+  return ran.ok
+    ? { status: "done", proposal_id: proposal.payload.id, sheet_rows: rows }
+    : { status: "failed", reason: ran.reason, sheet_rows: rows, proposal_id: proposal.payload.id };
 }

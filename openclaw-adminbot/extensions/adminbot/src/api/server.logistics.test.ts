@@ -50,6 +50,7 @@ afterEach(async () => {
 });
 
 type Lab = {
+  mock: ReturnType<typeof createAdminBotMockService>;
   baseUrl: string;
   /** Session tokens, by member id. */
   tokens: Record<string, string>;
@@ -148,7 +149,7 @@ async function startLab(
     });
     tokens[id] = ((await login.json()) as { session_token: string }).session_token;
   }
-  return { baseUrl, tokens };
+  return { mock, baseUrl, tokens };
 }
 
 describe("Drive links in letter documents", () => {
@@ -611,6 +612,109 @@ describe("POST /logistics/signature-form", () => {
       expect(res.status).toBe(401);
     }
     expect(submitSignatureForm).not.toHaveBeenCalled();
+  });
+});
+
+// A request filed with a deadline inside the urgent window tells the head professor once. The mail
+// itself is the service's (service.urgent-signature.test.ts); here the wire decides what the member
+// is told and that a notice failing never undoes the filing.
+describe("POST /logistics/signature-form with an urgent deadline", () => {
+  function dayFromNow(days: number): string {
+    return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  }
+  const form = (deadline: string) => ({
+    drive_url: "https://drive.google.com/file/d/synthetic-urgent-id/view",
+    deadline,
+    context: "A synthetic letter to sign.",
+  });
+  async function file(lab: Lab, body: unknown) {
+    const res = await fetch(`${lab.baseUrl}/logistics/signature-form`, {
+      method: "POST",
+      headers: { ...asMember(lab, "ada"), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+  }
+  function headProfessor(lab: Lab) {
+    lab.mock.service.updateSettings({ head_professor_member_id: "zhijing" } as never);
+    return vi
+      .spyOn(lab.mock.service, "execute")
+      .mockResolvedValue({ ok: true, status: 200, payload: {} } as never);
+  }
+
+  it("mails the head professor once, however many times the button is pressed", async () => {
+    submitSignatureForm.mockClear();
+    const lab = await startLab();
+    const execute = headProfessor(lab);
+    const first = await file(lab, form(dayFromNow(1)));
+    expect(first.status).toBe(200);
+    expect(first.json).toMatchObject({ submitted: true, urgent_notified: true });
+    const again = await file(lab, form(dayFromNow(1)));
+    expect(again.json.request_id).toBe(first.json.request_id);
+    expect(again.json.urgent_notified).toBeUndefined();
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays quiet for a deadline outside the window", async () => {
+    submitSignatureForm.mockClear();
+    const lab = await startLab();
+    const execute = headProfessor(lab);
+    const far = await file(lab, form(dayFromNow(20)));
+    expect(far.json.urgent_notified).toBeUndefined();
+    expect(far.json.urgent_notice_error).toBeUndefined();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("reports a notice that could not go out without failing the filing", async () => {
+    submitSignatureForm.mockClear();
+    const lab = await startLab();
+    // No head professor configured: the notice fails closed with a 409 inside the service.
+    const res = await file(lab, form(dayFromNow(1)));
+    expect(res.status).toBe(200);
+    expect(res.json).toMatchObject({
+      submitted: true,
+      request_id: expect.stringMatching(/^logreq_/u),
+      urgent_notice_error: expect.stringContaining("no head professor"),
+    });
+    expect(res.json.urgent_notified).toBeUndefined();
+  });
+});
+
+describe("POST /logistics/urgent-signatures/run", () => {
+  it("refuses a member session and previews for the service token", async () => {
+    const lab = await startLab();
+    const url = `${lab.baseUrl}/logistics/urgent-signatures/run`;
+    expect((await fetch(url, { method: "POST", headers: asMember(lab, "ada") })).status).toBe(403);
+    expect(
+      (await fetch(`${url}?send=true`, { method: "POST", headers: asMember(lab, "ada") })).status,
+    ).toBe(403);
+    expect((await fetch(url, { method: "POST" })).status).toBe(401);
+
+    const byCron = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${SERVICE_TOKEN}` },
+    });
+    expect(byCron.status).toBe(200);
+    expect(await byCron.json()).toEqual({ dry_run: true, notified: [] });
+  });
+
+  it("answers 409 when something is due and no head professor is configured", async () => {
+    submitSignatureForm.mockClear();
+    const lab = await startLab();
+    await fetch(`${lab.baseUrl}/logistics/signature-form`, {
+      method: "POST",
+      headers: { ...asMember(lab, "ada"), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        drive_url: "https://drive.google.com/file/d/synthetic-sweep-id/view",
+        deadline: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+        context: "x",
+      }),
+    });
+    const res = await fetch(`${lab.baseUrl}/logistics/urgent-signatures/run`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${SERVICE_TOKEN}` },
+    });
+    expect(res.status).toBe(409);
   });
 });
 

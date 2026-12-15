@@ -78,6 +78,7 @@ async function lab(options: { refusal?: string } = {}) {
   const sessions = new Map<string, string>();
   for (const [id, level] of [
     ["synthetic-admin", "admin"],
+    ["synthetic-maintainer", "maintainer"],
     ["second-admin", "admin"],
     ["synthetic-member", "member"],
   ] as const) {
@@ -112,6 +113,7 @@ async function lab(options: { refusal?: string } = {}) {
     directory,
     executed,
     admin: sessions.get("synthetic-admin")!,
+    maintainer: sessions.get("synthetic-maintainer")!,
     member: sessions.get("synthetic-member")!,
   };
 }
@@ -162,7 +164,7 @@ describe("calendar writes", () => {
   });
 
   it("denies ordinary members, the service token, and impersonated admins", async () => {
-    const { admin, member, call, executed, mock } = await lab();
+    const { member, maintainer, call, executed, mock } = await lab();
     for (const bearer of [member, SERVICE_TOKEN]) {
       expect((await call("/calendar/events", bearer, event)).status).toBe(403);
       expect((await call("/calendar/events/test-event", bearer, event)).status).toBe(403);
@@ -176,7 +178,8 @@ describe("calendar writes", () => {
       expect((await call(CANCEL, bearer, { confirm: true })).status).toBe(403);
     }
     expect((await call(CANCEL, undefined, { confirm: true })).status).toBe(401);
-    const viewing = await call("/auth/impersonate", admin, { member_id: "second-admin" });
+    // Only a maintainer can view as someone else; the viewed admin still cannot cancel.
+    const viewing = await call("/auth/impersonate", maintainer, { member_id: "second-admin" });
     expect(viewing.status).toBe(200);
     const { session_token: impersonated } = (await viewing.json()) as { session_token: string };
     expect((await call(CANCEL, impersonated, { confirm: true })).status).toBe(403);

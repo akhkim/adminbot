@@ -89,6 +89,9 @@ node start-adminbot.mjs
   before committing changes there.
 - Runtime SQLite files belong under ignored `openclaw-adminbot/state/`. Do not commit `*.sqlite`,
   WAL/SHM files, `.env` files, or generated runtime state.
+- `/mfs1` is a shared, near-full, no-trash filesystem. Read the `/mfs1` section of
+  `openclaw-adminbot/docs/deploy/aurora-adminbot.md` before writing models, caches, or checkpoints
+  there. `/mfs1/u/nangia` was packed into `_archive/` on 14 December 2026.
 - Tests must use synthetic identities and data. Redact secrets and personal/lab-sensitive content
   from fixtures, logs, screenshots, and failure output.
 

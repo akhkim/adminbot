@@ -64,7 +64,7 @@ describe("email review queue", () => {
       }),
       container,
     );
-    expect(container.querySelector(".email-review-queue__count")?.textContent).toBe("7");
+    expect(container.querySelector(".email-review-queue__count")).toBeNull();
     const more = container.querySelector<HTMLButtonElement>('[data-testid="queue-show-more"]');
     expect(more?.textContent?.trim()).toBe("Show 6 more");
     more?.click();

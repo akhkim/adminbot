@@ -32,6 +32,19 @@ describe("activeness policy", () => {
     expect(judge({ member: member({ member_type: "full, alumni" }) }).step).toBeUndefined();
   });
 
+  it("exempts a listed member before any other rule", () => {
+    expect(judge({ exempt: true }).step).toBeUndefined();
+    expect(judge({ exempt: true, member: member({ id: "m1", name: "A" }) }).reasons).toEqual([]);
+    // Exempt after a pause means back in; after only a warning means the warning is dropped.
+    expect(judge({ exempt: true, state: { paused_at: "2026-11-01T00:00:00Z" } }).step).toBe(
+      "restore",
+    );
+    expect(judge({ exempt: true, state: { warned_at: "2026-11-29T00:00:00Z" } }).step).toBe(
+      "clear",
+    );
+    expect(judge({ exempt: false }).step).toBe("warn");
+  });
+
   it("warns first, waits a week, then pauses", () => {
     expect(judge().step).toBe("warn");
     expect(judge({ state: { warned_at: "2026-12-04T00:00:00Z" } }).step).toBeUndefined();
@@ -41,6 +54,11 @@ describe("activeness policy", () => {
   it("counts attendance or an update as active", () => {
     expect(judge({ meetings: [meeting("2026-11-30", "m1"), missed[1]] }).step).toBeUndefined();
     expect(judge({ lastUpdateAt: "2026-11-20T00:00:00Z" }).step).toBeUndefined();
+  });
+
+  it("never applies to a maintainer, who ranks above the admins it already skips", () => {
+    const maintainer = member({ privilege_level: "maintainer", location: "" });
+    expect(judge({ member: maintainer }).step).toBeUndefined();
   });
 
   it("does not call anybody quiet without enough attendance records", () => {

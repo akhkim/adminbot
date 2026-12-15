@@ -553,6 +553,38 @@ has expired. A `404` from the route itself is reported as what it is: the Contro
 Vercel and the service from Aurora, so a Membership tab that reports no member-sheet route is
 talking to a service that predates it and needs a deploy, not a broken spreadsheet.
 
+### Maintainers
+
+`maintainer` is the access level above `admin`. A maintainer can do everything an admin can, and
+holds the few powers that could take an account or the roster over: granting or removing admin or
+maintainer, changing another member's sign-in email, correspondence email or access overrides,
+renaming, merging, purging or deleting members, and "view as". A plain admin gets a 403 for those.
+Approval policies that name `admin` accept a maintainer.
+
+The lab always keeps at least one maintainer once it has one. The service refuses, with a 409, any
+change that would leave none: demoting the last maintainer (from the editor, an approval or an
+import), merging the last maintainer's record into someone else's, and deleting or purging it. A
+maintainer also cannot remove their own maintainer access; another maintainer has to.
+
+Nobody is a maintainer on a fresh deployment, and the role cannot be granted from inside the app
+until somebody holds it. Editing the `privilege_level` column does not work either, because members
+are read from the stored record and the column is only an index. Instead, the service promotes the
+first maintainers at startup:
+
+- it runs only while no maintainer exists, and does nothing once any does, so it never re-promotes
+  somebody who was demoted;
+- it promotes the member ids in `ADMINBOT_BOOTSTRAP_MAINTAINERS` (comma-separated, in the service
+  env file), and only those that exist and are currently `admin`. Unknown ids, members and
+  collaborators are skipped and logged;
+- unset or blank, the list defaults to `ayush-nangia`, `andrew-kim` and `zhijing-jin`, so the first
+  deploy needs no env change. `none` promotes nobody;
+- each promotion updates the stored record and the column together, on SQLite and PostgreSQL alike,
+  and one `lab_member.maintainers_bootstrapped` audit event names who was promoted and who was
+  skipped.
+
+The list lives in the host's environment, like `ADMINBOT_MEMBER_APPROVER_IDS`, so that an admin
+cannot add themselves.
+
 ### An admin's click on an admin-only tab is the approval
 
 What an admin does on an admin-only tab -- Members, Membership, the onboarding email panel, member
@@ -694,6 +726,41 @@ spam or was never read. All three ask for confirmation in the panel and call the
 admin's approval. A resend is filed with `add_dcs_roster_row: false` so DCS is never asked for a
 second account. It needs an admin member
 session; the service token is refused.
+
+### Onboarding and offboarding from the RA List
+
+The RA List is the research-assistant form's response sheet (Settings > **Applicant response sheet
+id**). An admin can turn any row of it into an onboarding, or offboard a member, from the CLI, and
+the head professor's comments on the sheet ("onboard her as an interviewee", "offboard") can be
+used as the request. Nothing runs by itself and nothing is scheduled: every route only **files a
+proposal**, and an admin approves it on Pending Actions in the browser. CLI tokens cannot approve
+`lab_member.*` actions.
+
+| Operation                                                   | What it does                                                                                                                                   |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /membership/ra-list/rows`                              | The applicants as AdminBot reads them (by header, not by column letter), with `member_id` for anyone already in the lab.                       |
+| `GET /membership/ra-list/comments`                          | Open comments on the sheet, each with the `sheet_row` it is anchored to and the `intent` read from it, if any.                                 |
+| `POST /membership/ra-list/intake {sheet_row, member_type}`  | Files `lab_member.intake` for that row. With `comment_id` instead, the row and Member Type come from the comment (a bare "onboard" is `full`). |
+| `POST /membership/offboard {member_id}` (or `{comment_id}`) | Files `lab_member.offboard`, which moves the member to `alumni`.                                                                               |
+
+When approved, an intake runs the same steps as the Onboarding tab's **Add row** (member sheet row,
+member record, Slack, Calendar, DCS, onboarding guide), as the approving admin. It then fills the
+profile from the row: preferred name, website, Scholar, GitHub, CV, city, topics and hours. An
+intake refuses `alumni` and any type that grants admin rights, and refuses someone who is already
+a member. An offboard is the same as setting Member Type to `alumni` on the Lab Members tab. If the
+approving admin has since lost admin rights, the run does nothing and says why.
+
+Three switches in Settings, all off by default:
+
+- **Onboard and offboard from the RA List**: while off, every route above answers `409`.
+- **Reply on the RA List comment**: after the approved run, AdminBot replies on the comment the
+  request came from: `done: <name> onboarded as <type> (<id>)`, `done: <name> moved to alumni`, or
+  `failed: <reason>`. A reply that cannot be posted does not undo the change; it shows as
+  `comment_reply: failed: ...` on the execution's artifacts.
+- **Resolve that comment once it is done**: also resolves the thread, on success only.
+
+The comment calls go through gog as the AdminBot Google account (`drive.comments.list` read-only,
+`drive.replies.create` with `--allow-write`), so that account needs comment access to the RA List.
 
 ### Changing a Member Type
 
@@ -1211,6 +1278,26 @@ when something was due rather than guessing at an inbox -- and stays quiet on a 
 was. A send that fails is not stamped, so it is retried the next morning while the letter is still
 worth writing.
 
+## Urgent signature notice
+
+A signature request filed on the lab form is kept as a `document_signature` request with its
+deadline. When that deadline is within **three days** (`ADMINBOT_URGENT_SIGNATURE_DAYS`, a whole
+number from 0 to 30; anything else falls back to three), the head professor gets one email as it is
+filed -- no batching and no daily pass. The action is `logistics.urgent_signature_notice` (T1): the
+recipient is the head professor on file, never an address a caller supplies. The form response gains
+`urgent_notified: true`, or `urgent_notice_error` when the notice could not go out; either way the
+request stays filed.
+
+Said once per request per deadline, tracked in the nudge ledger under `urgent_signature`, so pressing
+the form's button twice does not mail twice and a moved deadline re-arms it. A send that fails is not
+stamped.
+
+`POST /logistics/urgent-signatures/run` (admin or service token) does the same for the requests
+already on file: one mail covering every open signature request due inside the window. It **previews
+by default**; add `?send=true` to send. With something due and no head professor (or no address) on
+file it answers 409 rather than guessing at an inbox. Each send is audited as
+`urgent_signature.notified` or `urgent_signature.swept`.
+
 ## After-deadline letter check
 
 A professor often submits a letter through the school's own portal and never comes back to mark it
@@ -1371,6 +1458,15 @@ in Pending Actions.
 The DCS sheet is a derivative of the lab roster: the decision is the Member Type, which the roster
 already gates. The cost is that a wrong Member Type in the spreadsheet reaches the sysadmin without
 a second look -- fix the type, then delete the row before the department acts on it.
+Before adding a full member or major coauthor, ask whether they want their new CS mailbox forwarded
+to Gmail. If they do, put the destination in the optional **CS email forwarding to Gmail** member
+field. The row writer places that exact address under `gmail_forwarding_address` and writes `yes`
+under `gmail_forwarding_requested`; without it, the cells are blank and `no` respectively. The
+general contact and calendar addresses do not imply forwarding consent. Proposed DCS usernames
+are limited to eight characters, including when a longer name or stale stored username is present.
+The department applies its forwarding workaround when creating the account. For an account that
+already exists, the account holder must contact Eugenia directly; editing this sheet alone does
+not apply the workaround retroactively.
 `POST /members/roster-sync` returns what it wrote under `dcs_roster`. On the save paths the step is
 reported as `dcs_roster` in the save notice (done, skipped or failed), and like the other steps it
 never undoes the save.
@@ -1622,15 +1718,91 @@ Any sign of life ends it at any step -- a sign-in or an edit the member made the
 escalation writes `escalated_at` on the notifications the ladder already filed, so it arrives in the
 queue the professor's page already reads rather than in a second list to remember to check.
 
-Running alongside it is a standing reminder for anyone who has **never signed in at all**, every
-three days. It stands aside while the ladder owns a member, so a newly welcomed member is never
-chased twice in the same week about the same thing in different words.
+Running alongside it is a standing **engagement reminder** for anyone AdminBot has not seen in a
+while. "Seen" is one derived `last_active_at` over every channel a member can show up on: a web
+sign-in, a day the web app saw them, the CLI (an API-token request stamps `last_cli_at`, throttled to
+once every ten minutes), an edit they made themselves, and Slack when the activity sweep measured
+them as active. The profile overview shows the same value with its channel breakdown, and adoption
+counts it, so every "is this person around" reader agrees.
 
-Both are driven by `adminBotDormantChaseMemberTypes` in `contracts/actions.ts`, which is `["full"]`
-today. Adding `"alumni"`, `"own-pace-advisee"` or `"coauthor-major"` to that array is the whole
-change needed to bring those groups in -- nothing else reads a member type to decide who is chased.
-Alumni are refused separately and always, so adding `"alumni"` there will mean "an alumnus still
-holding a lab role", never "chase people who have left".
+Who is reminded, how, and how often is a per-group table in `contracts/engagement.ts`
+(`adminBotDefaultEngagementPolicy`). Every `member_type` has its own row, plus `part_time`; a
+coverage test fails the build if a new type is added without a decision. The dormant columns apply
+to the sign-in reminder only:
+
+| Group                                                            | Long-term reminders                        | Cycle   | Channel | Quiet after | Every    | Max | Then      |
+| ---------------------------------------------------------------- | ------------------------------------------ | ------- | ------- | ----------- | -------- | --- | --------- |
+| `full`                                                           | dormant, onboarding, profile, weekly notes | 2 days  | Slack   | 14 days     | 3 days   | 5   | professor |
+| `part_time`                                                      | dormant, onboarding, profile, weekly notes | 5 days  | Slack   | 30 days     | 7 days   | 2   | stop      |
+| `own-pace-advisee`                                               | dormant, onboarding, profile               | 7 days  | Slack   | 30 days     | 14 days  | 2   | stop      |
+| `coauthor-major`                                                 | dormant, onboarding, profile, weekly notes | 5 days  | Slack   | 21 days     | 7 days   | 3   | professor |
+| `coauthor-minor`                                                 | dormant, onboarding, profile, weekly notes | 10 days | email   | 45 days     | 14 days  | 2   | stop      |
+| `disappearing-coauthor`                                          | dormant, onboarding, weekly notes          | 10 days | email   | 30 days     | 14 days  | 2   | stop      |
+| `coauthor-discussant-or-designer`, `slightly-better-than-emails` | onboarding, weekly notes                   | 14 days |         |             |          |     |           |
+| `interviewee`                                                    | onboarding                                 | 7 days  |         |             |          |     |           |
+| `alumni`                                                         | alumni check-in only                       | 90 days | email   | 180 days    | 180 days | 1   | stop      |
+| `external-prof`, `benefit-*`, `acquaintance`                     | off (welcome only)                         |         |         |             |          |     |           |
+| `adminbot-admin`, `adminbot-developer`, `mailing-list`           | off                                        |         |         |             |          |     |           |
+
+**One reminder per cycle, across every sweep.** The five long-term reminder kinds -- the dormant
+sign-in reminder, the onboarding chase, the mandatory-profile-fields reminder, the weekly-notes ask
+and the alumni check-in -- share one clock: a `long_term_reminder` row in the nudge ledger per
+member, stamped by whichever sweep actually reached them. Every sweep checks it first, so a member
+who got the profile reminder on Monday does not also get the sign-in reminder that afternoon; it
+waits until their group's cycle (counted in UTC calendar days) has passed. A held reminder is
+reported under the sweep's `skipped` as "already sent a long-term reminder this cycle", and a kind
+the group has turned off is dropped without a report. Because the weekly-notes ask can only go out
+on Monday, its cron runs at 09:15, ahead of the profile reminder at 09:20, so it gets the slot.
+
+A reminder an admin sends to members they picked by hand goes through regardless and still stamps
+the clock. Escalations to the professor are not reminders to the member and are never held.
+
+A member with no `member_type` -- most of the imported roster -- still gets the reminders that are
+about something concrete they have not done (onboarding, profile fields, weekly notes), on a
+3-day cycle, but never the dormant sign-in reminder or the alumni check-in, which need a group to
+pick a cadence and a tone. The disengagement sweep lists them under `unclassified` so an admin can
+type them.
+
+A member's group is read from standing first (alumni, then `part_time` status), then from the most
+engaged `member_type` token, so going part-time or leaving lowers the expectation rather than
+keeping the old one. Alumni get one gentle email about their alumni access and are never
+escalated; they reach this path only through the policy, never through the general nudge path,
+which still refuses them.
+
+The table is a default. `engagement_policy` in Settings (admin session only) overrides any field
+of any group and stores only the differences; `{}` goes back to the shipped table, and an unknown
+group, field or channel, a non-integer day count, or a blank template is refused. No setting
+reaches the rules: the nudge list (`receives_nudges`), do-not-contact, the head professor, and the
+onboarding ladder, which owns every member it is still chasing so nobody is reminded twice.
+
+A reminder counts only once it reached the member (a portal card, or a channel send that went out
+or may have), and the count resets when they come back, so a new quiet spell starts again from one.
+The count lives on its own ledger domain, `engagement_reminder`: the old never-signed-in rule's
+`dormant_account` counts had no end and are not carried over, so every member starts the policy at
+zero. Running out of reminders escalates once per spell, recorded as an `engagement_escalation`
+row; a count already past a lowered `max_reminders` escalates once too rather than going silent. An
+email-channel member with no address is skipped; one with a malformed address (a stray trailing dot
+pasted from a sentence, say) is skipped and listed under the sweep result's `flagged` for an admin
+to fix, rather than sent to a bounce.
+
+**Off until `ADMINBOT_ENGAGEMENT_ENFORCE=1`.** The policy reaches groups the old sweep never
+messaged, so it ships previewing, like the activeness policy. The switch is read by the service
+(set it in the service's env file and restart). Off:
+
+- The disengagement sweep sends what it sent before the policy: the onboarding ladder, reading only
+  sign-ins and self-edits as it always has, and the never-signed-in reminder ("You have never signed
+  in to AdminBot") to full members every three days, on the `dormant_account` ledger.
+- No sweep is held on the shared cycle, and no group is switched off: the profile, weekly-notes and
+  checklist reminders go to exactly whom they went to before. Their sends are still stamped on the
+  `long_term_reminder` clock, so the cycle has real history behind it when the policy is switched on.
+- The sweep's result carries `enforced: false` and `preview: { would_remind, would_escalate }`, the
+  members the policy's standing reminder would have reached this pass (with their group and
+  channel), after the do-not-contact, head-professor, nudge-list and address checks. The audit
+  entry `members.disengagement_swept` names the same ids, and the cron run prints them. Nothing in
+  the preview is sent or written to the ledger.
+
+On the first pass with it on, every member the preview listed gets their group's first reminder
+(subject to the cycle), and nobody is escalated on that pass.
 
 Both run from `scripts/adminbot-disengagement-cron.sh`, which is safe to run daily: the cadences
 live in the service, so a doubled crontab cannot turn either into a daily nag.
@@ -1994,7 +2166,7 @@ and to admins in the Members table.
 Behind a reverse proxy (the Aurora Cloudflare tunnel, Render, Fly, etc.) the
 caller's real IP only reaches AdminBot in a header, since the proxy terminates
 the actual connection -- set `ADMINBOT_TRUST_PROXY=1` in that environment
-(Aurora deploys append it when it is missing) so `remoteIp()` reads it,
+(Aurora deploys and the AWS `render-env.sh` append it when it is missing) so `remoteIp()` reads it,
 otherwise every login resolves to the proxy's own (private, unroutable)
 address and nothing ever gets recorded. With it set, `remoteIp()` takes
 `CF-Connecting-IP` when present, which Cloudflare writes and overwrites, and
@@ -2003,6 +2175,14 @@ proxy appended. It never takes the left-most entry, which the client wrote. Leav
 for any deployment where the app might be reached directly: trusting the
 header there would let a caller spoof both this and IP-based rate limiting by
 hand-writing it.
+
+The public meeting check-in page (`/m/<id>`) limits by the same address: 60
+check-ins and 600 name lookups per 10 minutes. People on one campus network
+usually share one public address, so the limit has to fit a whole meeting
+arriving at once. If a larger meeting is turned away with "Too many check-ins
+from this network", raise `POSTS_PER_WINDOW` in
+`extensions/adminbot/src/api/server.meeting-checkin.ts`. Without
+`ADMINBOT_TRUST_PROXY=1` behind a tunnel, every visitor shares that one limit.
 
 Names are gated on read, not the map itself: the brainstorming doc describes
 this as a public website function, and publishing 144 people's names and
@@ -2538,6 +2718,82 @@ through the existing gog credentials. Event updates remain silent (`sendUpdates=
 The endpoint is restricted to service tokens/admins and accepts no calendar or recipient
 overrides. ACL deletion uses Google's deletion endpoint,
 which has no notification parameter. This does not repair invitations removed by older runs.
+
+### Meeting check-in links that follow the lab calendar
+
+Every hour, and one minute after a start, the host reads the shared lab calendar
+(`ADMINBOT_LAB_CALENDAR_ID`) and makes the check-in links agree with it. An admin does not
+create, copy or sync anything. `POST /meeting-checkins/sync` runs the same pass at once.
+
+A meeting is followed when it repeats weekly or every two weeks at a set time, the lab
+calendar organizes it, it is not private, and its invite names one Zoom room. A new series
+gets a link. A changed day, time or room, "this and following" edits, moved weeks and
+cancelled weeks change the link, which keeps its address for good. One-off events, all-day
+events and anybody's personal calendar are not read into links.
+
+Anything unclear is listed under Meetings, "Check-in links and attendance", and left as it
+was: two new series with one title, two Zoom rooms in one invite, a repeat rule a link cannot
+express, or an invite another calendar organizes. The link carries the calendar's title, never
+a recording's. A link an admin made earlier is taken over only when it has that title, or the
+same Zoom room at the same day and time. A series with an end
+date stops taking check-ins after its last meeting, and starts again if the calendar extends it. A
+series deleted from the calendar is listed, and its link keeps its last schedule until an admin
+changes that by hand. While a link follows the calendar, its schedule and Zoom room
+are changed on the calendar; AdminBot refuses the edit (409) rather than undoing it an hour later.
+
+**Calendar invites are off until switched on.** `ADMINBOT_MEETING_CHECKIN_INVITES` is
+
+- unset or `off`: no invite is ever changed;
+- a comma list of calendar series ids: only those, which is how to try one test meeting;
+- `all`: every followed meeting, including ones added later.
+
+`ADMINBOT_PUBLIC_URL` must also be a plain https address. Before the first write of a pass the
+host opens a check-in link as a signed-out guest. Unless AdminBot's own check-in page answers
+(not a login redirect, a 404 or another page), nothing is written and the next pass tries again.
+
+A switched-on invite gets three lines at the top of its description: the check-in link, and
+the original Zoom link to use if check-in does not work. The rest of the description, the
+location, the guests and their replies are not sent, so they cannot be changed. Google is
+asked for no emails (`sendUpdates=none`). A second pass finds the lines in place and writes
+nothing. Each write is a T3 `calendar.set_checkin_note` action, approved by
+`system:meeting-checkin-calendar-policy` with the hash of the exact description it was planned
+against. The executor reads the invite again first, refuses if anybody edited it since the plan,
+and reads it back afterward. An edit saved in the moment between that read and the write can
+still be lost, because the calendar connector cannot make a write conditional. A write Google
+refuses is tried again once an hour and audited each time. At execution the service also refuses another calendar, a series
+that is not switched on, and any address other than that series' own link.
+
+To undo it, set the variable to `off`, then delete the three lines from the invite. Switching
+off alone stops new writes but does not edit invites again. Anyone who can see the invite can
+open the link. It is not an access control, and a browser-reported location is not proof of
+presence.
+
+### Signing in from a meeting check-in page
+
+The portal and the check-in page can be on different sites, so the page cannot see a portal
+sign-in by itself. "Sign in to AdminBot" goes to the portal and comes back to the meeting:
+
+- A member who is already signed in to the portal comes straight back, with no password.
+- Anyone else signs in there first, then returns to the same meeting.
+- After that, every check-in page on that device shows "Welcome back" and one button, until the
+  portal session ends or the member signs out.
+
+`GET /m/<id>?signin=1` sets a state cookie and opens the portal. The portal asks
+`POST /auth/checkin-code` for a code with the member's own session. Service tokens, API tokens and
+"view as" sessions are refused. The code works once, for 60 seconds, for that meeting, and only in
+the browser holding the cookie. The session cookie it sets is HttpOnly and is accepted only on
+`/m/` pages. `ADMINBOT_CONTROL_UI_URL` must be the portal's address. Behind a proxy,
+`ADMINBOT_TRUST_PROXY=1` is required, or signed-in check-ins are refused as coming from another site.
+
+Only the sign-in credits a member. A typed name or email is never looked up in the member store: it
+is kept as a guest row for an admin to map, whoever it names, and the page answers it exactly as it
+answers a stranger's, inside the check-in window or outside it. So a forwarded link cannot be used
+to ask whether somebody is in the lab. Guest rows are capped at 300 a day per link; signed-in
+members are recorded past that cap.
+
+Sharing a location is optional. The page asks when the person presses the button, and after 8
+seconds checks them in without it. A refusal or a failure does not stop the check-in. Admins see
+the reported coordinates and accuracy, which do not prove that anybody was there.
 
 ### Member chat permissions
 

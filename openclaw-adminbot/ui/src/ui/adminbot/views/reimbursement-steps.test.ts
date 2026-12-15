@@ -514,6 +514,10 @@ it("shows a checklist of every check on the claim and the step progress", async 
     "Ada Synthetic",
   );
   expect(root.querySelector("[data-testid=reimbursement-route-internal]")).not.toBeNull();
+  const hint = root.querySelector("[data-testid=reimbursement-route-hint]")?.textContent ?? "";
+  expect(hint).toContain("cs.toronto");
+  expect(hint).toContain("UofT payroll");
+  expect(hint).toContain("lab admin");
 });
 
 it("asks the wire question of DCS claims only, and gates the email on approval", () => {

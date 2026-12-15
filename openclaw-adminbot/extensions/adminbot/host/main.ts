@@ -23,7 +23,9 @@ import { createGogMailThreadReader } from "../src/connectors/gmail-threads.js";
 import {
   createGogCalendarMembershipReader,
   createGogCalendarAccessReader,
+  createGogCheckinCalendarReader,
   createGogDriveProbe,
+  createGogOneOnOneFolderReader,
   readDriveFileBase64,
   createGogAdminBotExecutor,
   writeGogDocMarkdown,
@@ -31,7 +33,7 @@ import {
   readGogDrivePermissions,
   readGogSheetRows,
 } from "../src/connectors/gog.js";
-import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
+import { createGogRaListGoogle } from "../src/connectors/gog-drive-comments.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
 import { createAdminBotMessageExecutor } from "../src/connectors/message.js";
@@ -44,6 +46,7 @@ import {
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
 import { createSlackConversationReader } from "../src/connectors/slack-conversations.js";
+import { createPublicChannelInactivityReader } from "../src/connectors/slack-public-channels.js";
 import {
   createSlackUserDirectoryReader,
   slackPlaceholderUserIds,
@@ -52,6 +55,7 @@ import { createAdminBotSocialExecutor } from "../src/connectors/social.js";
 import { adminBotSlackActivityWindowDays } from "../src/contracts/actions.js";
 import { createAdminBotCvScanDeps } from "../src/cv-scan.js";
 import type { AdminBotActionExecutor } from "../src/kernel/service.js";
+import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
 import { createAdminBotReimbursementWorkflow } from "../src/workflows/reimbursements/workflow.js";
 
 const execFileAsync = promisify(execFile);
@@ -942,6 +946,9 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // is really there rather than trusting that a URL of the right shape means a real artifact.
     // A metadata read, so nothing is downloaded and no copy of a paper lands on disk.
     driveProbe: createGogDriveProbe(),
+    // The 1:1 folder check's reads: each member's folder name and sharing. Nothing acts on them
+    // until the lab switches the check on in its settings.
+    oneOnOneFolderReader: createGogOneOnOneFolderReader(),
     ...(deps.inviteToSlackConnect ? { inviteToSlackConnect: deps.inviteToSlackConnect } : {}),
     sensitiveInfoPath: path.join(os.homedir(), ".openclaw/adminbot-sensitive-information.md"),
     emailAutomationRunner: deps.runEmailAutomation,
@@ -977,9 +984,14 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // The token is read per call, so a deployment that adds SLACK_BOT_TOKEN later starts working
     // without a restart -- and one without it fails the call, which the route turns into a 503
     // the form can explain rather than a silent pass.
+    // The RA List (Settings > applicant sheet) and its comments, for the onboarding and
+    // offboarding requests an admin then approves. Off until Settings turns it on.
+    raListGoogle: createGogRaListGoogle(),
     readCalendarMembership: createGogCalendarMembershipReader(),
     readCalendarAccess: createGogCalendarAccessReader(),
+    readCheckinCalendar: createGogCheckinCalendarReader(),
     readActiveChannels: createActiveChannelReader(),
+    readPublicChannels: createPublicChannelInactivityReader(),
     readSlackDirectory: createSlackUserDirectoryReader(),
     readMailThreads: createGogMailThreadReader(),
     readSlackConversation: createSlackConversationReader({
@@ -1004,6 +1016,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // Under the views' one-minute freshness, so a viewer is always handed a kept view.
     sheetViewWarmIntervalMs: 50 * 1000,
     cvSweepCheckIntervalMs: 60 * 60 * 1000,
+    checkinCalendarIntervalMs: 60 * 60 * 1000,
     locationSheetSyncIntervalMs: 60 * 60 * 1000,
     deviceTokenIssuer: createDeviceTokenIssuer(deps),
     devicePairingApprover: createDevicePairingApprover(deps),
