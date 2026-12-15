@@ -51,17 +51,74 @@ export type OneOnOneFolderVerdict = {
 };
 
 /**
+ * The words of a member's name, with any bracketed part (a nickname such as "(Lily)") taken out,
+ * so "Yenshan (Lily) Chen" gives ["Yenshan", "Chen"].
+ */
+function nameWords(memberName: string): string[] {
+  return memberName
+    .replace(/[([{][^)\]}]*[)\]}]/gu, " ")
+    .trim()
+    .split(/\s+/u)
+    .filter(Boolean);
+}
+
+/**
  * The lab's name for a member's folder: the head professor's first name, a dash, and the first two
  * parts of the member's name joined. "Andrew Kim" with Zhijing -> Zhijing-AndrewKim, which is the
- * `Zhijing-StudentName` prototype onboarding copies the folder from.
+ * `Zhijing-StudentName` prototype onboarding copies the folder from. A bracketed nickname is left
+ * out: "Yenshan (Lily) Chen" -> Zhijing-YenshanChen.
  */
 export function oneOnOneFolderName(memberName: string, ownerFirstName: string): string {
-  const parts = memberName.trim().split(/\s+/u).filter(Boolean);
+  const parts = nameWords(memberName);
   const owner = ownerFirstName.trim();
   if (parts.length === 0 || !owner) {
     throw new Error("a member name and the head professor's first name are required");
   }
   return `${owner}-${parts.slice(0, 2).join("")}`;
+}
+
+/** Lower case, accents dropped, and only letters and digits kept, so spacing and case never matter. */
+function nameKey(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+/**
+ * Whether a folder's name is close enough to the convention to leave alone: the head professor's
+ * first name, then the member's first name, last name, first two names or full name (a bracketed
+ * nickname counts as a first name). Case, spaces, dashes and accents are ignored, so "Zhijing-Kim",
+ * "zhijing andrew kim" and "Zhijing - Andrew" all pass. Anything else is renamed to
+ * oneOnOneFolderName().
+ */
+export function oneOnOneFolderNameAccepted(
+  folderName: string,
+  memberName: string,
+  ownerFirstName: string,
+): boolean {
+  const owner = nameKey(ownerFirstName);
+  const words = nameWords(memberName);
+  const nicknames = [...memberName.matchAll(/[([{]([^)\]}]*)[)\]}]/gu)].map((match) => match[1]);
+  if (!owner || words.length === 0) {
+    return false;
+  }
+  const accepted = new Set(
+    [
+      words[0],
+      words.at(-1) ?? "",
+      words.slice(0, 2).join(""),
+      words.join(""),
+      `${words[0]}${words.at(-1) ?? ""}`,
+      ...nicknames,
+      ...nicknames.map((nickname) => `${nickname}${words.at(-1) ?? ""}`),
+    ]
+      .map(nameKey)
+      .filter(Boolean)
+      .map((member) => `${owner}${member}`),
+  );
+  return accepted.has(nameKey(folderName));
 }
 
 /** The head professor's first name, which starts every folder name. */
@@ -129,7 +186,7 @@ export function checkOneOnOneFolder(input: {
     };
   }
   const currentName = read.name.trim();
-  const nameOk = currentName === expectedName;
+  const nameOk = oneOnOneFolderNameAccepted(currentName, input.memberName, input.ownerFirstName);
   const owners = new Set(input.ownerEmails.map((email) => email.trim().toLowerCase()));
   // Her own account only. A link that lets anyone edit would pass a looser test, but this folder
   // holds confidential notes, so an open link is not what the lab is asking for.
