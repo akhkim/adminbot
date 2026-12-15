@@ -3721,6 +3721,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/nudges/slack-reactions/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /nudges/slack-reactions/run */
+    post: operations["post-nudges-slack-reactions-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/nudges/slack-stop": {
     parameters: {
       query?: never;
@@ -4355,6 +4372,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/papers/{papers_id}/duplicate-check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /papers/{papers_id}/duplicate-check */
+    post: operations["post-papers-by-papers-id-duplicate-check"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/papers/{papers_id}/internal-peer-review": {
     parameters: {
       query?: never;
@@ -4607,6 +4641,23 @@ export interface paths {
     get: operations["get-papers-conference-travel-export"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/papers/duplicate-check/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /papers/duplicate-check/run */
+    post: operations["post-papers-duplicate-check-run"];
     delete?: never;
     options?: never;
     head?: never;
@@ -6392,6 +6443,11 @@ export interface components {
         | "reminder_reply.apply"
         | "reminder_reply.undo"
         | "reminder_reply.confirm"
+        | "duplicate_check.ask"
+        | "duplicate_check.merge"
+        | "duplicate_check.close"
+        | "slack_reaction.apply"
+        | "slack_reaction.review"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -6521,6 +6577,9 @@ export interface components {
         | "email_review.resolved"
         | "reminder_reply.applied"
         | "reminder_reply.undone"
+        | "paper.merged"
+        | "duplicate_check.closed"
+        | "slack_reactions.swept"
         | "email_review.reminder_reply"
         | "paper_social_draft.saved"
         | "paper_social_draft.circulated"
@@ -7099,7 +7158,8 @@ export interface components {
         | "paper_slot_waived"
         | "rec_letter_submitted"
         | "rec_letter_confirmed"
-        | "reminder_snoozed";
+        | "reminder_snoozed"
+        | "paper_venue_decision";
       resolved_at: string;
       resolved_by: string;
       resolved_by_name?: string;
@@ -10013,6 +10073,21 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    SlackReactionAnswerRow: {
+      nudge_action_id: string;
+      member_id: string;
+      reaction: string;
+      /** @enum {string} */
+      mode: "apply" | "review";
+      label: string;
+      why?: string;
+      action_id?: string;
+      /** @enum {string} */
+      status?: "executed" | "pending" | "failed" | "already_recorded";
+      error?: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotOnboardingSendResult: {
       template_id: string;
       subject: string;
@@ -10100,7 +10175,7 @@ export interface components {
     };
     FlaggedCitationFinding: {
       /** @enum {string} */
-      status: "not_found" | "unavailable" | "matched" | "review";
+      status: "not_found" | "unavailable" | "review" | "matched";
       citation: string;
       explanation: string;
     } & {
@@ -10145,7 +10220,7 @@ export interface components {
     CitationCheckFinding: {
       citation: string;
       /** @enum {string} */
-      status: "not_found" | "unavailable" | "matched" | "review";
+      status: "not_found" | "unavailable" | "review" | "matched";
       explanation: string;
       source?: string;
       title?: string;
@@ -10874,6 +10949,22 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AdminBotDuplicatePaperCandidate: {
+      survivor_id: string;
+      survivor_title: string;
+      duplicate_id: string;
+      duplicate_title: string;
+      /** @enum {string} */
+      reason: "same_forum" | "same_arxiv" | "same_title" | "similar_title";
+      member_id?: string;
+      member_name?: string;
+      /** @enum {string} */
+      status: "failed" | "would_ask" | "asked" | "deferred" | "unroutable";
+      action_id?: string;
+      detail?: string;
+    } & {
+      [key: string]: unknown;
+    };
     XDraftResponse: {
       paper: components["schemas"]["AdminBotPaperSource"];
       posts: components["schemas"]["AdminBotXThreadPost"][];
@@ -11353,6 +11444,11 @@ export interface components {
         | "reminder_reply.apply"
         | "reminder_reply.undo"
         | "reminder_reply.confirm"
+        | "duplicate_check.ask"
+        | "duplicate_check.merge"
+        | "duplicate_check.close"
+        | "slack_reaction.apply"
+        | "slack_reaction.review"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -11441,6 +11537,11 @@ export interface components {
         | "reminder_reply.apply"
         | "reminder_reply.undo"
         | "reminder_reply.confirm"
+        | "duplicate_check.ask"
+        | "duplicate_check.merge"
+        | "duplicate_check.close"
+        | "slack_reaction.apply"
+        | "slack_reaction.review"
         | "member_nudge.send"
         | "member_nudge.escalate"
         | "paper_integrity.alert"
@@ -14557,7 +14658,8 @@ export interface operations {
               | "paper_slot_waived"
               | "rec_letter_submitted"
               | "rec_letter_confirmed"
-              | "reminder_snoozed";
+              | "reminder_snoozed"
+              | "paper_venue_decision";
             evidence_recorded: boolean;
           } & {
             [key: string]: unknown;
@@ -23456,6 +23558,9 @@ export interface operations {
                 | "email_review.resolved"
                 | "reminder_reply.applied"
                 | "reminder_reply.undone"
+                | "paper.merged"
+                | "duplicate_check.closed"
+                | "slack_reactions.swept"
                 | "email_review.reminder_reply"
                 | "paper_social_draft.saved"
                 | "paper_social_draft.circulated"
@@ -27145,6 +27250,70 @@ export interface operations {
       };
     };
   };
+  "post-nudges-slack-reactions-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: unknown;
+          limit?: number;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            dry_run: boolean;
+            checked: number;
+            answers: components["schemas"]["SlackReactionAnswerRow"][];
+            read_errors: number;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-nudges-slack-stop": {
     parameters: {
       query?: never;
@@ -27601,6 +27770,11 @@ export interface operations {
               | "reminder_reply.apply"
               | "reminder_reply.undo"
               | "reminder_reply.confirm"
+              | "duplicate_check.ask"
+              | "duplicate_check.merge"
+              | "duplicate_check.close"
+              | "slack_reaction.apply"
+              | "slack_reaction.review"
               | "member_nudge.send"
               | "member_nudge.escalate"
               | "paper_integrity.alert"
@@ -29544,6 +29718,54 @@ export interface operations {
       };
     };
   };
+  "post-papers-by-papers-id-duplicate-check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        papers_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          duplicate_id?: string;
+          member_id?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            action_id: string;
+            sent: boolean;
+            already_asked: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-papers-by-papers-id-internal-peer-review": {
     parameters: {
       query?: never;
@@ -30528,6 +30750,52 @@ export interface operations {
             } & {
               [key: string]: unknown;
             })[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-papers-duplicate-check-run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: unknown;
+          limit?: number;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            dry_run: boolean;
+            papers_considered: number;
+            candidates: components["schemas"]["AdminBotDuplicatePaperCandidate"][];
           } & {
             [key: string]: unknown;
           };
@@ -33201,6 +33469,11 @@ export interface operations {
             | "reminder_reply.apply"
             | "reminder_reply.undo"
             | "reminder_reply.confirm"
+            | "duplicate_check.ask"
+            | "duplicate_check.merge"
+            | "duplicate_check.close"
+            | "slack_reaction.apply"
+            | "slack_reaction.review"
             | "member_nudge.send"
             | "member_nudge.escalate"
             | "paper_integrity.alert"

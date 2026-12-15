@@ -154,6 +154,19 @@ export const adminBotActionTypes = [
   // The one-line confirmation on the member's own thread ("I've marked ... Reply 'undo' if that's
   // wrong"). A Gmail reply from the bot mailbox, so a connector performs it.
   "reminder_reply.confirm",
+  // The duplicate-paper question and what its answer did. The ask is an email sent through gog;
+  // its payload is the record of the question (which two papers, who was asked). The merge and the
+  // close are in-service and created only by AdminBot from an authenticated author's plain reply.
+  "duplicate_check.ask",
+  "duplicate_check.merge",
+  "duplicate_check.close",
+  // A member's one-tap answer (✅ / ⏳ / 🚫) on a Slack nudge that asked about one thing. `apply`
+  // is the answer that settles it by itself -- a stage closed or skipped, a slot waived, a two-week
+  // snooze -- built by AdminBot from what the nudge asked, never from the member. `review` is every
+  // other answer, kept for an admin: executing it records that a person saw it and changes nothing.
+  // Both are in-service and created only by the reaction pass (service.slack-reactions.ts).
+  "slack_reaction.apply",
+  "slack_reaction.review",
   "member_nudge.send",
   // The three-way Slack DM that asks the head professor to chase what AdminBot could not. Its own
   // type rather than a member_nudge.send with two targets: the audit trail should be able to
@@ -3074,6 +3087,11 @@ export type AdminBotAuditEvent = {
     // A reminder reply applied without a reviewer, and the member's "undo" taking it back.
     | "reminder_reply.applied"
     | "reminder_reply.undone"
+    // A duplicate-paper question answered: the two records merged, or kept apart.
+    | "paper.merged"
+    | "duplicate_check.closed"
+    // One Slack reaction pass: how many answers it read, applied and left for an admin.
+    | "slack_reactions.swept"
     | "email_review.reminder_reply"
     | "paper_social_draft.saved"
     | "paper_social_draft.circulated"

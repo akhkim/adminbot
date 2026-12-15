@@ -136,6 +136,7 @@ export function recLetterOverdueBody(
       : "Did the letters go in? Schools usually confirm receipt to you, not to the professor. For each one that did, open your requests and press “Letter was submitted” so the professor’s queue is up to date:",
     requestsUrl,
     "",
+    ...(one ? ['Or just reply "done" if it went in, and AdminBot records it for you.', ""] : []),
     "If it has not gone in yet, no action is needed here; the request stays open on the professor’s desk.",
     "",
     "You will only get this note once per request.",

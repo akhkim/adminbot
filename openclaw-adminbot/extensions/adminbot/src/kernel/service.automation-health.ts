@@ -48,6 +48,7 @@ function gogCapability(type: string): GogCapability | undefined {
     type === "professor.escalation_digest" ||
     type === "logistics.rec_letter_overdue_check" ||
     type === "reminder_reply.confirm" ||
+    type === "duplicate_check.ask" ||
     type === "logistics.send_signed_document" ||
     type === "reimbursement.submit"
   ) {

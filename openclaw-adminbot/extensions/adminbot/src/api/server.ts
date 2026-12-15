@@ -708,6 +708,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(options.readSlackConversation
       ? { readSlackConversation: options.readSlackConversation }
       : {}),
+    ...(options.readSlackReactions ? { readSlackReactions: options.readSlackReactions } : {}),
     ...(options.parseFieldUpdate ? { parseFieldUpdate: options.parseFieldUpdate } : {}),
     ...(options.slackPlaceholderUserIds
       ? { slackPlaceholderUserIds: options.slackPlaceholderUserIds }

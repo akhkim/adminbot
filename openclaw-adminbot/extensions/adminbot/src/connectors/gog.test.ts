@@ -626,6 +626,46 @@ describe("createGogAdminBotExecutor", () => {
       ],
     ]);
   });
+
+  it("reads the Message-ID back for the rec-letter mails a reply can settle", async () => {
+    for (const type of [
+      "logistics.rec_letter_reminder",
+      "logistics.rec_letter_overdue_check",
+    ] as const) {
+      const executor = createGogAdminBotExecutor({
+        run: async () => JSON.stringify({ id: "msg-2", threadId: "thread-2" }),
+        capture: async () =>
+          JSON.stringify({
+            id: "msg-2",
+            payload: { headers: [{ name: "Message-ID", value: "<CAB456@mail.gmail.com>" }] },
+          }),
+      });
+      const sent = await executor.execute(
+        proposal(type, {
+          to: "person@example.test",
+          subject: "Did your recommendation letter go in?",
+          body: "Did it?",
+        }),
+      );
+      expect(sent).toMatchObject({ artifacts: { rfc_message_id: "<CAB456@mail.gmail.com>" } });
+    }
+  });
+
+  it("does not read back a plain email nobody's reply is matched to", async () => {
+    const executor = createGogAdminBotExecutor({
+      run: async () => JSON.stringify({ id: "msg-3", threadId: "thread-3" }),
+      capture: async () => {
+        throw new Error("never called");
+      },
+    });
+    const sent = await executor.execute(
+      proposal("email.send", { to: "person@example.test", subject: "Hello", body: "Hi" }),
+    );
+    expect(sent).toEqual({
+      handled: true,
+      artifacts: { gmail_thread_id: "thread-3", gmail_message_id: "msg-3" },
+    });
+  });
 });
 
 describe("appendGogSheetRows", () => {

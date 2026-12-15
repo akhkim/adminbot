@@ -1,17 +1,20 @@
 import type { CheckinCalendarReader } from "../../connectors/calendar-checkin.js";
-import type { RaListGoogle } from "../../connectors/gog-drive-comments.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
 } from "../../connectors/calendar-membership.js";
 import type { MailThreadReader } from "../../connectors/gmail-threads.js";
+import type { RaListGoogle } from "../../connectors/gog-drive-comments.js";
 import type { PaperMentorUploadReviewer } from "../../connectors/papermentor-uploads.js";
 // What every route is handed: the principal the request resolved to, the service and its
 // connectors (AdminBotRouteContext), and the options createAdminBotMockService builds them from.
 //
 // Cut from server.ts. Types only, so any route module may import it without a cycle.
 import type { PdfReferenceChecker } from "../../connectors/reference-check.js";
-import type { SlackConversationReader } from "../../connectors/slack-conversations.js";
+import type {
+  SlackConversationReader,
+  SlackReactionReader,
+} from "../../connectors/slack-conversations.js";
 import type { AdminBotDriveProbe } from "../../contracts/drive-links.js";
 import type { OpenReviewSubmissionReader } from "../../contracts/openreview-citation-checks.js";
 import type { AdminBotArtifactProbe } from "../../contracts/paper-artifact-links.js";
@@ -136,6 +139,7 @@ export type AdminBotRouteContext = {
   readSlackDirectory?: SlackDirectoryReader;
   readMailThreads?: MailThreadReader;
   readSlackConversation?: SlackConversationReader;
+  readSlackReactions?: SlackReactionReader;
   parseFieldUpdate?: FieldUpdateParser;
   slackPlaceholderUserIds?: ReadonlySet<string>;
   fetchSlackChannelNames?: () => Promise<string[]>;
@@ -497,6 +501,8 @@ export type AdminBotMockServiceOptions = {
   readMailThreads?: MailThreadReader;
   // AdminBot's DM with one member (read-only Slack Web API); unset answers 503.
   readSlackConversation?: SlackConversationReader;
+  // The reactions on one message AdminBot sent to a member (read-only); unset answers 503.
+  readSlackReactions?: SlackReactionReader;
   // Reads a plain-language field update. Unset uses the local model (field-updates/parse.ts).
   parseFieldUpdate?: FieldUpdateParser;
   // Slack user IDs an admin has marked as placeholder/test accounts (ADMINBOT_SLACK_PLACEHOLDER_USER_IDS).

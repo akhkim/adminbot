@@ -1881,6 +1881,25 @@ itself already set as `reminder_snoozed`, so a member's own "until" date is kept
 With the flag off, every reply takes that review path. This covers email only; Slack replies to
 reminders are not read.
 
+### Emails that take a reply
+
+Each email below names the exact words its reply can use. A reply made only of those words, sent
+by the person asked and passing the checks above, is applied without an admin; anything else goes
+to review.
+
+| Email                                                     | Reply words                                                                                   | What the words do                                                     |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| PaperFlow stage question (`member_nudge.send`)            | "done", "not yet", "not applicable"; for reviews, rebuttal and decision "accepted"/"rejected" | Close the stage, snooze it two weeks, skip it, or record the decision |
+| Duplicate paper question (`duplicate_check.ask`)          | "same", "different"                                                                           | Merge the two records, or close the question                          |
+| Rec-letter reminder to the head professor (one letter)    | "done"                                                                                        | Mark the letter submitted                                             |
+| Rec-letter overdue check to the student (one letter)      | "done"                                                                                        | Mark the letter submitted                                             |
+| Receipt after an applied reply (`reminder_reply.confirm`) | "undo"                                                                                        | Take the applied change back                                          |
+
+A reminder covering several letters names no reply words: "done" would not say which one. Papers
+OpenReview is already watching are not asked about reviews, rebuttal or decision at all (see
+[PaperFlow nudges](adminbot-paperflow-nudges.md)). Other mails (onboarding, engagement and
+manual nudges) still go to review when answered.
+
 Once an accepted paper's conference has been held, the conference stage and its attendance
 roll-call are no longer asked about. The same applies once the deadline dataset lists only a later
 edition of the venue (for example, an ICML 2026 workshop once ICML 2027 is listed).
@@ -1902,6 +1921,92 @@ only from the review proposal the service filed itself under its internal key; a
 anyone else for the same reply stays in review whatever it claims. The output then lists the
 papers whose conference questions stop. `--apply` runs the same checks and actions as the live
 path, and rejects the stale review proposal of any reply it applies.
+
+### Answering a Slack reminder with a reaction
+
+A Slack reminder about exactly one item (one PaperFlow stage, one paper slot or one ledger item)
+ends with a short legend: ✅ done, ⏳ I need two more weeks, 🚫 this doesn't apply to me. The
+member answers by tapping that reaction on the message; anything else is still a normal reply in
+the DM. A reminder that covers several items has no legend, because one tap would not say which
+item it means.
+
+Every 15 minutes, `scripts/adminbot-slack-reactions-cron.sh` calls
+`POST /nudges/slack-reactions/run` with `dry_run: false`. The run reads the reactions on each
+reminder sent in the last 30 days, from the member's own DM. It counts only the member's own
+reactions; reactions from anyone else are ignored. Each answer is filed once as a proposal, so
+the audit log records who tapped what, on which message, and what AdminBot did about it.
+
+| Reaction | Applied without an admin when                 | What it does                                             |
+| -------- | --------------------------------------------- | -------------------------------------------------------- |
+| ✅       | the item is a PaperFlow stage                 | Closes the stage (recorded as the member's own evidence) |
+| ⏳       | the item is not a rec-letter deadline         | Snoozes that one reminder for two weeks                  |
+| 🚫       | the item is a PaperFlow stage or a paper slot | Skips the stage or waives the slot                       |
+
+Anything else goes to the admin queue as `slack_reaction.review`, and nothing changes until an
+admin acts on it. That includes:
+
+- ✅ on a slot that needs a file or link;
+- two different answers on one message;
+- an item that has already closed.
+
+Removing a reaction later does not undo the answer; an admin reverses it on the website. No
+confirmation message is sent for a reaction. The route previews by default (`dry_run` omitted), is open only to admins and the automation
+principal, and answers 503 on a server with no Slack bot token. Set
+`ADMINBOT_SLACK_REACTIONS_DRY_RUN=1` to make the cron preview only.
+
+## Duplicate paper checks
+
+When two paper records look like the same paper, an admin asks one of its authors:
+
+```bash
+adminbot call post-papers-by-papers-id-duplicate-check SURVIVOR_ID --duplicate-id DUPLICATE_ID --member-id MEMBER_ID
+```
+
+This sends a fixed email, `duplicate_check.ask` (T1), to the member's roster address. It asks
+whether the two titles are the same paper and ends with `Please reply "same" or "different".` The
+member must be an author of the paper being kept. Asking the same member about the same pair again
+sends nothing. The service records the Gmail thread, the sent Message-ID, both paper ids and the
+member asked.
+
+The mail pass reads replies on that thread before it reads reminder replies:
+
+- A plain "same" (or "yes, same", "same paper", "it's a duplicate") runs `duplicate_check.merge`
+  (T1). The reply must come from a lab member who is an author of either paper. As with reminder
+  replies, it must also be authenticated, not forwarded, name the question in its reply headers, and be read the same
+  way by the model and a fixed phrase check, at confidence at least 0.9. In one store transaction
+  the merge does the following:
+  - deletes the duplicate record and keeps the survivor;
+  - joins the two author lists;
+  - fills any field the survivor left empty from the duplicate;
+  - copies across checklist slots and weekly updates the survivor lacks;
+  - adds a note to the survivor naming the duplicate and its submission id.
+    The audit row is `paper.merged`, and it keeps the full retired record.
+- A plain "different" (or "no, different paper") runs `duplicate_check.close` (T1), audited as
+  `duplicate_check.closed`. Nothing else changes.
+- Anything else, such as a question, a reply that fails a check, or a later reply that contradicts
+  the first, goes to the email review queue (category `duplicate_check`). The review reason names
+  the question's action id and both papers.
+
+Each pair has one outcome. A second "same" from a co-author does nothing. All three types are
+internal: `createProposal` refuses them.
+
+### Finding likely duplicates
+
+The daily `adminbot-paper-duplicate-check` job runs `POST /papers/duplicate-check/run` with
+`dry_run: false` and asks the question itself. Two records are a likely pair when they share an
+OpenReview forum, share an arXiv id (any version), have the same title once case and punctuation
+are ignored, or have titles of at least four words with a word overlap of 0.8 or more and a shared
+author. The older record is the one kept. The question goes to the kept paper's first full lab
+member on the author list, or else the other paper's. A pair that was ever asked about, in either
+order and to anyone, or already merged or closed, is not asked again. At most three questions go
+out per pass; the rest are reported as `deferred` for the next day. A pair with no lab member on
+either author list is reported as `unroutable` and nobody is mailed.
+
+Without `dry_run: false` the route only lists each pair, its reason and whom it would ask:
+
+```bash
+adminbot call post-papers-duplicate-check-run
+```
 
 ## Scheduled passes
 
@@ -1943,6 +2048,7 @@ a job that was never registered is silent: nobody is nudged and nothing errors.
 | `adminbot-mandatory-fields`           | `20 9 * * 1-5`       | Chase profiles and term timelines that are still blank                                      |
 | `adminbot-onboarding-chase`           | `40 9 * * 1-5`       | Chase setup checklists still open after ten days, then every two months                     |
 | `adminbot-thesis-milestones`          | `50 9 * * 1-5`       | Guidebook nudge before a thesis deadline, grading reminder five days after                  |
+| `adminbot-paper-duplicate-check`      | `25 3 * * *`         | Ask an author about paper records that look like the same paper                             |
 | `adminbot-paper-stages`               | `45 * * * *`         | Verify the evidence, advance each paper on it, and queue the PI's gate                      |
 | `adminbot-rec-letter-reminders`       | `25 10 * * *`        | Mail the head professor the letters due within three days                                   |
 | `adminbot-rec-letter-overdue-confirm` | `35 10 * * *`        | Ask students whether a past-due, still-open letter went in (off until enabled)              |

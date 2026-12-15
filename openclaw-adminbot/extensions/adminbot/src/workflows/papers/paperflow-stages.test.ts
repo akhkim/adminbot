@@ -9,9 +9,12 @@ import type { AdminBotPaperSlotRecord } from "../../contracts/paper-slots.js";
 import type { AdminBotPaperflowEvidenceRecord } from "../../contracts/paperflow-stages.js";
 import {
   isFullMember,
+  isOpenReviewTracked,
+  paperflowStageAsksAuthor,
   matchesAuthorName,
   openPaperflowStage,
   paperflowRecipient,
+  paperflowReplyWords,
   paperflowStageEmail,
 } from "./paperflow-stages.js";
 
@@ -254,6 +257,52 @@ describe("openPaperflowStage", () => {
   });
 });
 
+describe("OpenReview-tracked papers", () => {
+  const tracked = (overrides: Partial<AdminBotPaperRecord> = {}) =>
+    paper({
+      venue: "ICLR 2027",
+      openreview_sync: {
+        fingerprint: "f",
+        status: "under_review",
+        source: "author_results",
+        venue: "ICLR 2027",
+        applied_at: "2026-07-01T00:00:00.000Z",
+      },
+      ...overrides,
+    });
+
+  it("mails nothing before the decision, but still shows the stage it is waiting on", () => {
+    expect(isOpenReviewTracked(tracked())).toBe(true);
+    const open = openPaperflowStage({ paper: tracked(), slots: submitted(), evidence: [], now });
+    expect(open?.stage).toBe("reviews_out");
+    for (const stage of ["reviews_out", "rebuttal", "decision"] as const) {
+      expect(paperflowStageAsksAuthor(tracked(), stage)).toBe(false);
+    }
+  });
+
+  it("asks again once the paper has moved to a venue the sync did not see", () => {
+    const moved = tracked({ venue: "NeurIPS 2027" });
+    expect(isOpenReviewTracked(moved)).toBe(false);
+    expect(paperflowStageAsksAuthor(moved, "reviews_out")).toBe(true);
+  });
+
+  it("does not trust a source that never reads stages off the forum", () => {
+    const base = tracked();
+    const legacy = tracked({
+      openreview_sync: { ...base.openreview_sync!, source: "citation_checks" },
+    });
+    expect(isOpenReviewTracked(legacy)).toBe(false);
+  });
+
+  it("still asks about the camera ready once the sync has recorded an accept", () => {
+    const accepted = tracked({ venue_decision: "accept" });
+    expect(
+      openPaperflowStage({ paper: accepted, slots: submitted(), evidence: [], now })?.stage,
+    ).toBe("camera_ready");
+    expect(paperflowStageAsksAuthor(accepted, "camera_ready")).toBe(true);
+  });
+});
+
 describe("paperflowStageEmail", () => {
   const recipient = {
     member: member({ id: "rahul", name: "Rahul Babu Shrestha" }),
@@ -310,5 +359,24 @@ describe("paperflowStageEmail", () => {
       },
     });
     expect(mail.body).toContain("Asked 3 times before");
+    expect(mail.body).toContain('reply "not yet" and this pauses');
+  });
+
+  it("names the exact reply words the inbox acts on", () => {
+    const mail = paperflowStageEmail({
+      paper: paper(),
+      stage: "decision",
+      recipient,
+      botEmail: "adminbot@example.org",
+    });
+    expect(mail.body).toContain(paperflowReplyWords("decision"));
+    for (const word of ['"done"', '"accepted"', '"rejected"', '"not yet"', '"not applicable"']) {
+      expect(mail.body).toContain(word);
+    }
+  });
+
+  it("offers no verdict words once the decision is behind the paper", () => {
+    expect(paperflowReplyWords("camera_ready")).not.toContain("accepted");
+    expect(paperflowReplyWords("camera_ready")).toContain('"done"');
   });
 });

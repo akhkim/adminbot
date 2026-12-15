@@ -179,6 +179,7 @@ describe("the mail", () => {
     expect(body).toContain("• Ada Lovelace — due Tue 1 Dec, 23:59 UTC (in 3 days) — MIT, Stanford");
     expect(body).toContain("https://portal.example");
     expect(body.endsWith("— AdminBot, Jinesis AI Lab")).toBe(true);
+    expect(body).toContain('reply "done"');
   });
 
   it("stops listing schools before the line becomes a paragraph", () => {
@@ -300,6 +301,8 @@ describe("every school deadline, in two tiers", () => {
       "Due within 2 business days:\n• Ada Lovelace — due Wed 25 Nov, 23:59 AoE",
     );
     expect(body).toContain("Coming up later:\n• Ada Lovelace — due Tue 1 Dec, 23:59 Toronto time");
+    // Two deadlines: which one "done" means is for a person, so no one-word reply is offered.
+    expect(body).not.toContain('reply "done"');
   });
 });
 
