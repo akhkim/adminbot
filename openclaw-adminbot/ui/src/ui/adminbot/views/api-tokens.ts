@@ -35,6 +35,16 @@ type PendingCliLogin = {
   expires_at: string;
 };
 
+/** A refusal from the member routes, keeping the HTTP status so a caller can word each case. */
+class TokenRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 /** One request to the member routes. Never cached: these answers are about live credentials. */
 async function tokenRequest<T>(
   path: string,
@@ -64,7 +74,10 @@ async function tokenRequest<T>(
     error?: { message?: string };
   };
   if (!response.ok) {
-    throw new Error(result.error?.message || `AdminBot refused the request (${response.status}).`);
+    throw new TokenRequestError(
+      result.error?.message || `AdminBot refused the request (${response.status}).`,
+      response.status,
+    );
   }
   return result as T;
 }
@@ -395,6 +408,16 @@ export class ApiTokensSection extends LitElement {
             </div>
           </form>`
         : html`<div class="row">
+            <button
+              type="button"
+              data-testid="cli-login-enter-code"
+              @click=${() =>
+                this.dispatchEvent(
+                  new CustomEvent("cli-login-open", { bubbles: true, composed: true }),
+                )}
+            >
+              Enter a terminal code
+            </button>
             <button type="button" @click=${() => (this.creating = true)}>New token</button>
             ${this.tokens.length
               ? html`<button
@@ -446,9 +469,15 @@ export class CliLoginApproval extends LitElement {
         this.pending = pending;
         this.code = code;
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // Only an unknown or expired code (404) means "check your terminal". Anything else, such as
+        // an account that cannot hold tokens (403) or too many wrong codes (429), says why.
         this.error =
-          "No sign-in is waiting with that code. Check your terminal, or run adminbot auth login again.";
+          error instanceof TokenRequestError && error.status !== 404
+            ? error.message
+            : error instanceof Error && !(error instanceof TokenRequestError)
+              ? error.message
+              : "No sign-in is waiting with that code. Check your terminal, or run adminbot login again.";
       })
       .finally(() => {
         this.busy = false;
@@ -491,8 +520,8 @@ export class CliLoginApproval extends LitElement {
           : nothing}.
       </p>
       <p>
-        Approve only if you ran <code>adminbot auth login</code> yourself just now. If someone sent
-        you a code or this link, deny it.
+        Approve only if you ran <code>adminbot login</code> yourself just now. If someone sent you a
+        code or this link, deny it.
       </p>
       <div class="row">
         <button
@@ -550,7 +579,7 @@ export class CliLoginApproval extends LitElement {
         <h3>${this.outcome === "approved" ? "Signed in" : "Request denied"}</h3>
         <p>
           ${this.outcome === "approved"
-            ? "Return to your terminal. You can revoke this token under API tokens below."
+            ? "Return to your terminal. You can revoke this token on My Profile, under API tokens."
             : "The terminal that asked will be told no. Nothing was signed in."}
         </p>
         <button type="button" @click=${() => this.finish()}>Close</button>

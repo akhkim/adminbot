@@ -44,6 +44,14 @@ export function resolveAdminBotControlUiUrl(env: NodeJS.ProcessEnv = process.env
  */
 export const ADMINBOT_PASSWORD_RESET_PATH = "/reset-password";
 
+/**
+ * Where a member types the code `adminbot auth login` printed, like github.com/login/device. The
+ * page is My Profile with the code box already open, so it carries no code of its own: a link
+ * someone else sent opens an empty box. `/profile?cliLogin` still opens the same box for links
+ * older CLIs printed.
+ */
+export const ADMINBOT_CLI_DEVICE_PATH = "/device";
+
 export function buildPasswordResetUrl(params: { token: string; controlUiUrl?: string }): string {
   const base = stripTrailingSlashes(params.controlUiUrl?.trim() || DEFAULT_ADMINBOT_CONTROL_UI_URL);
   const query = new URLSearchParams({ passwordReset: params.token });

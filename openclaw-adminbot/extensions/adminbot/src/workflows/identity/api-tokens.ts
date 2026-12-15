@@ -12,6 +12,7 @@ import {
 } from "../../contracts/actions.js";
 import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import type { AdminBotApiToken } from "../../contracts/api-tokens.js";
+import { ADMINBOT_CLI_DEVICE_PATH } from "../../contracts/control-ui.js";
 import {
   DEVICE_LOGIN_POLL_SECONDS,
   DEVICE_LOGIN_TTL_MS,
@@ -42,12 +43,14 @@ import {
 import type { AdminBotAuthResponse, AdminBotAuthStore, AdminBotMemberPrincipal } from "./auth.js";
 
 /**
- * Where the Control UI asks the member to approve a CLI login: My Profile, which already sends a
- * signed-out visitor through sign-in and back. `?cliLogin` opens the approval card and carries no
- * code: the member types the code from their own terminal, and only that code finds and approves
- * the request (RFC 8628 without a "complete" link). A link someone else sent approves nothing.
+ * Where the Control UI asks the member to approve a CLI login: `/device`, which is My Profile with
+ * the code box open (My Profile already sends a signed-out visitor through sign-in and back). The
+ * path carries no code: the member types the code from their own terminal, and only that code
+ * finds and approves the request (RFC 8628 without a "complete" link). A link someone else sent
+ * approves nothing. The CLI prints this link even with --no-browser, so it must open the box by
+ * itself; a bare `/profile` did not, and members found no place to type the code.
  */
-export const ADMINBOT_CLI_LOGIN_PATH = "/profile";
+export const ADMINBOT_CLI_LOGIN_PATH = ADMINBOT_CLI_DEVICE_PATH;
 
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
 // Coarser than the token stamp: the member row is the roster's payload, so writing it on every
@@ -507,7 +510,7 @@ export class AdminBotApiTokenService {
         user_code: shown,
         verification_uri: base,
         // No code in the link: see ADMINBOT_CLI_LOGIN_PATH.
-        verification_uri_complete: `${base}?cliLogin`,
+        verification_uri_complete: base,
         expires_in: DEVICE_LOGIN_TTL_MS / 1000,
         interval: DEVICE_LOGIN_POLL_SECONDS,
       },

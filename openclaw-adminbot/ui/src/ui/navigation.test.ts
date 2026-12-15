@@ -356,6 +356,7 @@ describe("tabFromPath", () => {
       "/adminbot/members": "adminbotMembers",
       "/adminbot/opportunities": "adminbotOpportunities",
       "/adminbot/profile-overview": "adminbotProfileOverview",
+      "/device": "profile",
       "/adminbot/tab-usage": "adminbotTabUsage",
       "/adminbot/professor": "adminbotProfessor",
       "/adminbot/time-availability": "adminbotTimeAvailability",
