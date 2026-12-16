@@ -27,6 +27,7 @@ describe("renameDriveFolder", () => {
     const args = run.mock.calls[0]?.[0] ?? [];
     expect(args).toContain("api.call,api.drive.files.update");
     expect(args).toContain("--allow-write");
+    expect(args).toContain("--force");
     expect(JSON.parse(args[args.indexOf("--params") + 1] ?? "{}")).toMatchObject({
       fileId: FOLDER,
     });
