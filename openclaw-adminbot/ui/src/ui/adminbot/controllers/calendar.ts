@@ -1,6 +1,6 @@
 // The Calendar tab's side of the wire.
 //
-// Four things happen here:
+// Five things happen here:
 //
 //   1. Reading the displayed month from the lab calendar, which also tells the tab which calendar
 //      it is looking at so the grid and every write name the same one.
@@ -8,19 +8,21 @@
 //      event that already exists. Drafts come back to the screen; the operator edits them there.
 //   3. Creating or editing an event.
 //   4. Inviting people to one.
+//   5. Canceling a selected event or occurrence.
 //
 // Writes go straight through: the service files the typed action, records the signed-in admin as
 // its approver and executes it in the same request. The tab is admin-only and the person clicking
 // is the person who would have approved it anyway, so the second click bought nothing — but the
 // ledger still gets the proposal, the approver and the execution, so "who put this on the calendar"
-// stays answerable. That means the buttons on this tab really do send; the view asks for a
-// confirmation before the two that other people can see.
+// stays answerable. The view confirms changes other people can see before sending them.
 import {
+  cancelCalendarEvent,
   createCalendarEvent,
   draftCalendarEvent,
   fetchCalendarEvents,
   inviteToCalendarEvent,
   updateCalendarEvent,
+  type CalendarActionResult,
   type CalendarEvent,
   type CalendarEventDraft,
 } from "../api/calendar.ts";
@@ -64,6 +66,12 @@ function failureText(
   // The service names what it refused ("could not read the calendar: gog: no token"), which is the
   // only sentence that tells the operator whether to fix a filter or fix the deployment.
   return result.message ?? fallback;
+}
+
+function nonExecutedText(result: CalendarActionResult, effect: string): string {
+  const action = result.action_id ? ` See action ${result.action_id} on the Actions tab.` : "";
+  const status = result.status ? ` (${result.status})` : "";
+  return `The calendar change did not run${status}. ${effect}${action}`;
 }
 
 export async function loadAdminBotCalendar(host: AdminBotHost): Promise<void> {
@@ -214,7 +222,7 @@ export function currentCalendarDraft(host: AdminBotHost): CalendarEventDraft | n
  */
 export async function saveAdminBotCalendarEvent(host: AdminBotHost): Promise<void> {
   const draft = currentCalendarDraft(host);
-  if (!draft) {
+  if (!draft || host.calendarBusy) {
     return;
   }
   const stored = loadStoredMemberSession();
@@ -251,6 +259,13 @@ export async function saveAdminBotCalendarEvent(host: AdminBotHost): Promise<voi
       };
       return;
     }
+    if (result.value.status !== "executed") {
+      host.adminBotNotice = {
+        kind: "error",
+        text: nonExecutedText(result.value, "The event was not saved."),
+      };
+      return;
+    }
     host.adminBotNotice = {
       kind: "success",
       text: editingId ? "Event updated." : "Event added to the calendar.",
@@ -274,6 +289,66 @@ export async function saveAdminBotCalendarEvent(host: AdminBotHost): Promise<voi
   }
 }
 
+export async function cancelAdminBotCalendarEvent(
+  host: AdminBotHost,
+  event: CalendarEvent,
+): Promise<void> {
+  if (host.calendarBusy || host.calendarOpenEventId !== event.id) {
+    return;
+  }
+  const fail = (message: string) => {
+    host.adminBotNotice = { kind: "error", text: message };
+    if (host.calendarOpenEventId === event.id) {
+      host.calendarCancelError = message;
+    }
+  };
+  const stored = loadStoredMemberSession();
+  if (!stored) {
+    fail(SIGN_IN_FIRST);
+    return;
+  }
+  const baseUrl = resolveAdminBotBaseUrl(host.settings);
+  host.calendarBusy = true;
+  host.calendarCancelError = null;
+  try {
+    const result = await cancelCalendarEvent(event.id, stored.sessionToken, baseUrl);
+    if (!sameSession(stored.sessionToken)) {
+      return;
+    }
+    if (!result.ok) {
+      fail(failureText(result, "Could not cancel that event.", baseUrl));
+      return;
+    }
+    if (result.value.status !== "executed") {
+      fail(nonExecutedText(result.value, "The event was not canceled."));
+      return;
+    }
+    host.adminBotNotice = { kind: "success", text: `Canceled “${event.summary}”.` };
+    // A refresh can fail. Once the connector confirms cancellation, don't leave a stale event
+    // available for another write while waiting for the read-back.
+    host.calendarEvents = host.calendarEvents?.filter((item) => item.id !== event.id);
+    if (host.calendarOpenEventId === event.id) {
+      host.calendarOpenEventId = null;
+      host.calendarCancelConfirmation = null;
+    }
+    if (host.calendarSelectedEventId === event.id) {
+      host.calendarSelectedEventId = null;
+      host.calendarConfirming = null;
+    }
+    if (host.calendarEditingEventId === event.id) {
+      host.calendarEditingEventId = null;
+      host.calendarDraft = null;
+      host.calendarPrompt = "";
+      host.calendarConfirming = null;
+    }
+    await loadAdminBotCalendar(host);
+  } finally {
+    if (sameSession(stored.sessionToken)) {
+      host.calendarBusy = false;
+    }
+  }
+}
+
 export async function inviteAdminBotCalendarAudience(
   host: AdminBotHost,
   params: {
@@ -287,7 +362,7 @@ export async function inviteAdminBotCalendarAudience(
   // A send that removes people but adds none is a real send -- syncing a guest list down to the
   // filters is the whole point of the exclusive pass -- so an empty invite list alone is no longer
   // a reason to do nothing.
-  if (!params.emails.length && !params.remove?.length) {
+  if (host.calendarBusy || (!params.emails.length && !params.remove?.length)) {
     return;
   }
   const stored = loadStoredMemberSession();
