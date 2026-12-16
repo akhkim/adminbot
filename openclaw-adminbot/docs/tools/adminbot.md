@@ -1169,7 +1169,8 @@ finished review offers:
   is about, ready for Overleaf (New Project → Upload Project);
 - the annotated PDF (every comment highlighted), the report (`review.md`), and suggested edits as a
   diff when there are any;
-- the **reference check**, read in place.
+- the **reference check**, read in place;
+- the **lab checks** (`lab-checks.md`), beside the main download.
 
 **The reference check.** On by default, with its own consent to querying the scholarly databases.
 It reads the references straight out of the uploaded zip -- the entries of its `.bib` files that
@@ -1185,6 +1186,37 @@ nobody is there to retry, and up to 200 references are checked. It goes through 
 request-scoped `reference.scan` approval as the PDF check and is audited as
 `reference_check.pdf_checked` with `papermentor: { input: "bib" }` and the hash of the citations
 sent (rows from before the PDF fallback was dropped may say `"pdf"`).
+
+**The lab checks.** Before the model sees anything, AdminBot reads the upload's `.tex` and `.bib`
+files itself (`connectors/papermentor-checks/`) and checks the lab's own rules. They need no model
+and cost nothing, so their file is kept even when the model review fails. "Must fix" items:
+
+- **Acknowledgments** (anonymous submissions skipped). The required sentences come from the lab's
+  ACL template table (Zhijing's Overleaf template, `acl.tex`, inside `\ifarxiv`), encoded in
+  `acknowledgments.ts`: always the Digital Research Alliance, PaperMentor and AdminBot sentences;
+  the Tübingen AI Center when Zhijing is listed at the Max Planck Institute; and each funder whose
+  topics (from the title and abstract) the paper is about -- NSERC, Acceleration Consortium, Frontier
+  Model Forum, Coefficient Giving, Schmidt Sciences, CAISI Catalyst, SFF, Cooperative AI. A MARS
+  paper needs a MARS line; its wording is a placeholder until Zhijing confirms it. The file gives
+  the full paste-ready section (wrapped in `\ifarxiv` when the paper defines it) and the missing
+  BibTeX entries. Nothing is written into Overleaf: an upload names no paper record, so the
+  `paper.overleaf_edit` propose-and-approve path has nothing to write to.
+- **Header.** It says Preprint, and claims acceptance (a camera-ready style option, "Accepted
+  at ...") only when AdminBot's own paper record, matched by title, has the paper accepted.
+- `\clearpage` between the references and the appendix.
+- A code or GitHub link; Zhijing's affiliation as the Max Planck Institute for Intelligent Systems.
+- **Co-author affiliations and funders** in the front matter and the acknowledgments, against
+  `restricted-orgs.json` (`{name, aliases, country, kind, severity, rule, source_url, source_date,
+  note?, match_note?}`): Canada's STRAC Named Research Organizations and Russian state bodies are
+  `block` (must fix), Chinese companies and funders on US lists or under the lab's funding rule are
+  `review` (a suggestion asking for PI and research-security sign-off). Names match as whole words;
+  `match_note` rules are honoured ("exact match only", "only with China/PLA context"), and a bare
+  acronym ("MSU", "AMS") needs its country nearby. An affiliation in China, Iran, Russia, Belarus or
+  North Korea that is not on the list is a review suggestion. Only affiliation text is read, never
+  names, and no finding asks to remove an author.
+
+Suggestions: the teaser figure placed `[t]`, the code link in the abstract, and tables shrunk with
+`\resizebox`/`\scalebox` or font-size commands.
 
 **PDF only.** Below the reviews, the PDF reference check for a paper without its source. Unchanged,
 except that GPTZero is offered only when `GPTZERO_API_KEY` is set on the service.
@@ -1219,6 +1251,14 @@ The script installs papermentor-pdf at exactly that commit, installs Tectonic (s
 adds `ADMINBOT_PAPERMENTOR_PDF_DIR` and `ADMINBOT_PAPERMENTOR_BIN_DIR` to the unit's env file. The
 review uses `LLM_GATEWAY_URL`/`LLM_GATEWAY_TOKEN` (the shared gateway's public route) when set,
 else `OPENROUTER_API_KEY`, else `OPENAI_API_KEY`; `ADMINBOT_PAPERMENTOR_MODEL` overrides the model.
+`ADMINBOT_PAPERMENTOR_PROVIDER` picks another provider without changing that default:
+
+- `gemini` -- Google Gemini through its OpenAI-compatible endpoint, with `GEMINI_API_KEY`; the model
+  defaults to `gemini-2.5-flash`.
+- `lab-gpu` -- the lab's own GPUs through the gateway's `/local/v1` route, a fixed cost rather than
+  a per-token bill. Needs the gateway and an `ADMINBOT_PAPERMENTOR_MODEL` the GPUs serve.
+
+A choice missing what it needs falls back to the default order.
 
 ## The PaperMentor review step
 

@@ -2,10 +2,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { GOOD_BIB, goodPaper, makeZip } from "./papermentor-checks/lab-checks.test-helpers.js";
 import {
   createPaperMentorUploadReviewer,
+  GEMINI_DEFAULT_MODEL,
+  GEMINI_OPENAI_BASE_URL,
+  paperMentorProvider,
   paperMentorUploadReviewerFromEnv,
   reviewerEnv,
+  reviewerModel,
   type PaperMentorReferenceCheck,
   type PaperMentorSpawn,
 } from "./papermentor-uploads.js";
@@ -390,6 +395,126 @@ describe("reviewerEnv", () => {
       OPENROUTER_API_KEY: "",
       OPENAI_API_KEY: "",
     });
+  });
+});
+
+describe("ADMINBOT_PAPERMENTOR_PROVIDER", () => {
+  it("sends a review to Gemini's OpenAI-compatible endpoint, with a Gemini model by default", () => {
+    const env = {
+      HOME: "/h",
+      ADMINBOT_PAPERMENTOR_PROVIDER: "gemini",
+      GEMINI_API_KEY: "synthetic-gemini",
+      LLM_GATEWAY_URL: "http://127.0.0.1:8766",
+      LLM_GATEWAY_TOKEN: "synthetic-gateway",
+    };
+    expect(paperMentorProvider(env)).toBe("gemini");
+    expect(reviewerEnv(env)).toMatchObject({
+      OPENROUTER_API_KEY: "synthetic-gemini",
+      OPENROUTER_BASE_URL: GEMINI_OPENAI_BASE_URL,
+      OPENAI_API_KEY: "",
+    });
+    expect(reviewerModel(env)).toBe(GEMINI_DEFAULT_MODEL);
+    expect(reviewerModel({ ...env, ADMINBOT_PAPERMENTOR_MODEL: "gemini-2.5-pro" })).toBe(
+      "gemini-2.5-pro",
+    );
+  });
+
+  it("sends a review to the lab's own GPUs through the gateway's local route", () => {
+    const env = {
+      HOME: "/h",
+      ADMINBOT_PAPERMENTOR_PROVIDER: "lab-gpu",
+      ADMINBOT_PAPERMENTOR_MODEL: "qwen3-32b",
+      LLM_GATEWAY_URL: "http://127.0.0.1:8766/",
+      LLM_GATEWAY_TOKEN: "synthetic-gateway",
+    };
+    expect(reviewerEnv(env)).toMatchObject({
+      OPENROUTER_API_KEY: "synthetic-gateway",
+      OPENROUTER_BASE_URL: "http://127.0.0.1:8766/local/v1",
+    });
+    expect(reviewerModel(env)).toBe("qwen3-32b");
+  });
+
+  it("keeps the usual order when unset, or when the choice is missing what it needs", () => {
+    const gateway = {
+      HOME: "/h",
+      LLM_GATEWAY_URL: "http://127.0.0.1:8766",
+      LLM_GATEWAY_TOKEN: "synthetic-gateway",
+    };
+    const usual = reviewerEnv(gateway);
+    expect(usual.OPENROUTER_BASE_URL).toBe("http://127.0.0.1:8766/public/v1");
+    expect(reviewerModel(gateway)).toBeUndefined();
+    // Gemini without its key, and the lab's GPUs without a model, fall back.
+    for (const choice of ["gemini", "lab-gpu", "something-else"]) {
+      const env = { ...gateway, ADMINBOT_PAPERMENTOR_PROVIDER: choice };
+      expect(paperMentorProvider(env)).toBeUndefined();
+      expect(reviewerEnv(env)).toEqual(usual);
+    }
+  });
+});
+
+describe("the lab checks in a review", () => {
+  // A paper whose one broken rule is the missing \\clearpage before the appendix.
+  const PAPER = () =>
+    makeZip({
+      "main.tex": goodPaper({ tail: "\\appendix\n\\section{More}" }),
+      "refs.bib": GOOD_BIB,
+    });
+
+  it("writes the lab checks beside the review, with their counts on the record", async () => {
+    const { spawn } = fakeCli();
+    const { reviewer: pm } = reviewer(spawn);
+    pm.submit({ requested_by: "ada", label: "p", zip: PAPER() });
+    await pm.idle();
+    const [upload] = pm.uploadsFor("ada");
+    expect(upload).toMatchObject({
+      status: "reviewed",
+      files: ["commented_zip", "reviewed_pdf", "report", "lab_checks"],
+      lab_checks: { status: "checked", fail: 1 },
+    });
+    const file = pm.file(upload!.id, "lab_checks")!;
+    expect(file).toMatchObject({
+      filename: "p.lab-checks.md",
+      media_type: "text/markdown; charset=utf-8",
+    });
+    expect(fs.readFileSync(file.path, "utf8")).toContain("\\clearpage");
+  });
+
+  it("keeps the lab checks when the model review fails", async () => {
+    const { spawn } = fakeCli(() => ({
+      code: 1,
+      stdout: `${JSON.stringify({ error: { message: "No API key set.", reviewSaved: false } })}\n`,
+    }));
+    const { reviewer: pm } = reviewer(spawn);
+    pm.submit({ requested_by: "ada", label: "p", zip: PAPER() });
+    await pm.idle();
+    const [upload] = pm.uploadsFor("ada");
+    expect(upload).toMatchObject({
+      status: "failed",
+      files: ["lab_checks"],
+      lab_checks: { status: "checked", fail: 1 },
+    });
+  });
+
+  it("passes the paper record's acceptance to the header check", async () => {
+    const accepted = makeZip({
+      "main.tex": goodPaper({ preamble: "\\fancyhead[L]{Accepted at ICML 2027}" }),
+      "refs.bib": GOOD_BIB,
+    });
+    const titles: string[] = [];
+    const { spawn } = fakeCli();
+    const { reviewer: pm } = reviewer(spawn, {
+      labChecks: () => ({
+        acceptedVenueFor: (title) => {
+          titles.push(title);
+          return "ICML 2027";
+        },
+      }),
+    });
+    pm.submit({ requested_by: "ada", label: "p", zip: accepted });
+    await pm.idle();
+    const [upload] = pm.uploadsFor("ada");
+    expect(titles).toHaveLength(1);
+    expect(upload!.lab_checks).toMatchObject({ status: "checked", fail: 0 });
   });
 });
 
