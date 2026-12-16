@@ -118,6 +118,7 @@ import {
   adminBotResolvedEmailReviewFromRow,
   ensureAdminBotEmailReviewSchema,
 } from "./email-review.js";
+import { createDeliveryLedgerFromDatabase, type DeliveryLedger } from "./deliveries.js";
 import { createErrorLogFromDatabase, type ErrorLog } from "./error-log.js";
 import {
   createFailedRequestLedgerFromDatabase,
@@ -352,6 +353,7 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
   private readonly db: DatabaseSync;
   private readonly failedRequests: FailedExternalRequestLedger;
+  private readonly deliveries: DeliveryLedger;
   private readonly errors: ErrorLog;
   private readonly apiUsage: ApiUsageLog;
   private readonly venueIndex: SqliteVenuePaperIndex;
@@ -1064,6 +1066,7 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
     migratePaperSlotColumns(this.db);
     migrateSocialDraftColumns(this.db);
     this.failedRequests = createFailedRequestLedgerFromDatabase(this.db);
+    this.deliveries = createDeliveryLedgerFromDatabase(this.db);
     this.errors = createErrorLogFromDatabase(this.db);
     this.apiUsage = createApiUsageLogFromDatabase(this.db);
     this.migrateWorkshopMatchRuns();
@@ -1214,6 +1217,10 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
   failedRequestLedger(): FailedExternalRequestLedger {
     return this.failedRequests;
+  }
+
+  deliveryLedger(): DeliveryLedger {
+    return this.deliveries;
   }
 
   // `core_member` was retired and its access grants folded into `member`, so rows seeded before

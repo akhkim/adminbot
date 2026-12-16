@@ -169,10 +169,16 @@ function createOpenClawMessageRunner(options: AdminBotMessageExecutorOptions): O
   };
 }
 
-function formatOpenClawMessageError(error: unknown): string {
-  const failure = error as { code?: unknown; stderr?: unknown };
+export function formatOpenClawMessageError(error: unknown): string {
+  const failure = error as { code?: unknown; stderr?: unknown; killed?: unknown; signal?: unknown };
   if (failure?.code === "ENOENT") {
     return "openclaw executable was not found in the AdminBot service PATH";
+  }
+  // execFile kills the child at the timeout. The send may already have been posted by then, so
+  // the message says so: kernel/deliveries.ts checks Slack before any retry of a lost outcome.
+  if (failure?.killed === true || typeof failure?.signal === "string") {
+    const signal = typeof failure.signal === "string" ? failure.signal : "killed";
+    return `openclaw message send timed out after ${OPENCLAW_MESSAGE_TIMEOUT_MS / 1000}s (${signal}); the message may have been sent`;
   }
   const detail =
     typeof failure?.stderr === "string"

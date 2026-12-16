@@ -25,6 +25,7 @@ import {
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import { resolveAdminBotControlUiUrl } from "../contracts/control-ui.js";
 import { missingMandatoryProfileFields } from "../contracts/profile-completion.js";
+import { createDeliveryVerifier } from "../kernel/deliveries.js";
 import { createLlmLoadRouter, parseLlmNodes } from "../kernel/llm-router.js";
 import { runWithPractice } from "../kernel/practice-mode.js";
 import { ReferenceScans } from "../kernel/reference-scans.js";
@@ -790,6 +791,27 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         }, meetupSweepIntervalMs)
       : undefined;
   meetupSweepTimer?.unref();
+  // Retries failed Slack and email sends on their backoff, on the server's own clock. A send whose
+  // outcome was lost is looked up in Slack or the mailbox before anything goes out again. One pass
+  // at a time: a pass can run several sends, each up to 60 s.
+  const deliveryRetryIntervalMs = options.deliveryRetryIntervalMs;
+  let deliveryRetryRunning = false;
+  const deliveryRetryTimer =
+    typeof deliveryRetryIntervalMs === "number" && deliveryRetryIntervalMs > 0
+      ? setInterval(() => {
+          if (deliveryRetryRunning) {
+            return;
+          }
+          deliveryRetryRunning = true;
+          void service
+            .runDeliveryRetries({ verify: createDeliveryVerifier(ctx), limit: 5 })
+            .catch((error: unknown) => console.error("adminbot delivery retry failed", error))
+            .finally(() => {
+              deliveryRetryRunning = false;
+            });
+        }, deliveryRetryIntervalMs)
+      : undefined;
+  deliveryRetryTimer?.unref();
   // Re-scans linked CVs once a day and refreshes the CV Updates doc when something new appeared.
   // Checked on this cadence; runCvDailySweep decides from the audit log whether a day has passed.
   const cvSweepCheckIntervalMs = options.cvSweepCheckIntervalMs;
@@ -971,6 +993,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       if (meetupSweepTimer) {
         clearInterval(meetupSweepTimer);
       }
+      clearInterval(deliveryRetryTimer);
       clearTimeout(cvSweepFirstCheck);
       clearTimeout(checkinCalendarFirst);
       clearInterval(checkinCalendarTimer);

@@ -59,17 +59,20 @@ Website: `-` · Who: you
 
 Website: `/pending-actions` · Who: admin
 
-| Operation ID                             | Route                                          |
-| ---------------------------------------- | ---------------------------------------------- |
-| `get-activity-updates`                   | GET `/activity/updates`                        |
-| `get-admin-queue-counts`                 | GET `/admin/queue-counts`                      |
-| `get-adminbot`                           | GET `/adminbot`                                |
-| `get-audit`                              | GET `/audit`                                   |
-| `get-proposals-pending`                  | GET `/proposals/pending`                       |
-| `post-actions-by-actions-id-execute`     | POST `/actions/{actions_id}/execute` (dry-run) |
-| `post-approvals-by-approvals-id-approve` | POST `/approvals/{approvals_id}/approve`       |
-| `post-proposals-by-proposals-id-remove`  | POST `/proposals/{proposals_id}/remove`        |
-| `post-proposals`                         | POST `/proposals` (dry-run)                    |
+| Operation ID                              | Route                                          |
+| ----------------------------------------- | ---------------------------------------------- |
+| `get-activity-updates`                    | GET `/activity/updates`                        |
+| `get-admin-queue-counts`                  | GET `/admin/queue-counts`                      |
+| `get-adminbot`                            | GET `/adminbot`                                |
+| `get-audit`                               | GET `/audit`                                   |
+| `get-deliveries-by-deliveries-id`         | GET `/deliveries/{deliveries_id}`              |
+| `get-deliveries`                          | GET `/deliveries`                              |
+| `get-proposals-pending`                   | GET `/proposals/pending`                       |
+| `post-actions-by-actions-id-execute`      | POST `/actions/{actions_id}/execute` (dry-run) |
+| `post-approvals-by-approvals-id-approve`  | POST `/approvals/{approvals_id}/approve`       |
+| `post-deliveries-by-deliveries-id-verify` | POST `/deliveries/{deliveries_id}/verify`      |
+| `post-proposals-by-proposals-id-remove`   | POST `/proposals/{proposals_id}/remove`        |
+| `post-proposals`                          | POST `/proposals` (dry-run)                    |
 
 ## Onboarding
 

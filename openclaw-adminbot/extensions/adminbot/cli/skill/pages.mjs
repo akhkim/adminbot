@@ -21,7 +21,7 @@ const PAGES = [
     "Pending actions (approvals queue)",
     "/pending-actions",
     "admin",
-    /^\/(proposals|approvals|actions|audit|adminbot|admin\/queue-counts|activity)/u,
+    /^\/(proposals|approvals|actions|audit|deliveries|adminbot|admin\/queue-counts|activity)/u,
   ],
   [
     "Onboarding",

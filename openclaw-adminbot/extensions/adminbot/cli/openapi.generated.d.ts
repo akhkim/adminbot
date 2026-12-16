@@ -1301,6 +1301,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/deliveries": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /deliveries */
+    get: operations["get-deliveries"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/deliveries/{deliveries_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /deliveries/{deliveries_id} */
+    get: operations["get-deliveries-by-deliveries-id"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/deliveries/{deliveries_id}/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /deliveries/{deliveries_id}/verify */
+    post: operations["post-deliveries-by-deliveries-id-verify"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/drive/check-edit-access": {
     parameters: {
       query?: never;
@@ -6576,6 +6627,11 @@ export interface components {
         | "execution.executed"
         | "execution.failed"
         | "execution.idempotent_replay"
+        | "delivery.sent"
+        | "delivery.failed"
+        | "delivery.retried"
+        | "delivery.reconciled"
+        | "delivery.gave_up"
         | "deadline_proposal.submitted"
         | "deadline_proposal.revised"
         | "deadline_proposal.published"
@@ -7563,6 +7619,50 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AdminBotDelivery: {
+      action_id: string;
+      action_type: string;
+      /** @enum {string} */
+      channel: "email" | "slack";
+      member_id?: string;
+      recipient: string;
+      /** @enum {string} */
+      status: "failed" | "sending" | "delivered" | "retrying" | "gave_up";
+      attempt_count: number;
+      attempts: components["schemas"]["AdminBotDeliveryAttempt"][];
+      last_error?: string;
+      needs_check?: boolean;
+      next_attempt_at?: string;
+      proof?: components["schemas"]["AdminBotDeliveryProof"];
+      created_at: string;
+      updated_at: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotDeliveryAttempt: {
+      at: string;
+      /** @enum {string} */
+      outcome:
+        | "failed"
+        | "unknown"
+        | "delivered"
+        | "not_delivered"
+        | "verified_sent"
+        | "verified_absent";
+      error?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotDeliveryProof: {
+      slack_channel?: string;
+      slack_ts?: string;
+      slack_permalink?: string;
+      gmail_message_id?: string;
+      gmail_thread_id?: string;
+      rfc_message_id?: string;
+    } & {
+      [key: string]: unknown;
+    };
     MailMessage: {
       id: string;
       thread_id: string;
@@ -7591,7 +7691,7 @@ export interface components {
       viewer_location?: {
         label: string;
         /** @enum {string} */
-        source: "profile" | "device" | "ip" | "slack";
+        source: "profile" | "slack" | "device" | "ip";
       } & {
         [key: string]: unknown;
       };
@@ -9322,7 +9422,7 @@ export interface components {
       member_id: string;
       name: string;
       /** @enum {string} */
-      source: "device" | "slack" | "checkin" | "login" | "roster";
+      source: "slack" | "device" | "checkin" | "login" | "roster";
       /** @enum {string} */
       precision: "timezone" | "city" | "country";
       avatar_url?: string;
@@ -10432,9 +10532,9 @@ export interface components {
       /** @enum {string} */
       category: "phd" | "internship" | "grants_awards" | "rising_stars" | "faculty";
       note?: string;
+      link?: string;
       org?: string;
       deadline_aoe: string;
-      link?: string;
       eligibility?: string;
       application_window?: string;
       submitted_by_name?: string;
@@ -17432,6 +17532,167 @@ export interface operations {
       };
     };
   };
+  "get-deliveries": {
+    parameters: {
+      query?: {
+        channel?: string;
+        limit?: string;
+        member_id?: string;
+        since?: string;
+        status?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            deliveries: components["schemas"]["AdminBotDelivery"][];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-deliveries-by-deliveries-id": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        deliveries_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotDelivery"];
+        };
+      };
+      /** @description Server response */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-deliveries-by-deliveries-id-verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        deliveries_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            action_id: string;
+            action_type: string;
+            /** @enum {string} */
+            channel: "email" | "slack";
+            member_id?: string;
+            recipient: string;
+            /** @enum {string} */
+            status: "failed" | "sending" | "delivered" | "retrying" | "gave_up";
+            attempt_count: number;
+            attempts: components["schemas"]["AdminBotDeliveryAttempt"][];
+            last_error?: string;
+            needs_check?: boolean;
+            next_attempt_at?: string;
+            proof?: components["schemas"]["AdminBotDeliveryProof"];
+            created_at: string;
+            updated_at: string;
+            found?: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-drive-check-edit-access": {
     parameters: {
       query?: never;
@@ -23644,6 +23905,11 @@ export interface operations {
                 | "execution.executed"
                 | "execution.failed"
                 | "execution.idempotent_replay"
+                | "delivery.sent"
+                | "delivery.failed"
+                | "delivery.retried"
+                | "delivery.reconciled"
+                | "delivery.gave_up"
                 | "deadline_proposal.submitted"
                 | "deadline_proposal.revised"
                 | "deadline_proposal.published"
@@ -24968,7 +25234,7 @@ export interface operations {
                   name: string;
                   raw?: string;
                   /** @enum {string} */
-                  source?: "device" | "slack" | "checkin" | "login" | "roster";
+                  source?: "slack" | "device" | "checkin" | "login" | "roster";
                 } & {
                   [key: string]: unknown;
                 })[];

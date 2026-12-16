@@ -7,6 +7,7 @@ import { calendarRoutes } from "./calendar.js";
 import { collaboratorChatRoutes } from "./collaborator-chats.js";
 import { conferencePapersRoutes } from "./conference-papers.js";
 import { deadlinesRoutes } from "./deadlines.js";
+import { deliveriesRoutes } from "./deliveries.js";
 import { directoryRoutes } from "./directory.js";
 import { emailReviewRoutes } from "./email-review.js";
 import { errorLogRoutes } from "./error-log.js";
@@ -54,6 +55,7 @@ export const AUTHENTICATED_ROUTES: readonly Route[] = [
   ...automationHealthRoutes,
   ...usageRoutes,
   ...errorLogRoutes,
+  ...deliveriesRoutes,
   ...directoryRoutes,
   ...conferencePapersRoutes,
   ...reimbursementsRoutes,

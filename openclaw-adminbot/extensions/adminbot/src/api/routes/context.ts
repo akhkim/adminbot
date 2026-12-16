@@ -528,6 +528,9 @@ export type AdminBotMockServiceOptions = {
   slackChannelNamingSweepIntervalMs?: number;
   // Hourly in the host: retries meetup intros held for quiet hours. Disabled when unset.
   meetupSweepIntervalMs?: number;
+  // Every minute in the host: runs the due delivery retries (kernel/deliveries.ts). Disabled when
+  // unset.
+  deliveryRetryIntervalMs?: number;
   // How often the Membership grid and call queue re-read their sheet behind the page (the host
   // sets it). Disabled when unset.
   sheetViewWarmIntervalMs?: number;
