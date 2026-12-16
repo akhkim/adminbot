@@ -9,6 +9,7 @@ import {
   createOpenReviewForumProbe,
   createOpenReviewNotesReader,
 } from "../connectors/openreview-notes.js";
+import { acceptedVenueByTitle } from "../connectors/papermentor-checks/accepted-papers.js";
 import { paperMentorUploadReviewerFromEnv } from "../connectors/papermentor-uploads.js";
 import {
   createGptZeroBibliographyScanner,
@@ -373,6 +374,8 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     options.paperMentorUploadReviewer ??
     paperMentorUploadReviewerFromEnv(process.env, {
       checkReferences: createPaperMentorReferenceCheck({ audit: auditReferenceCheck }),
+      // Read per review (a background job, not a page load), so a decision recorded today counts.
+      labChecks: () => ({ acceptedVenueFor: acceptedVenueByTitle(store.listPapers()) }),
     });
   const embedder = options.embedder ?? createOllamaEmbedder();
   const embeddingModel =
