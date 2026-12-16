@@ -414,7 +414,7 @@ describe("links that follow the lab calendar", () => {
 describe("the check-in link in the invite", () => {
   beforeEach(() => vi.stubEnv("ADMINBOT_MEETING_CHECKIN_INVITES", "all"));
 
-  it("adds the link and the Zoom fallback, and touches nothing else", async () => {
+  it("adds the AdminBot link alone, and touches nothing else", async () => {
     const { sync, events, link, run, probe, store } = lab([monday()]);
     const before = structuredClone(events[0]);
     expect(await sync()).toMatchObject({ invites: { state: "on", written: 1, failed: 0 } });
@@ -423,13 +423,12 @@ describe("the check-in link in the invite", () => {
     expect(events[0]).toEqual({
       ...before,
       description: [
-        `Check in and join with AdminBot: ${url}`,
-        `If check-in is not working, join on Zoom directly: ${MON_ZOOM}`,
-        "(AdminBot keeps these three lines up to date.)",
+        `Check in and join with AdminBot: ${url} (AdminBot keeps this line up to date.)`,
         "",
         before.description,
       ].join("\n"),
     });
+    expect(events[0].description).not.toContain("Zoom directly");
     const args = run.mock.calls[0]?.[0] ?? [];
     expect(JSON.parse(args[args.indexOf("--params") + 1] ?? "")).toEqual({
       calendarId: CALENDAR,
@@ -454,22 +453,53 @@ describe("the check-in link in the invite", () => {
     expect(events[0].description?.match(/Check in and join/gu)).toHaveLength(1);
   });
 
-  it("updates the fallback when the room changes, and restores a deleted note", async () => {
+  it("leaves its line alone when the room changes, and restores a deleted note", async () => {
     const { sync, events, run } = lab([monday()]);
     const original = events[0].description ?? "";
     await sync();
+    // The organizer moves the meeting to another room: the note names no room, so it stays.
     events[0].description = events[0].description?.replaceAll(MON_ZOOM, WED_ZOOM);
-    // The note itself still has the old address.
-    events[0].description = events[0].description?.replace(WED_ZOOM, MON_ZOOM);
+    const moved = events[0].description;
     await sync();
-    expect(run).toHaveBeenCalledTimes(2);
-    expect(events[0].description).toContain(`Zoom directly: ${WED_ZOOM}`);
-    expect(events[0].description).not.toContain(MON_ZOOM);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(events[0].description).toBe(moved);
     events[0].description = original;
     await sync();
-    expect(run).toHaveBeenCalledTimes(3);
+    expect(run).toHaveBeenCalledTimes(2);
     expect(events[0].description).toContain("Check in and join with AdminBot:");
   });
+
+  it.each([
+    ["plain text", "\n", "\n\n"],
+    ["HTML", "<br>", "<br><br>"],
+  ])(
+    "replaces an old three-line note with the one line, once, in %s",
+    async (_kind, newline, gap) => {
+      const { sync, events, link, run } = lab([monday()]);
+      const organizer =
+        newline === "<br>"
+          ? `<b>Agenda</b>: https://docs.example.org/monmeet<br><br>Join Zoom: ${MON_ZOOM}`
+          : (events[0].description ?? "");
+      // A first pass creates the link; the invite then holds the note an older AdminBot wrote.
+      await sync();
+      const url = `${PUBLIC_URL}/m/${link("monmeet").id}`;
+      events[0].description = [
+        [
+          `Check in and join with AdminBot: ${url}`,
+          `If check-in is not working, join on Zoom directly: ${MON_ZOOM}`,
+          "(AdminBot keeps these three lines up to date.)",
+        ].join(newline),
+        organizer,
+      ].join(gap);
+      expect(await sync()).toMatchObject({ invites: { state: "on", written: 1, failed: 0 } });
+      expect(events[0].description).toBe(
+        `Check in and join with AdminBot: ${url} (AdminBot keeps this line up to date.)${gap}${organizer}`,
+      );
+      await sync();
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(events[0].description?.match(/Check in and join/gu)).toHaveLength(1);
+    },
+  );
 
   it("writes into a changed week of its own as well", async () => {
     const { sync, events } = lab([
