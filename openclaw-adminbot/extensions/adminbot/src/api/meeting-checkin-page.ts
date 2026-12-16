@@ -298,7 +298,7 @@ export function renderMeetingCheckinPage(
     ${locationFields()}
     <button class="primary" type="submit">Check in and join</button>
   </form>
-  <p class="aside">Lab member? <a href="${escapeHtml(action)}?signin=1">Sign in to AdminBot</a> for attendance credit. Guests can check in above for admin review.</p>
+  <p class="aside">Lab member? Type your full name or lab email, or <a href="${escapeHtml(action)}?signin=1">sign in to AdminBot</a>.</p>
   <p class="detail">Your browser may ask to share your location when you check in. Sharing is optional.</p>
 ${suggestionScript(options.nonce, action)}`;
   } else {
@@ -430,7 +430,7 @@ export function renderMeetingCheckinConfirmation(
   }
   if (!result.matched) {
     details.push(
-      "Guest check-in recorded for admin review. Lab members must sign in to AdminBot for attendance credit.",
+      "Recorded as typed. It counts for a lab member when it matches the name or email the lab has for them.",
     );
   }
   const wait = details.length ? CHECKIN_FORWARD_SECONDS.note : CHECKIN_FORWARD_SECONDS.plain;

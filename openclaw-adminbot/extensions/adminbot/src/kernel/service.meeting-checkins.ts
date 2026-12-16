@@ -28,7 +28,7 @@ import {
   type AdminBotMeetingCheckinWindow,
 } from "../contracts/meeting-checkins.js";
 import type { AdminBotCalendarEvent } from "../workflows/calendar/events.js";
-import { normalizeName } from "../workflows/meetings/attendance.js";
+import { matchMember, normalizeName } from "../workflows/meetings/attendance.js";
 import { zoomRoomKey, zoomUrl } from "../workflows/meetings/checkin-note.js";
 import {
   addDays,
@@ -298,13 +298,13 @@ export class MeetingCheckinService {
    * knows: no roster name for an email, and no time or status of an earlier check-in. Only the
    * signed-in member gets those about themselves.
    *
-   * A member is identified only by their AdminBot session (resolved by the route). A typed name
-   * or email is never looked up on the roster: it is recorded as a guest row for admin review,
-   * whoever it names. Looking it up -- to refuse a member's name, say -- would let anybody holding
-   * a forwarded link ask whether a name or address is in the member store, so nothing a typed
-   * check-in answers (status, body, or whether the window is checked first) depends on it.
+   * A signed-in member is identified by their AdminBot session (resolved by the route). A typed
+   * name or email is recorded as typed, and only then matched to the roster (matchTypedCheckin):
+   * nothing a typed check-in answers (status, body, or whether the window is checked first)
+   * depends on the roster, so a forwarded link cannot be used to ask whether a name or address
+   * belongs to a member.
    *
-   * Only guest rows count toward the day's cap, so visitors cannot fill the list and keep signed-in
+   * Only typed rows count toward the day's cap, so visitors cannot fill the list and keep signed-in
    * members from being recorded.
    */
   checkIn(
@@ -352,13 +352,9 @@ export class MeetingCheckinService {
     const earlier = day.find((row) =>
       member
         ? row.member_id === member.id
-        : !row.member_id && normalizeName(row.display_name) === key,
+        : isTypedCheckin(row) && normalizeName(row.display_name) === key,
     );
-    if (
-      !member &&
-      !earlier &&
-      day.filter((row) => !row.member_id).length >= ADMINBOT_CHECKIN_DAILY_CAP
-    ) {
+    if (!member && !earlier && day.filter(isTypedCheckin).length >= ADMINBOT_CHECKIN_DAILY_CAP) {
       return ok({ zoom_join_url: zoomJoinUrl, recorded: false, reason: "full" });
     }
     const personKey = member?.id ?? `${via === "email" ? "email" : "name"}:${key}`;
@@ -373,7 +369,11 @@ export class MeetingCheckinService {
       via,
       ...(identity.location ? { location: identity.location } : {}),
     };
-    if (this.store.insertMeetingCheckin(checkin, personKey)) {
+    // The first check-in of the day counts, whether it was made signed in or typed and matched.
+    if (!earlier && this.store.insertMeetingCheckin(checkin, personKey)) {
+      if (!member) {
+        this.matchTypedCheckin(checkin, day);
+      }
       this.foldIntoDay(link, window.occurrence_date);
       return ok({
         zoom_join_url: zoomJoinUrl,
@@ -397,6 +397,36 @@ export class MeetingCheckinService {
         ? { status: earlier.status, checked_in_at: earlier.checked_in_at }
         : {}),
       via,
+    });
+  }
+
+  /**
+   * Credit a typed check-in to the one current lab member it names: the email or calendar address
+   * on their record, or their full name (matchMember: punctuation, case and accents ignored, and
+   * two members with one name match neither). Anything else stays unmatched for an admin.
+   *
+   * Runs after the row is written and changes nothing the visitor is told. A typed name is not
+   * proof, so the row keeps its `via` and the audit log says it was matched automatically; an
+   * admin can map it to someone else or delete it. A member already counted that day is not
+   * counted twice.
+   */
+  private matchTypedCheckin(checkin: AdminBotMeetingCheckin, day: AdminBotMeetingCheckin[]): void {
+    const typed =
+      checkin.via === "email"
+        ? { name: "", email: checkin.display_name }
+        : { name: checkin.display_name };
+    const members = this.store
+      .listLabMembers()
+      .filter((member) => member.status !== "external" && !adminBotIsAlumniMember(member));
+    const member = matchMember(typed, members);
+    if (!member || day.some((row) => row.member_id === member.id)) {
+      return;
+    }
+    this.store.mapMeetingCheckin(checkin.id, member.id);
+    this.audit({
+      type: "meeting_checkin.auto_matched",
+      actor: "adminbot",
+      details: { checkin_id: checkin.id, member_id: member.id, link_id: checkin.link_id },
     });
   }
 
@@ -1212,6 +1242,11 @@ export class MeetingCheckinService {
       }
     }
   }
+}
+
+/** A check-in somebody typed rather than made signed in; older rows without `via` were guests. */
+function isTypedCheckin(row: AdminBotMeetingCheckin): boolean {
+  return row.via ? row.via !== "account" : !row.member_id;
 }
 
 /** The Zoom room a window's page offers: the moved meeting's own, else the series'. */

@@ -2875,11 +2875,16 @@ the browser holding the cookie. The session cookie it sets is HttpOnly and is ac
 `/m/` pages. `ADMINBOT_CONTROL_UI_URL` must be the portal's address. Behind a proxy,
 `ADMINBOT_TRUST_PROXY=1` is required, or signed-in check-ins are refused as coming from another site.
 
-Only the sign-in credits a member. A typed name or email is never looked up in the member store: it
-is kept as a guest row for an admin to map, whoever it names, and the page answers it exactly as it
-answers a stranger's, inside the check-in window or outside it. So a forwarded link cannot be used
-to ask whether somebody is in the lab. Guest rows are capped at 300 a day per link; signed-in
-members are recorded past that cap.
+Members do not have to sign in. A typed check-in is saved as typed, then matched to the one
+current member (not alumni or external) whose email, calendar email or full name it is. Case,
+accents and punctuation are ignored, and a name two members share matches neither. Anything else
+stays unmatched for an admin to map. A member already counted that day is not counted twice, and a
+match is audited as `meeting_checkin.auto_matched`. A typed name is not proof: anybody can type a
+member's name, so an admin who sees a wrong match maps the row to someone else or deletes it.
+
+The page answers a typed check-in exactly as it answers a stranger's, inside the check-in window or
+outside it, so a forwarded link cannot be used to ask whether somebody is in the lab. Typed rows
+are capped at 300 a day per link; signed-in members are recorded past that cap.
 
 Sharing a location is optional. The page asks when the person presses the button, and after 8
 seconds checks them in without it. A refusal or a failure does not stop the check-in. Admins see

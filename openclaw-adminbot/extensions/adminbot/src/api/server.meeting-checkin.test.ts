@@ -306,7 +306,7 @@ describe("meeting check-in link", () => {
     expect(unknown.status).toBe(200);
     const unknownPage = await unknown.text();
     expect(unknownPage).toContain("Checked in on time at 09:30");
-    expect(unknownPage).toContain("Guest check-in recorded for admin review");
+    expect(unknownPage).toContain("Recorded as typed.");
     expect(unknownPage).toContain("Checked in by name");
     expect(unknownPage).toContain(`content="6;url=${ZOOM}"`);
     const before = await overview(lab);
@@ -371,7 +371,7 @@ describe("meeting check-in link", () => {
     expect(attendees).toHaveLength(2);
   });
 
-  it("credits only the signed-in AdminBot member", async () => {
+  it("credits the signed-in member, and a typed address, but never one member twice", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
     const cookie = `adminbot_session=${lab.tokens.ada}`;
@@ -439,7 +439,7 @@ describe("meeting check-in link", () => {
     lab.clock.at = MEETING_START + minutes(1);
     const byEmail = await checkInTyped(lab, link.id, "Zhijing@CS.Toronto.edu");
     expect(byEmail.status).toBe(200);
-    expect(await byEmail.text()).toContain("Guest check-in recorded for admin review");
+    expect(await byEmail.text()).toContain("Recorded as typed.");
     lab.clock.at = MEETING_START + minutes(2);
     const spoof = await checkInTyped(lab, link.id, "Ada Lovelace");
     expect(spoof.status).toBe(200);
@@ -447,14 +447,33 @@ describe("meeting check-in link", () => {
     const bad = await checkIn(lab, link.id, "nobody@");
     expect(bad.status).toBe(400);
 
-    // Typing a member's name or address is a guest row: it credits nobody.
+    // A typed address credits the member it belongs to; a typed name for a member already counted
+    // today credits nobody, and stays for an admin to look at.
     const day = await overview(lab);
     expect(day.checkins.map((row) => [row.member_id, row.via, row.display_name])).toEqual([
       ["ada", "account", "Ada Lovelace"],
-      [undefined, "email", "zhijing@cs.toronto.edu"],
+      ["zhijing", "email", "zhijing@cs.toronto.edu"],
       [undefined, "name", "Ada Lovelace"],
     ]);
-    expect(day.unmatched).toHaveLength(2);
+    expect(day.unmatched).toHaveLength(1);
+    const audited = lab.mock.store
+      .listAuditEvents()
+      .filter((event) => event.type === "meeting_checkin.auto_matched");
+    expect(audited.map((event) => [event.actor, event.details?.member_id])).toEqual([
+      ["adminbot", "zhijing"],
+    ]);
+
+    // Signing in after a typed match does not count them twice.
+    const signedInLater = await fetch(`${lab.baseUrl}/m/${link.id}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        cookie: `adminbot_session=${lab.tokens.zhijing}`,
+      },
+      body: "as=account",
+    });
+    expect(signedInLater.status).toBe(200);
+    expect((await overview(lab)).checkins).toHaveLength(3);
     expect(day.checkins[0]?.location).toEqual({
       latitude: 43.6629,
       longitude: -79.3957,
@@ -512,22 +531,73 @@ describe("meeting check-in link", () => {
     await compare("no meeting");
     expect((await overview(lab, "2026-11-30")).checkins).toEqual([]);
 
-    // Inside the window: every one is a guest row, and none credits the member it names.
+    // Inside the window the answers are still the same, though behind them the first check-in
+    // naming each member credits that member, and a second one for them stays unmatched.
     lab.clock.at = MEETING_START;
     await compare("open");
     const day = await overview(lab, "2026-11-30");
-    expect(day.checkins.every((row) => row.member_id === undefined)).toBe(true);
+    expect(
+      day.checkins
+        .filter((row) => row.member_id)
+        .map((row) => [row.member_id, row.display_name])
+        .toSorted(),
+    ).toEqual([
+      ["ada", "Ada Lovelace"],
+      ["zhijing", "Zhijing Jin"],
+    ]);
     expect(day.unmatched.map((row) => row.display_name).toSorted()).toEqual(
       [
-        "Ada Lovelace",
         "Alan Turing",
         "Grace Hopper",
-        "Zhijing Jin",
         "ada@cs.toronto.edu",
         "alan@example.org",
         "grace@example.org",
         "zhijing@cs.toronto.edu",
       ].toSorted(),
+    );
+  });
+
+  it("matches a typed name only to one current member", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    for (const [id, name, status] of [
+      ["kay-a", "Kay Doe", "active"],
+      ["kay-b", "Kay Doe", "active"],
+      ["old", "Olive Former", "alumni"],
+      ["ext", "Exa Visitor", "external"],
+      ["cal", "Cal Member", "active"],
+    ] as const) {
+      const seeded = lab.mock.service.upsertLabMember(
+        withCompleteProfile({
+          id,
+          name,
+          email: `${id}@cs.toronto.edu`,
+          calendar_email: `${id}.personal@example.org`,
+          privilege_level: "member",
+          member_type: "full",
+          status,
+        }),
+      );
+      expect(seeded.ok ? "" : seeded.error.message).toBe("");
+    }
+    for (const typed of [
+      "Kay Doe",
+      "Olive Former",
+      "Exa Visitor",
+      "CAL.personal@example.org",
+      "  ADA   lovelace ",
+    ]) {
+      expect((await checkInTyped(lab, link.id, typed)).status).toBe(200);
+    }
+    const day = await overview(lab);
+    expect(
+      day.checkins
+        .filter((row) => row.member_id)
+        .map((row) => row.member_id)
+        .toSorted(),
+    ).toEqual(["ada", "cal"]);
+    expect(day.unmatched.map((row) => row.display_name).toSorted()).toEqual(
+      ["Exa Visitor", "Kay Doe", "Olive Former"].toSorted(),
     );
   });
 
