@@ -28,7 +28,8 @@ export type PaperMentorReviewFile =
   | "reviewed_pdf"
   | "report"
   | "edits_diff"
-  | "references";
+  | "references"
+  | "lab_checks";
 
 export type PaperMentorReferenceSummary = {
   status: "checked" | "failed" | "skipped";
@@ -42,6 +43,14 @@ export type PaperMentorReferenceSummary = {
   message?: string;
 };
 
+/** The lab's own rules, checked by AdminBot on the source: counts only, the findings are in the file. */
+export type PaperMentorLabCheckSummary = {
+  status: "checked" | "no_source";
+  fail: number;
+  suggestion: number;
+  acknowledgments?: boolean;
+};
+
 export type PaperMentorReview = {
   id: string;
   label: string;
@@ -50,6 +59,7 @@ export type PaperMentorReview = {
   phase?: "review" | "references";
   check_references?: boolean;
   references?: PaperMentorReferenceSummary;
+  lab_checks?: PaperMentorLabCheckSummary;
   created_at: string;
   finished_at?: string;
   message?: string;
@@ -81,6 +91,7 @@ const FILE_LABELS: Record<PaperMentorReviewFile, string> = {
   report: "Report (review.md)",
   edits_diff: "Suggested edits (.diff)",
   references: "Reference check (.json)",
+  lab_checks: "Lab checks",
 };
 
 const STATUS_LABELS: Record<PaperMentorReview["status"], string> = {
@@ -658,7 +669,11 @@ export class PaperMentorView extends LitElement {
     // The reference check is read in place; its JSON is not something to download.
     const downloads = review.downloads.filter(({ kind }) => kind !== "references");
     const main = downloads.find(({ kind }) => kind === "commented_zip");
-    const others = downloads.filter(({ kind }) => kind !== "commented_zip");
+    // The lab checks stand beside the main download: they are kept when the model review fails.
+    const lab = downloads.find(({ kind }) => kind === "lab_checks");
+    const others = downloads.filter(
+      ({ kind }) => kind !== "commented_zip" && kind !== "lab_checks",
+    );
     const fileButton = (kind: PaperMentorReviewFile) =>
       html`<button
         class="secondary ${kind === "commented_zip" ? "primary" : ""}"
@@ -684,10 +699,11 @@ export class PaperMentorView extends LitElement {
       ${review.status === "reviewed" && !review.pdf
         ? html`<p class="hint">No PDF: the comments are in the zip and the report.</p>`
         : nothing}
-      ${review.message ? html`<p>${review.message}</p>` : nothing} ${this.renderReferences(review)}
+      ${review.message ? html`<p>${review.message}</p>` : nothing} ${this.renderLabChecks(review)}
+      ${this.renderReferences(review)}
       ${downloads.length
         ? html`<div class="actions">
-            ${main ? fileButton(main.kind) : nothing}
+            ${main ? fileButton(main.kind) : nothing} ${lab ? fileButton(lab.kind) : nothing}
             ${others.length
               ? html`<details class="adminbot-fold" data-testid="papermentor-more-files">
                   <summary>More files</summary>
@@ -697,6 +713,22 @@ export class PaperMentorView extends LitElement {
           </div>`
         : nothing}
     </div>`;
+  }
+
+  /** One line: what the lab checks found. The findings and the text to paste are in the file. */
+  private renderLabChecks(review: PaperMentorReview) {
+    const lab = review.lab_checks;
+    if (lab?.status !== "checked") {
+      return nothing;
+    }
+    const parts = [
+      lab.fail ? `${lab.fail} to fix` : "all pass",
+      ...(lab.suggestion ? [`${lab.suggestion} suggested`] : []),
+      ...(lab.acknowledgments ? ["acknowledgments text ready"] : []),
+    ];
+    return html`<p class="hint" data-testid="papermentor-lab-checks">
+      Lab checks: <span class="counts">${parts.join(" · ")}</span>
+    </p>`;
   }
 
   override render() {

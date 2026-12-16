@@ -66,6 +66,7 @@ import {
   type AdminBotReimbursementState,
 } from "./adminbot/controllers/admin.ts";
 import {
+  cancelAdminBotCalendarEvent,
   inviteAdminBotCalendarAudience,
   loadAdminBotCalendar,
   requestAdminBotCalendarDraft,
@@ -485,6 +486,8 @@ export class OpenClawApp extends LitElement {
   @state() calendarSelectedEventId: string | null = null;
   @state() calendarOpenDay: string | null = null;
   @state() calendarOpenEventId: string | null = null;
+  @state() calendarCancelConfirmation: string | null = null;
+  @state() calendarCancelError: string | null = null;
   @state() calendarEditingEventId: string | null = null;
   @state() calendarAudience: AudienceFilter = {};
   @state() calendarExcludedMemberIds: string[] = [];
@@ -2012,6 +2015,13 @@ export class OpenClawApp extends LitElement {
   saveCalendarEvent(): Promise<void> {
     return saveAdminBotCalendarEvent(
       this as unknown as Parameters<typeof saveAdminBotCalendarEvent>[0],
+    );
+  }
+
+  cancelCalendarEvent(event: CalendarEvent): Promise<void> {
+    return cancelAdminBotCalendarEvent(
+      this as unknown as Parameters<typeof cancelAdminBotCalendarEvent>[0],
+      event,
     );
   }
 

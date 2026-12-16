@@ -41,6 +41,12 @@ import os from "node:os";
 import path from "node:path";
 import { citedBibReferences } from "./bib-references.js";
 import {
+  labCheckMarkdown,
+  labCheckSummary,
+  runLabChecks,
+  type LabCheckOptions,
+} from "./papermentor-checks/index.js";
+import {
   ReferenceCheckError,
   type ReferenceEntry,
   type ReferenceFinding,
@@ -62,6 +68,7 @@ export const paperMentorUploadFileKinds = [
   "report",
   "edits_diff",
   "references",
+  "lab_checks",
 ] as const;
 export type PaperMentorUploadFileKind = (typeof paperMentorUploadFileKinds)[number];
 
@@ -86,6 +93,20 @@ const FILE_NAMES: Record<
     suffix: "references.json",
     media_type: "application/json; charset=utf-8",
   },
+  lab_checks: {
+    name: "lab-checks.md",
+    suffix: "lab-checks.md",
+    media_type: "text/markdown; charset=utf-8",
+  },
+};
+
+/** The lab checks' outcome on the record: counts only, the findings are in the file. */
+export type PaperMentorLabCheckSummary = {
+  status: "checked" | "no_source";
+  fail: number;
+  suggestion: number;
+  /** Whether the file carries a full acknowledgments section to paste. */
+  acknowledgments?: boolean;
 };
 
 /** The reference check's outcome on the record: counts only, the findings are in the file. */
@@ -128,6 +149,8 @@ export type PaperMentorUpload = {
   /** Whether the member asked for (and agreed to) the reference check. */
   check_references?: boolean;
   references?: PaperMentorReferenceSummary;
+  /** The lab's own rules (papermentor-checks/), run by AdminBot on the source before the review. */
+  lab_checks?: PaperMentorLabCheckSummary;
   created_at: string;
   started_at?: string;
   finished_at?: string;
@@ -212,6 +235,8 @@ export function createPaperMentorUploadReviewer(options: {
   now?: () => Date;
   limits?: Partial<typeof PAPERMENTOR_UPLOAD_LIMITS>;
   checkReferences?: PaperMentorReferenceCheck;
+  /** What the lab checks know about the lab's papers (which are accepted where). Read per review. */
+  labChecks?: () => LabCheckOptions;
 }): PaperMentorUploadReviewer {
   const env = options.env ?? process.env;
   const node = options.node ?? process.execPath;
@@ -220,7 +245,7 @@ export function createPaperMentorUploadReviewer(options: {
   const limits = { ...PAPERMENTOR_UPLOAD_LIMITS, ...options.limits };
   const engine: BuildEngine =
     env.ADMINBOT_PAPERMENTOR_ENGINE?.trim() === "none" ? "none" : "tectonic";
-  const model = env.ADMINBOT_PAPERMENTOR_MODEL?.trim();
+  const model = reviewerModel(env);
   const jobsDir = path.join(options.workRoot, "uploads");
   fs.mkdirSync(jobsDir, { recursive: true, mode: 0o700 });
 
@@ -293,8 +318,39 @@ export function createPaperMentorUploadReviewer(options: {
 
   type Finished = Pick<
     PaperMentorUpload,
-    "status" | "message" | "comments" | "by_severity" | "pdf" | "files" | "references"
+    | "status"
+    | "message"
+    | "comments"
+    | "by_severity"
+    | "pdf"
+    | "files"
+    | "references"
+    | "lab_checks"
   >;
+
+  /**
+   * The lab's own rules, read from the upload's bytes before the model sees anything. They cost
+   * nothing and need no provider, so their file is kept whatever happens to the review after them.
+   */
+  const labChecks = (input: PaperMentorUploadSubmission, outDir: string) => {
+    let report;
+    try {
+      report = runLabChecks(input.zip, options.labChecks?.() ?? {});
+    } catch {
+      return undefined;
+    }
+    const summary: PaperMentorLabCheckSummary = {
+      status: report.status,
+      ...labCheckSummary(report),
+      ...(report.status === "checked" && report.acknowledgments ? { acknowledgments: true } : {}),
+    };
+    if (report.status !== "checked") {
+      return { summary, files: [] };
+    }
+    const target = path.join(outDir, FILE_NAMES.lab_checks.name);
+    fs.writeFileSync(target, labCheckMarkdown(report), { mode: 0o600 });
+    return { summary, files: ["lab_checks" as const] };
+  };
 
   /** The reference half of a review, run while the extracted source is still on disk. */
   const checkReferences = async (
@@ -364,10 +420,29 @@ export function createPaperMentorUploadReviewer(options: {
     upload: PaperMentorUpload,
     input: PaperMentorUploadSubmission,
     setPhase: (phase: "references") => void,
-  ) => {
+  ): Promise<Finished> => {
     const outDir = path.join(jobDir(upload.id), "out");
-    const work = workDir(upload.id);
     fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+    const lab = labChecks(input, outDir);
+    let finished: Finished;
+    try {
+      finished = await review(upload, input, setPhase, outDir);
+    } catch {
+      finished = { status: "failed", message: "The review stopped unexpectedly.", files: [] };
+    }
+    return lab
+      ? { ...finished, files: [...finished.files, ...lab.files], lab_checks: lab.summary }
+      : finished;
+  };
+
+  /** The model review (papermentor-pdf), then the reference check. */
+  const review = async (
+    upload: PaperMentorUpload,
+    input: PaperMentorUploadSubmission,
+    setPhase: (phase: "references") => void,
+    outDir: string,
+  ): Promise<Finished> => {
+    const work = workDir(upload.id);
     fs.mkdirSync(work, { recursive: true, mode: 0o700 });
     const logFile = path.join(jobDir(upload.id), "run.log");
     // papermentor extracts `paper.zip` into `paper/` beside it and reviews it there, so the cwd it
@@ -635,7 +710,7 @@ export function createPaperMentorUploadReviewer(options: {
  */
 export function paperMentorUploadReviewerFromEnv(
   env: NodeJS.ProcessEnv = process.env,
-  deps: { checkReferences?: PaperMentorReferenceCheck } = {},
+  deps: { checkReferences?: PaperMentorReferenceCheck; labChecks?: () => LabCheckOptions } = {},
 ): PaperMentorUploadReviewer | undefined {
   const pdfDir = env[ADMINBOT_PAPERMENTOR_PDF_DIR_ENV]?.trim();
   if (!pdfDir || !fs.existsSync(path.join(pdfDir, "bin", "papermentor.mjs"))) {
@@ -672,7 +747,16 @@ export function reviewerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   };
   const gateway = env.LLM_GATEWAY_URL?.trim();
   const gatewayToken = env.LLM_GATEWAY_TOKEN?.trim();
-  if (gateway && gatewayToken) {
+  const provider = paperMentorProvider(env);
+  if (provider === "gemini") {
+    // Gemini's OpenAI-compatible endpoint, reached through papermentor's OpenRouter client.
+    out.OPENROUTER_API_KEY = env.GEMINI_API_KEY!.trim();
+    out.OPENROUTER_BASE_URL = GEMINI_OPENAI_BASE_URL;
+  } else if (provider === "lab-gpu") {
+    // The gateway's local route: the lab's own GPUs, a fixed cost rather than a per-token bill.
+    out.OPENROUTER_API_KEY = gatewayToken!;
+    out.OPENROUTER_BASE_URL = `${gateway!.replace(/\/+$/u, "")}/local/v1`;
+  } else if (gateway && gatewayToken) {
     out.OPENROUTER_API_KEY = gatewayToken;
     out.OPENROUTER_BASE_URL = `${gateway.replace(/\/+$/u, "")}/public/v1`;
   } else if (env.OPENROUTER_API_KEY?.trim()) {
@@ -683,7 +767,49 @@ export function reviewerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return out;
 }
 
+export const GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/";
+/** The model a Gemini review uses when ADMINBOT_PAPERMENTOR_MODEL names none. */
+export const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
+
+/**
+ * The provider ADMINBOT_PAPERMENTOR_PROVIDER picks, when it can be used. Unset (the default) keeps
+ * the usual order -- gateway, OpenRouter, OpenAI. `gemini` needs GEMINI_API_KEY; `lab-gpu` needs
+ * the gateway and a model the lab's GPUs serve (ADMINBOT_PAPERMENTOR_MODEL). A choice that cannot be
+ * used falls back to the usual order rather than leaving reviews with no provider.
+ */
+export function paperMentorProvider(env: NodeJS.ProcessEnv): "gemini" | "lab-gpu" | undefined {
+  const choice = env.ADMINBOT_PAPERMENTOR_PROVIDER?.trim().toLowerCase();
+  if (choice === "gemini" && env.GEMINI_API_KEY?.trim()) {
+    return "gemini";
+  }
+  if (
+    choice === "lab-gpu" &&
+    env.LLM_GATEWAY_URL?.trim() &&
+    env.LLM_GATEWAY_TOKEN?.trim() &&
+    env.ADMINBOT_PAPERMENTOR_MODEL?.trim()
+  ) {
+    return "lab-gpu";
+  }
+  return undefined;
+}
+
+/** The --model a review is given, if any: papermentor's own default model is an OpenRouter id. */
+export function reviewerModel(env: NodeJS.ProcessEnv): string | undefined {
+  const model = env.ADMINBOT_PAPERMENTOR_MODEL?.trim();
+  if (model) {
+    return model;
+  }
+  return paperMentorProvider(env) === "gemini" ? GEMINI_DEFAULT_MODEL : undefined;
+}
+
 function modelProviderName(env: NodeJS.ProcessEnv): string {
+  const provider = paperMentorProvider(env);
+  if (provider === "gemini") {
+    return "Google Gemini";
+  }
+  if (provider === "lab-gpu") {
+    return "the lab's own GPUs (LLM gateway)";
+  }
   if (env.LLM_GATEWAY_URL?.trim() && env.LLM_GATEWAY_TOKEN?.trim()) {
     return "the lab's LLM gateway (OpenRouter)";
   }

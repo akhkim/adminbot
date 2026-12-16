@@ -27,6 +27,9 @@ export const aliases = {
     operation: "patch-papers-by-papers-id-progress",
     flags: { step: "current_step" },
   },
+  // Creating and editing both use POST, so the generic command names otherwise collide.
+  "calendar events create": { operation: "post-calendar-events" },
+  "calendar events edit": { operation: "post-calendar-events-by-events-id" },
   "proposals approve": {
     operation: "post-approvals-by-approvals-id-approve",
     flags: { hash: "payload_hash" },

@@ -415,3 +415,29 @@ it("falls back to the first view when the address names one that is not there", 
   const el = await mount();
   await vi.waitFor(() => expect(visiblePanels(el)).toEqual(["papermentor-review"]));
 });
+
+it("shows the lab checks beside the main download, even when the model review failed", async () => {
+  const failed = {
+    ...REVIEW,
+    status: "failed",
+    message: "The review did not finish.",
+    comments: undefined,
+    by_severity: undefined,
+    pdf: false,
+    files: ["lab_checks"],
+    downloads: [{ kind: "lab_checks", filename: "Synthetic-Paper.lab-checks.md" }],
+    lab_checks: { status: "checked", fail: 2, suggestion: 1, acknowledgments: true },
+  };
+  server({ ...ENABLED, reviews: [failed] });
+  openView("reviews");
+  const el = await mount();
+  await vi.waitFor(() =>
+    expect(el.shadowRoot!.querySelector("[data-testid='papermentor-lab-checks']")).not.toBeNull(),
+  );
+  const root = el.shadowRoot!;
+  expect(root.querySelector("[data-testid='papermentor-lab-checks']")!.textContent).toContain(
+    "2 to fix · 1 suggested · acknowledgments text ready",
+  );
+  expect(button(el, "Lab checks")).toBeTruthy();
+  expect(root.querySelector("[data-testid='papermentor-more-files']")).toBeNull();
+});
