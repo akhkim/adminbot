@@ -27724,6 +27724,7 @@
                                   "type": "string",
                                   "enum": [
                                     "references",
+                                    "lab_checks",
                                     "commented_zip",
                                     "reviewed_pdf",
                                     "report",
@@ -27773,6 +27774,9 @@
                           "references": {
                             "$ref": "#/components/schemas/PaperMentorReferenceSummary"
                           },
+                          "lab_checks": {
+                            "$ref": "#/components/schemas/PaperMentorLabCheckSummary"
+                          },
                           "created_at": {
                             "type": "string"
                           },
@@ -27803,6 +27807,7 @@
                               "type": "string",
                               "enum": [
                                 "references",
+                                "lab_checks",
                                 "commented_zip",
                                 "reviewed_pdf",
                                 "report",
@@ -27928,6 +27933,7 @@
                                 "type": "string",
                                 "enum": [
                                   "references",
+                                  "lab_checks",
                                   "commented_zip",
                                   "reviewed_pdf",
                                   "report",
@@ -27977,6 +27983,9 @@
                         "references": {
                           "$ref": "#/components/schemas/PaperMentorReferenceSummary"
                         },
+                        "lab_checks": {
+                          "$ref": "#/components/schemas/PaperMentorLabCheckSummary"
+                        },
                         "created_at": {
                           "type": "string"
                         },
@@ -28007,6 +28016,7 @@
                             "type": "string",
                             "enum": [
                               "references",
+                              "lab_checks",
                               "commented_zip",
                               "reviewed_pdf",
                               "report",
@@ -53473,6 +53483,33 @@
         },
         "required": [
           "status"
+        ],
+        "additionalProperties": true
+      },
+      "PaperMentorLabCheckSummary": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "checked",
+              "no_source"
+            ]
+          },
+          "fail": {
+            "type": "number"
+          },
+          "suggestion": {
+            "type": "number"
+          },
+          "acknowledgments": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "fail",
+          "suggestion"
         ],
         "additionalProperties": true
       },

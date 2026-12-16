@@ -10535,6 +10535,15 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    PaperMentorLabCheckSummary: {
+      /** @enum {string} */
+      status: "checked" | "no_source";
+      fail: number;
+      suggestion: number;
+      acknowledgments?: boolean;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotPaperRecord: {
       id: string;
       title: string;
@@ -29136,7 +29145,13 @@ export interface operations {
             reviews: ({
               downloads: ({
                 /** @enum {string} */
-                kind: "references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff";
+                kind:
+                  | "references"
+                  | "lab_checks"
+                  | "commented_zip"
+                  | "reviewed_pdf"
+                  | "report"
+                  | "edits_diff";
                 filename: string;
               } & {
                 [key: string]: unknown;
@@ -29150,6 +29165,7 @@ export interface operations {
               phase?: "review" | "references";
               check_references?: boolean;
               references?: components["schemas"]["PaperMentorReferenceSummary"];
+              lab_checks?: components["schemas"]["PaperMentorLabCheckSummary"];
               created_at: string;
               started_at?: string;
               finished_at?: string;
@@ -29159,7 +29175,14 @@ export interface operations {
                 [key: string]: number;
               };
               pdf?: boolean;
-              files: ("references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff")[];
+              files: (
+                | "references"
+                | "lab_checks"
+                | "commented_zip"
+                | "reviewed_pdf"
+                | "report"
+                | "edits_diff"
+              )[];
             } & {
               [key: string]: unknown;
             })[];
@@ -29210,7 +29233,13 @@ export interface operations {
             review: {
               downloads: ({
                 /** @enum {string} */
-                kind: "references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff";
+                kind:
+                  | "references"
+                  | "lab_checks"
+                  | "commented_zip"
+                  | "reviewed_pdf"
+                  | "report"
+                  | "edits_diff";
                 filename: string;
               } & {
                 [key: string]: unknown;
@@ -29224,6 +29253,7 @@ export interface operations {
               phase?: "review" | "references";
               check_references?: boolean;
               references?: components["schemas"]["PaperMentorReferenceSummary"];
+              lab_checks?: components["schemas"]["PaperMentorLabCheckSummary"];
               created_at: string;
               started_at?: string;
               finished_at?: string;
@@ -29233,7 +29263,14 @@ export interface operations {
                 [key: string]: number;
               };
               pdf?: boolean;
-              files: ("references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff")[];
+              files: (
+                | "references"
+                | "lab_checks"
+                | "commented_zip"
+                | "reviewed_pdf"
+                | "report"
+                | "edits_diff"
+              )[];
             } & {
               [key: string]: unknown;
             };
