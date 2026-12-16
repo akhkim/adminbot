@@ -2841,9 +2841,13 @@ address while letting members' browsers through, so when that challenge is the a
 asks its own listener for the same path, again signed out, and goes ahead only if the page is
 there.
 
-A switched-on invite gets three lines at the top of its description: the check-in link, and
-the original Zoom link to use if check-in does not work. The rest of the description, the
-location, the guests and their replies are not sent, so they cannot be changed. Google is
+A switched-on invite gets one line at the top of its description: the AdminBot check-in link,
+ending in "(AdminBot keeps this line up to date.)". The invite carries no Zoom link of AdminBot's
+own: the room stays in Google's conferencing or the location, where the organizer put it, and
+the check-in page forwards to it. An invite that still has the older three-line note (check-in
+link, a "join on Zoom directly" fallback, and "(AdminBot keeps these three lines up to date.)")
+has that note replaced by the one line at the next pass, not a second note added. The rest of the
+description, the location, the guests and their replies are not sent, so they cannot be changed. Google is
 asked for no emails (`sendUpdates=none`). A second pass finds the lines in place and writes
 nothing. Each write is a T3 `calendar.set_checkin_note` action, approved by
 `system:meeting-checkin-calendar-policy` with the hash of the exact description it was planned
@@ -2853,7 +2857,7 @@ still be lost, because the calendar connector cannot make a write conditional. A
 refuses is tried again at every pass and audited each time. At execution the service also refuses another calendar, a series
 that is not switched on, and any address other than that series' own link.
 
-To undo it, set the variable to `off`, then delete the three lines from the invite. Switching
+To undo it, set the variable to `off`, then delete AdminBot's line from the invite. Switching
 off alone stops new writes but does not edit invites again. Anyone who can see the invite can
 open the link. It is not an access control, and a browser-reported location is not proof of
 presence.

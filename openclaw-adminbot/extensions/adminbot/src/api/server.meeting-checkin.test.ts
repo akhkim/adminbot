@@ -19,6 +19,8 @@ const SERVICE_TOKEN = "test-service-token";
 const PASSWORD = "correcthorse";
 const ZOOM = "https://utoronto.zoom.us/j/1234567890?pwd=abc";
 const TOPIC = "Weekly Lab Meeting";
+// Members are never told whether they were on time: lateness is the admin views' business only.
+const LATENESS = /\blate\b|on time/iu;
 
 // Monday 30 November 2026, 09:30 in Toronto (EST, UTC-5).
 const MEETING_START = Date.parse("2026-11-30T14:30:00.000Z");
@@ -215,7 +217,8 @@ describe("meeting check-in link", () => {
     expect(posted.status).toBe(200);
     expect(posted.headers.get("cache-control")).toBe("no-store");
     const confirmed = await posted.text();
-    expect(confirmed).toContain("Checked in on time at 09:30");
+    expect(confirmed).toContain("Checked in</h1>");
+    expect(confirmed).not.toMatch(LATENESS);
     expect(confirmed).toContain(`content="3;url=${ZOOM}"`);
     expect(confirmed).toContain(`href="${ZOOM}"`);
     expect(confirmed).not.toContain("couldn't match");
@@ -236,24 +239,28 @@ describe("meeting check-in link", () => {
     expect(again.status).toBe(200);
     const repeat = await again.text();
     expect(repeat).toContain("You&#39;re already checked in");
-    // Their own authenticated repeat can show their first check-in time.
-    expect(repeat).toContain("You were on time at 09:30");
+    expect(repeat).not.toMatch(LATENESS);
     expect(repeat).toContain(`url=${ZOOM}`);
     expect((await overview(lab)).checkins).toHaveLength(1);
   });
 
-  it("is on time inside the window, late later that day, and says when it opens otherwise", async () => {
+  it("records on time inside the window and late later that day, telling the member neither, and says when it opens otherwise", async () => {
     const lab = await startLab();
     const link = await createLink(lab);
 
     lab.clock.at = MEETING_START - minutes(10);
-    expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain(
-      "Checked in on time at 09:20",
-    );
+    const onTime = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
+    expect(onTime).toContain("Checked in</h1>");
+    expect(onTime).not.toMatch(LATENESS);
     lab.clock.at = MEETING_START + minutes(20);
+    const latePage = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(latePage).toContain("<form");
+    expect(latePage).not.toMatch(LATENESS);
+    expect(latePage).not.toContain("Already started");
     const late = await (await checkIn(lab, link.id, "Zhijing Jin")).text();
-    expect(late).toContain("Checked in late at 09:50");
-    expect(late).toContain("The meeting started at 09:30");
+    expect(late).toContain("Checked in</h1>");
+    expect(late).not.toMatch(LATENESS);
+    expect(late).not.toContain("The meeting started at");
     const monday = await overview(lab);
     expect(monday.checkins.map((row) => [row.member_id, row.status])).toEqual([
       ["ada", "on_time"],
@@ -267,6 +274,7 @@ describe("meeting check-in link", () => {
     expect(early.status).toBe(200);
     const earlyHtml = await early.text();
     expect(earlyHtml).toContain("Check-in opens at 09:20");
+    expect(earlyHtml).not.toMatch(LATENESS);
     expect(earlyHtml).toContain(`href="${ZOOM}"`);
     expect(earlyHtml).toContain('http-equiv="refresh" content="60"');
     expect(earlyHtml).not.toContain("<form");
@@ -305,7 +313,7 @@ describe("meeting check-in link", () => {
     const unknown = await checkIn(lab, link.id, "AL (iPad)");
     expect(unknown.status).toBe(200);
     const unknownPage = await unknown.text();
-    expect(unknownPage).toContain("Checked in on time at 09:30");
+    expect(unknownPage).toContain("Checked in</h1>");
     expect(unknownPage).toContain("Guest check-in recorded for admin review");
     expect(unknownPage).toContain("Checked in by name");
     expect(unknownPage).toContain(`content="6;url=${ZOOM}"`);
@@ -415,13 +423,15 @@ describe("meeting check-in link", () => {
     });
     expect(crossOrigin.status).toBe(403);
 
-    // Their own repeat, unlike a typed one, says how they were counted.
+    // Their own repeat says they are already in, and nothing about how they were counted.
     const again = await fetch(`${lab.baseUrl}/m/${link.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", cookie },
       body: "as=account",
     });
-    expect(await again.text()).toContain("You were on time at 09:30.");
+    const againPage = await again.text();
+    expect(againPage).toContain("You&#39;re already checked in");
+    expect(againPage).not.toMatch(LATENESS);
 
     // A stale session does not silently check in as nobody.
     const stale = await fetch(`${lab.baseUrl}/m/${link.id}`, {
@@ -600,12 +610,11 @@ describe("meeting check-in link", () => {
     );
     lab.clock.at = MEETING_START;
     const open = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
-    expect(open).toContain("Check-in open · on time until 09:32");
+    expect(open).toContain("<form");
+    expect(open).not.toMatch(LATENESS);
     expect(open).toContain("Every other Monday and Thursday");
     lab.clock.at = MEETING_START + minutes(3);
-    expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain(
-      "Checked in late at 09:33",
-    );
+    expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain("Checked in</h1>");
 
     // Thursday the same week meets; the next Monday (an off-week) does not.
     lab.clock.at = MEETING_START + minutes(3 * 24 * 60);
@@ -997,7 +1006,7 @@ describe("meeting check-in link", () => {
     const page = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
     expect(page).toContain("This week only: moved from Monday 7 Dec, 09:30");
     const confirmed = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
-    expect(confirmed).toContain("Checked in on time");
+    expect(confirmed).toContain("Checked in</h1>");
     expect(confirmed).toContain("url=https://utoronto.zoom.us/j/5555555555");
     const day = (await (
       await fetch(
@@ -1035,7 +1044,7 @@ describe("meeting check-in link", () => {
     );
     expect(undone.status).toBe(200);
     expect(((await undone.json()) as AdminBotMeetingCheckinOverview).exception).toBeUndefined();
-    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("Check-in open");
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("<form");
   });
 
   it("changes the weekday from a given day, keeping earlier meetings where they were", async () => {
@@ -1073,11 +1082,11 @@ describe("meeting check-in link", () => {
     expect(past.checkins).toHaveLength(1);
     // 7 December is still a Monday meeting; 14 December is not; Wednesday 16th is.
     lab.clock.at = Date.parse("2026-12-07T14:30:00.000Z");
-    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("Check-in open");
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("<form");
     lab.clock.at = Date.parse("2026-12-14T14:30:00.000Z");
     expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("No meeting today");
     lab.clock.at = Date.parse("2026-12-16T19:00:00.000Z");
-    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("Check-in open");
+    expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain("<form");
   });
 
   it("applies a moved occurrence from the lab calendar, and flags what it cannot trust", async () => {
@@ -1314,7 +1323,7 @@ describe("signing in to a meeting through the Control UI", () => {
       },
       body: "as=account",
     });
-    expect(await posted.text()).toContain("Checked in on time");
+    expect(await posted.text()).toContain("Checked in</h1>");
     expect((await overview(lab)).checkins[0]).toMatchObject({ member_id: "ada" });
 
     // The cookie is for check-in pages: nothing else on the service accepts it.

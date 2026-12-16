@@ -481,15 +481,7 @@ export async function serveMeetingCheckin(
         res.setHeader("Set-Cookie", rememberCookie(form.name.trim(), secure));
       }
       const nonce = randomBytes(16).toString("base64");
-      // A moved meeting's late note says the time it actually started.
-      const window = checkins.windowNow(link);
-      const time = window.state === "open" ? (window.time ?? link.time) : link.time;
-      sendPage(
-        res,
-        200,
-        renderMeetingCheckinConfirmation({ ...link, time }, result.payload, { nonce }),
-        nonce,
-      );
+      sendPage(res, 200, renderMeetingCheckinConfirmation(link, result.payload, { nonce }), nonce);
       return true;
     }
     // Nothing recorded, and the page says so: outside the window, or past the day's cap.
