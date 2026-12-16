@@ -1722,6 +1722,53 @@ whether somebody was ever told.
 | Onboarding step                | admin-triggered     | Slack or email | no        |
 | Workshop matches               | admin presses Nudge | Slack          | no        |
 | Ad-hoc admin nudge             | admin types it      | Slack or email | no        |
+| Paper nudge by author order    | admin types it      | Slack or email | no        |
+
+### How every nudge looks, and who it is from
+
+Every nudge, from any sweep or from an admin, goes through `sendMemberNudge` and the shared
+renderer (`workflows/nudges/nudge-format.ts`):
+
+- **Slack** gets mrkdwn: the title in bold, the message with real bullets and numbered lists, the
+  link, and the sign-off.
+- **Email** gets a plain-text part and an HTML part: short paragraphs, real lists, and the link as
+  a button.
+- **The sender is always AdminBot.** The server signs every message "-- AdminBot" and strips a
+  personal sign-off by the admin who pressed send ("Thanks, Ayush", "-- Ayush", "this is Ayush"),
+  along with any other closing name. The admin's name is never in From, Reply-To or the
+  footer. The audit row (`member_nudge.sent`, with `personal_sign_off_removed` when something was
+  cut) still records who sent it.
+- **Replies come back to AdminBot.** No Reply-To is set, so an email reply lands in AdminBot's own
+  mailbox, where the reminder-reply pass matches it to the send.
+- **The link** is the Control UI (`https://admin.safe.eu` unless `ADMINBOT_CONTROL_UI_URL` says
+  otherwise), or, for a paper nudge, the paper's own page.
+
+### Nudging a paper's authors in order
+
+`POST /papers/{paper_id}/nudge` (maintainers only) asks a paper's authors in print order:
+
+1. Authors AdminBot may not nudge are skipped, each with a reason the preview shows: outside the
+   lab, alumni ("member is alumni"), the head professor, do-not-contact, on leave, or not on the
+   nudge list.
+2. The first nudgeable author always gets the nudge. Later nudgeable authors get it too, up to
+   `through_position` (default 3).
+3. Each author gets Slack when they have a live Slack account, else email (`channel` can force
+   one).
+4. When every linked author is off the nudge list, they all get **one** email instead: the first
+   by print order in To, the rest in CC, opening with an apology for writing to people on the
+   no-nudge list. Alumni, the head professor, do-not-contact members and authors outside the lab
+   are never added to it. If nobody has an email address, the call fails with a 422 that says so.
+
+The call is a preview unless the body has `dry_run: false`. The preview returns the plan, the
+skips and the exact Slack and email text. From the CLI:
+
+```bash
+adminbot call post-papers-by-papers-id-nudge PAPER_ID --message "Please add the camera-ready PDF."
+adminbot call post-papers-by-papers-id-nudge PAPER_ID --message "Please add the camera-ready PDF." --live
+```
+
+A reply to the group email from any author on it is matched back to the paper, and filed under
+whoever replied. The scheduled paper sweeps do not route this way yet.
 
 ### Keeping the paper reminder short
 

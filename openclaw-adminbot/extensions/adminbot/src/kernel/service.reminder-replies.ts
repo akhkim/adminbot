@@ -47,6 +47,13 @@ export type ReminderSend = {
   body: string;
   sent_at: string;
   member_id: string;
+  /**
+   * Everyone the one message went to, when it went to several (the paper nudge's group email). A
+   * reply from any of them answers it, filed under whoever replied.
+   */
+  member_ids?: string[];
+  /** The paper the send was about, when the sender recorded it; exact where a title match is not. */
+  paper_id?: string;
   thread_id?: string;
   /** The RFC Message-ID Gmail gave the reminder, which a direct reply names in In-Reply-To. */
   message_id_header?: string;
@@ -128,6 +135,10 @@ export function listReminderSends(
       }
       const threadId = result.artifacts?.gmail_thread_id;
       const messageIdHeader = result.artifacts?.rfc_message_id;
+      const memberIds = Array.isArray(target.recipientMemberIds)
+        ? target.recipientMemberIds.filter((id): id is string => typeof id === "string")
+        : [];
+      const paperId = typeof target.paper_id === "string" ? target.paper_id : undefined;
       sends.push({
         action_id: proposal.id,
         type,
@@ -135,6 +146,8 @@ export function listReminderSends(
         body: typeof payload.body === "string" ? payload.body : "",
         sent_at: result.executed_at,
         member_id: memberId,
+        ...(memberIds.length > 1 ? { member_ids: memberIds } : {}),
+        ...(paperId ? { paper_id: paperId } : {}),
         ...(threadId ? { thread_id: threadId } : {}),
         ...(messageIdHeader ? { message_id_header: messageIdHeader } : {}),
       });
@@ -159,11 +172,18 @@ export function matchReminderSend(
   if (!sender) {
     return undefined;
   }
-  const fromMember = (send: ReminderSend) => addressesOf(send.member_id).includes(sender);
+  // Which of the send's recipients wrote the reply; the send is then read as theirs.
+  const replier = (send: ReminderSend) =>
+    [send.member_id, ...(send.member_ids ?? [])].find((id) => addressesOf(id).includes(sender));
+  const asReplier = (send: ReminderSend): ReminderSend | undefined => {
+    const memberId = replier(send);
+    return memberId ? { ...send, member_id: memberId } : undefined;
+  };
   if (reply.threadId) {
     const byThread = sends.find((send) => send.thread_id === reply.threadId);
     if (byThread) {
-      return fromMember(byThread) ? { send: byThread, matched_by: "thread" } : undefined;
+      const send = asReplier(byThread);
+      return send ? { send, matched_by: "thread" } : undefined;
     }
   }
   const subject = normalizeReminderSubject(reply.subject);
@@ -171,9 +191,10 @@ export function matchReminderSend(
     return undefined;
   }
   const bySubject = sends.find(
-    (send) => normalizeReminderSubject(send.subject) === subject && fromMember(send),
+    (send) => normalizeReminderSubject(send.subject) === subject && replier(send),
   );
-  return bySubject ? { send: bySubject, matched_by: "subject" } : undefined;
+  const send = bySubject ? asReplier(bySubject) : undefined;
+  return send ? { send, matched_by: "subject" } : undefined;
 }
 
 /** How close to a send a ledger stamp must be to belong to that mail: sweeps stamp just after. */
@@ -342,7 +363,8 @@ function paperSlotTargets(
   const targets: AdminBotReminderReplyTarget[] = [];
   for (const paper of deps.papers) {
     const title = paper.title.trim().toLocaleLowerCase();
-    if (title.length < 8 || !text.includes(title)) {
+    // A send that recorded its paper is about that paper alone, whatever other titles it quotes.
+    if (send.paper_id ? paper.id !== send.paper_id : title.length < 8 || !text.includes(title)) {
       continue;
     }
     for (const slot of deps.openSlots(paper, send.member_id)) {
