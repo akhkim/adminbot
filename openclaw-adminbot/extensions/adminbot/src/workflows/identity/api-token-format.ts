@@ -6,6 +6,7 @@
 // See docs/adminbot/api-tokens.md for the design.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
+  adminBotIsMaintainer,
   adminBotPrivilegeLevels,
   type AdminBotLabMember,
   type AdminBotPrivilegeLevel,
@@ -83,7 +84,8 @@ export function apiTokenHint(token: string): string {
 
 /**
  * Which privilege levels may hold a token. Admins and members by default (a token carries only its
- * owner's own rights); a deployment changes it with ADMINBOT_API_TOKEN_LEVELS without a code change. Unknown names are ignored
+ * owner's own rights), and maintainers always may; a deployment changes the rest with
+ * ADMINBOT_API_TOKEN_LEVELS without a code change. Unknown names are ignored
  * so a typo narrows rather than widens.
  */
 export function apiTokenLevels(raw: string | undefined): Set<AdminBotPrivilegeLevel> {
@@ -100,7 +102,8 @@ export function apiTokensAllowed(
   member: Pick<AdminBotLabMember, "privilege_level">,
   levels: Set<AdminBotPrivilegeLevel>,
 ): boolean {
-  return levels.has(member.privilege_level);
+  // Maintainers run the lab from the CLI, so no deployment setting can take their tokens away.
+  return adminBotIsMaintainer(member.privilege_level) || levels.has(member.privilege_level);
 }
 
 /**

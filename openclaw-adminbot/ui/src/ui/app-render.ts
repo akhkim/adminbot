@@ -13,6 +13,7 @@ import {
   resolveAccessibleTab,
   visibleTabsForMember,
   type AccessRole,
+  isAdminPrivilegeLevel,
 } from "./adminbot/access.ts";
 import { submitFeedback } from "./adminbot/api/workspace.ts";
 import { loadStoredMemberSession, resolveAdminBotBaseUrl } from "./adminbot/auth/session.ts";
@@ -147,6 +148,7 @@ import {
   renderChangePasswordPopover,
   renderChangePasswordTrigger,
 } from "./adminbot/views/change-password.ts";
+import { renderCliDevicePage } from "./adminbot/views/cli-device-page.ts";
 import { renderLanding } from "./adminbot/views/landing.ts";
 import { renderLoginGate, renderSessionRestorePending } from "./adminbot/views/login-gate.ts";
 import { findOwnMember } from "./adminbot/views/profile-fields.ts";
@@ -176,6 +178,7 @@ import {
   renderChat,
   renderConfig,
   renderApiUsagePage,
+  renderCliGuidePage,
   renderErrorLogPage,
   renderGettingStarted,
   renderGuestReimbursements,
@@ -1662,6 +1665,12 @@ export function renderApp(state: AppViewState) {
       : undefined;
   setLazyViewHost(requestHostUpdate);
 
+  // /device stands apart from the app shell and needs no profile read: once someone is signed in it
+  // is the whole page. Signed out, the anonymous branch below shows sign-in first.
+  if (state.cliDevicePage && (state.memberId || state.memberPrivilegeLevel)) {
+    return html` ${renderCliDevicePage(state)} ${renderGatewayUrlConfirmation(state)} `;
+  }
+
   // Unknown is not incomplete: preserve the requested page until the self read finishes.
   if (profileAccessState(state) === "loading") {
     const loadProfile = () => {
@@ -2581,7 +2590,7 @@ export function renderApp(state: AppViewState) {
   // The member editor's Meetings checkboxes read the lab calendar. Admin-only, like the route.
   if (
     adminBotPanel === "members" &&
-    state.memberPrivilegeLevel === "admin" &&
+    isAdminPrivilegeLevel(state.memberPrivilegeLevel) &&
     hasMemberSession &&
     !state.adminBotStandingMeetings.loading &&
     !state.adminBotStandingMeetings.loadedAt &&
@@ -3235,12 +3244,14 @@ export function renderApp(state: AppViewState) {
                   if (groupTabs.length === 0) {
                     return nothing;
                   }
-                  const isGroupCollapsed = state.settings.navGroupsCollapsed[group.label] ?? false;
+                  const showHeading = group.label !== "home";
+                  const isGroupCollapsed =
+                    showHeading && (state.settings.navGroupsCollapsed[group.label] ?? false);
                   const showItems = navCollapsed || !isGroupCollapsed;
 
                   return html`
                     <section class="nav-section ${!showItems ? "nav-section--collapsed" : ""}">
-                      ${!navCollapsed
+                      ${!navCollapsed && showHeading
                         ? html`
                             <button
                               class="nav-section__label"
@@ -3264,13 +3275,12 @@ export function renderApp(state: AppViewState) {
                           `
                         : nothing}
                       <div class="nav-section__items">
-                        ${groupTabs.map(
-                          (tab) =>
-                            html`${renderTab(state, tab, { collapsed: navCollapsed })}${tab ===
-                            "myWork"
-                              ? renderProjectsNav(state as ProjectsNavState)
-                              : nothing}`,
-                        )}
+                        ${groupTabs.map((tab) => {
+                          const link = renderTab(state, tab, { collapsed: navCollapsed });
+                          return tab === "myWork"
+                            ? renderProjectsNav(state as ProjectsNavState, link)
+                            : link;
+                        })}
                       </div>
                     </section>
                   `;
@@ -3419,6 +3429,7 @@ export function renderApp(state: AppViewState) {
         ${renderEventsSurface(state, adminBotSurfaces)}
         ${state.tab === "adminbotErrorLog" ? renderErrorLogPage() : nothing}
         ${state.tab === "adminbotApiUsage" ? renderApiUsagePage() : nothing}
+        ${state.tab === "adminbotCli" ? renderCliGuidePage() : nothing}
         ${state.tab === "adminbotTabUsage"
           ? renderAdminBotTabUsage({
               report: state.adminBotTabUsage,
@@ -3772,7 +3783,7 @@ export function renderApp(state: AppViewState) {
           ? renderPaperMentorPage(
               resolveAdminBotBaseUrl(state.settings),
               loadStoredMemberSession()?.sessionToken ?? "",
-              state.memberPrivilegeLevel === "admin",
+              isAdminPrivilegeLevel(state.memberPrivilegeLevel),
             )
           : nothing}
         ${state.tab === "adminbotConferencePapers"

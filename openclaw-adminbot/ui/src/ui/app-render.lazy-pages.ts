@@ -52,6 +52,12 @@ const lazyApiUsage = createLazyView(
   notifyLazyViewHost,
   { tabs: ["adminbotApiUsage"] },
 );
+// The CLI guide defines itself on import too.
+const lazyCliGuide = createLazyView(
+  () => import("./adminbot/views/cli-guide.ts"),
+  notifyLazyViewHost,
+  { tabs: ["adminbotCli"] },
+);
 // The error log is an element that defines itself on import.
 const lazyErrorLog = createLazyView(
   () => import("./adminbot/views/error-log.ts"),
@@ -73,6 +79,8 @@ export const renderAdminBotTabUsage = (props: TabUsageViewProps) =>
   renderLazyView(lazyTabUsage, (m) => m.renderAdminBotTabUsage(props));
 export const renderApiUsagePage = () =>
   renderLazyView(lazyApiUsage, () => html`<adminbot-api-usage></adminbot-api-usage>`);
+export const renderCliGuidePage = () =>
+  renderLazyView(lazyCliGuide, () => html`<adminbot-cli-guide></adminbot-cli-guide>`);
 export const renderErrorLogPage = () =>
   renderLazyView(lazyErrorLog, () => html`<adminbot-error-log></adminbot-error-log>`);
 export const renderOverview = (props: OverviewProps) =>
@@ -109,14 +117,15 @@ export const renderPaperMentorPage = (
   renderLazyView(
     lazyPaperMentor,
     () =>
-      html`<adminbot-papermentor
-          .baseUrl=${baseUrl}
-          .sessionToken=${sessionToken}
-        ></adminbot-papermentor>
+      // Slotted in, the admins' checks become PaperMentor's Submissions tab rather than a list
+      // that runs on beneath every other view.
+      html`<adminbot-papermentor .baseUrl=${baseUrl} .sessionToken=${sessionToken}>
         ${showCitationChecks
           ? html`<adminbot-openreview-citation-checks
+              slot="submissions"
               .baseUrl=${baseUrl}
               .sessionToken=${sessionToken}
             ></adminbot-openreview-citation-checks>`
-          : nothing}`,
+          : nothing}
+      </adminbot-papermentor>`,
   );

@@ -222,6 +222,7 @@ import {
   setTheme as setThemeInternal,
   setThemeMode as setThemeModeInternal,
   onPopState as onPopStateInternal,
+  openCliDevicePage as openCliDevicePageInternal,
 } from "./app-settings.ts";
 import {
   resetToolStream as resetToolStreamInternal,
@@ -380,7 +381,9 @@ export class OpenClawApp extends LitElement {
   @state() memberPasswordConfirm = "";
   @state() loginMode: LoginMode = "signin";
   @state() passwordResetToken = "";
+  @state() checkinReturn: import("./adminbot/auth/checkin-return.ts").CheckinReturn | null = null;
   @state() cliLoginOpen = false;
+  @state() cliDevicePage = false;
   @state() passwordResetSent = false;
   @state() passwordResetDone = false;
   @state() loginShowMemberPassword = false;
@@ -514,6 +517,7 @@ export class OpenClawApp extends LitElement {
   @state() memberNotes = "";
   @state() memberPrivilegeLevel: string | null = null;
   @state() memberId: string | null = null;
+  @state() memberDisplayName: string | null = null;
   // Reactive: the whole app re-renders around these -- the banner appears, the Lab Members button
   // disappears, and the swap in flight disables both.
   @state() adminBotRecentEdits: Record<string, RecentEditsState> = {};
@@ -1524,6 +1528,12 @@ export class OpenClawApp extends LitElement {
       this as unknown as Parameters<typeof applyLocalUserIdentityInternal>[0],
       next,
     );
+  }
+
+  /** The standalone /device page, where a member types the code `adminbot login` shows. */
+  openCliDevicePage() {
+    openCliDevicePageInternal(this as unknown as Parameters<typeof openCliDevicePageInternal>[0]);
+    window.scrollTo?.({ top: 0 });
   }
 
   setTab(next: Tab) {

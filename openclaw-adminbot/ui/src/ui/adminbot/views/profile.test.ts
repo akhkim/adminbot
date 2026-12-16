@@ -37,7 +37,7 @@ it("saves self-reported ARR eligibility and links to the official criteria", () 
   const container = renderPage(createState(createMember({ arr_reviewer_qualified: true })), save);
   const checkbox = container.querySelector<HTMLSelectElement>('[name="arr_reviewer_qualified"]')!;
   expect(checkbox.value).toBe("yes");
-  expect(checkbox.closest(".profile__field-group")?.querySelector("h3")?.textContent).toContain(
+  expect(checkbox.closest(".profile__field-group")?.getAttribute("aria-label")).toBe(
     "Work & availability",
   );
   expect(
@@ -120,6 +120,16 @@ it("requires an integer ARR capacity only for qualified reviewers", () => {
   qualification.dispatchEvent(new Event("change", { bubbles: true }));
   expect(capacity.disabled).toBe(true);
   expect(capacity.required).toBe(false);
+});
+
+/** Opens one tab of the page the way a link to it would. */
+function openView(view: string): void {
+  resetProfileSessionState();
+  history.replaceState(null, "", `/profile#${view}`);
+}
+
+afterEach(() => {
+  history.replaceState(null, "", "/profile");
 });
 
 function renderPage(
@@ -728,6 +738,7 @@ describe("renderProfile onboarding pointer", () => {
   });
 
   it("drops the photo section once the photo passes, but keeps it while options await a pick", () => {
+    openView("photo");
     const passed = { compliant: true, source: "ai", summary: "", issues: [] };
     const withReview = (review: Record<string, unknown>) =>
       renderPage(
@@ -750,23 +761,22 @@ describe("renderProfile onboarding pointer", () => {
   // The photo rules are their own section, after the record: reference a member reads once plus a
   // real action, which is more than a suggestion card carries -- but still behind the fields the
   // page exists for.
-  it("shows the Slack photo guideline as its own section after basic info", () => {
+  it("shows the Slack photo guideline on its own tab, with no profile fields beside it", () => {
+    openView("photo");
     const container = renderPage(createState(createMember()), vi.fn());
 
     const basics = container.querySelector('[data-testid="profile-basics"]')!;
     const guidelines = container.querySelector('[data-testid="profile-photo-guidelines"]')!;
     expect(guidelines).not.toBeNull();
     expect(guidelines.tagName).toBe("SECTION");
-    // After the record, and outside the suggestions stack.
-    expect(basics.compareDocumentPosition(guidelines) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect((basics as HTMLElement).hidden).toBe(true);
   });
 
   // The guidelines are a note every member can read, not the result of a check that chases them:
   // the review pass is deliberately unscheduled, so "no assessment" is the ordinary state and must
   // not render as a verdict still pending.
   it("reads as guidance for a member no photo review has ever looked at", () => {
+    openView("photo");
     const container = renderPage(createState(createMember()), vi.fn());
     const guidelines = container.querySelector('[data-testid="profile-photo-guidelines"]')!;
 
@@ -1327,17 +1337,15 @@ describe("renderProfile visual structure", () => {
     const container = renderPage(state, vi.fn());
 
     const basics = container.querySelector('[data-testid="profile-basics"]')!;
-    const groupTitles = [...basics.querySelectorAll(".profile__group-title")].map((el) =>
-      el.textContent?.trim(),
-    );
-    expect(groupTitles.length).toBeGreaterThan(1);
+    const groups = [...basics.querySelectorAll(".profile__field-group")];
+    expect(groups.length).toBeGreaterThan(1);
+    // One group shows at a time; the rest stay in the form, hidden, so a save still reads them.
+    expect(groups.filter((group) => !(group as HTMLElement).hidden)).toHaveLength(1);
     // github_url (a "Links" field) must land inside a group, not floating at the top level.
     const githubInput = container.querySelector('input[name="github_url"]')!;
-    expect(githubInput.closest(".profile__field-group")).not.toBeNull();
-    expect(
-      githubInput.closest(".profile__field-group")?.querySelector(".profile__group-title")
-        ?.textContent,
-    ).toContain("Links");
+    expect(githubInput.closest(".profile__field-group")?.getAttribute("aria-label")).toContain(
+      "Links",
+    );
   });
 
   it("groups the read-only view the same way as the edit form", () => {
@@ -1425,23 +1433,21 @@ describe("renderProfile visual structure", () => {
     expect(hero.querySelector('[data-testid="profile-badges"]')).toBeNull();
     expect(hero.querySelector(".profile__completeness-percent")?.textContent).toMatch(/^\d+%$/);
 
-    const section = container.querySelector('[data-testid="profile-badges-section"]');
-    expect(section).not.toBeNull();
+    expect(container.querySelector('[data-testid="profile-badges-section"]')).toBeNull();
+    container.querySelector<HTMLElement>('.page-views [data-view="badges"]')!.click();
+    const badgesView = renderPage(state, vi.fn());
+    const section = badgesView.querySelector('[data-testid="profile-badges-section"]');
     expect(section?.querySelector('[data-testid="profile-badges"]')).not.toBeNull();
-    expect(hero.nextElementSibling).toBe(section);
-    expect(section?.nextElementSibling?.querySelector("h2")?.textContent).toBe("Basic info");
   });
 
   it("leaves the badges section out entirely while there are no badges", () => {
+    openView("badges");
     const container = renderPage(createState(createMember()), vi.fn());
     expect(container.querySelector('[data-testid="profile-badges-section"]')).toBeNull();
-    expect(
-      container.querySelector(".profile__hero")?.nextElementSibling?.querySelector("h2")
-        ?.textContent,
-    ).toBe("Basic info");
   });
 
   it("shows admin-managed badges ahead of computed badges and renders the self-nomination form", () => {
+    openView("badges");
     const member = createMember({
       assigned_badges: [
         {
@@ -1494,6 +1500,7 @@ describe("renderProfile visual structure", () => {
   // The board is meant to record what the lab noticed, and most of that is not something the
   // person who did it writes up about themselves.
   describe("nominating somebody else", () => {
+    beforeEach(() => openView("badges"));
     const definitions = [
       {
         id: "team_contributor__bug_hunter",
@@ -1767,6 +1774,7 @@ it("saves the missing-form checkbox and clears it when a link is supplied", () =
 // renderBadgeSelfNomination puts somebody forward for a badge that exists; this asks for one that
 // does not.
 describe("suggesting a new badge", () => {
+  beforeEach(() => openView("badges"));
   function suggestState(overrides: Partial<AppViewState> = {}): AppViewState {
     return createState(createMember(), {
       adminBotBadgeDefinitions: [
@@ -2021,10 +2029,10 @@ it("requires social/website links and accepts either intake response answer for 
 });
 
 it("hides badge nomination and suggestion controls until profile access is unlocked", () => {
+  openView("badges");
   const state = createState(createMember());
   const container = document.createElement("div");
   render(renderProfile(state, { onSave: vi.fn(), badgesDisabled: true }), container);
-  expect(container.querySelector('[name="location"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="profile-badge-suggestions"]')).toBeNull();
   expect(container.querySelector(".profile-badge-form")).toBeNull();
   render(renderProfile(state, { onSave: vi.fn(), badgesDisabled: false }), container);

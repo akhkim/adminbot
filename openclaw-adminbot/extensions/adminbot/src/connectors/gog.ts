@@ -7,12 +7,14 @@ import { promisify } from "node:util";
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import type { AdminBotDriveProbe } from "../contracts/drive-links.js";
 import type { AdminBotActionExecutor } from "../kernel/service.js";
+import { checkinCalendarReader, setCheckinNote } from "./calendar-checkin.js";
 import {
   calendarMembershipReader,
   removeFilteredCalendarAttendees,
   calendarAccessReader,
   revokeCalendarAccess,
 } from "./calendar-membership.js";
+import { oneOnOneFolderReader, renameDriveFolder } from "./drive-folder.js";
 import { renderEmailBodyHtml, renderEmailBodyText } from "./email-html.js";
 import { classifyMailSendFailure, isRetryableMailSendFailure } from "./mail-send-failure.js";
 
@@ -41,7 +43,11 @@ export function resolveGogExecutable(env?: NodeJS.ProcessEnv): string {
   return "gog";
 }
 
-type GogRun = (args: string[]) => Promise<void>;
+/**
+ * Runs one gog command. The real runner hands back gog's stdout so a send can report what Gmail
+ * created; a test double may return nothing, and nothing is then reported.
+ */
+type GogRun = (args: string[]) => Promise<string | void>;
 type GogCapture = (args: string[]) => Promise<string>;
 
 export type GogAdminBotExecutorOptions = {
@@ -129,7 +135,8 @@ export async function readGogSheetRows(
     throw new Error("gog sheets get requires a spreadsheet id");
   }
   const capture =
-    options.capture ?? createGogCaptureWith({ env: options.env, maxOutputBytes: options.maxOutputBytes });
+    options.capture ??
+    createGogCaptureWith({ env: options.env, maxOutputBytes: options.maxOutputBytes });
   const args = rootArgs("sheets.get", optionalAccount(options.env));
   args.push("--readonly", "sheets", "get", id, options.range?.trim() || DEFAULT_SHEET_RANGE);
   return parseGogSheetRows(await capture(args));
@@ -184,6 +191,97 @@ export async function appendGogSheetRows(
     JSON.stringify(rows),
   );
   await run(args);
+}
+
+export type GogDrivePermission = {
+  type: string;
+  role: string;
+  emailAddress?: string;
+  domain?: string;
+};
+
+/**
+ * A file's Drive sharing, as drive.permissions.list returns it.
+ *
+ * Read-only and pinned to that one discovery method, the same way the calendar membership reader
+ * is. A caller uses this to refuse a write to a file that has been shared wider than it should be,
+ * so a malformed answer throws rather than reading as "shared with nobody".
+ */
+export async function readGogDrivePermissions(
+  fileId: string,
+  options: { env?: NodeJS.ProcessEnv; capture?: GogCapture } = {},
+): Promise<GogDrivePermission[]> {
+  const id = fileId.trim();
+  if (!/^[A-Za-z0-9_-]{10,200}$/u.test(id)) {
+    throw new Error("gog drive permissions requires a Drive file id");
+  }
+  const capture = options.capture ?? createGogCapture(options.env);
+  const args = rootArgs("api.call,api.drive.permissions.list", optionalAccount(options.env));
+  args.push(
+    "--readonly",
+    "api",
+    "call",
+    "drive",
+    "v3",
+    "drive.permissions.list",
+    "--params",
+    JSON.stringify({
+      fileId: id,
+      supportsAllDrives: true,
+      pageSize: 100,
+      fields: "nextPageToken,permissions(type,role,emailAddress,domain)",
+    }),
+  );
+  return parseGogDrivePermissions(await capture(args));
+}
+
+export function parseGogDrivePermissions(output: string): GogDrivePermission[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output.trim());
+  } catch {
+    throw new Error("gog drive permissions did not return JSON output");
+  }
+  // A second page would hold grants this read never saw, so the list cannot prove the file private.
+  if (JSON.stringify(parsed).includes('"nextPageToken"')) {
+    throw new Error(
+      "gog drive permissions returned more than one page; sharing could not be checked",
+    );
+  }
+  const found = findPermissions(parsed);
+  if (!found) {
+    throw new Error("gog drive permissions returned no permissions list");
+  }
+  return found.map((entry) => {
+    if (!entry || typeof entry !== "object") {
+      throw new Error("gog drive permissions returned a malformed permission");
+    }
+    const record = entry as Record<string, unknown>;
+    if (typeof record.type !== "string" || typeof record.role !== "string") {
+      throw new Error("gog drive permissions returned a permission without type or role");
+    }
+    return {
+      type: record.type,
+      role: record.role,
+      ...(typeof record.emailAddress === "string" ? { emailAddress: record.emailAddress } : {}),
+      ...(typeof record.domain === "string" ? { domain: record.domain } : {}),
+    };
+  });
+}
+
+function findPermissions(value: unknown): unknown[] | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (Array.isArray(record.permissions)) {
+    return record.permissions;
+  }
+  for (const entry of Object.values(record)) {
+    const found = findPermissions(entry);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 export type GogSheetTab = { title: string; gid: number };
@@ -321,6 +419,10 @@ export function createGogCalendarMembershipReader(env?: NodeJS.ProcessEnv) {
   return calendarMembershipReader(createGogCapture(env));
 }
 
+export function createGogCheckinCalendarReader(env?: NodeJS.ProcessEnv) {
+  return checkinCalendarReader(createGogCapture(env));
+}
+
 export function createGogAdminBotExecutor(
   options: GogAdminBotExecutorOptions = {},
 ): AdminBotActionExecutor {
@@ -355,6 +457,14 @@ export function createGogAdminBotExecutor(
           args[args.indexOf("--add-attendee") + 1] = missing.join(",");
           await run(args);
         }
+        return { handled: true };
+      }
+      if (proposal.type === "drive.rename_folder") {
+        await renameDriveFolder(requirePayload(proposal), capture, run);
+        return { handled: true };
+      }
+      if (proposal.type === "calendar.set_checkin_note") {
+        await setCheckinNote(requirePayload(proposal), capture, run);
         return { handled: true };
       }
       if (proposal.type === "calendar.revoke_lab_calendar") {
@@ -396,10 +506,109 @@ export function createGogAdminBotExecutor(
         }
         return { handled: true, artifacts: { event_id: id } };
       }
-      await run(args);
-      return { handled: true };
+      const output = await run(args);
+      const sent = gmailSendArtifacts(args, output);
+      // Read back for every send a reply is matched to: a reply only acts when it names this id.
+      if (repliedToSendTypes.has(proposal.type) && sent.artifacts?.gmail_message_id) {
+        const header = await sentMessageIdHeader(
+          capture,
+          sent.artifacts.gmail_message_id,
+          optionalString(requirePayload(proposal), "account"),
+        );
+        if (header) {
+          sent.artifacts.rfc_message_id = header;
+        }
+      }
+      return { handled: true, ...sent };
     },
   };
+}
+
+/** The sends whose replies the inbox reads and may act on, so each needs its Message-ID. */
+const repliedToSendTypes = new Set<string>([
+  "member_nudge.send",
+  "duplicate_check.ask",
+  "logistics.rec_letter_reminder",
+  "logistics.rec_letter_overdue_check",
+]);
+
+/**
+ * The RFC 5322 Message-ID Gmail stamped on a reminder it just sent.
+ *
+ * A reply names it in In-Reply-To and References, which is what lets a reply be tied to this exact
+ * mail rather than to whatever else shares its thread. gog's send prints only the Gmail API ids,
+ * so it is read back from the sent message. Best-effort like the ids themselves: the mail is out,
+ * and a reminder without it only means its replies go to an admin instead of being applied.
+ */
+async function sentMessageIdHeader(
+  capture: GogCapture,
+  gmailMessageId: string,
+  account: string | undefined,
+): Promise<string | undefined> {
+  try {
+    const args = rootArgs("gmail.raw", account);
+    args.push("gmail", "raw", gmailMessageId, "--format", "metadata", "--results-only");
+    const parsed = JSON.parse(await capture(args)) as {
+      payload?: { headers?: unknown };
+      message?: { payload?: { headers?: unknown } };
+    };
+    const headers = parsed?.payload?.headers ?? parsed?.message?.payload?.headers;
+    if (!Array.isArray(headers)) {
+      return undefined;
+    }
+    for (const header of headers as Array<{ name?: unknown; value?: unknown }>) {
+      if (
+        typeof header?.name === "string" &&
+        header.name.toLowerCase() === "message-id" &&
+        typeof header.value === "string" &&
+        /^<[^<>\s]+@[^<>\s]+>$/u.test(header.value.trim())
+      ) {
+        return header.value.trim();
+      }
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The Gmail ids of a mail that has just gone out, for matching the replies it gets.
+ *
+ * Best-effort by design. The send has already happened by the time this runs, so an output gog
+ * printed in some other shape must cost the ids, never the execution -- reporting a delivered mail
+ * as failed is how it gets sent twice.
+ */
+function gmailSendArtifacts(
+  args: string[],
+  output: string | void,
+): { artifacts?: Record<string, string> } {
+  if (!args.includes("gmail.send") || typeof output !== "string" || !output.trim()) {
+    return {};
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(output);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {};
+  }
+  const row = parsed as Record<string, unknown>;
+  const nested =
+    row.message && typeof row.message === "object" && !Array.isArray(row.message)
+      ? (row.message as Record<string, unknown>)
+      : {};
+  const pick = (...values: unknown[]) =>
+    values.find((value): value is string => typeof value === "string" && Boolean(value.trim()));
+  const threadId = pick(row.threadId, row.thread_id, nested.threadId, nested.thread_id);
+  const messageId = pick(row.id, row.messageId, row.message_id, nested.id);
+  const artifacts: Record<string, string> = {
+    ...(threadId ? { gmail_thread_id: threadId } : {}),
+    ...(messageId ? { gmail_message_id: messageId } : {}),
+  };
+  return Object.keys(artifacts).length ? { artifacts } : {};
 }
 
 /**
@@ -492,6 +701,7 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
     // Plain mail, no attachment: the letters themselves are not in it, only the fact that they are
     // due and where to read the requests.
     case "logistics.rec_letter_reminder":
+    case "logistics.urgent_signature_notice":
     case "professor.escalation_digest":
     case "logistics.rec_letter_overdue_check":
       return buildEmailArgs(proposal, false);
@@ -519,8 +729,14 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
       return buildCalendarDeleteArgs(proposal);
     case "sheet.update_cells":
       return buildSheetUpdateArgs(proposal);
+    case "reminder_reply.confirm":
+      return buildReminderReplyConfirmArgs(proposal);
+    case "duplicate_check.ask":
+      return buildEmailArgs(proposal, false);
     case "sheet.append_rows":
       return buildSheetAppendArgs(proposal);
+    case "sheet.delete_rows":
+      return buildSheetDeleteRowsArgs(proposal);
     case "paper_integrity.sheet_scores":
       return buildIntegrityScoreArgs(proposal);
     default:
@@ -560,6 +776,58 @@ export function buildSheetAppendArgs(proposal: AdminBotStoredProposal): string[]
     "INSERT_ROWS",
     "--values-json",
     JSON.stringify(values),
+  );
+  return args;
+}
+
+/**
+ * Whole rows out of one tab, by the tab's gid and 1-based sheet row numbers.
+ *
+ * One `deleteDimension` request per row, highest row first, all in a single batchUpdate: deleting
+ * from the bottom up means no request shifts a row a later one names, and the batch is atomic, so
+ * a refused request leaves every row in place. The header (row 1) is never deletable.
+ */
+export function buildSheetDeleteRowsArgs(proposal: AdminBotStoredProposal): string[] {
+  const payload = requirePayload(proposal);
+  const spreadsheetId = requireString(payload, "spreadsheet_id");
+  const sheetId = payload.sheet_id;
+  if (typeof sheetId !== "number" || !Number.isInteger(sheetId) || sheetId < 0) {
+    throw new Error("sheet.delete_rows proposed_payload.sheet_id must be the tab's numeric gid");
+  }
+  const rows = Array.isArray(payload.rows) ? payload.rows : [];
+  if (
+    rows.length === 0 ||
+    rows.length > 20 ||
+    rows.some((row) => typeof row !== "number" || !Number.isInteger(row) || row < 2)
+  ) {
+    throw new Error(
+      "sheet.delete_rows proposed_payload.rows must be one to twenty sheet row numbers below the header",
+    );
+  }
+  const ordered = [...new Set(rows as number[])].toSorted((a, b) => b - a);
+  const requests = ordered.map((row) => ({
+    deleteDimension: {
+      range: { sheetId, dimension: "ROWS", startIndex: row - 1, endIndex: row },
+    },
+  }));
+  const args = rootArgs(
+    "api.call,api.sheets.spreadsheets.batchupdate",
+    optionalString(payload, "account"),
+    true,
+  );
+  args.push(
+    "api",
+    "call",
+    "sheets",
+    "v4",
+    "sheets.spreadsheets.batchUpdate",
+    "--params",
+    JSON.stringify({ spreadsheetId }),
+    "--scope",
+    "https://www.googleapis.com/auth/spreadsheets",
+    "--allow-write",
+    "--body",
+    JSON.stringify({ requests }),
   );
   return args;
 }
@@ -674,6 +942,24 @@ function buildEmailArgs(proposal: AdminBotStoredProposal, draft: boolean): strin
   appendOptional(args, "--cc", recipients(payload.cc));
   appendOptional(args, "--bcc", recipients(payload.bcc));
   appendOptional(args, "--reply-to", optionalString(payload, "reply_to"));
+  return args;
+}
+
+/**
+ * The fixed "I've marked it" receipt, sent as a fresh mail to the member's roster address.
+ *
+ * A send, never a `gmail reply`: a reply goes wherever the inbound mail's Reply-To pointed, and
+ * that header is the sender's to set. The service has already checked `to` against the roster and
+ * the body against the fixed template before this runs. The undo is matched by the thread this
+ * send lands in, which gog reports back as `gmail_thread_id`.
+ */
+function buildReminderReplyConfirmArgs(proposal: AdminBotStoredProposal): string[] {
+  const payload = requirePayload(proposal);
+  const to = requireString(payload, "to");
+  const subject = requireString(payload, "subject");
+  const body = requireString(payload, "body");
+  const args = rootArgs("gmail.send", optionalString(payload, "account"));
+  args.push("gmail", "send", "--to", to, "--subject", subject, "--body", body);
   return args;
 }
 
@@ -975,6 +1261,15 @@ export function createGogDriveProbe(
   };
 }
 
+/** The 1:1 folder check's Drive reads: the folder probe, then its sharing. Read-only both. */
+export function createGogOneOnOneFolderReader(env?: NodeJS.ProcessEnv) {
+  return oneOnOneFolderReader(
+    createGogDriveProbe(env ? { env } : {}),
+    (fileId) => readGogDrivePermissions(fileId, env ? { env } : {}),
+    optionalAccount(env),
+  );
+}
+
 function firstLine(text: string): string {
   return text.trim().split("\n")[0]?.slice(0, 200) || "gog gave no reason";
 }
@@ -1245,10 +1540,7 @@ export function runGogPaced(
 }
 
 function createGogRunner(env: NodeJS.ProcessEnv | undefined): GogRun {
-  const capture = createGogCapture(env);
-  return async (args) => {
-    await capture(args);
-  };
+  return createGogCapture(env);
 }
 
 type GogExec = (

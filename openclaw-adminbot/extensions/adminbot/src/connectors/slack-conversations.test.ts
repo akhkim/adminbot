@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { createSlackConversationReader, normalizeSlackMessages } from "./slack-conversations.js";
+import {
+  createSlackConversationReader,
+  createSlackReactionReader,
+  normalizeSlackMessages,
+} from "./slack-conversations.js";
 
 function fakeSlack(responses: Record<string, unknown>) {
   const calls: Array<{ method: string; body: unknown; auth: string }> = [];
@@ -65,5 +69,50 @@ describe("slack conversations", () => {
     expect(messages).toEqual([
       expect.objectContaining({ ts: "5.0", thread_ts: "1.0", from_us: false }),
     ]);
+  });
+});
+
+describe("slack reaction reader", () => {
+  it("reads the reactions on exactly the one message, from the member's own DM", async () => {
+    const { calls, fetchImpl } = fakeSlack({
+      "conversations.open": { ok: true, channel: { id: "D1" } },
+      "conversations.history": {
+        ok: true,
+        messages: [
+          {
+            ts: "1765800000.000100",
+            reactions: [
+              { name: "hourglass", users: ["UADA"], count: 1 },
+              { name: 7, users: ["UADA"] },
+            ],
+          },
+        ],
+      },
+    });
+    const read = createSlackReactionReader({ token: () => "xoxb-test", fetchImpl });
+    expect(await read("UADA", "1765800000.000100")).toEqual([
+      { name: "hourglass", users: ["UADA"] },
+    ]);
+    expect(calls.map((c) => c.method)).toEqual(["conversations.open", "conversations.history"]);
+    expect(calls[1]!.body).toMatchObject({
+      channel: "D1",
+      latest: "1765800000.000100",
+      oldest: "1765800000.000100",
+      inclusive: true,
+      limit: 1,
+    });
+  });
+
+  it("answers undefined for a deleted message, and refuses a bad id or ts before calling Slack", async () => {
+    const { calls, fetchImpl } = fakeSlack({
+      "conversations.open": { ok: true, channel: { id: "D1" } },
+      "conversations.history": { ok: true, messages: [{ ts: "1765800000.000200" }] },
+    });
+    const read = createSlackReactionReader({ token: () => "xoxb-test", fetchImpl });
+    expect(await read("UADA", "1765800000.000100")).toBe(undefined);
+    const before = calls.length;
+    await expect(read("not-a-user", "1765800000.000100")).rejects.toThrow("Slack user id");
+    await expect(read("UADA", "D1")).rejects.toThrow("timestamp");
+    expect(calls.length).toBe(before);
   });
 });

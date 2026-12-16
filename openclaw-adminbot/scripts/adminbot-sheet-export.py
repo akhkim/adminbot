@@ -9,7 +9,8 @@ import sqlite3
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qsl
-from zoneinfo import ZoneInfo
+from functools import cache
+from zoneinfo import ZoneInfo, available_timezones as _zones
 
 PEOPLE = ('id', 'name', 'member_type', 'status', 'affiliation', 'research_topics')
 TORONTO = ZoneInfo('America/Toronto')
@@ -406,6 +407,89 @@ def cell(value):
     return str(value)
 
 
+# The WhatsApp column says plainly when there is no number to dial, instead of leaving it blank or
+# showing a broken one. The rules match extensions/adminbot/src/contracts/phone-number.ts.
+WHATSAPP_MISSING = 'Not entered in AdminBot'
+WHATSAPP_INVALID = 'Invalid number'
+MIN_PHONE_DIGITS = 7
+
+
+def normalized_phone(raw):
+    value = re.sub(r'[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', '', str(raw))
+    value = re.sub(r'[\u2010-\u2015\u2212]', '-', value)
+    value = re.sub(r'["\'\u2018\u2019\u201c\u201d]', '', value)
+    value = re.sub(r'\s+', ' ', value).strip()
+    value = re.sub(r'^\(\s*(?:\+|00)(\d{1,4})\s*\)\s*', r'+\1 ', value)
+    value = re.sub(r'^00[\s.-]*(?=\d)', '+', value)
+    value = re.sub(r'^\+(\d{1,4})[\s.-]*\(?\s*(?:\+|00)[\s.-]*\1\s*\)?[\s.-]*', r'+\1 ', value)
+    value = re.sub(r'^\+(\d{1,4})([\s.-]+)\(?0\)?[\s.-]*(?=\d)',
+                   lambda m: m.group(0) if m.group(1) in KEEPS_TRUNK_ZERO else f'+{m.group(1)}{m.group(2)}', value)
+    return re.sub(r'[\s.-]+$', '', value).strip()
+
+
+KEEPS_TRUNK_ZERO = {'39', '378', '379', '225'}
+
+
+def whatsapp_cell(value):
+    number = normalized_phone(value) if isinstance(value, str) else ''
+    if not number:
+        return WHATSAPP_MISSING
+    digits = re.sub(r'\D', '', number)
+    if len(digits) < MIN_PHONE_DIGITS or not number.startswith('+'):
+        return WHATSAPP_INVALID
+    if re.match(r'^\+1(?:[\s.()-]|\d)', number) and len(digits) != 11:
+        return WHATSAPP_INVALID
+    return number
+
+
+# Email cells hold one address, or several separated however the person typed them ("a, b", "a / b").
+# They come out as one comma-separated list; anything that is not an address is shown as a problem
+# rather than passed off as contact details (an availability note once sat in the Email field).
+EMAIL_FIELDS = {'email', 'calendar_email', 'correspondence_email', 'alternate_emails'}
+EMAIL_ADDRESS = re.compile(r'^[^@\s,;/]+@[^@\s,;/]+\.[A-Za-z]{2,}$')
+
+
+def email_cell(value):
+    text = cell(value).strip()
+    if not text:
+        return ''
+    parts = [p for p in re.split(r'[\s,;/]+', text) if p]
+    if not all(EMAIL_ADDRESS.match(p) for p in parts):
+        return f'Invalid email: {text}'
+    return ', '.join(dict.fromkeys(parts))
+
+
+# Time zones as the IANA name the rest of AdminBot reads: legacy aliases renamed, a bare city
+# ("Toronto") matched to its zone when exactly one zone carries that name, anything else flagged.
+available_timezones = cache(_zones)
+TIMEZONE_ALIASES = {'Asia/Calcutta': 'Asia/Kolkata', 'Asia/Saigon': 'Asia/Ho_Chi_Minh', 'Asia/Katmandu': 'Asia/Kathmandu',
+                    'Europe/Kiev': 'Europe/Kyiv', 'US/Eastern': 'America/New_York', 'US/Pacific': 'America/Los_Angeles',
+                    'US/Central': 'America/Chicago', 'US/Mountain': 'America/Denver'}
+
+
+def timezone_cell(value):
+    text = cell(value).strip()
+    if not text:
+        return ''
+    if text in TIMEZONE_ALIASES:
+        return TIMEZONE_ALIASES[text]
+    if text in available_timezones():
+        return text
+    city = re.sub(r'\s+', '_', text.split(',')[0].strip()).lower()
+    matches = [z for z in available_timezones() if z.lower().endswith('/' + city) and '/' in z and not z.startswith(('Etc/', 'SystemV/'))]
+    return matches[0] if len(matches) == 1 else f'Invalid time zone: {text}'
+
+
+def people_cell(record, field):
+    if field == 'whatsapp':
+        return whatsapp_cell(record.get(field))
+    if field in EMAIL_FIELDS:
+        return email_cell(record.get(field))
+    if field == 'timezone':
+        return timezone_cell(record.get(field))
+    return cell(record.get(field))
+
+
 def safe_link(value):
     """https only; no embedded credentials or token-bearing query parameters."""
     if not isinstance(value, str) or not value.strip():
@@ -601,7 +685,7 @@ def request_payload(row):
     return payload if isinstance(payload, dict) else {}
 
 
-def pi_requests(slots, links):
+def pi_requests(slots, links, closed=False):
     """Every way a PI review gets requested, as one list; done once PI approval is recorded after it."""
     by_slot = {row['slot']: row for row in slots}
     approval = by_slot.get('pi_approval', {})
@@ -618,7 +702,11 @@ def pi_requests(slots, links):
                              # The PI marked this round read: the next move is the authors'.
                              'feedback_given': payload.get('reviewed') is True})
     ack = by_slot.get('authors_ack', {})
-    if ack.get('status') == 'provided':
+    # The website's gate (isAdminBotPaperAtPiGate in contracts/paper-slots.ts, used by My Desk): the authors signed
+    # off and the Drive PDF is on file, on a paper that is still open. A sign-off alone, or one on a rejected or
+    # finished paper, never reached her desk, so the sheet must not list it as waiting on her either.
+    settled = lambda name: by_slot.get(name, {}).get('status') in ('provided', 'waived')
+    if not closed and settled('authors_ack') and settled('drive_pdf_arxiv'):
         missing = [label for label, column in (('PDF', 'PDF'),) if not links[column]]
         requests.append({'type': 'Publication approval', 'at': parse_time(ack.get('provided_at')),
                          'by': ack.get('provided_by_member_id'), 'url': '', 'hard': None, 'soft': None,
@@ -1154,7 +1242,9 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     locked = {column: ('project link opens only for people invited to the project' if overleaf_kind(url) == 'project'
                        else 'read link does not open (link sharing is off or the link was reset)')
               for column, url in links.items() if url and (overleaf_kind(url) == 'project' or access.get(url) == 'restricted')}
-    requests, approved_at = pi_requests(slots, links)
+    # isPaperClosed (workflows/papers/paper-slots.ts): rejected, or marked done.
+    closed = record.get('venue_decision') == 'reject' or bool(str(artifacts.get('completed_at') or '').strip())
+    requests, approved_at = pi_requests(slots, links, closed)
     history = openreview_history(record, slots, openreview)
     review = openreview_best(history)
     stage = record.get('current_step')
@@ -1200,14 +1290,8 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     if top:
         label, rank = top['label'], top['rank']
     else:
-        deadline = deadline or {}
-        soft = deadline if deadline.get('soft_only') else deadline.get('soft')
-        label, rank = urgency(None if deadline.get('soft_only') else deadline.get('at'), soft and soft['at'], None, now,
-                              'Camera-ready' if 'camera' in (deadline.get('label') or '').lower() else 'Venue deadline',
-                              (soft or {}).get('label', '').lower() or 'early deadline')
-        deadline = deadline or None
-        rank = 10 + rank if label and rank <= 2 else 99
-        label = label if rank < 99 else ''
+        # A venue deadline alone is not urgent for the PI: only a review someone asked for is.
+        label, rank = '', 99
     # Every link in one cell, most useful first, each under its real name. The request's own link
     # leads as 'Sent for review' only when it is not already one of the paper's links.
     review_links = []
@@ -1299,8 +1383,10 @@ def paper_row(record, members, slots, deadlines, now, access=None, openreview=()
     row['_link_problems'] = link_problems
     upcoming = [d['at'] for d in ((deadline or {}).get('soft'), deadline) if d and d['at'] >= now]
     approaching = bool(upcoming) and min(upcoming) <= now + datetime.timedelta(days=APPROACHING_DAYS)
-    # Blocked reviews float to the top of their group: the PI cannot act until someone fixes the link.
-    row['_sort'] = (0 if approaching else 1, deadline['at'] if approaching else now, row['Conference'] if approaching else '',
+    # The PI's own queue leads the sheet (blocked links first, since nobody else can act on them), then
+    # papers whose venue deadline is near, then everything else. Blocked reviews also lead within each group.
+    row['_sort'] = (0 if status.startswith('Blocked:') else 1 if top and rank < 50 else 2,
+                    0 if approaching else 1, deadline['at'] if approaching else now, row['Conference'] if approaching else '',
                     0 if status.startswith('Blocked:') else 1,
                     0 if top and rank < 50 else 1, rank, (top or {}).get('effective_due') or (deadline or {}).get('at') or far,
                     priority(top) if top else 0, (top or {}).get('at') or now, -(updated.timestamp() if updated else 0), row['Paper'], record['id'])
@@ -1601,7 +1687,7 @@ def full_people_values(connection, members, papers, timestamp):
         for member_id, record in records.items():
             record['active_sessions'] = counts.get(member_id, 0)
     columns = ordered_people_columns(PEOPLE_COLUMNS)
-    return [columns, *[[cell(record.get(field)) for field in columns] for record in sorted(records.values(), key=people_sort_key)]]
+    return [columns, *[[people_cell(record, field) for field in columns] for record in sorted(records.values(), key=people_sort_key)]]
 
 
 def order_people_values(values):
@@ -1677,7 +1763,7 @@ def snapshot(connection, timestamp, people_values=None, full_people=False, link_
                                                              'Authors', 'Review link', PAPER_ID)})
                     rows.append(row)
                 else:
-                    rows.append([cell(record.get(field)) for field in fields])
+                    rows.append([people_cell(record, field) for field in fields])
             if tab == 'PaperList':
                 rows.sort(key=lambda row: row.pop('_sort'))
                 for row in rows:

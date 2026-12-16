@@ -20,13 +20,19 @@ import {
 import { createApps0PasswdReader } from "../src/connectors/apps0-passwd.js";
 import { createCompositeAdminBotExecutor } from "../src/connectors/composite.js";
 import { createGogMailThreadReader } from "../src/connectors/gmail-threads.js";
+import { createGogRaListGoogle } from "../src/connectors/gog-drive-comments.js";
 import {
   createGogCalendarMembershipReader,
   createGogCalendarAccessReader,
+  createGogCheckinCalendarReader,
   createGogDriveProbe,
+  createGogOneOnOneFolderReader,
   readDriveFileBase64,
   createGogAdminBotExecutor,
   writeGogDocMarkdown,
+  appendGogSheetRows,
+  readGogDrivePermissions,
+  readGogSheetRows,
 } from "../src/connectors/gog.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
@@ -39,7 +45,11 @@ import {
   createAdminBotSlackAdminExecutor,
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
-import { createSlackConversationReader } from "../src/connectors/slack-conversations.js";
+import {
+  createSlackConversationReader,
+  createSlackReactionReader,
+} from "../src/connectors/slack-conversations.js";
+import { createPublicChannelInactivityReader } from "../src/connectors/slack-public-channels.js";
 import {
   createSlackUserDirectoryReader,
   slackPlaceholderUserIds,
@@ -48,6 +58,7 @@ import { createAdminBotSocialExecutor } from "../src/connectors/social.js";
 import { adminBotSlackActivityWindowDays } from "../src/contracts/actions.js";
 import { createAdminBotCvScanDeps } from "../src/cv-scan.js";
 import type { AdminBotActionExecutor } from "../src/kernel/service.js";
+import type { LocationSheetSyncConfig } from "../src/workflows/members/location-sheet-sync.js";
 import { createAdminBotReimbursementWorkflow } from "../src/workflows/reimbursements/workflow.js";
 
 const execFileAsync = promisify(execFile);
@@ -860,11 +871,45 @@ function createCvDigestPublisher(): AdminBotCvDigestPublisher | undefined {
   };
 }
 
+/**
+ * The private location-history sheet, or undefined when not configured.
+ *
+ * ADMINBOT_LOCATION_SHEET_ID names the spreadsheet and ADMINBOT_LOCATION_SHEET_TAB its tab.
+ * ADMINBOT_LOCATION_SHEET_ALLOWED_EMAILS lists every account allowed any access to the file; the
+ * sync refuses to write while anyone else can open it. ADMINBOT_LOCATION_SHEET_GOG_ACCOUNT picks
+ * the Google account gog writes as (it must be on the allowlist), defaulting to GOG_ACCOUNT.
+ * All three of id, tab and allowlist are required: a partial configuration is no job at all.
+ */
+function locationSheetSyncFromEnv(env: NodeJS.ProcessEnv): LocationSheetSyncConfig | undefined {
+  const spreadsheetId = env.ADMINBOT_LOCATION_SHEET_ID?.trim();
+  const tab = env.ADMINBOT_LOCATION_SHEET_TAB?.trim();
+  const allowedEmails = (env.ADMINBOT_LOCATION_SHEET_ALLOWED_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  if (!spreadsheetId || !tab || allowedEmails.length === 0) {
+    return undefined;
+  }
+  const account = env.ADMINBOT_LOCATION_SHEET_GOG_ACCOUNT?.trim();
+  const gogEnv = account ? { ...env, GOG_ACCOUNT: account } : env;
+  // A tab title can hold spaces and parentheses, so it is always quoted in the A1 range.
+  const range = `'${tab.replaceAll("'", "''")}'!A:I`;
+  return {
+    allowedEmails,
+    io: {
+      readRows: () => readGogSheetRows(spreadsheetId, { env: gogEnv, range }),
+      appendRows: (rows) => appendGogSheetRows(spreadsheetId, rows, { env: gogEnv, range }),
+      readPermissions: () => readGogDrivePermissions(spreadsheetId, { env: gogEnv }),
+    },
+  };
+}
+
 /** Builds the AdminBot service with every executor wired. */
 export function createAdminBotHost(deps: AdminBotHostDeps) {
   const { repoRoot } = deps;
   const profilePhotoUpdateExecutor = createSlackProfilePhotoUpdateExecutor();
   const cvDigestPublisher = createCvDigestPublisher();
+  const locationSheetSync = locationSheetSyncFromEnv(process.env);
   // The working-groups slide (docs/operations/slides-working-groups.md). Absent unless a deck is
   // named; ADMINBOT_SLIDES_WRITE=1 is the separate switch that lets approved plans reach it.
   const slidesWorkingGroups = slidesWorkingGroupsFromEnv(process.env);
@@ -904,6 +949,9 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // is really there rather than trusting that a URL of the right shape means a real artifact.
     // A metadata read, so nothing is downloaded and no copy of a paper lands on disk.
     driveProbe: createGogDriveProbe(),
+    // The 1:1 folder check's reads: each member's folder name and sharing. Nothing acts on them
+    // until the lab switches the check on in its settings.
+    oneOnOneFolderReader: createGogOneOnOneFolderReader(),
     ...(deps.inviteToSlackConnect ? { inviteToSlackConnect: deps.inviteToSlackConnect } : {}),
     sensitiveInfoPath: path.join(os.homedir(), ".openclaw/adminbot-sensitive-information.md"),
     emailAutomationRunner: deps.runEmailAutomation,
@@ -918,6 +966,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
       extractScriptPath: path.join(repoRoot, "scripts/adminbot-cv-extract.py"),
     }),
     ...(cvDigestPublisher ? { cvDigestPublisher } : {}),
+    ...(locationSheetSync ? { locationSheetSync } : {}),
     notificationDraftScriptPath: path.join(
       repoRoot,
       "scripts/openreview-notifications/adminbot_bridge.py",
@@ -938,12 +987,20 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // The token is read per call, so a deployment that adds SLACK_BOT_TOKEN later starts working
     // without a restart -- and one without it fails the call, which the route turns into a 503
     // the form can explain rather than a silent pass.
+    // The RA List (Settings > applicant sheet) and its comments, for the onboarding and
+    // offboarding requests an admin then approves. Off until Settings turns it on.
+    raListGoogle: createGogRaListGoogle(),
     readCalendarMembership: createGogCalendarMembershipReader(),
     readCalendarAccess: createGogCalendarAccessReader(),
+    readCheckinCalendar: createGogCheckinCalendarReader(),
     readActiveChannels: createActiveChannelReader(),
+    readPublicChannels: createPublicChannelInactivityReader(),
     readSlackDirectory: createSlackUserDirectoryReader(),
     readMailThreads: createGogMailThreadReader(),
     readSlackConversation: createSlackConversationReader({
+      token: () => adminBotSlackBotToken(process.env),
+    }),
+    readSlackReactions: createSlackReactionReader({
       token: () => adminBotSlackBotToken(process.env),
     }),
     slackPlaceholderUserIds: slackPlaceholderUserIds(),
@@ -965,6 +1022,10 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // Under the views' one-minute freshness, so a viewer is always handed a kept view.
     sheetViewWarmIntervalMs: 50 * 1000,
     cvSweepCheckIntervalMs: 60 * 60 * 1000,
+    // Every five minutes, so a moved meeting or a new Zoom room reaches its link and invite well
+    // before the next start. A pass is one calendar read; an invite already current writes nothing.
+    checkinCalendarIntervalMs: 5 * 60 * 1000,
+    locationSheetSyncIntervalMs: 60 * 60 * 1000,
     deviceTokenIssuer: createDeviceTokenIssuer(deps),
     devicePairingApprover: createDevicePairingApprover(deps),
   });

@@ -47,7 +47,7 @@ export function adminBotConsoleScript(): string {
       }
     })();
 
-    const privilegeLevels = ["external_collaborator", "trial", "member", "admin"];
+    const privilegeLevels = ["external_collaborator", "trial", "member", "admin", "maintainer"];
     const collaboratorSubgroups = ${JSON.stringify([...adminBotExternalCollaboratorSubgroups])};
     const collaboratorSubgroupGrants = ${JSON.stringify(collaboratorSubgroupGrants)};
     // Cells that are not a plain yes carry an instruction the person acting on the grant has to
@@ -862,7 +862,7 @@ export function adminBotConsoleScript(): string {
 
     function isPrivileged() {
       const level = sessionMember?.privilege_level;
-      return level === "admin";
+      return level === "admin" || level === "maintainer";
     }
 
     // Cosmetic gating only; the service still enforces privilege on every sensitive route.
@@ -1608,6 +1608,13 @@ export function adminBotConsoleScript(): string {
         "error");
     }
 
+    function returnToMeetingCheckin() {
+      const next = new URL(window.location.href).searchParams.get("next");
+      if (!next?.startsWith("/m/") || !/^[A-Za-z0-9]{6,16}$/.test(next.slice(3))) return false;
+      window.location.replace(next);
+      return true;
+    }
+
     async function submitLogin(email, password) {
       const { response, payload } = await authPost("/auth/login", { email, password });
       if (response.status === 429) {
@@ -1627,6 +1634,7 @@ export function adminBotConsoleScript(): string {
       sessionMember = payload.member;
       document.getElementById("auth-form").reset();
       setStatus("auth-status", "", "");
+      if (returnToMeetingCheckin()) return;
       showConsole();
       await refresh();
     }
@@ -1922,6 +1930,7 @@ export function adminBotConsoleScript(): string {
         }
         const view = await response.json();
         sessionMember = view.member;
+        if (returnToMeetingCheckin()) return;
         showConsole();
         await refresh();
       } catch (error) {

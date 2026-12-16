@@ -63,12 +63,13 @@
 
 /* ---- sidebar ---- */
 
-.projects-nav-disclosure > summary {
-  margin-left: 38px;
+.projects-nav__toggle > .nav-item {
+  flex: 1;
 }
 
 .projects-nav {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   margin: 2px 0 6px 30px;
 }
@@ -83,6 +84,8 @@
   color: var(--muted);
   font-size: var(--control-ui-text-xs);
   text-decoration: none;
+  /* A long title must end in an ellipsis inside the sidebar, not push the row off its edge. */
+  min-width: 0;
 }
 
 .projects-nav__item:hover,
@@ -92,15 +95,17 @@
 }
 
 .projects-nav__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .projects-nav__toggle {
-  justify-self: start;
-  margin: 2px 8px;
-  padding: 0;
+  display: flex;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px 0 0;
   border: 0;
   background: none;
   color: var(--muted);
@@ -110,7 +115,6 @@
 
 .projects-nav__toggle:hover {
   color: var(--text-strong);
-  text-decoration: underline;
 }
 
 /* ---- card list ---- */

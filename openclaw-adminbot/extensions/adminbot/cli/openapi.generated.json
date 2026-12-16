@@ -443,23 +443,24 @@
                 "schema": {
                   "type": "object",
                   "properties": {
-                    "tokens": {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/AdminBotApiTokenView"
-                      }
+                    "allowed": {
+                      "type": "boolean"
                     },
                     "token_role": {
                       "type": "string",
                       "const": "power_user"
                     },
-                    "allowed": {
-                      "type": "boolean"
+                    "tokens": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotApiTokenView"
+                      }
                     }
                   },
                   "required": [
-                    "tokens",
-                    "allowed"
+                    "allowed",
+                    "token_role",
+                    "tokens"
                   ],
                   "additionalProperties": true
                 }
@@ -574,6 +575,198 @@
         "responses": {
           "2XX": {
             "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/checkin-code": {
+      "post": {
+        "operationId": "post-auth-checkin-code",
+        "summary": "POST /auth/checkin-code",
+        "tags": [
+          "auth"
+        ],
+        "x-source": "src/api/routes/auth.ts",
+        "parameters": [
+          {
+            "name": "x-adminbot-device-tz",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-adminbot-device-tz-offset",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "meeting": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
           },
           "default": {
             "description": "Authentication, authorization, validation, policy, or connector error",
@@ -2160,6 +2353,59 @@
                     {
                       "type": "object",
                       "properties": {
+                        "member": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "privilege_level": {
+                              "type": "string",
+                              "enum": [
+                                "member",
+                                "admin",
+                                "external_collaborator",
+                                "trial",
+                                "maintainer"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "privilege_level"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "token_role": {},
+                        "limits": {}
+                      },
+                      "required": [
+                        "member",
+                        "expires_at",
+                        "scope",
+                        "operations"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
                         "token_role": {
                           "type": "string",
                           "const": "power_user"
@@ -2179,7 +2425,8 @@
                                 "member",
                                 "admin",
                                 "external_collaborator",
-                                "trial"
+                                "trial",
+                                "maintainer"
                               ]
                             }
                           },
@@ -2492,7 +2739,13 @@
                       "type": "string",
                       "enum": [
                         "dismissed",
-                        "paperflow_evidence"
+                        "paperflow_evidence",
+                        "paperflow_skipped",
+                        "paper_slot_waived",
+                        "rec_letter_submitted",
+                        "rec_letter_confirmed",
+                        "reminder_snoozed",
+                        "paper_venue_decision"
                       ]
                     },
                     "evidence_recorded": {
@@ -8756,6 +9009,85 @@
         }
       }
     },
+    "/lab-sharing/contacts": {
+      "get": {
+        "operationId": "get-lab-sharing-contacts",
+        "summary": "GET /lab-sharing/contacts",
+        "tags": [
+          "lab-sharing"
+        ],
+        "x-source": "src/api/server.lab-sharing.ts",
+        "parameters": [
+          {
+            "name": "alumni",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ContactsExportGroups"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ContactsExportResult"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lab-sharing/discover": {
       "get": {
         "operationId": "get-lab-sharing-discover",
@@ -11166,9 +11498,118 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheet": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "done"
+                            },
+                            "proposal_id": {
+                              "type": "string"
+                            },
+                            "sheet_rows": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "proposal_id",
+                            "sheet_rows"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "skipped"
+                            },
+                            "reason": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "reason"
+                          ],
+                          "additionalProperties": true
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "failed"
+                            },
+                            "reason": {
+                              "type": "string"
+                            },
+                            "sheet_rows": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              }
+                            },
+                            "proposal_id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "reason"
+                          ],
+                          "additionalProperties": true
+                        }
+                      ]
+                    },
+                    "deleted_id": {
+                      "type": "string"
+                    },
+                    "deleted_name": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    }
+                  },
+                  "required": [
+                    "sheet",
+                    "deleted_id",
+                    "deleted_name",
+                    "removed"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
           "2XX": {
             "description": "Successful service result",
             "content": {
@@ -11311,7 +11752,8 @@
                       "member",
                       "admin",
                       "external_collaborator",
-                      "trial"
+                      "trial",
+                      "maintainer"
                     ]
                   },
                   "collaborator_subgroup": {
@@ -11490,6 +11932,9 @@
                   "correspondence_email": {
                     "type": "string"
                   },
+                  "gmail_forwarding_address": {
+                    "type": "string"
+                  },
                   "dcs_username": {
                     "type": "string"
                   },
@@ -11638,6 +12083,9 @@
                     "type": "string"
                   },
                   "last_seen_at": {
+                    "type": "string"
+                  },
+                  "last_cli_at": {
                     "type": "string"
                   },
                   "availability": {
@@ -13253,10 +13701,10 @@
                       "items": {
                         "type": "object",
                         "properties": {
-                          "id": {
+                          "name": {
                             "type": "string"
                           },
-                          "name": {
+                          "id": {
                             "type": "string"
                           },
                           "hours_per_week": {
@@ -13276,8 +13724,8 @@
                           }
                         },
                         "required": [
-                          "id",
-                          "name"
+                          "name",
+                          "id"
                         ],
                         "additionalProperties": true
                       }
@@ -13474,7 +13922,8 @@
                               "member",
                               "admin",
                               "external_collaborator",
-                              "trial"
+                              "trial",
+                              "maintainer"
                             ]
                           },
                           "id": {
@@ -13990,10 +14439,13 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "name": {
+                            "type": "string"
+                          },
                           "id": {
                             "type": "string"
                           },
-                          "name": {
+                          "email": {
                             "type": "string"
                           },
                           "preferred_name": {
@@ -14027,9 +14479,6 @@
                             "type": "boolean"
                           },
                           "slack_stop_at": {
-                            "type": "string"
-                          },
-                          "email": {
                             "type": "string"
                           },
                           "calendar_email": {
@@ -14232,6 +14681,9 @@
                           "correspondence_email": {
                             "type": "string"
                           },
+                          "gmail_forwarding_address": {
+                            "type": "string"
+                          },
                           "dcs_username": {
                             "type": "string"
                           },
@@ -14382,6 +14834,9 @@
                           "last_seen_at": {
                             "type": "string"
                           },
+                          "last_cli_at": {
+                            "type": "string"
+                          },
                           "availability": {
                             "type": "array",
                             "items": {
@@ -14436,7 +14891,8 @@
                               "member",
                               "admin",
                               "external_collaborator",
-                              "trial"
+                              "trial",
+                              "maintainer"
                             ]
                           },
                           "access": {
@@ -14474,8 +14930,8 @@
                           }
                         },
                         "required": [
-                          "id",
                           "name",
+                          "id",
                           "privilege_level",
                           "access",
                           "created_at",
@@ -17491,10 +17947,15 @@
                     {
                       "type": "object",
                       "properties": {
+                        "urgent_notice_error": {
+                          "type": "string"
+                        },
+                        "urgent_notified": {
+                          "type": "boolean"
+                        },
                         "request_id": {
                           "type": "string"
                         },
-                        "tracking_error": {},
                         "submitted": {
                           "type": "boolean"
                         }
@@ -17508,10 +17969,15 @@
                     {
                       "type": "object",
                       "properties": {
+                        "urgent_notice_error": {
+                          "type": "string"
+                        },
+                        "urgent_notified": {
+                          "type": "boolean"
+                        },
                         "tracking_error": {
                           "type": "string"
                         },
-                        "request_id": {},
                         "submitted": {
                           "type": "boolean"
                         }
@@ -17554,6 +18020,292 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/logistics/urgent-signatures/run": {
+      "post": {
+        "operationId": "post-logistics-urgent-signatures-run",
+        "summary": "POST /logistics/urgent-signatures/run",
+        "tags": [
+          "logistics"
+        ],
+        "x-source": "src/api/routes/logistics.ts",
+        "parameters": [
+          {
+            "name": "send",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "notified": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "request_id": {
+                            "type": "string"
+                          },
+                          "member_name": {
+                            "type": "string"
+                          },
+                          "deadline_at": {
+                            "type": "string"
+                          },
+                          "days_until": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "request_id",
+                          "member_name",
+                          "deadline_at",
+                          "days_until"
+                        ],
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "notified"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/m/{m_id}": {
+      "get": {
+        "operationId": "get-m-by-m-id",
+        "summary": "GET /m/{m_id}",
+        "tags": [
+          "m"
+        ],
+        "x-source": "src/api/server.meeting-checkin.ts",
+        "parameters": [
+          {
+            "name": "m_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "as",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signin",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-m-by-m-id",
+        "summary": "POST /m/{m_id}",
+        "tags": [
+          "m"
+        ],
+        "x-source": "src/api/server.meeting-checkin.ts",
+        "parameters": [
+          {
+            "name": "m_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/m/{m_id}/names": {
+      "get": {
+        "operationId": "get-m-by-m-id-names",
+        "summary": "GET /m/{m_id}/names",
+        "tags": [
+          "m"
+        ],
+        "x-source": "src/api/server.meeting-checkin.ts",
+        "parameters": [
+          {
+            "name": "m_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "401": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "names": {
+                      "type": "array",
+                      "items": {
+                        "not": {}
+                      }
+                    }
+                  },
+                  "required": [
+                    "names"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
           },
           "default": {
             "description": "Authentication, authorization, validation, policy, or connector error",
@@ -17728,6 +18480,7 @@
                               "lab_status.cleared",
                               "lab_interest.saved",
                               "lab_interest.withdrawn",
+                              "lab_contacts.exported",
                               "location_sharing.enabled",
                               "location_sharing.disabled",
                               "slides.working_groups_planned",
@@ -17754,6 +18507,7 @@
                               "lab_member.id_changed",
                               "lab_member.login_email_changed",
                               "lab_member.deleted",
+                              "lab_member.maintainers_bootstrapped",
                               "lab_members.purged_without_email",
                               "lab_member_request.submitted",
                               "lab_member_request.edited",
@@ -17773,6 +18527,12 @@
                               "automation_health.alerted",
                               "paperflow_stage.evidenced",
                               "email_review.resolved",
+                              "reminder_reply.applied",
+                              "reminder_reply.undone",
+                              "paper.merged",
+                              "duplicate_check.closed",
+                              "slack_reactions.swept",
+                              "email_review.reminder_reply",
                               "paper_social_draft.saved",
                               "paper_social_draft.circulated",
                               "paper_social_consent.recorded",
@@ -17787,6 +18547,8 @@
                               "rec_letter_channel.swept",
                               "reference_check.pdf_checked",
                               "rec_letter_reminders.swept",
+                              "urgent_signature.notified",
+                              "urgent_signature.swept",
                               "professor_digest.swept",
                               "rec_letter_overdue.swept",
                               "papermentor.upload_requested",
@@ -17814,6 +18576,7 @@
                               "members.activeness_paused",
                               "members.activeness_restored",
                               "members.activeness_review_requested",
+                              "members.one_on_one_folder_checked",
                               "settings.updated",
                               "feedback.recorded",
                               "auth.login_succeeded",
@@ -17915,6 +18678,13 @@
                               "meeting.recorded",
                               "meeting.updated",
                               "meeting.attendance_updated",
+                              "meeting_checkin.link_saved",
+                              "meeting_checkin.mapped",
+                              "meeting_checkin.deleted",
+                              "meeting_checkin.exception_set",
+                              "meeting_checkin.exception_cleared",
+                              "meeting_checkin.calendar_synced",
+                              "meeting_checkin.calendar_unavailable",
                               "meeting_attendance.nudged",
                               "meeting.deleted",
                               "slack.channel_naming_checked",
@@ -17930,6 +18700,8 @@
                               "paper_outreach.failed",
                               "acceptance_sheet.rows_added",
                               "acceptance_sheet.failed",
+                              "location_sheet.synced",
+                              "location_sheet.sync_failed",
                               "outreach_ready.notified",
                               "outreach_ready.skipped",
                               "practice.blocked",
@@ -18104,6 +18876,558 @@
                   },
                   "required": [
                     "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins": {
+      "get": {
+        "operationId": "get-meeting-checkins",
+        "summary": "GET /meeting-checkins",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/{meeting_checkins_id}": {
+      "delete": {
+        "operationId": "delete-meeting-checkins-by-meeting-checkins-id",
+        "summary": "DELETE /meeting-checkins/{meeting_checkins_id}",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "meeting_checkins_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/{meeting_checkins_id}/member": {
+      "put": {
+        "operationId": "put-meeting-checkins-by-meeting-checkins-id-member",
+        "summary": "PUT /meeting-checkins/{meeting_checkins_id}/member",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "meeting_checkins_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/attendance": {
+      "get": {
+        "operationId": "get-meeting-checkins-attendance",
+        "summary": "GET /meeting-checkins/attendance",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "weeks",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinAttendance"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/exceptions": {
+      "delete": {
+        "operationId": "delete-meeting-checkins-exceptions",
+        "summary": "DELETE /meeting-checkins/exceptions",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "put-meeting-checkins-exceptions",
+        "summary": "PUT /meeting-checkins/exceptions",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/links": {
+      "post": {
+        "operationId": "post-meeting-checkins-links",
+        "summary": "POST /meeting-checkins/links",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/links/all": {
+      "post": {
+        "operationId": "post-meeting-checkins-links-all",
+        "summary": "POST /meeting-checkins/links/all",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingCheckinCreateAll"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/series": {
+      "get": {
+        "operationId": "get-meeting-checkins-series",
+        "summary": "GET /meeting-checkins/series",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminBotMeetingCheckinSetupRow"
+                          }
+                        }
+                      },
+                      "required": [
+                        "series"
+                      ],
+                      "additionalProperties": true
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "calendar": {
+                          "$ref": "#/components/schemas/AdminBotMeetingCheckinCalendarReport"
+                        },
+                        "series": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminBotMeetingCheckinSetupRow"
+                          }
+                        }
+                      },
+                      "required": [
+                        "calendar",
+                        "series"
+                      ],
+                      "additionalProperties": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/sync": {
+      "post": {
+        "operationId": "post-meeting-checkins-sync",
+        "summary": "POST /meeting-checkins/sync",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "followed": {
+                      "$ref": "#/components/schemas/AdminBotMeetingCheckinCalendarReport"
+                    },
+                    "calendar": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "unavailable"
+                      ]
+                    },
+                    "applied": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "link_id": {
+                            "type": "string"
+                          },
+                          "topic": {
+                            "type": "string"
+                          },
+                          "occurrence_date": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "moved",
+                              "restored"
+                            ]
+                          },
+                          "date": {
+                            "type": "string"
+                          },
+                          "time": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "link_id",
+                          "topic",
+                          "occurrence_date",
+                          "action",
+                          "date",
+                          "time"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "flags": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotMeetingCheckinSyncFlag"
+                      }
+                    }
+                  },
+                  "required": [
+                    "calendar",
+                    "applied",
+                    "flags"
                   ],
                   "additionalProperties": true
                 }
@@ -19099,9 +20423,9 @@
                             "provider": {
                               "type": "string",
                               "enum": [
+                                "off",
                                 "mmdb",
-                                "ipinfo",
-                                "off"
+                                "ipinfo"
                               ]
                             },
                             "trust_proxy": {
@@ -19162,9 +20486,9 @@
                                 "enum": [
                                   "device",
                                   "slack",
+                                  "checkin",
                                   "login",
-                                  "roster",
-                                  "checkin"
+                                  "roster"
                                 ]
                               }
                             },
@@ -19909,18 +21233,171 @@
                         "type": "string"
                       }
                     },
+                    "dormant_escalated": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "member_id": {
+                            "type": "string"
+                          },
+                          "notifications": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "member_id",
+                          "notifications"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
                     "skipped": {
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/AdminBotMemberNudgeSkip"
                       }
+                    },
+                    "flagged": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "member_id": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "problem": {
+                            "type": "string",
+                            "enum": [
+                              "malformed",
+                              "trailing_dot"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "member_id",
+                          "address",
+                          "problem"
+                        ],
+                        "additionalProperties": true
+                      }
+                    },
+                    "unclassified": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "enforced": {
+                      "type": "boolean"
+                    },
+                    "preview": {
+                      "type": "object",
+                      "properties": {
+                        "would_remind": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "interviewee",
+                                  "acquaintance",
+                                  "alumni",
+                                  "part_time",
+                                  "full",
+                                  "coauthor-major",
+                                  "own-pace-advisee",
+                                  "coauthor-minor",
+                                  "disappearing-coauthor",
+                                  "coauthor-discussant-or-designer",
+                                  "slightly-better-than-emails",
+                                  "external-prof",
+                                  "benefit-partner",
+                                  "benefit-direct-relative",
+                                  "adminbot-admin",
+                                  "adminbot-developer",
+                                  "mailing-list"
+                                ]
+                              },
+                              "channel": {
+                                "type": "string",
+                                "enum": [
+                                  "email",
+                                  "slack"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "audience",
+                              "channel"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "would_escalate": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "audience": {
+                                "type": "string",
+                                "enum": [
+                                  "interviewee",
+                                  "acquaintance",
+                                  "alumni",
+                                  "part_time",
+                                  "full",
+                                  "coauthor-major",
+                                  "own-pace-advisee",
+                                  "coauthor-minor",
+                                  "disappearing-coauthor",
+                                  "coauthor-discussant-or-designer",
+                                  "slightly-better-than-emails",
+                                  "external-prof",
+                                  "benefit-partner",
+                                  "benefit-direct-relative",
+                                  "adminbot-admin",
+                                  "adminbot-developer",
+                                  "mailing-list"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "audience"
+                            ],
+                            "additionalProperties": true
+                          }
+                        }
+                      },
+                      "required": [
+                        "would_remind",
+                        "would_escalate"
+                      ],
+                      "additionalProperties": true
                     }
                   },
                   "required": [
                     "reminded",
                     "escalated",
                     "dormant",
-                    "skipped"
+                    "dormant_escalated",
+                    "skipped",
+                    "flagged",
+                    "unclassified",
+                    "enforced"
                   ],
                   "additionalProperties": true
                 }
@@ -20374,6 +21851,58 @@
         }
       }
     },
+    "/members/one-on-one-folders/check": {
+      "post": {
+        "operationId": "post-members-one-on-one-folders-check",
+        "summary": "POST /members/one-on-one-folders/check",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "member_ids": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "live": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/members/profile-overview": {
       "get": {
         "operationId": "get-members-profile-overview",
@@ -20551,6 +22080,78 @@
                 "schema": {}
               }
             }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/public-channel-inactivity/run": {
+      "post": {
+        "operationId": "post-members-public-channel-inactivity-run",
+        "summary": "POST /members/public-channel-inactivity/run",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {},
+                  "live": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Success; response shape is validated by the server"
           },
           "default": {
             "description": "Authentication, authorization, validation, policy, or connector error",
@@ -21160,6 +22761,362 @@
                   "required": [
                     "invited",
                     "skipped"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/offboard": {
+      "post": {
+        "operationId": "post-membership-offboard",
+        "summary": "POST /membership/offboard",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "comment_id": {
+                    "type": "string"
+                  },
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotStoredProposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/ra-list/comments": {
+      "get": {
+        "operationId": "get-membership-ra-list-comments",
+        "summary": "GET /membership/ra-list/comments",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "intent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "onboard"
+                                  },
+                                  "member_type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "interviewee",
+                                      "acquaintance",
+                                      "alumni",
+                                      "full",
+                                      "coauthor-major",
+                                      "own-pace-advisee",
+                                      "coauthor-minor",
+                                      "disappearing-coauthor",
+                                      "coauthor-discussant-or-designer",
+                                      "slightly-better-than-emails",
+                                      "external-prof",
+                                      "benefit-partner",
+                                      "benefit-direct-relative",
+                                      "adminbot-admin",
+                                      "adminbot-developer",
+                                      "mailing-list"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "member_type"
+                                ],
+                                "additionalProperties": true
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "offboard"
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": true
+                              }
+                            ]
+                          },
+                          "sheet_row": {
+                            "type": "number"
+                          },
+                          "quoted": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "author": {
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "author",
+                          "created_at",
+                          "content"
+                        ],
+                        "additionalProperties": true
+                      }
+                    }
+                  },
+                  "required": [
+                    "comments"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/ra-list/intake": {
+      "post": {
+        "operationId": "post-membership-ra-list-intake",
+        "summary": "POST /membership/ra-list/intake",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "comment_id": {
+                    "type": "string"
+                  },
+                  "sheet_row": {
+                    "type": "number"
+                  },
+                  "member_type": {
+                    "type": "string"
+                  },
+                  "range": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotStoredProposal"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/ra-list/rows": {
+      "get": {
+        "operationId": "get-membership-ra-list-rows",
+        "summary": "GET /membership/ra-list/rows",
+        "tags": [
+          "membership"
+        ],
+        "x-source": "src/api/routes/ra-list-intake.ts",
+        "parameters": [
+          {
+            "name": "range",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "applicants": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/RaListApplicant"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "member_id": {
+                                "type": "string"
+                              },
+                              "sheet_row": {
+                                "type": "number"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "preferred_name": {
+                                "type": "string"
+                              },
+                              "personal_website": {
+                                "type": "string"
+                              },
+                              "scholar_url": {
+                                "type": "string"
+                              },
+                              "github_url": {
+                                "type": "string"
+                              },
+                              "cv_url": {
+                                "type": "string"
+                              },
+                              "current_city": {
+                                "type": "string"
+                              },
+                              "research_topics": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "hours_per_week": {
+                                "type": "number"
+                              },
+                              "submitted_at": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "member_id",
+                              "sheet_row",
+                              "name",
+                              "email"
+                            ],
+                            "additionalProperties": true
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "applicants"
                   ],
                   "additionalProperties": true
                 }
@@ -22256,16 +24213,21 @@
                               "profile_field",
                               "alumni_slack_invite",
                               "dormant_account",
+                              "engagement_reminder",
+                              "engagement_escalation",
                               "onboarding_followup",
+                              "long_term_reminder",
                               "workshop_nudge",
                               "pi_review",
                               "pi_review_ack",
                               "rec_letter_reminder",
+                              "urgent_signature",
                               "professor_digest",
                               "rec_letter_overdue",
                               "email_review",
                               "automation_health",
-                              "outreach_ready"
+                              "outreach_ready",
+                              "one_on_one_folder"
                             ]
                           },
                           "label": {
@@ -22647,6 +24609,111 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdminBotMemberNudgeResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nudges/slack-reactions/run": {
+      "post": {
+        "operationId": "post-nudges-slack-reactions-run",
+        "summary": "POST /nudges/slack-reactions/run",
+        "tags": [
+          "nudges"
+        ],
+        "x-source": "src/api/routes/nudges.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {},
+                  "limit": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "checked": {
+                      "type": "number"
+                    },
+                    "answers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SlackReactionAnswerRow"
+                      }
+                    },
+                    "read_errors": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "checked",
+                    "answers",
+                    "read_errors"
+                  ],
+                  "additionalProperties": true
                 }
               }
             }
@@ -23353,6 +25420,7 @@
                         "calendar.remove_attendees",
                         "calendar.grant_lab_calendar",
                         "calendar.revoke_lab_calendar",
+                        "calendar.set_checkin_note",
                         "calendar.reschedule",
                         "calendar.cancel",
                         "email.draft",
@@ -23362,6 +25430,8 @@
                         "lab_member.enroll",
                         "dcs_roster.add_row",
                         "lab_member.remove",
+                        "lab_member.intake",
+                        "lab_member.offboard",
                         "reimbursement.submit",
                         "social_media.post_publicly",
                         "paper_publish.prepare",
@@ -23372,9 +25442,18 @@
                         "join_form.classify",
                         "logistics.send_signed_document",
                         "logistics.rec_letter_reminder",
+                        "logistics.urgent_signature_notice",
                         "professor.escalation_digest",
                         "logistics.rec_letter_overdue_check",
                         "email_review.resolve",
+                        "reminder_reply.apply",
+                        "reminder_reply.undo",
+                        "reminder_reply.confirm",
+                        "duplicate_check.ask",
+                        "duplicate_check.merge",
+                        "duplicate_check.close",
+                        "slack_reaction.apply",
+                        "slack_reaction.review",
                         "member_nudge.send",
                         "member_nudge.escalate",
                         "paper_integrity.alert",
@@ -23394,7 +25473,9 @@
                         "deadline.recommend",
                         "sheet.update_cells",
                         "sheet.append_rows",
-                        "slides.sync_working_groups"
+                        "sheet.delete_rows",
+                        "slides.sync_working_groups",
+                        "drive.rename_folder"
                       ]
                     },
                     "risk_tier": {
@@ -23579,7 +25660,8 @@
                               "member",
                               "admin",
                               "external_collaborator",
-                              "trial"
+                              "trial",
+                              "maintainer"
                             ]
                           }
                         },
@@ -26773,6 +28855,89 @@
         }
       }
     },
+    "/papers/{papers_id}/duplicate-check": {
+      "post": {
+        "operationId": "post-papers-by-papers-id-duplicate-check",
+        "summary": "POST /papers/{papers_id}/duplicate-check",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/papers.ts",
+        "parameters": [
+          {
+            "name": "papers_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "duplicate_id": {
+                    "type": "string"
+                  },
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "action_id": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "boolean"
+                    },
+                    "already_asked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "action_id",
+                    "sent",
+                    "already_asked"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/papers/{papers_id}/internal-peer-review": {
       "get": {
         "operationId": "get-papers-by-papers-id-internal-peer-review",
@@ -28450,6 +30615,79 @@
                   },
                   "required": [
                     "rows"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/papers/duplicate-check/run": {
+      "post": {
+        "operationId": "post-papers-duplicate-check-run",
+        "summary": "POST /papers/duplicate-check/run",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/paper-admin.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {},
+                  "limit": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "papers_considered": {
+                      "type": "number"
+                    },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotDuplicatePaperCandidate"
+                      }
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "papers_considered",
+                    "candidates"
                   ],
                   "additionalProperties": true
                 }
@@ -32431,16 +34669,21 @@
                         "profile_field",
                         "alumni_slack_invite",
                         "dormant_account",
+                        "engagement_reminder",
+                        "engagement_escalation",
                         "onboarding_followup",
+                        "long_term_reminder",
                         "workshop_nudge",
                         "pi_review",
                         "pi_review_ack",
                         "rec_letter_reminder",
+                        "urgent_signature",
                         "professor_digest",
                         "rec_letter_overdue",
                         "email_review",
                         "automation_health",
-                        "outreach_ready"
+                        "outreach_ready",
+                        "one_on_one_folder"
                       ]
                     },
                     "dry_run": {
@@ -32591,8 +34834,8 @@
                     "skipped": {
                       "type": "string",
                       "enum": [
-                        "unplaced",
                         "unavailable",
+                        "unplaced",
                         "visibility"
                       ]
                     },
@@ -32844,6 +35087,7 @@
                       "calendar.remove_attendees",
                       "calendar.grant_lab_calendar",
                       "calendar.revoke_lab_calendar",
+                      "calendar.set_checkin_note",
                       "calendar.reschedule",
                       "calendar.cancel",
                       "email.draft",
@@ -32853,6 +35097,8 @@
                       "lab_member.enroll",
                       "dcs_roster.add_row",
                       "lab_member.remove",
+                      "lab_member.intake",
+                      "lab_member.offboard",
                       "reimbursement.submit",
                       "social_media.post_publicly",
                       "paper_publish.prepare",
@@ -32863,9 +35109,18 @@
                       "join_form.classify",
                       "logistics.send_signed_document",
                       "logistics.rec_letter_reminder",
+                      "logistics.urgent_signature_notice",
                       "professor.escalation_digest",
                       "logistics.rec_letter_overdue_check",
                       "email_review.resolve",
+                      "reminder_reply.apply",
+                      "reminder_reply.undo",
+                      "reminder_reply.confirm",
+                      "duplicate_check.ask",
+                      "duplicate_check.merge",
+                      "duplicate_check.close",
+                      "slack_reaction.apply",
+                      "slack_reaction.review",
                       "member_nudge.send",
                       "member_nudge.escalate",
                       "paper_integrity.alert",
@@ -32885,7 +35140,9 @@
                       "deadline.recommend",
                       "sheet.update_cells",
                       "sheet.append_rows",
-                      "slides.sync_working_groups"
+                      "sheet.delete_rows",
+                      "slides.sync_working_groups",
+                      "drive.rename_folder"
                     ]
                   },
                   "risk_tier": {
@@ -35370,6 +37627,43 @@
                     "items": {
                       "$ref": "#/components/schemas/AdminBotVenueSource"
                     }
+                  },
+                  "engagement_policy": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "activeness_enabled": {
+                    "type": "boolean"
+                  },
+                  "one_on_one_folder_check_enabled": {
+                    "type": "boolean"
+                  },
+                  "activeness_exempt_member_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "public_channel_inactivity_enabled": {
+                    "type": "boolean"
+                  },
+                  "public_channel_inactivity_days": {
+                    "type": "number"
+                  },
+                  "public_channel_inactivity_exempt_channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "ra_list_intake_enabled": {
+                    "type": "boolean"
+                  },
+                  "ra_list_comment_replies_enabled": {
+                    "type": "boolean"
+                  },
+                  "ra_list_resolve_comments": {
+                    "type": "boolean"
                   }
                 },
                 "additionalProperties": true
@@ -38639,6 +40933,7 @@
               "calendar.remove_attendees",
               "calendar.grant_lab_calendar",
               "calendar.revoke_lab_calendar",
+              "calendar.set_checkin_note",
               "calendar.reschedule",
               "calendar.cancel",
               "email.draft",
@@ -38648,6 +40943,8 @@
               "lab_member.enroll",
               "dcs_roster.add_row",
               "lab_member.remove",
+              "lab_member.intake",
+              "lab_member.offboard",
               "reimbursement.submit",
               "social_media.post_publicly",
               "paper_publish.prepare",
@@ -38658,9 +40955,18 @@
               "join_form.classify",
               "logistics.send_signed_document",
               "logistics.rec_letter_reminder",
+              "logistics.urgent_signature_notice",
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",
+              "reminder_reply.apply",
+              "reminder_reply.undo",
+              "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
+              "slack_reaction.apply",
+              "slack_reaction.review",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -38680,7 +40986,9 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
-              "slides.sync_working_groups"
+              "sheet.delete_rows",
+              "slides.sync_working_groups",
+              "drive.rename_folder"
             ]
           },
           "risk_tier": {
@@ -38851,6 +41159,7 @@
               "lab_status.cleared",
               "lab_interest.saved",
               "lab_interest.withdrawn",
+              "lab_contacts.exported",
               "location_sharing.enabled",
               "location_sharing.disabled",
               "slides.working_groups_planned",
@@ -38877,6 +41186,7 @@
               "lab_member.id_changed",
               "lab_member.login_email_changed",
               "lab_member.deleted",
+              "lab_member.maintainers_bootstrapped",
               "lab_members.purged_without_email",
               "lab_member_request.submitted",
               "lab_member_request.edited",
@@ -38896,6 +41206,12 @@
               "automation_health.alerted",
               "paperflow_stage.evidenced",
               "email_review.resolved",
+              "reminder_reply.applied",
+              "reminder_reply.undone",
+              "paper.merged",
+              "duplicate_check.closed",
+              "slack_reactions.swept",
+              "email_review.reminder_reply",
               "paper_social_draft.saved",
               "paper_social_draft.circulated",
               "paper_social_consent.recorded",
@@ -38910,6 +41226,8 @@
               "rec_letter_channel.swept",
               "reference_check.pdf_checked",
               "rec_letter_reminders.swept",
+              "urgent_signature.notified",
+              "urgent_signature.swept",
               "professor_digest.swept",
               "rec_letter_overdue.swept",
               "papermentor.upload_requested",
@@ -38937,6 +41255,7 @@
               "members.activeness_paused",
               "members.activeness_restored",
               "members.activeness_review_requested",
+              "members.one_on_one_folder_checked",
               "settings.updated",
               "feedback.recorded",
               "auth.login_succeeded",
@@ -39038,6 +41357,13 @@
               "meeting.recorded",
               "meeting.updated",
               "meeting.attendance_updated",
+              "meeting_checkin.link_saved",
+              "meeting_checkin.mapped",
+              "meeting_checkin.deleted",
+              "meeting_checkin.exception_set",
+              "meeting_checkin.exception_cleared",
+              "meeting_checkin.calendar_synced",
+              "meeting_checkin.calendar_unavailable",
               "meeting_attendance.nudged",
               "meeting.deleted",
               "slack.channel_naming_checked",
@@ -39053,6 +41379,8 @@
               "paper_outreach.failed",
               "acceptance_sheet.rows_added",
               "acceptance_sheet.failed",
+              "location_sheet.synced",
+              "location_sheet.sync_failed",
               "outreach_ready.notified",
               "outreach_ready.skipped",
               "practice.blocked",
@@ -39247,10 +41575,13 @@
       "AdminBotLabMember": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
-          "name": {
+          "email": {
             "type": "string"
           },
           "preferred_name": {
@@ -39284,9 +41615,6 @@
             "type": "boolean"
           },
           "slack_stop_at": {
-            "type": "string"
-          },
-          "email": {
             "type": "string"
           },
           "calendar_email": {
@@ -39489,6 +41817,9 @@
           "correspondence_email": {
             "type": "string"
           },
+          "gmail_forwarding_address": {
+            "type": "string"
+          },
           "dcs_username": {
             "type": "string"
           },
@@ -39639,6 +41970,9 @@
           "last_seen_at": {
             "type": "string"
           },
+          "last_cli_at": {
+            "type": "string"
+          },
           "availability": {
             "type": "array",
             "items": {
@@ -39693,7 +42027,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "access": {
@@ -39719,8 +42054,8 @@
           }
         },
         "required": [
-          "id",
           "name",
+          "id",
           "privilege_level",
           "access",
           "created_at",
@@ -40279,7 +42614,13 @@
             "type": "string",
             "enum": [
               "dismissed",
-              "paperflow_evidence"
+              "paperflow_evidence",
+              "paperflow_skipped",
+              "paper_slot_waived",
+              "rec_letter_submitted",
+              "rec_letter_confirmed",
+              "reminder_snoozed",
+              "paper_venue_decision"
             ]
           },
           "resolved_at": {
@@ -40403,10 +42744,10 @@
       "AdminBotBadgeDefinition": {
         "type": "object",
         "properties": {
-          "id": {
+          "name": {
             "type": "string"
           },
-          "name": {
+          "id": {
             "type": "string"
           },
           "category": {
@@ -40435,8 +42776,8 @@
           }
         },
         "required": [
-          "id",
           "name",
+          "id",
           "category",
           "description",
           "family_key",
@@ -42052,6 +44393,162 @@
         ],
         "additionalProperties": true
       },
+      "ContactsExportGroups": {
+        "type": "object",
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportGroup"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "channels",
+          "projects",
+          "types",
+          "people"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportGroup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportResult": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "member",
+                  "type",
+                  "channel",
+                  "project"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "key",
+              "label"
+            ],
+            "additionalProperties": true
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactsExportRow"
+            }
+          },
+          "unreachable": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "group",
+          "contacts",
+          "unreachable"
+        ],
+        "additionalProperties": true
+      },
+      "ContactsExportRow": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "calendar": {
+            "type": "string"
+          },
+          "correspondence": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": true
+      },
       "LabDirectorStatus": {
         "type": "object",
         "properties": {
@@ -42132,10 +44629,13 @@
       "AdminBotLabMemberView": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
-          "name": {
+          "email": {
             "type": "string"
           },
           "preferred_name": {
@@ -42169,9 +44669,6 @@
             "type": "boolean"
           },
           "slack_stop_at": {
-            "type": "string"
-          },
-          "email": {
             "type": "string"
           },
           "calendar_email": {
@@ -42374,6 +44871,9 @@
           "correspondence_email": {
             "type": "string"
           },
+          "gmail_forwarding_address": {
+            "type": "string"
+          },
           "dcs_username": {
             "type": "string"
           },
@@ -42522,6 +45022,9 @@
             "type": "string"
           },
           "last_seen_at": {
+            "type": "string"
+          },
+          "last_cli_at": {
             "type": "string"
           },
           "availability": {
@@ -42578,7 +45081,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "access": {
@@ -42610,8 +45114,8 @@
           }
         },
         "required": [
-          "id",
           "name",
+          "id",
           "privilege_level",
           "access",
           "created_at",
@@ -42622,20 +45126,24 @@
       "AdminBotLabMemberSummary": {
         "type": "object",
         "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
           "privilege_level": {
             "type": "string",
             "enum": [
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
           },
           "preferred_name": {
             "type": "string"
@@ -42668,9 +45176,6 @@
             "type": "boolean"
           },
           "slack_stop_at": {
-            "type": "string"
-          },
-          "email": {
             "type": "string"
           },
           "calendar_email": {
@@ -42873,6 +45378,9 @@
           "correspondence_email": {
             "type": "string"
           },
+          "gmail_forwarding_address": {
+            "type": "string"
+          },
           "dcs_username": {
             "type": "string"
           },
@@ -43021,6 +45529,9 @@
             "type": "string"
           },
           "last_seen_at": {
+            "type": "string"
+          },
+          "last_cli_at": {
             "type": "string"
           },
           "availability": {
@@ -43107,9 +45618,9 @@
           }
         },
         "required": [
-          "privilege_level",
-          "id",
           "name",
+          "id",
+          "privilege_level",
           "created_at",
           "updated_at"
         ],
@@ -43190,7 +45701,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "collaborator_subgroup": {
@@ -43369,6 +45881,9 @@
           "correspondence_email": {
             "type": "string"
           },
+          "gmail_forwarding_address": {
+            "type": "string"
+          },
           "dcs_username": {
             "type": "string"
           },
@@ -43517,6 +46032,9 @@
             "type": "string"
           },
           "last_seen_at": {
+            "type": "string"
+          },
+          "last_cli_at": {
             "type": "string"
           },
           "availability": {
@@ -43634,6 +46152,9 @@
           },
           "suspected_vpn": {
             "type": "boolean"
+          },
+          "ip": {
+            "type": "string"
           }
         },
         "required": [
@@ -45323,16 +47844,6 @@
           "id": {
             "type": "string"
           },
-          "status": {
-            "type": "string",
-            "enum": [
-              "withdrawn",
-              "declined",
-              "completed",
-              "submitted",
-              "in_progress"
-            ]
-          },
           "member_id": {
             "type": "string"
           },
@@ -45342,6 +47853,16 @@
               "document_signature",
               "recommendation_letters",
               "book_meeting"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "withdrawn",
+              "declined",
+              "completed",
+              "submitted",
+              "in_progress"
             ]
           },
           "updated_at": {
@@ -45410,9 +47931,9 @@
         },
         "required": [
           "id",
-          "status",
           "member_id",
           "kind",
+          "status",
           "updated_at",
           "member_name",
           "submitted_at"
@@ -45734,6 +48255,771 @@
         ],
         "additionalProperties": true
       },
+      "AdminBotMeetingCheckinOverview": {
+        "type": "object",
+        "properties": {
+          "link": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminBotMeetingCheckinLink"
+              }
+            ]
+          },
+          "occurrence_date": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "exception": {
+            "$ref": "#/components/schemas/AdminBotMeetingCheckinException"
+          },
+          "checkins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckin"
+            }
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckin"
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinUpcoming"
+            }
+          }
+        },
+        "required": [
+          "link",
+          "occurrence_date",
+          "checkins",
+          "unmatched",
+          "upcoming"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinLink": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "series_key": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "zoom_join_url": {
+            "type": "string"
+          },
+          "weekday": {
+            "type": "number"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "every_weeks": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
+          },
+          "anchor_date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "window_before_min": {
+            "type": "number"
+          },
+          "window_after_min": {
+            "type": "number"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinException"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinScheduleEra"
+            }
+          },
+          "calendar": {
+            "$ref": "#/components/schemas/AdminBotMeetingCheckinCalendar"
+          }
+        },
+        "required": [
+          "id",
+          "series_key",
+          "topic",
+          "zoom_join_url",
+          "weekday",
+          "weekdays",
+          "every_weeks",
+          "time",
+          "timezone",
+          "window_before_min",
+          "window_after_min",
+          "created_by",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinException": {
+        "type": "object",
+        "properties": {
+          "occurrence_date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "moved"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "zoom_join_url": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "calendar"
+            ]
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "occurrence_date",
+          "kind",
+          "source",
+          "created_by",
+          "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinScheduleEra": {
+        "type": "object",
+        "properties": {
+          "until": {
+            "type": "string"
+          },
+          "weekday": {
+            "type": "number"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "every_weeks": {
+            "anyOf": [
+              {
+                "type": "number",
+                "const": 1
+              },
+              {
+                "type": "number",
+                "const": 2
+              }
+            ]
+          },
+          "anchor_date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "until",
+          "weekday",
+          "weekdays",
+          "every_weeks",
+          "time",
+          "timezone"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinCalendar": {
+        "type": "object",
+        "properties": {
+          "series_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "following": {
+            "type": "boolean"
+          },
+          "last_date": {
+            "type": "string"
+          },
+          "invite": {
+            "type": "string",
+            "enum": [
+              "current",
+              "off",
+              "waiting"
+            ]
+          }
+        },
+        "required": [
+          "series_id",
+          "title",
+          "following",
+          "invite"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckin": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "link_id": {
+            "type": "string"
+          },
+          "occurrence_date": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_time",
+              "late"
+            ]
+          },
+          "checked_in_at": {
+            "type": "string"
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "name",
+              "email",
+              "account"
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/AdminBotMeetingCheckinLocation"
+          }
+        },
+        "required": [
+          "id",
+          "link_id",
+          "occurrence_date",
+          "display_name",
+          "status",
+          "checked_in_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinLocation": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "accuracy_m": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "latitude",
+          "longitude",
+          "accuracy_m"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinUpcoming": {
+        "type": "object",
+        "properties": {
+          "occurrence_date": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "weekday": {
+            "type": "number"
+          },
+          "time": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "cancelled",
+              "moved",
+              "scheduled"
+            ]
+          },
+          "zoom_join_url": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "calendar"
+            ]
+          }
+        },
+        "required": [
+          "occurrence_date",
+          "date",
+          "weekday",
+          "time",
+          "starts_at",
+          "state"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinAttendance": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": "string"
+          },
+          "weeks": {
+            "type": "number"
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinSeriesSummary"
+            }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinMemberSummary"
+            }
+          }
+        },
+        "required": [
+          "since",
+          "weeks",
+          "series",
+          "members"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinSeriesSummary": {
+        "type": "object",
+        "properties": {
+          "link_id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "meeting_dates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checkins": {
+            "type": "number"
+          },
+          "on_time": {
+            "type": "number"
+          },
+          "late": {
+            "type": "number"
+          },
+          "unmatched": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "link_id",
+          "topic",
+          "meeting_dates",
+          "checkins",
+          "on_time",
+          "late",
+          "unmatched"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinMemberSummary": {
+        "type": "object",
+        "properties": {
+          "member_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "expected": {
+            "type": "number"
+          },
+          "attended": {
+            "type": "number"
+          },
+          "late": {
+            "type": "number"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string"
+                },
+                "topic": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "on_time",
+                    "late",
+                    "missed"
+                  ]
+                }
+              },
+              "required": [
+                "date",
+                "topic",
+                "status"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "member_id",
+          "name",
+          "expected",
+          "attended",
+          "late",
+          "rate",
+          "recent"
+        ],
+        "additionalProperties": true
+      },
+      "MeetingCheckinCreateAll": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotMeetingCheckinLink"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "topic",
+                "reason"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "created",
+          "skipped"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinSetupRow": {
+        "type": "object",
+        "properties": {
+          "series_key": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AdminBotMeetingCheckinLink"
+              }
+            ]
+          },
+          "draft": {
+            "type": "object",
+            "properties": {
+              "weekdays": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "time": {
+                "type": "string"
+              },
+              "timezone": {
+                "type": "string"
+              },
+              "every_weeks": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  }
+                ]
+              },
+              "anchor_date": {
+                "type": "string"
+              },
+              "zoom_join_url": {
+                "type": "string"
+              },
+              "zoom_from_recording": {
+                "type": "boolean"
+              },
+              "from_group_meeting": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "weekdays",
+              "time",
+              "timezone",
+              "every_weeks",
+              "zoom_from_recording",
+              "from_group_meeting"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "series_key",
+          "topic",
+          "count",
+          "link",
+          "draft"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinCalendarReport": {
+        "type": "object",
+        "properties": {
+          "checked_at": {
+            "type": "string"
+          },
+          "calendar": {
+            "type": "string",
+            "enum": [
+              "read",
+              "unavailable"
+            ]
+          },
+          "created": {
+            "type": "number"
+          },
+          "updated": {
+            "type": "number"
+          },
+          "invites": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "waiting",
+                  "on"
+                ]
+              },
+              "written": {
+                "type": "number"
+              },
+              "failed": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "state",
+              "written",
+              "failed"
+            ],
+            "additionalProperties": true
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "topic",
+                "message"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "checked_at",
+          "calendar",
+          "created",
+          "updated",
+          "invites",
+          "problems"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMeetingCheckinSyncFlag": {
+        "type": "object",
+        "properties": {
+          "link_id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unscheduled_event",
+              "missing_event",
+              "schedule_mismatch",
+              "unscheduled_recording"
+            ]
+          },
+          "occurrence_date": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "time": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "calendar",
+              "recording"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "link_id",
+          "topic",
+          "kind",
+          "date",
+          "source",
+          "message"
+        ],
+        "additionalProperties": true
+      },
       "AdminBotMeetingListRow": {
         "type": "object",
         "properties": {
@@ -45751,6 +49037,9 @@
               "participant_report"
             ]
           },
+          "recording": {
+            "$ref": "#/components/schemas/AdminBotMeetingRecordingLinks"
+          },
           "started_at": {
             "type": "string"
           },
@@ -45762,9 +49051,6 @@
           },
           "duration_seconds": {
             "type": "number"
-          },
-          "recording": {
-            "$ref": "#/components/schemas/AdminBotMeetingRecordingLinks"
           },
           "snapshots": {
             "$ref": "#/components/schemas/AdminBotMeetingSnapshotState"
@@ -45843,9 +49129,9 @@
         "required": [
           "id",
           "source",
+          "recording",
           "started_at",
-          "topic",
-          "recording"
+          "topic"
         ],
         "additionalProperties": true
       },
@@ -45903,6 +49189,7 @@
               "manual",
               "transcript",
               "participant_report",
+              "checkin",
               "video_snapshot"
             ]
           },
@@ -46108,6 +49395,7 @@
               "manual",
               "transcript",
               "participant_report",
+              "checkin",
               "video_snapshot"
             ]
           },
@@ -46337,9 +49625,9 @@
             "enum": [
               "device",
               "slack",
+              "checkin",
               "login",
-              "roster",
-              "checkin"
+              "roster"
             ]
           },
           "precision": {
@@ -46695,8 +49983,8 @@
           "step": {
             "type": "string",
             "enum": [
-              "slack",
               "meeting",
+              "slack",
               "lab_calendar",
               "group_meeting",
               "sheet",
@@ -46810,7 +50098,8 @@
               "member",
               "admin",
               "external_collaborator",
-              "trial"
+              "trial",
+              "maintainer"
             ]
           },
           "member_type": {
@@ -46861,6 +50150,12 @@
           },
           "activity": {
             "$ref": "#/components/schemas/AdminBotMemberActivityCounts"
+          },
+          "last_cli_at": {
+            "type": "string"
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/AdminBotMemberEngagement"
           }
         },
         "required": [
@@ -46917,6 +50212,32 @@
           "logins",
           "profile_edits",
           "paper_updates"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotMemberEngagement": {
+        "type": "object",
+        "properties": {
+          "last_active_at": {
+            "type": "string"
+          },
+          "last_channel": {
+            "type": "string",
+            "enum": [
+              "slack",
+              "web_login",
+              "web_seen",
+              "cli",
+              "self_edit"
+            ]
+          },
+          "channels": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "channels"
         ],
         "additionalProperties": true
       },
@@ -47611,6 +50932,56 @@
         "required": [
           "slack_user_id",
           "reason"
+        ],
+        "additionalProperties": true
+      },
+      "RaListApplicant": {
+        "type": "object",
+        "properties": {
+          "sheet_row": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "preferred_name": {
+            "type": "string"
+          },
+          "personal_website": {
+            "type": "string"
+          },
+          "scholar_url": {
+            "type": "string"
+          },
+          "github_url": {
+            "type": "string"
+          },
+          "cv_url": {
+            "type": "string"
+          },
+          "current_city": {
+            "type": "string"
+          },
+          "research_topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hours_per_week": {
+            "type": "number"
+          },
+          "submitted_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sheet_row",
+          "name",
+          "email"
         ],
         "additionalProperties": true
       },
@@ -48610,6 +51981,56 @@
         ],
         "additionalProperties": true
       },
+      "SlackReactionAnswerRow": {
+        "type": "object",
+        "properties": {
+          "nudge_action_id": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "reaction": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "apply",
+              "review"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "executed",
+              "pending",
+              "failed",
+              "already_recorded"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nudge_action_id",
+          "member_id",
+          "reaction",
+          "mode",
+          "label"
+        ],
+        "additionalProperties": true
+      },
       "AdminBotOnboardingSendResult": {
         "type": "object",
         "properties": {
@@ -48873,9 +52294,9 @@
             "type": "string",
             "enum": [
               "not_found",
-              "matched",
+              "unavailable",
               "review",
-              "unavailable"
+              "matched"
             ]
           },
           "citation": {
@@ -49026,9 +52447,9 @@
             "type": "string",
             "enum": [
               "not_found",
-              "matched",
+              "unavailable",
               "review",
-              "unavailable"
+              "matched"
             ]
           },
           "explanation": {
@@ -49585,10 +53006,10 @@
       "OpportunityWire": {
         "type": "object",
         "properties": {
-          "id": {
+          "name": {
             "type": "string"
           },
-          "name": {
+          "id": {
             "type": "string"
           },
           "status": {
@@ -49668,8 +53089,8 @@
           }
         },
         "required": [
-          "id",
           "name",
+          "id",
           "status",
           "category",
           "deadline_aoe"
@@ -51073,7 +54494,8 @@
             "enum": [
               "admin",
               "openreview",
-              "email_bcc"
+              "email_bcc",
+              "reply"
             ]
           }
         },
@@ -51204,10 +54626,10 @@
           "name": {
             "type": "string"
           },
-          "avatar_url": {
+          "member_id": {
             "type": "string"
           },
-          "member_id": {
+          "avatar_url": {
             "type": "string"
           },
           "attending": {
@@ -51275,6 +54697,63 @@
           "skipped",
           "deferred",
           "failed"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotDuplicatePaperCandidate": {
+        "type": "object",
+        "properties": {
+          "survivor_id": {
+            "type": "string"
+          },
+          "survivor_title": {
+            "type": "string"
+          },
+          "duplicate_id": {
+            "type": "string"
+          },
+          "duplicate_title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "same_forum",
+              "same_arxiv",
+              "same_title",
+              "similar_title"
+            ]
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "member_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "would_ask",
+              "asked",
+              "deferred",
+              "unroutable"
+            ]
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "survivor_id",
+          "survivor_title",
+          "duplicate_id",
+          "duplicate_title",
+          "reason",
+          "status"
         ],
         "additionalProperties": true
       },
@@ -51844,11 +55323,15 @@
             "enum": [
               "admin",
               "openreview",
-              "email_bcc"
+              "email_bcc",
+              "reply"
             ]
           },
           "confidence": {
             "type": "number"
+          },
+          "note": {
+            "type": "string"
           }
         },
         "required": [
@@ -52628,6 +56111,7 @@
               "calendar.remove_attendees",
               "calendar.grant_lab_calendar",
               "calendar.revoke_lab_calendar",
+              "calendar.set_checkin_note",
               "calendar.reschedule",
               "calendar.cancel",
               "email.draft",
@@ -52637,6 +56121,8 @@
               "lab_member.enroll",
               "dcs_roster.add_row",
               "lab_member.remove",
+              "lab_member.intake",
+              "lab_member.offboard",
               "reimbursement.submit",
               "social_media.post_publicly",
               "paper_publish.prepare",
@@ -52647,9 +56133,18 @@
               "join_form.classify",
               "logistics.send_signed_document",
               "logistics.rec_letter_reminder",
+              "logistics.urgent_signature_notice",
               "professor.escalation_digest",
               "logistics.rec_letter_overdue_check",
               "email_review.resolve",
+              "reminder_reply.apply",
+              "reminder_reply.undo",
+              "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
+              "slack_reaction.apply",
+              "slack_reaction.review",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -52669,7 +56164,9 @@
               "deadline.recommend",
               "sheet.update_cells",
               "sheet.append_rows",
-              "slides.sync_working_groups"
+              "sheet.delete_rows",
+              "slides.sync_working_groups",
+              "drive.rename_folder"
             ]
           },
           "risk_tier": {
@@ -52733,6 +56230,79 @@
           "id": {
             "type": "string"
           },
+          "type": {
+            "type": "string",
+            "enum": [
+              "reference.scan",
+              "slack.send_message",
+              "slack.profile_photo_update",
+              "slack.channel_naming_notify_owner",
+              "slack.rename_channel",
+              "calendar.create_tentative_hold",
+              "calendar.create_birthday",
+              "calendar.send_invite",
+              "calendar.add_attendees",
+              "calendar.remove_attendees",
+              "calendar.grant_lab_calendar",
+              "calendar.revoke_lab_calendar",
+              "calendar.set_checkin_note",
+              "calendar.reschedule",
+              "calendar.cancel",
+              "email.draft",
+              "email.send",
+              "email.reply",
+              "onboarding.send_guide",
+              "lab_member.enroll",
+              "dcs_roster.add_row",
+              "lab_member.remove",
+              "lab_member.intake",
+              "lab_member.offboard",
+              "reimbursement.submit",
+              "social_media.post_publicly",
+              "paper_publish.prepare",
+              "paper.overleaf_edit",
+              "paper_publish.submit",
+              "paper_publish.nudge_author",
+              "paper_publish.escalate_to_pi",
+              "join_form.classify",
+              "logistics.send_signed_document",
+              "logistics.rec_letter_reminder",
+              "logistics.urgent_signature_notice",
+              "professor.escalation_digest",
+              "logistics.rec_letter_overdue_check",
+              "email_review.resolve",
+              "reminder_reply.apply",
+              "reminder_reply.undo",
+              "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
+              "slack_reaction.apply",
+              "slack_reaction.review",
+              "member_nudge.send",
+              "member_nudge.escalate",
+              "paper_integrity.alert",
+              "paper_integrity.report",
+              "slack.conference_intro",
+              "poster_print.notify",
+              "slack.outreach_ready",
+              "slack.collaborator_chat",
+              "paper_integrity.sheet_scores",
+              "slack.invite_to_channel",
+              "slack.remove_from_channel",
+              "slack.connect_invite",
+              "slack.create_channel",
+              "openreview.nudge",
+              "openreview.warning",
+              "deadline.publish",
+              "deadline.recommend",
+              "sheet.update_cells",
+              "sheet.append_rows",
+              "sheet.delete_rows",
+              "slides.sync_working_groups",
+              "drive.rename_folder"
+            ]
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -52753,65 +56323,6 @@
           },
           "updated_at": {
             "type": "string"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "reference.scan",
-              "slack.send_message",
-              "slack.profile_photo_update",
-              "slack.channel_naming_notify_owner",
-              "slack.rename_channel",
-              "calendar.create_tentative_hold",
-              "calendar.create_birthday",
-              "calendar.send_invite",
-              "calendar.add_attendees",
-              "calendar.remove_attendees",
-              "calendar.grant_lab_calendar",
-              "calendar.revoke_lab_calendar",
-              "calendar.reschedule",
-              "calendar.cancel",
-              "email.draft",
-              "email.send",
-              "email.reply",
-              "onboarding.send_guide",
-              "lab_member.enroll",
-              "dcs_roster.add_row",
-              "lab_member.remove",
-              "reimbursement.submit",
-              "social_media.post_publicly",
-              "paper_publish.prepare",
-              "paper.overleaf_edit",
-              "paper_publish.submit",
-              "paper_publish.nudge_author",
-              "paper_publish.escalate_to_pi",
-              "join_form.classify",
-              "logistics.send_signed_document",
-              "logistics.rec_letter_reminder",
-              "professor.escalation_digest",
-              "logistics.rec_letter_overdue_check",
-              "email_review.resolve",
-              "member_nudge.send",
-              "member_nudge.escalate",
-              "paper_integrity.alert",
-              "paper_integrity.report",
-              "slack.conference_intro",
-              "poster_print.notify",
-              "slack.outreach_ready",
-              "slack.collaborator_chat",
-              "paper_integrity.sheet_scores",
-              "slack.invite_to_channel",
-              "slack.remove_from_channel",
-              "slack.connect_invite",
-              "slack.create_channel",
-              "openreview.nudge",
-              "openreview.warning",
-              "deadline.publish",
-              "deadline.recommend",
-              "sheet.update_cells",
-              "sheet.append_rows",
-              "slides.sync_working_groups"
-            ]
           },
           "risk_tier": {
             "type": "string",
@@ -52847,12 +56358,12 @@
         },
         "required": [
           "id",
+          "type",
           "status",
           "summary",
           "payload_hash",
           "created_at",
           "updated_at",
-          "type",
           "risk_tier",
           "approval_requirement",
           "approvals"
@@ -54246,6 +57757,43 @@
               "$ref": "#/components/schemas/AdminBotVenueSource"
             }
           },
+          "engagement_policy": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "activeness_enabled": {
+            "type": "boolean"
+          },
+          "one_on_one_folder_check_enabled": {
+            "type": "boolean"
+          },
+          "activeness_exempt_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "public_channel_inactivity_enabled": {
+            "type": "boolean"
+          },
+          "public_channel_inactivity_days": {
+            "type": "number"
+          },
+          "public_channel_inactivity_exempt_channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ra_list_intake_enabled": {
+            "type": "boolean"
+          },
+          "ra_list_comment_replies_enabled": {
+            "type": "boolean"
+          },
+          "ra_list_resolve_comments": {
+            "type": "boolean"
+          },
           "updated_at": {
             "type": "string"
           }
@@ -54383,6 +57931,43 @@
             "items": {
               "$ref": "#/components/schemas/AdminBotVenueSource"
             }
+          },
+          "engagement_policy": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "activeness_enabled": {
+            "type": "boolean"
+          },
+          "one_on_one_folder_check_enabled": {
+            "type": "boolean"
+          },
+          "activeness_exempt_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "public_channel_inactivity_enabled": {
+            "type": "boolean"
+          },
+          "public_channel_inactivity_days": {
+            "type": "number"
+          },
+          "public_channel_inactivity_exempt_channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ra_list_intake_enabled": {
+            "type": "boolean"
+          },
+          "ra_list_comment_replies_enabled": {
+            "type": "boolean"
+          },
+          "ra_list_resolve_comments": {
+            "type": "boolean"
           }
         },
         "additionalProperties": true

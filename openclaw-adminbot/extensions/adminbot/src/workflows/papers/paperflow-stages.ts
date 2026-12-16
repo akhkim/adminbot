@@ -10,6 +10,7 @@ import {
   type AdminBotLabMember,
   type AdminBotPaperRecord,
 } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
 import type { AdminBotNudgeLedgerRecord } from "../../contracts/paper-cycle.js";
 import {
   isAdminBotPaperSlotSettled,
@@ -31,7 +32,7 @@ import { isPaperClosed, isPaperDormant } from "./paper-slots.js";
  * paper's deadlines would be asking somebody who may be gone next month to hold a hard clock.
  */
 export function isFullMember(member: AdminBotLabMember): boolean {
-  if (member.privilege_level !== "member" && member.privilege_level !== "admin") {
+  if (member.privilege_level !== "member" && !adminBotIsAdminOrAbove(member.privilege_level)) {
     return false;
   }
   // Alumni and external outrank the privilege level: somebody who has left still has their roster
@@ -172,6 +173,8 @@ export function openPaperflowStage(params: {
   slots: readonly AdminBotPaperSlotRecord[];
   evidence: readonly AdminBotPaperflowEvidenceRecord[];
   now: Date;
+  /** The venue's conference has been held (paper-queue.ts `isPaperConferenceOver`). */
+  conferenceOver?: boolean;
 }): OpenPaperflowStage | undefined {
   const { paper, slots, evidence, now } = params;
   if (isPaperDormant(paper, now) || isPaperClosed(paper)) {
@@ -222,10 +225,61 @@ export function openPaperflowStage(params: {
   if (!seen.has("camera_ready")) {
     return open("camera_ready", "accepted and the camera ready has not been confirmed");
   }
-  if (!seen.has("conference")) {
+  // A conference already held is not one anybody is travelling to; asking is the mail that tells
+  // an author these reminders are not reading the calendar. The year rule needs nothing but the
+  // record; `conferenceOver` is the caller's read of the deadline dataset, which also knows when
+  // a venue earlier this year has been held.
+  if (
+    !seen.has("conference") &&
+    !params.conferenceOver &&
+    !(typeof paper.accepted_year === "number" && paper.accepted_year < now.getUTCFullYear())
+  ) {
     return open("conference", "accepted and conference travel has not been confirmed");
   }
   return undefined;
+}
+
+/**
+ * Whether the author is emailed about this open stage.
+ *
+ * OpenReview answers the three pre-decision stages itself: the author-results sync records
+ * reviews, the rebuttal and the decision from the paper's own forum. Mailing the author would only
+ * race the next sync, so a tracked paper is not asked about those. The stage is still the open
+ * one: the paper card and the queue show where the paper is, only the email is held back.
+ */
+export function paperflowStageAsksAuthor(
+  paper: AdminBotPaperRecord,
+  stage: AdminBotPaperflowStage,
+): boolean {
+  const preDecision = stage === "reviews_out" || stage === "rebuttal" || stage === "decision";
+  return !(preDecision && isOpenReviewTracked(paper));
+}
+
+/**
+ * True when the OpenReview author-results sync follows this paper's current submission.
+ *
+ * Only the `author_results` source: it is the one that reads stage evidence off the forum, while
+ * citation checks see no stages and `notifications` records are no longer refreshed. The venue
+ * must still be the one the sync saw, so a paper moved to a new venue is asked about again.
+ */
+export function isOpenReviewTracked(paper: AdminBotPaperRecord): boolean {
+  const sync = paper.openreview_sync;
+  if (!sync || sync.source !== "author_results" || sync.status !== "under_review") {
+    return false;
+  }
+  const venueKey = (value: string | undefined) =>
+    (value ?? "").toLowerCase().replace(/[^a-z0-9]/gu, "");
+  const current = venueKey(paper.venue);
+  return !current || current === venueKey(sync.venue);
+}
+
+/** The exact words a reply to this stage's mail can be, each one acted on without a person. */
+export function paperflowReplyWords(stage: AdminBotPaperflowStage): string {
+  const verdict =
+    stage === "reviews_out" || stage === "rebuttal" || stage === "decision"
+      ? ', "accepted" or "rejected" once the decision is out'
+      : "";
+  return `You can also just reply with one word: "done" if this has happened${verdict}, "not yet" to be asked again in two weeks, or "not applicable" if this step does not apply to this paper.`;
 }
 
 /**
@@ -267,6 +321,8 @@ export function paperflowStageEmail(params: {
     // message keeps the venue as `From` even when the bot is bcc'd, so it is deliberately held for
     // review. Forwarding from a profile address proves which lab member handed us the evidence.
     evidenceInstruction,
+    "",
+    paperflowReplyWords(stage),
   ];
   if (recipient.authorIndex > 0 || recipient.prioritized) {
     lines.push(
@@ -277,7 +333,7 @@ export function paperflowStageEmail(params: {
   if (askedBefore) {
     lines.push(
       "",
-      `Asked ${entry?.nudge_count === 1 ? "once" : `${entry?.nudge_count} times`} before. If there is genuinely nothing to report yet, reply saying so and this pauses.`,
+      `Asked ${entry?.nudge_count === 1 ? "once" : `${entry?.nudge_count} times`} before. If there is genuinely nothing to report yet, reply "not yet" and this pauses.`,
     );
   }
   lines.push("", "— AdminBot, Jinesis AI Lab");

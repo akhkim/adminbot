@@ -3,12 +3,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { memberMapFixture } from "../../../test-helpers/member-map-fixture.ts";
 import { parseMemberMap, type MemberMap } from "../data/member-map.ts";
 import { WORLD_OUTLINE_VIEW } from "../data/world-outline.ts";
+import { avatarThumbUrl } from "./member-map-avatar.ts";
 import {
   boxesIntersect,
   clusterPoints,
   labelBox,
   layoutLabels,
   radiusFor,
+  shareNames,
   type MapPoint,
 } from "./member-map-layout.ts";
 import {
@@ -560,6 +562,33 @@ describe("renderMemberMap", () => {
     );
   });
 
+  it("names who is in each place of a cluster's tooltip, not just the towns", async () => {
+    const container = await draw(parseMemberMap(nearby));
+    const element = mapElement(container);
+    container
+      .querySelector<HTMLElement>(".member-map__body .member-map__marker--cluster")!
+      .dispatchEvent(new MouseEvent("mouseenter"));
+    await element.updateComplete;
+    const popover = container.querySelector('[data-testid="member-map-popover"]')!;
+    expect(
+      [...popover.querySelectorAll('[data-testid="member-map-cluster-names"]')].map((node) =>
+        node.textContent?.trim(),
+      ),
+    ).toEqual(["Bo, Cy", "Di"]);
+    expect(popover.textContent).toContain("Click to zoom in");
+
+    // Counts only: the towns and their counts, and no names.
+    const anonymous = await draw(parseMemberMap(summary));
+    const cluster = anonymous.querySelector<HTMLElement>(
+      ".member-map__body .member-map__marker--cluster",
+    );
+    if (cluster) {
+      cluster.dispatchEvent(new MouseEvent("mouseenter"));
+      await mapElement(anonymous).updateComplete;
+      expect(anonymous.querySelector('[data-testid="member-map-cluster-names"]')).toBeNull();
+    }
+  });
+
   it("opens full screen on a cluster's members, now far enough apart to stand alone", async () => {
     reduceMotion();
     const container = await draw(parseMemberMap(nearby));
@@ -827,7 +856,7 @@ describe("renderMemberMap", () => {
     expect(container.querySelector(".member-map__body .member-map__name-list")).toBeNull();
   });
 
-  it("omits the expand button for a city with 3 or fewer members", async () => {
+  it("lets a city of one or two open its names too, and opens them when its row is picked", async () => {
     const container = await draw(
       parseMemberMap({
         ...FOUR_MEMBER_TORONTO,
@@ -839,7 +868,45 @@ describe("renderMemberMap", () => {
         ],
       }),
     );
+    const element = mapElement(container);
+    const button = container.querySelector<HTMLButtonElement>(
+      ".member-map__body .member-map__expand-btn",
+    )!;
+    expect(button.textContent?.trim()).toBe("Show names");
+
+    // Picking the row is asking who is there.
+    container
+      .querySelector<HTMLButtonElement>(".member-map__body .member-map__row .member-map__row-top")!
+      .click();
+    await element.updateComplete;
+    const names = () =>
+      [
+        ...container.querySelectorAll(".member-map__body .member-map__name-list .member-map__name"),
+      ].map((node) => node.textContent);
+    expect(names()).toEqual(["Ada", "Bob"]);
+    expect(
+      container
+        .querySelector(".member-map__body .member-map__expand-btn")
+        ?.getAttribute("aria-expanded"),
+    ).toBe("true");
+
+    // Letting it go closes them again.
+    container
+      .querySelector<HTMLButtonElement>(".member-map__body .member-map__row .member-map__row-top")!
+      .click();
+    await element.updateComplete;
+    expect(names()).toEqual([]);
+  });
+
+  it("offers no names to open on a map that has none", async () => {
+    const container = await draw(parseMemberMap(summary));
+    const element = mapElement(container);
     expect(container.querySelector(".member-map__body .member-map__expand-btn")).toBeNull();
+    container
+      .querySelector<HTMLButtonElement>(".member-map__body .member-map__row .member-map__row-top")!
+      .click();
+    await element.updateComplete;
+    expect(container.querySelector(".member-map__body .member-map__name-list")).toBeNull();
   });
 
   // A country-level place sits on a centroid; drawing it like a city would claim a precision the
@@ -1511,5 +1578,39 @@ describe("member map search", () => {
     await mapElement(container).updateComplete;
     expect(container.querySelector('[data-kind="absent"]')).toBeNull();
     expect(container.textContent).not.toContain("Cyra");
+  });
+});
+
+describe("avatarThumbUrl", () => {
+  it("asks Slack and Gravatar for a small face and leaves any other address alone", () => {
+    expect(avatarThumbUrl("https://avatars.slack-edge.com/2024-01-02/123_abc_512.jpg")).toBe(
+      "https://avatars.slack-edge.com/2024-01-02/123_abc_72.jpg",
+    );
+    expect(avatarThumbUrl("https://avatars.slack-edge.com/2024-01-02/123_abc_original.png")).toBe(
+      "https://avatars.slack-edge.com/2024-01-02/123_abc_72.png",
+    );
+    expect(avatarThumbUrl("https://ca.slack-edge.com/T01-U02-a1b2c3-512")).toBe(
+      "https://ca.slack-edge.com/T01-U02-a1b2c3-72",
+    );
+    expect(
+      avatarThumbUrl(
+        "https://secure.gravatar.com/avatar/abc.jpg?s=512&d=https%3A%2F%2Fa.slack-edge.com%2Fava-512.png",
+      ),
+    ).toBe(
+      "https://secure.gravatar.com/avatar/abc.jpg?s=72&d=https%3A%2F%2Fa.slack-edge.com%2Fava-512.png",
+    );
+    expect(avatarThumbUrl("/avatars/0f3a")).toBe("/avatars/0f3a");
+    expect(avatarThumbUrl("https://example.com/ada_512.png")).toBe(
+      "https://example.com/ada_512.png",
+    );
+  });
+});
+
+describe("shareNames", () => {
+  it("shares names out a round at a time so no place takes them all", () => {
+    expect(shareNames([25, 1, 1], 12)).toEqual([10, 1, 1]);
+    expect(shareNames([3, 1, 1], 12)).toEqual([3, 1, 1]);
+    expect(shareNames([0, 4], 3)).toEqual([0, 3]);
+    expect(shareNames([], 12)).toEqual([]);
   });
 });

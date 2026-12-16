@@ -153,6 +153,9 @@ export const TAB_PAGES = [
   // The roster and the talk leaderboard: one list of people, then the same people ranked by what
   // their CVs say. Two sidebar entries read as two places to look somebody up.
   { page: "people", tabs: ["adminbotMembers", "adminbotTalkLeaderboard"] },
+  // The CLI guide sits behind My Profile, where the devices it signs in are listed. A page of its
+  // own in the sidebar would put a once-per-laptop setup next to the things people open weekly.
+  { page: "myProfile", tabs: ["profile", "adminbotCli"] },
 ] as const satisfies ReadonlyArray<{ page: string; tabs: readonly Tab[] }>;
 
 type TabPage = (typeof TAB_PAGES)[number];
@@ -234,6 +237,7 @@ export type Tab =
   | "adminbotTabUsage"
   | "adminbotErrorLog"
   | "adminbotApiUsage"
+  | "adminbotCli"
   | "adminbotProfessor"
   | "adminbotTimeAvailability"
   | "adminbotMeetings"
@@ -329,6 +333,7 @@ const TAB_PATHS: Record<Tab, string> = {
   adminbotTabUsage: "/tab-usage",
   adminbotErrorLog: "/error-log",
   adminbotApiUsage: "/api-usage",
+  adminbotCli: "/cli",
   adminbotProfessor: "/professor",
   adminbotTimeAvailability: "/time-availability",
   adminbotMeetings: "/meetings",
@@ -408,6 +413,10 @@ const PATH_ALIASES: Record<string, Tab> = {
   "/reference-checker": "adminbotPaperMentor",
   // OpenReview To Tweet, moved onto each paper's X post step in My Projects & Papers.
   "/notification-drafts": "myWork",
+  // Where `adminbot login` sends a member to type its code. It draws a page of its own
+  // (cli-device-page.ts); the tab behind it is My Profile, where the approved token is listed.
+  // Short on purpose, like github.com/login/device.
+  "/device": "profile",
 };
 
 const PATH_TO_TAB = new Map<string, Tab>([
@@ -605,6 +614,8 @@ export function iconForTab(tab: Tab): IconName {
       return "barChart";
     case "adminbotErrorLog":
       return "bug";
+    case "adminbotCli":
+      return "terminal";
     case "adminbotProfessor":
       return "lobster";
     // A document assembled out of the lab's own record, not a live board.

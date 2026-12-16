@@ -1,3 +1,4 @@
+import type { AdminBotEngagementPolicyOverrides, AdminBotMemberEngagement } from "./engagement.js";
 import { adminBotOwnerOnlyMemberFields } from "./member-owner-fields.js";
 
 export const adminBotRiskTiers = ["T0", "T1", "T2", "T3", "T4"] as const;
@@ -35,6 +36,9 @@ export const adminBotActionTypes = [
   // skipping it or granting access with nobody having said yes.
   "calendar.grant_lab_calendar",
   "calendar.revoke_lab_calendar",
+  // Keeps a lab meeting's check-in link at the top of its invite. Its own type because it may only
+  // ever touch the description: no guest, time or place changes, and nobody is emailed.
+  "calendar.set_checkin_note",
   "calendar.reschedule",
   "calendar.cancel",
   "email.draft",
@@ -73,6 +77,15 @@ export const adminBotActionTypes = [
   // the same guarded path as the Members tab (no self-delete, no head professor, no credentialed
   // account).
   "lab_member.remove",
+  // A person onboarded from one RA List row (the research-assistant form's response sheet), as
+  // the Member Type the admin chose: the same Add-row path the Members page runs, filed as a
+  // proposal so the CLI and a sheet comment can prepare it and an admin approves it in the browser.
+  // The payload carries the row's values, so the approval card is what gets onboarded.
+  "lab_member.intake",
+  // A member moved to alumni (offboarded) from the CLI or an RA List comment. Its own type rather
+  // than a member edit so it waits for an admin's click like an intake does; executing it is the
+  // same Member Type change the Members tab makes, alumni welcome and channel moves included.
+  "lab_member.offboard",
   // The finished reimbursement package, mailed to the funder's office with the forms attached.
   //
   // Its own type rather than `email.send` for two reasons. The recipient is resolved from settings
@@ -98,6 +111,10 @@ export const adminBotActionTypes = [
   // recipient is the head professor on file and the body is composed from the request log, so
   // nothing about who it reaches or what it says comes from a caller.
   "logistics.rec_letter_reminder",
+  // A signature request due within a few days, mailed to the head professor as it is filed or by an
+  // on-demand sweep of the requests already on file. Same reasoning as the reminder above: the
+  // recipient is the head professor on file, never a caller-supplied address.
+  "logistics.urgent_signature_notice",
   // The daily escalation digest to the head professor: everything waiting on her, grouped by how
   // urgent it is, repeated until each item is resolved. Its own type for the same reason as the
   // letter reminder above -- it is addressed to that desk about its own queue -- and separate from
@@ -128,6 +145,28 @@ export const adminBotActionTypes = [
    * What is being approved is the resolution, not merely the reading.
    */
   "email_review.resolve",
+  // A member's reply to a reminder, applied without a reviewer because the reading was confident
+  // and the sender is the member who was nudged. In-service (the write is to this store); its
+  // artifacts carry what the store looked like before, which is what `reminder_reply.undo` puts
+  // back. Separate types so the audit log can answer "what did a reply change, and was it undone".
+  "reminder_reply.apply",
+  "reminder_reply.undo",
+  // The one-line confirmation on the member's own thread ("I've marked ... Reply 'undo' if that's
+  // wrong"). A Gmail reply from the bot mailbox, so a connector performs it.
+  "reminder_reply.confirm",
+  // The duplicate-paper question and what its answer did. The ask is an email sent through gog;
+  // its payload is the record of the question (which two papers, who was asked). The merge and the
+  // close are in-service and created only by AdminBot from an authenticated author's plain reply.
+  "duplicate_check.ask",
+  "duplicate_check.merge",
+  "duplicate_check.close",
+  // A member's one-tap answer (✅ / ⏳ / 🚫) on a Slack nudge that asked about one thing. `apply`
+  // is the answer that settles it by itself -- a stage closed or skipped, a slot waived, a two-week
+  // snooze -- built by AdminBot from what the nudge asked, never from the member. `review` is every
+  // other answer, kept for an admin: executing it records that a person saw it and changes nothing.
+  // Both are in-service and created only by the reaction pass (service.slack-reactions.ts).
+  "slack_reaction.apply",
+  "slack_reaction.review",
   "member_nudge.send",
   // The three-way Slack DM that asks the head professor to chase what AdminBot could not. Its own
   // type rather than a member_nudge.send with two targets: the audit trail should be able to
@@ -201,11 +240,20 @@ export const adminBotActionTypes = [
   // it cannot overwrite anything, and the approval card reads as "adds Ada" rather than as a range
   // the approver has to locate.
   "sheet.append_rows",
+  // Removing a deleted member's row from the member roster (PeopleList). The nightly roster sync
+  // reads that tab into the database, so a row left behind re-adds the person the next morning.
+  // Separate from `sheet.update_cells` because blanking cells would leave an empty row inside the
+  // native table; the payload names the tab's gid and each row with the id it must still hold.
+  "sheet.delete_rows",
   // Rearranging the member photos on the lab's "Scaling to 50-100 Technical Members" slide: adds,
   // removes, and moves/resizes faces in the working-group boxes. Typed rather than a call out of a
   // sweep because it writes to a deck other people present from, and the payload carries the exact
   // Slides requests so the approval card is the change, not a description of one.
   "slides.sync_working_groups",
+  // Renaming a member's 1:1 Drive folder to the lab's convention. Typed so the rename shows in the
+  // audit log as a change to a member's confidential folder, approved under a standing policy,
+  // rather than as a side effect of a sweep nobody can see.
+  "drive.rename_folder",
 ] as const;
 
 export type AdminBotActionType = (typeof adminBotActionTypes)[number];
@@ -224,9 +272,27 @@ export const adminBotPrivilegeLevels = [
   "trial",
   "member",
   "admin",
+  "maintainer",
 ] as const;
 
 export type AdminBotPrivilegeLevel = (typeof adminBotPrivilegeLevels)[number];
+
+/**
+ * Admin work (papers, nudges, onboarding, calendar, Slack, member fields): admins and maintainers.
+ * Every check that used to read `privilege_level === "admin"` means this.
+ */
+export function adminBotIsAdminOrAbove(level: string | undefined | null): boolean {
+  return level === "admin" || level === "maintainer";
+}
+
+/**
+ * The few powers that could seriously break the lab's records or take an account over: moving
+ * someone's sign-in email, granting or removing privilege, deleting or merging members, viewing as
+ * somebody else. Maintainers only.
+ */
+export function adminBotIsMaintainer(level: string | undefined | null): boolean {
+  return level === "maintainer";
+}
 
 /**
  * The Member Type column's vocabulary, in the spreadsheet's own hyphenated spelling.
@@ -594,7 +660,7 @@ export function adminBotMemberTypeTokens(memberType: string | undefined): string
  * the lab asks of its own people, and asking a coauthor at another university when they are
  * working is both useless and slightly rude.
  */
-export const adminBotFullMemberPrivileges = ["member", "admin"] as const;
+export const adminBotFullMemberPrivileges = ["member", "admin", "maintainer"] as const;
 
 /** Which gap a profile reminder pass chases. See sendMandatoryFieldsReminders. */
 export type AdminBotProfileReminderScope = "profile" | "timeline" | "both";
@@ -868,6 +934,14 @@ export type AdminBotMemberProfileOverviewRow = {
    * say so rather than presenting a floor as a total.
    */
   activity: AdminBotMemberActivityCounts;
+  /** Last authenticated CLI/API-token request. Throttled, so it can trail the real use by minutes. */
+  last_cli_at?: string;
+  /**
+   * The one "is this person around" answer, over every channel (web, CLI, self-edit, Slack). The
+   * dormant sweep reads the same derivation, so the row and the reminder can never disagree about
+   * who has gone quiet.
+   */
+  engagement: AdminBotMemberEngagement;
 };
 
 export type AdminBotMemberActivityCounts = {
@@ -970,9 +1044,6 @@ export const adminBotConfidentialMemberFields = [
   // for a roster their current collaborators read: "applying for PhDs in December" is a fact about
   // a job search, and a member should not have to weigh who else sees it before answering.
   "next_position",
-  // A personal phone number. It is on the record because the admins need to reach somebody on a
-  // conference day, not so that the roster publishes it to everyone who opens devtools.
-  "whatsapp",
   // Their application. It is the most one-reader document on the record -- written for the people
   // deciding, and nobody else's to reread afterwards.
   "intake_form_url",
@@ -987,6 +1058,17 @@ export const adminBotConfidentialMemberFields = [
 ] as const;
 
 /**
+ * Record fields readable by full lab members (member, admin, maintainer) and nobody else.
+ *
+ * A personal phone number. Most of the lab already shares one big WhatsApp group, so the number is
+ * not a secret between full members, and near a deadline -- or when somebody rarely opens Slack --
+ * it is how one member reaches another (Zhijing, 2026-12-15). It is still stripped for external
+ * collaborators, trial members and the service principal: they are not in that group, and a CLI
+ * token or devtools would otherwise publish every member's number to them.
+ */
+export const adminBotFullMemberOnlyFields = ["whatsapp"] as const;
+
+/**
  * Whether an answer is written for the lab or for the member and the admins.
  *
  * Public-to-lab is the default and the reason the roster is useful: names, topics, GitHub,
@@ -998,7 +1080,10 @@ export const adminBotConfidentialMemberFields = [
  * member composing a coauthor email from their own paper reads it off the roster; making it
  * self-only would silently downgrade those to the directory address instead.
  */
-export function adminBotMemberFieldVisibility(key: string): "lab" | "self" {
+export function adminBotMemberFieldVisibility(key: string): "lab" | "members" | "self" {
+  if ((adminBotFullMemberOnlyFields as readonly string[]).includes(key)) {
+    return "members";
+  }
   return (adminBotConfidentialMemberFields as readonly string[]).includes(key) ||
     (adminBotScheduleMemberFields as readonly string[]).includes(key) ||
     (adminBotStaffOnlyMemberFields as readonly string[]).includes(key)
@@ -1073,6 +1158,8 @@ export const adminBotStaffOnlyMemberFields = [
   "cv_snapshot",
   "last_login_at",
   "last_seen_at",
+  // When somebody last used an API token: the terminal-side twin of `last_seen_at`.
+  "last_cli_at",
   "compute_access",
   "access_overrides",
   "cli_role",
@@ -1107,7 +1194,13 @@ export const adminBotNeverServedMemberFields: ReadonlySet<string> = new Set([
  */
 export function redactConfidentialMemberFields<T extends { id?: string }>(
   member: T,
-  viewer: { memberId?: string; isAdmin: boolean; isMemberSession?: boolean },
+  viewer: {
+    memberId?: string;
+    isAdmin: boolean;
+    isMemberSession?: boolean;
+    /** Viewer is a member session at member/admin/maintainer level. Absent means no. */
+    isFullMember?: boolean;
+  },
 ): T {
   const entitled = viewer.isAdmin || Boolean(viewer.memberId && viewer.memberId === member.id);
   // A non-member principal (the service token) is entitled to the schedule but not to the
@@ -1118,6 +1211,11 @@ export function redactConfidentialMemberFields<T extends { id?: string }>(
   const copy = { ...member } as Record<string, unknown>;
   for (const field of [...adminBotConfidentialMemberFields, ...adminBotOwnerOnlyMemberFields]) {
     delete copy[field];
+  }
+  if (!(viewer.isMemberSession && viewer.isFullMember)) {
+    for (const field of adminBotFullMemberOnlyFields) {
+      delete copy[field];
+    }
   }
   if (viewer.isMemberSession) {
     for (const field of adminBotScheduleMemberFields) {
@@ -1800,6 +1898,8 @@ export type AdminBotLabMemberInput = {
   // `calendar_email` (the Google account invites go to). The roster spreadsheet has one for every
   // member, and it is frequently neither of the other two.
   correspondence_email?: string;
+  /** Gmail destination only when this member opts to forward their DCS mailbox. */
+  gmail_forwarding_address?: string;
   /**
    * The unix account DCS sponsors for this person, e.g. "akim".
    *
@@ -1970,6 +2070,13 @@ export type AdminBotLabMemberInput = {
    * member's map visibility, so the admin coverage panel can say when a stale entry was last here.
    */
   last_seen_at?: string;
+  /**
+   * The last time this member used AdminBot through one of their own API tokens (the CLI, a
+   * script). Stamped by api-tokens.ts `noteUse`, at most every ten minutes, so somebody who lives
+   * in the terminal and never opens the web app still reads as present to the dormant sweep.
+   * System-stamped; never self-editable.
+   */
+  last_cli_at?: string;
   availability?: AdminBotAvailabilityRow[];
   time_off?: AdminBotTimeOffRow[];
   // Dated milestones the member is planning back from. Self-editable like the two lists above.
@@ -2151,6 +2258,26 @@ export type AdminBotSettingsInput = {
   meeting_minimum_minutes?: number;
   /** See AdminBotSettings.venue_sources. */
   venue_sources?: AdminBotVenueSource[];
+  /** See AdminBotSettings.engagement_policy. `{}` goes back to the shipped defaults. */
+  engagement_policy?: AdminBotEngagementPolicyOverrides;
+  /** See AdminBotSettings.activeness_enabled. */
+  activeness_enabled?: boolean;
+  /** See AdminBotSettings.one_on_one_folder_check_enabled. */
+  one_on_one_folder_check_enabled?: boolean;
+  /** See AdminBotSettings.activeness_exempt_member_ids. `[]` clears the list. */
+  activeness_exempt_member_ids?: string[];
+  /** See AdminBotSettings.public_channel_inactivity_enabled. */
+  public_channel_inactivity_enabled?: boolean;
+  /** See AdminBotSettings.public_channel_inactivity_days. */
+  public_channel_inactivity_days?: number;
+  /** See AdminBotSettings.public_channel_inactivity_exempt_channels. `[]` clears the list. */
+  public_channel_inactivity_exempt_channels?: string[];
+  /** See AdminBotSettings.ra_list_intake_enabled. */
+  ra_list_intake_enabled?: boolean;
+  /** See AdminBotSettings.ra_list_comment_replies_enabled. */
+  ra_list_comment_replies_enabled?: boolean;
+  /** See AdminBotSettings.ra_list_resolve_comments. */
+  ra_list_resolve_comments?: boolean;
 };
 
 /** One member's practice-mode switch. */
@@ -2262,6 +2389,54 @@ export type AdminBotSettings = {
    * so an arbitrary id typed by a member would be a multi-minute job triggered by a typo.
    */
   venue_sources?: AdminBotVenueSource[];
+  /**
+   * The lab's changes to the per-group reminder policy, laid field by field over
+   * `adminBotDefaultEngagementPolicy` (contracts/engagement.ts). Only the differences are stored, so
+   * a default that improves in a later release reaches every group nobody has customized.
+   */
+  engagement_policy?: AdminBotEngagementPolicyOverrides;
+  /**
+   * The lab-wide switch for the activeness sweep (workflows/members/activeness.ts). The sweep acts
+   * live only when this is `true` AND the cron job has ADMINBOT_ACTIVENESS_ENFORCE=1; absent or
+   * `false` leaves it a preview, so a settings row that predates the field cannot turn it on.
+   */
+  activeness_enabled?: boolean;
+  /**
+   * The lab-wide switch for the 1:1 folder check (kernel/service.one-on-one-folders.ts). Only
+   * `true` lets it rename folders and nudge members; absent or `false` leaves every run a preview,
+   * so a lab has to opt in before AdminBot touches anyone's confidential folder.
+   */
+  one_on_one_folder_check_enabled?: boolean;
+  /**
+   * Members the activeness sweep never warns or pauses, by member id. Beats every other rule: an
+   * exempt member who is already paused is let back in on the next run. Admins are exempt by
+   * privilege already, but may be listed too (so removing admin rights later does not expose them).
+   */
+  activeness_exempt_member_ids?: string[];
+  /**
+   * The switch for removing quiet members from public channels
+   * (workflows/members/public-channel-inactivity.ts). Live only when this is `true` AND the cron
+   * job has ADMINBOT_PUBLIC_CHANNEL_INACTIVITY_ENFORCE=1; anything else is a preview that proposes
+   * nothing, so a settings row that predates the field cannot turn it on.
+   */
+  public_channel_inactivity_enabled?: boolean;
+  /** Days without a message before a member is removed from a public channel. Default 35. */
+  public_channel_inactivity_days?: number;
+  /** Public channels (names or ids) the inactivity sweep never touches. */
+  public_channel_inactivity_exempt_channels?: string[];
+  /**
+   * The switch for onboarding and offboarding from the RA List (`applicant_sheet_id`) and the CLI
+   * (api/routes/ra-list-intake.ts). Off, absent included, refuses every filing route; a proposal
+   * filed while it was on still runs when approved, since an admin read and approved that one.
+   */
+  ra_list_intake_enabled?: boolean;
+  /**
+   * Whether AdminBot answers the RA List comment a request came from with "done" or "failed: why"
+   * once the approved proposal has run. Off leaves the comment alone.
+   */
+  ra_list_comment_replies_enabled?: boolean;
+  /** Whether a "done" reply also resolves the comment thread. A failure never resolves it. */
+  ra_list_resolve_comments?: boolean;
   updated_at: string;
 };
 
@@ -2843,6 +3018,8 @@ export type AdminBotAuditEvent = {
     | "lab_status.cleared"
     | "lab_interest.saved"
     | "lab_interest.withdrawn"
+    // A member pulled one group's addresses from Collaborate. Group and count only, never addresses.
+    | "lab_contacts.exported"
     // The Travel tab's location opt-in switched on or off. Never a position: an audit line per fix
     // would turn the trail into the location history the opt-in promises not to keep.
     | "location_sharing.enabled"
@@ -2880,6 +3057,8 @@ export type AdminBotAuditEvent = {
     // An admin moved a member's sign-in address; carries the old and new address.
     | "lab_member.login_email_changed"
     | "lab_member.deleted"
+    // The startup bootstrap promoted allowlisted admins because the lab had no maintainer.
+    | "lab_member.maintainers_bootstrapped"
     | "lab_members.purged_without_email"
     | "lab_member_request.submitted"
     | "lab_member_request.edited"
@@ -2905,6 +3084,15 @@ export type AdminBotAuditEvent = {
     | "automation_health.alerted"
     | "paperflow_stage.evidenced"
     | "email_review.resolved"
+    // A reminder reply applied without a reviewer, and the member's "undo" taking it back.
+    | "reminder_reply.applied"
+    | "reminder_reply.undone"
+    // A duplicate-paper question answered: the two records merged, or kept apart.
+    | "paper.merged"
+    | "duplicate_check.closed"
+    // One Slack reaction pass: how many answers it read, applied and left for an admin.
+    | "slack_reactions.swept"
+    | "email_review.reminder_reply"
     | "paper_social_draft.saved"
     | "paper_social_draft.circulated"
     | "paper_social_consent.recorded"
@@ -2925,6 +3113,10 @@ export type AdminBotAuditEvent = {
     // sent, naming the address it went to: this is the one mail AdminBot sends that desk, so "did
     // she hear about this letter, and when" has an answer that does not depend on her mailbox.
     | "rec_letter_reminders.swept"
+    // A signature request mailed to the head professor as it was filed, and the on-demand sweep
+    // of requests already on file. Each names the address it went to.
+    | "urgent_signature.notified"
+    | "urgent_signature.swept"
     // One daily escalation digest that was sent, failed, or may have been sent. Quiet runs (off,
     // before the send hour, already sent, nothing due) are not recorded: they happen hourly.
     | "professor_digest.swept"
@@ -2978,6 +3170,8 @@ export type AdminBotAuditEvent = {
     | "members.activeness_paused"
     | "members.activeness_restored"
     | "members.activeness_review_requested"
+    // One live pass of the 1:1 folder check over one or more members, with what it did to each.
+    | "members.one_on_one_folder_checked"
     | "settings.updated"
     // What somebody thought of one surface. Carries the rating, never the comment -- a comment can
     // name a person, and the audit log is read by more people than the feedback table is.
@@ -3101,6 +3295,16 @@ export type AdminBotAuditEvent = {
     | "meeting.recorded"
     | "meeting.updated"
     | "meeting.attendance_updated"
+    // The series' check-in link created or changed, and an admin saying who an unmatched name is.
+    // A check-in itself is not audited: it is a public write whose own row is the record.
+    | "meeting_checkin.link_saved"
+    | "meeting_checkin.mapped"
+    | "meeting_checkin.deleted"
+    // One meeting moved or cancelled (by an admin, or applied from the lab calendar), and undone.
+    | "meeting_checkin.exception_set"
+    | "meeting_checkin.exception_cleared"
+    | "meeting_checkin.calendar_synced"
+    | "meeting_checkin.calendar_unavailable"
     // One row per member per streak of missed meetings. Keyed on the meetings themselves rather
     // than on the day it ran, so a cron, a retry and an admin's button collapse into one message.
     | "meeting_attendance.nudged"
@@ -3128,6 +3332,8 @@ export type AdminBotAuditEvent = {
     | "paper_outreach.failed"
     | "acceptance_sheet.rows_added"
     | "acceptance_sheet.failed"
+    | "location_sheet.synced"
+    | "location_sheet.sync_failed"
     // The admins told that a venue's acceptances are in and its outreach drafts are waiting, or the
     // reason they could not be (no recipient configured, the Slack send refused). One row per
     // venue: `details` carries the venue, the paper ids and where the note went.
@@ -3303,6 +3509,13 @@ export type AdminBotMemberLocationEntry = {
    * the history shows what the address said, but it places nobody and drift detection skips it.
    */
   suspected_vpn?: boolean;
+  /**
+   * The sign-in's IP address, on a `login_ip` row. Kept for the travel-history subject (the head
+   * professor, who asked for her own IP history for cross-border tax and residency records) and
+   * for nobody else: every other member's row still holds only the country the address resolved
+   * to. Gated at the write by `isTravelHistorySubject`, the same gate as the rest of her history.
+   */
+  ip?: string;
 };
 
 export type AdminBotLocationCheckinOutcome = "answered" | "snoozed" | "declined";
@@ -3345,9 +3558,14 @@ export type AdminBotLocationDrift = {
  * `video_snapshot` is a name the local vision model read off a gallery-view frame of the
  * recording. It sits above the transcript (it sees the people who never unmuted) and below the
  * participant report (it reads a rendered label, not an account, and a tile can be mislabeled).
+ *
+ * `checkin` is a name typed into the meeting's check-in link (contracts/meeting-checkins.ts). It
+ * sits above the vision model and below the participant report: a person said they were joining,
+ * but nothing says they stayed.
  */
 export type AdminBotMeetingAttendanceSource =
   | "participant_report"
+  | "checkin"
   | "video_snapshot"
   | "transcript"
   | "manual";

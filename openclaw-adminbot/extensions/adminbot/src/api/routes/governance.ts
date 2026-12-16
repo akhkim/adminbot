@@ -10,17 +10,19 @@ import type {
   AdminBotRemovePendingRequest,
 } from "../../contracts/actions.js";
 import { readJson, sendJson, sendServiceResult } from "../server.http.js";
+import { ADMIN_GRANT_REFUSAL, enrollmentGrantsAdmin } from "../server.member-onboarding.js";
 import { pageFrom, readPageQuery } from "../server.paging.js";
 import { mapPayload } from "../server.paper-lists.wire.js";
 import { proposalSummaryWire } from "../server.proposals.wire.js";
+import type { AdminBotPrincipal } from "./context.js";
 import {
   adminSessionOnly,
   approverIdentityFor,
+  isMaintainerAtKeyboard,
   privilegedOnly,
   requireMemberPrivileged,
 } from "./guards.js";
 import { limitParam } from "./query-params.js";
-import type { AdminBotPrincipal } from "./context.js";
 import { get, post, type Route } from "./router.js";
 
 /** How many of the newest audit events GET /audit sends when the caller gives no `limit`. */
@@ -134,6 +136,17 @@ export const governanceRoutes: readonly Route[] = [
           },
         });
         return;
+      }
+      // Checked here, not at execution: an approval stores only an approver id, which in a "view
+      // as" session names the member being viewed rather than the person clicking.
+      const proposal = ctx.store.getProposal(actionId);
+      if (proposal?.type === "lab_member.enroll" && !isMaintainerAtKeyboard(principal)) {
+        const memberId = (proposal.proposed_payload as { member_id?: unknown }).member_id;
+        const member = typeof memberId === "string" ? ctx.store.getLabMember(memberId) : undefined;
+        if (member && enrollmentGrantsAdmin(member)) {
+          sendJson(res, 403, { error: { message: ADMIN_GRANT_REFUSAL } });
+          return;
+        }
       }
       sendServiceResult(res, service.approve(actionId, { ...body, ...identity }));
     }),

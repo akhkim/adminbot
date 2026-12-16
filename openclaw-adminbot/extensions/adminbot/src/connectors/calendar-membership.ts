@@ -9,7 +9,8 @@ export type CalendarMemberEvent = {
 export type CalendarMembershipReader = (calendarId: string) => Promise<CalendarMemberEvent[]>;
 type Capture = (args: string[]) => Promise<string>;
 
-function args(method: string, params: Record<string, unknown>) {
+/** `gog` arguments for one raw Calendar events call. */
+export function calendarApiArgs(method: string, params: Record<string, unknown>) {
   return [
     "--json",
     "--no-input",
@@ -92,7 +93,7 @@ export function calendarMembershipReader(capture: Capture): CalendarMembershipRe
     do {
       const body = JSON.parse(
         await capture(
-          args("list", {
+          calendarApiArgs("list", {
             calendarId,
             timeMin,
             singleEvents: false,
@@ -129,7 +130,7 @@ export function calendarMembershipReader(capture: Capture): CalendarMembershipRe
 export async function removeFilteredCalendarAttendees(
   payload: Record<string, unknown>,
   capture: Capture,
-  run: (args: string[]) => Promise<void>,
+  run: (args: string[]) => Promise<unknown>,
 ) {
   const calendarId = payload.calendar_id;
   const eventId = payload.event_id;
@@ -147,7 +148,7 @@ export async function removeFilteredCalendarAttendees(
     (payload.removed_attendees as string[]).map((email) => email.trim().toLowerCase()),
   );
   const event = parseMembershipEvent(
-    JSON.parse(await capture(args("get", { calendarId, eventId }))),
+    JSON.parse(await capture(calendarApiArgs("get", { calendarId, eventId }))),
   );
   if (event.id !== eventId) {
     throw new Error("Calendar returned the wrong event");
@@ -166,7 +167,7 @@ export async function removeFilteredCalendarAttendees(
     return;
   }
   await run([
-    ...args("patch", { calendarId, eventId, sendUpdates: "none" }),
+    ...calendarApiArgs("patch", { calendarId, eventId, sendUpdates: "none" }),
     "--allow-write",
     "--force",
     "--body",
@@ -182,7 +183,7 @@ export type CalendarAccessRule = {
 export type CalendarAccessReader = (calendarId: string) => Promise<CalendarAccessRule[]>;
 
 function aclArgs(method: string, params: Record<string, unknown>) {
-  return args(method, params).map((arg) =>
+  return calendarApiArgs(method, params).map((arg) =>
     arg.replace(`calendar.events.${method}`, `calendar.acl.${method}`),
   );
 }
@@ -258,7 +259,7 @@ export function calendarAccessReader(capture: Capture): CalendarAccessReader {
 export async function revokeCalendarAccess(
   payload: Record<string, unknown>,
   capture: Capture,
-  run: (args: string[]) => Promise<void>,
+  run: (args: string[]) => Promise<unknown>,
 ) {
   const { calendar_id: calendarId, rule_id: ruleId, email } = payload;
   if (

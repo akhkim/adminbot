@@ -10,9 +10,11 @@ import {
 } from "../data/opportunities-data.ts";
 import { PHD_PROGRAMS } from "../data/opportunities-phd-programs.ts";
 import {
+  OPPORTUNITY_PAGE_SIZE,
   categoryCount,
   opportunityRows,
   renderOpportunities,
+  searchRows,
   type BoardEntry,
 } from "./opportunities.ts";
 
@@ -30,6 +32,8 @@ beforeEach(() => {
 afterEach(() => {
   servedNames = [];
   document.body.innerHTML = "";
+  // A clicked type tab writes itself into the address; the next test starts on All.
+  history.replaceState(null, "", location.pathname);
   forgetSessionReads();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -37,22 +41,45 @@ afterEach(() => {
 
 let servedNames: string[] = [];
 
+type ViewElement = HTMLElement & { updateComplete?: Promise<unknown> };
+
+/** Presses "Show more" until every row is drawn. */
+async function showAll(container: HTMLElement): Promise<void> {
+  const element = container.querySelector<ViewElement>("adminbot-opportunities-view");
+  let more = container.querySelector<HTMLButtonElement>('[data-testid="opp-show-more"]');
+  while (more) {
+    more.click();
+    await element?.updateComplete;
+    more = container.querySelector<HTMLButtonElement>('[data-testid="opp-show-more"]');
+  }
+}
+
+/**
+ * Renders the board and waits for the service's entries. Every row is drawn unless `paged`, so
+ * the tests below can find any program; the paging itself has its own tests.
+ */
 async function renderView(
   options: Parameters<typeof renderOpportunities>[0] = {},
+  { paged = false }: { paged?: boolean } = {},
 ): Promise<HTMLElement> {
   const container = document.createElement("div");
   document.body.append(container);
   render(renderOpportunities(options), container);
-  const element = container.querySelector("adminbot-opportunities-view") as {
-    updateComplete?: Promise<unknown>;
-  } | null;
+  const element = container.querySelector<ViewElement>("adminbot-opportunities-view");
   await element?.updateComplete;
-  await vi.waitFor(() => {
+  await vi.waitFor(async () => {
+    if (!paged) {
+      await showAll(container);
+    }
     for (const name of servedNames) expect(container.textContent).toContain(name);
   });
   await element?.updateComplete;
   return container;
 }
+
+const tabs = (container: HTMLElement) => [
+  ...container.querySelectorAll<HTMLAnchorElement>('[data-testid="opp-views"] [role="tab"]'),
+];
 
 const FIXTURE: Opportunity[] = [
   {
@@ -98,6 +125,17 @@ describe("opportunityRows", () => {
     expect(rows[0]?.item.id).toBe("soon");
   });
 
+  it("searches name and host, ignoring case", () => {
+    const programs: Opportunity[] = [
+      { id: "s", name: "PhD in CS", org: "Stanford University", category: "phd", deadline_aoe: "" },
+      { id: "m", name: "PhD in EECS", org: "MIT", category: "phd", deadline_aoe: "" },
+    ];
+    const rows = opportunityRows("phd", programs);
+    expect(searchRows(rows, " stanford ").map((row) => row.item.id)).toEqual(["s"]);
+    expect(searchRows(rows, "eecs").map((row) => row.item.id)).toEqual(["m"]);
+    expect(searchRows(rows, "")).toHaveLength(2);
+  });
+
   it("counts per category and in total", () => {
     expect(categoryCount("all", FIXTURE)).toBe(4);
     expect(categoryCount("rising_stars", FIXTURE)).toBe(2);
@@ -106,15 +144,67 @@ describe("opportunityRows", () => {
 });
 
 describe("renderOpportunities", () => {
-  it("renders All plus a sub-tab per category that has entries", async () => {
+  it("renders All plus a tab per category that has entries, on the shared tab bar", async () => {
     const container = await renderView();
-    const labels = [...container.querySelectorAll(".opp-tab")].map(
-      (tab) => (tab.textContent ?? "").trim().split(/\s+/u)[0],
-    );
+    const labels = tabs(container).map((tab) => (tab.textContent ?? "").trim());
     expect(labels[0]).toBe("All");
-    expect(labels).toContain("Rising");
+    expect(labels).toContain("Rising Stars");
     // The bundled data has no internships, so that tab is left out rather than shown at zero.
     expect(labels).not.toContain("Internships");
+  });
+
+  it("starts on the type the address names", async () => {
+    history.replaceState(null, "", `${location.pathname}#rising_stars`);
+    const container = await renderView();
+    const active = tabs(container).find((tab) => tab.getAttribute("aria-selected") === "true");
+    expect(active?.textContent?.trim()).toBe("Rising Stars");
+    expect(container.textContent ?? "").not.toContain("Stanford University");
+  });
+
+  it("keeps who a program is for behind a closed More on its row", async () => {
+    const container = await renderView();
+    const row = [...container.querySelectorAll(".opp-row")].find((entry) =>
+      entry.textContent?.includes("Rising Stars in EECS"),
+    );
+    const more = row?.querySelector<HTMLDetailsElement>('[data-testid="opp-more"]');
+    expect(more?.open).toBe(false);
+    expect(more?.querySelector("summary")?.textContent?.trim()).toBe("More");
+    expect(more?.querySelector(".opp-elig")?.textContent).toContain("gender minorities");
+  });
+
+  it("draws the first page only, and Show more adds the next and moves focus there", async () => {
+    const container = await renderView({}, { paged: true });
+    const element = container.querySelector<ViewElement>("adminbot-opportunities-view");
+    expect(container.querySelectorAll(".opp-row")).toHaveLength(OPPORTUNITY_PAGE_SIZE);
+
+    container.querySelector<HTMLButtonElement>('[data-testid="opp-show-more"]')?.click();
+    await element?.updateComplete;
+    await element?.updateComplete;
+    const rows = container.querySelectorAll<HTMLElement>(".opp-row");
+    expect(rows).toHaveLength(OPPORTUNITY_PAGE_SIZE * 2);
+    expect(document.activeElement).toBe(rows[OPPORTUNITY_PAGE_SIZE]);
+
+    await showAll(container);
+    expect(container.querySelectorAll(".opp-row")).toHaveLength(OPPORTUNITIES.length);
+    expect(container.querySelector('[data-testid="opp-show-more"]')).toBeNull();
+  });
+
+  it("finds a program past the first page by searching", async () => {
+    const container = await renderView({}, { paged: true });
+    const element = container.querySelector<ViewElement>("adminbot-opportunities-view");
+    const search = container.querySelector<HTMLInputElement>('[data-testid="opp-search"]')!;
+    search.value = "stanford";
+    search.dispatchEvent(new Event("input"));
+    await element?.updateComplete;
+    const orgs = [...container.querySelectorAll(".opp-org")].map((org) => org.textContent);
+    expect(orgs.length).toBeGreaterThan(0);
+    expect(orgs.every((org) => org?.includes("Stanford"))).toBe(true);
+
+    search.value = "zzzz no such program";
+    search.dispatchEvent(new Event("input"));
+    await element?.updateComplete;
+    expect(container.querySelector(".opp-row")).toBeNull();
+    expect(container.textContent).toContain("No match.");
   });
 
   it("shows the bundled Rising Stars programs with eligibility quoted", async () => {
@@ -138,17 +228,15 @@ describe("renderOpportunities", () => {
     }
   });
 
-  it("switches the visible rows when a sub-tab is clicked", async () => {
+  it("switches the visible rows when a tab is clicked", async () => {
     const container = await renderView();
-    const view = container.querySelector("adminbot-opportunities-view") as HTMLElement & {
-      updateComplete?: Promise<unknown>;
-    };
-    const phdTab = [...container.querySelectorAll(".opp-tab")].find((tab) =>
-      (tab.textContent ?? "").includes("PhD"),
-    ) as HTMLButtonElement;
+    const view = container.querySelector<ViewElement>("adminbot-opportunities-view")!;
+    const phdTab = tabs(container).find((tab) => (tab.textContent ?? "").includes("PhD"))!;
     phdTab.click();
     await view.updateComplete;
+    await showAll(container);
     expect(phdTab.getAttribute("aria-selected")).toBe("true");
+    expect(location.hash).toBe("#phd");
     expect(container.textContent ?? "").toContain("Stanford University");
     expect(container.textContent ?? "").not.toContain("Rising Stars in EECS");
   });
@@ -157,13 +245,15 @@ describe("renderOpportunities", () => {
 // Imported once from the lab's spreadsheet; these hold the shape the board and the letter
 // pre-fill rely on, so a hand edit later cannot quietly break either.
 describe("the bundled PhD programs", () => {
-  it("are all PhD entries with a host and a program page, and undated", () => {
+  it("are all PhD entries with a host, a program page, and an application window", () => {
     expect(PHD_PROGRAMS.length).toBe(156);
     for (const program of PHD_PROGRAMS) {
       expect(program.category).toBe("phd");
       expect(program.org?.trim()).toBeTruthy();
       expect(program.link).toMatch(/^https?:\/\//u);
-      expect(program.deadline_aoe).toBe("");
+      expect(program.application_window?.trim()).toBeTruthy();
+      // A dated entry must parse as an AoE wall clock; "" stays "Deadline TBA".
+      expect(program.deadline_aoe).toMatch(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})?$/u);
     }
   });
 

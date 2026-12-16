@@ -51,6 +51,7 @@ import { localTimezone } from "../data/timezones.ts";
 import { EMPTY_PAGED_LIST } from "../load-more.ts";
 import { EMPTY_TRIP_DRAFT } from "../views/time-availability.trip-editor.ts";
 import type { MilestoneDraft, TimeAvailabilityDraft } from "../views/time-availability.ts";
+import { type CheckinReturn, returnToCheckin } from "./checkin-return.ts";
 import { currentWarmEpoch, forgetSessionReads } from "./read-cache.ts";
 // Control UI module orchestrates member auth against the app view state.
 //
@@ -117,6 +118,8 @@ export type MemberAuthHost = {
   // Set from the ?passwordReset= link; the raw token is never persisted, so a reload of the
   // dashboard without the query parameter drops back to the normal gate.
   passwordResetToken: string;
+  // The meeting whose check-in page sent the visitor here to sign in.
+  checkinReturn?: CheckinReturn | null;
   // Shown after a reset request so the member sees an acknowledgement without it implying the
   // address exists (the service answers the same either way).
   passwordResetSent: boolean;
@@ -140,6 +143,9 @@ export type MemberAuthHost = {
   memberNotes: string;
   memberPrivilegeLevel: string | null;
   memberId: string | null;
+  // The signed-in member's name from the session, for pages that show who is signed in before the
+  // roster loads (the /device page).
+  memberDisplayName?: string | null;
   // The admin behind the session, while one of them is viewing the lab as somebody else. Null in
   // the ordinary case. Driven off what GET /auth/session reports rather than off what this client
   // last did, so a reload -- or a session that expired on its own -- lands in the right state.
@@ -272,6 +278,8 @@ export type MemberAuthHost = {
   adminBotMeetingNudgeBusy?: boolean;
   adminBotMeetingNudgeError?: string | null;
   adminBotMeetingRosters?: import("../api/meetings.ts").MeetingRosters;
+  adminBotMeetingCheckins?: import("../api/meetings.ts").MeetingCheckinEntries;
+  adminBotMeetingCheckinBoard?: import("../api/meetings.ts").MeetingCheckinBoard;
   adminBotMemberDetails?: import("../controllers/member-detail.ts").AdminBotMemberDetails;
   adminBotDuplicatePairs?: import("../controllers/member-detail.ts").AdminBotDuplicatePairs;
   calendarEvents?: import("../api/calendar.ts").CalendarEvent[];
@@ -716,6 +724,8 @@ function clearMemberScopedData(host: MemberAuthHost): void {
   host.adminBotMeetingNudgeBusy = false;
   host.adminBotMeetingNudgeError = null;
   host.adminBotMeetingRosters = {};
+  host.adminBotMeetingCheckins = {};
+  host.adminBotMeetingCheckinBoard = undefined;
   host.adminBotMemberDetails = {};
   host.adminBotDuplicatePairs = undefined;
   host.calendarEvents = undefined;
@@ -841,6 +851,7 @@ async function applyMemberSession(host: MemberAuthHost, session: MemberSession) 
   // of assuming admin for every signed-in member.
   host.memberPrivilegeLevel = session.member?.privilege_level ?? null;
   host.memberId = session.member?.id ?? null;
+  host.memberDisplayName = session.member?.name ?? null;
   host.memberImpersonatedBy = session.impersonated_by ?? null;
   // A rejected device token before sign-in cannot recover — recoverFromRejectedDeviceToken needs a
   // member session and returns false without one — but it still burns the once-per-session latch.
@@ -854,6 +865,10 @@ async function applyMemberSession(host: MemberAuthHost, session: MemberSession) 
   host.adminBotOnboardingAcknowledged = host.memberId
     ? hasAcknowledgedOnboardingChecklist(host.memberId)
     : true;
+  // They came to sign in to a meeting, not to use the dashboard.
+  if (await returnToCheckin(host)) {
+    return;
+  }
   clearSignedOutView(host);
   await connectAsMember(host, session, session.session_token);
 }
@@ -1033,6 +1048,7 @@ export async function resumeMemberSession(
     });
     host.memberPrivilegeLevel = result.value.member?.privilege_level ?? null;
     host.memberId = result.value.member?.id ?? null;
+    host.memberDisplayName = result.value.member?.name ?? null;
     host.memberImpersonatedBy = result.value.impersonated_by ?? null;
     // Refreshed on every resume, not just a fresh sign-in: the dashboard warning card is meant
     // to keep appearing on reload after reload until the member actually acknowledges it.
@@ -1176,6 +1192,7 @@ export async function loadMemberPrivilege(host: MemberAuthHost): Promise<void> {
   if (!stored) {
     host.memberPrivilegeLevel = null;
     host.memberId = null;
+    host.memberDisplayName = null;
     return;
   }
   const baseUrl = resolveAdminBotBaseUrl(host.settings);
@@ -1188,6 +1205,7 @@ export async function loadMemberPrivilege(host: MemberAuthHost): Promise<void> {
   if (result.ok) {
     host.memberPrivilegeLevel = result.value.member?.privilege_level ?? null;
     host.memberId = result.value.member?.id ?? null;
+    host.memberDisplayName = result.value.member?.name ?? null;
     host.memberImpersonatedBy = result.value.impersonated_by ?? null;
     host.adminBotOnboarding = result.value.member?.onboarding ?? null;
     host.adminBotOnboardingAcknowledged = host.memberId
@@ -1221,6 +1239,7 @@ function clearLocalMemberSession(host: MemberAuthHost): void {
   host.memberNotes = "";
   host.memberPrivilegeLevel = null;
   host.memberId = null;
+  host.memberDisplayName = null;
   host.memberImpersonatedBy = null;
   host.memberImpersonationError = null;
   host.adminBotOnboarding = null;

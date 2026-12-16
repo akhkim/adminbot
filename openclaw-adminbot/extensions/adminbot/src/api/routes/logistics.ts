@@ -1,3 +1,4 @@
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import { resolveRecLetterOverdueConfig } from "../../kernel/service.rec-letter-overdue.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 // Requests to the PI: signatures, rec letters, meeting requests, and the call sheet.
@@ -16,15 +17,10 @@ import { adminSessionOnly, memberOnly, principalActor, privilegedOnly } from "./
 import { del, get, post, route, type Route, under } from "./router.js";
 import { principalRole, sendNotModified, versionEtag } from "./version-etag.js";
 
-/** Until the maintainer role lands, use the three maintainers named for its rollout in #700. */
-const letterExceptionMaintainerIds = new Set(["ayush-nangia", "andrew-kim", "zhijing-jin"]);
-
 function canManageLetterSpecialCases(principal: AdminBotPrincipal): boolean {
   return (
     principal.kind === "member" &&
-    ((principal.member.privilege_level as string) === "maintainer" ||
-      (principal.member.privilege_level === "admin" &&
-        letterExceptionMaintainerIds.has(principal.member.id))) &&
+    adminBotIsMaintainer(principal.member.privilege_level) &&
     Boolean(principal.apiToken) &&
     !principal.impersonator
   );
@@ -44,7 +40,7 @@ function logisticsQueueEtag(
   if (version === undefined) {
     return undefined;
   }
-  const isAdmin = principal.member.privilege_level === "admin";
+  const isAdmin = adminBotIsAdminOrAbove(principal.member.privilege_level);
   return versionEtag("logistics.requests", [
     version,
     principalRole(principal),
@@ -218,9 +214,7 @@ export const logisticsRoutes: readonly Route[] = [
       }
       sendServiceResult(
         res,
-        ctx.service
-          .recLetterEligibility()
-          .createAttestation(input, principalActor(principal)),
+        ctx.service.recLetterEligibility().createAttestation(input, principalActor(principal)),
       );
     }),
   ),
@@ -235,9 +229,7 @@ export const logisticsRoutes: readonly Route[] = [
       }
       sendServiceResult(
         res,
-        ctx.service
-          .recLetterEligibility()
-          .deleteAttestation(id, principalActor(principal)),
+        ctx.service.recLetterEligibility().deleteAttestation(id, principalActor(principal)),
       );
     }),
   ),
@@ -260,6 +252,21 @@ export const logisticsRoutes: readonly Route[] = [
         await ctx.service.sweepRecLetterReminders(principalActor(principal), {
           dryRun: url.searchParams.get("dry_run") === "1",
           ...(within ? { withinDays: Number(within) } : {}),
+        }),
+      );
+    }),
+  ),
+  // Mail the head professor the signature requests already on file that are due within the urgent
+  // window (ADMINBOT_URGENT_SIGNATURE_DAYS, default 3), once per request per deadline. Recipient and
+  // text come from the request log, the clock and the head-professor setting, so nothing here is
+  // caller-supplied. It previews unless `?send=true`.
+  post(
+    "/logistics/urgent-signatures/run",
+    privilegedOnly(async ({ res, url, principal, ctx }) => {
+      sendServiceResult(
+        res,
+        await ctx.service.sweepStoredSignatureRequests(principalActor(principal), {
+          dryRun: url.searchParams.get("send") !== "true",
         }),
       );
     }),

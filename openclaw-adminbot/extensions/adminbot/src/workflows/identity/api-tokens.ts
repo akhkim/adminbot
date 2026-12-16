@@ -7,9 +7,12 @@ import { randomUUID } from "node:crypto";
 import {
   adminBotIsAlumniMember,
   type AdminBotAuditEvent,
+  type AdminBotLabMember,
   type AdminBotPrivilegeLevel,
 } from "../../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../../contracts/actions.js";
 import type { AdminBotApiToken } from "../../contracts/api-tokens.js";
+import { ADMINBOT_CLI_DEVICE_PATH } from "../../contracts/control-ui.js";
 import {
   DEVICE_LOGIN_POLL_SECONDS,
   DEVICE_LOGIN_TTL_MS,
@@ -40,14 +43,20 @@ import {
 import type { AdminBotAuthResponse, AdminBotAuthStore, AdminBotMemberPrincipal } from "./auth.js";
 
 /**
- * Where the Control UI asks the member to approve a CLI login: My Profile, which already sends a
- * signed-out visitor through sign-in and back. `?cliLogin` opens the approval card and carries no
- * code: the member types the code from their own terminal, and only that code finds and approves
- * the request (RFC 8628 without a "complete" link). A link someone else sent approves nothing.
+ * Where the Control UI asks the member to approve a CLI login: `/device`, which is My Profile with
+ * the code box open (My Profile already sends a signed-out visitor through sign-in and back). The
+ * path carries no code: the member types the code from their own terminal, and only that code
+ * finds and approves the request (RFC 8628 without a "complete" link). A link someone else sent
+ * approves nothing. The CLI prints this link even with --no-browser, so it must open the box by
+ * itself; a bare `/profile` did not, and members found no place to type the code.
  */
-export const ADMINBOT_CLI_LOGIN_PATH = "/profile";
+export const ADMINBOT_CLI_LOGIN_PATH = ADMINBOT_CLI_DEVICE_PATH;
 
 const TOUCH_INTERVAL_MS = 5 * 60 * 1000;
+// Coarser than the token stamp: the member row is the roster's payload, so writing it on every
+// CLI burst would churn the row that every overview read parses. Ten minutes is far finer than
+// any reader needs (the dormant sweep thinks in days).
+const MEMBER_CLI_STAMP_INTERVAL_MS = 10 * 60 * 1000;
 const SEEN_IPS_MAX = 50;
 // Unknown user codes, per member: the browser session is already signed in, so this only slows
 // somebody guessing at codes from a session they have taken over.
@@ -68,6 +77,7 @@ export type AdminBotApiTokenStore = Pick<
   | "getApiTokenByHash"
   | "getLabMember"
   | "listApiTokensForMember"
+  | "patchLabMemberAuthFields"
   | "recordAudit"
   | "revokeApiToken"
   | "revokeApiTokensForMember"
@@ -142,6 +152,18 @@ export type AdminBotDeviceLoginPoll =
       member: { id: string; name: string };
     };
 
+/**
+ * True when a token may not touch credentials: change a password or sign-in email, view as
+ * someone, or mint another token. Every token otherwise has its owner's website rights; these
+ * stay behind a browser sign-in for everyone but a maintainer, who can do them from the CLI too.
+ */
+export function adminBotIsRestrictedToken(principal: AdminBotMemberPrincipal): boolean {
+  const token = principal.apiToken;
+  return Boolean(
+    token && (token.role || !adminBotIsMaintainer(principal.member.privilege_level)),
+  );
+}
+
 export class AdminBotApiTokenService {
   private readonly store: AdminBotApiTokenStore;
   private readonly levels: Set<AdminBotPrivilegeLevel>;
@@ -172,17 +194,28 @@ export class AdminBotApiTokenService {
 
   /** Whether this member could hold a token at all; the UI uses it to show or hide the section. */
   allowedFor(principal: AdminBotMemberPrincipal): boolean {
-    return principal.member.cli_role === "power_user"
-      ? this.isPowerUser(principal.member)
-      : apiTokensAllowed(principal.member, this.levels);
+    return this.eligible(principal.member);
   }
 
-  private isPowerUser(member: AdminBotMemberPrincipal["member"]): boolean {
+  // `cli_role` no longer gates anything: every member whose level may hold a token can sign the
+  // CLI in, and every token has its owner's website rights (authorizePersonalTokenRequest). The
+  // field stays readable, and an already-enrolled member keeps getting the fixed-lifetime pilot
+  // token format, which an older server refuses rather than reading as a wildcard.
+  /**
+   * Who may hold a token: the deployment's levels, and never alumni, trial members or external
+   * collaborators, whatever ADMINBOT_API_TOKEN_LEVELS says. Checked at login, minting and on
+   * every request.
+   */
+  private eligible(member: AdminBotMemberPrincipal["member"]): boolean {
     return (
-      member.cli_role === "power_user" &&
+      apiTokensAllowed(member, this.levels) &&
       !adminBotIsAlumniMember(member) &&
-      (member.privilege_level === "member" || member.privilege_level === "admin")
+      (member.privilege_level === "member" || adminBotIsAdminOrAbove(member.privilege_level))
     );
+  }
+
+  private prefersPilotFormat(member: AdminBotMemberPrincipal["member"]): boolean {
+    return member.cli_role === "power_user";
   }
 
   // ---- Resolving a request ------------------------------------------------------------------
@@ -220,7 +253,8 @@ export class AdminBotApiTokenService {
     if (
       !member ||
       powerUser !== isPowerUserToken(raw) ||
-      !(powerUser ? this.isPowerUser(member) : wildcard && apiTokensAllowed(member, this.levels))
+      !(powerUser || wildcard) ||
+      !this.eligible(member)
     ) {
       return { ok: false, status: 401 };
     }
@@ -232,6 +266,7 @@ export class AdminBotApiTokenService {
       return { ok: false, status: 429, retry_after_seconds: wait };
     }
     await this.noteUse(token, remoteIp, now);
+    await this.noteMemberCliUse(member, now);
     return {
       ok: true,
       principal: {
@@ -247,10 +282,29 @@ export class AdminBotApiTokenService {
         apiToken: {
           id: token.id,
           name: token.name,
-          ...(powerUser ? { role: "power_user" as const } : {}),
+          // No role: every token, of either format, does what its owner's browser session does.
+          // The routes' own checks for the owner's level apply exactly as on the website.
         },
       },
     };
+  }
+
+  /**
+   * Stamp the member's `last_cli_at`, so terminal use counts as being here. The session path has
+   * `noteAccountUse` for this; a token request never reaches it, which is why a CLI-only member
+   * used to read as dormant forever. A failed write is swallowed: presence is a hint for the
+   * sweep, and a request must never fail because the hint could not be recorded.
+   */
+  private async noteMemberCliUse(member: AdminBotLabMember, now: Date): Promise<void> {
+    const last = member.last_cli_at ? Date.parse(member.last_cli_at) : Number.NaN;
+    if (Number.isFinite(last) && now.getTime() - last < MEMBER_CLI_STAMP_INTERVAL_MS) {
+      return;
+    }
+    try {
+      await this.store.patchLabMemberAuthFields(member.id, { last_cli_at: now.toISOString() });
+    } catch {
+      // See above: never fail the request over a presence stamp.
+    }
   }
 
   private async noteUse(token: AdminBotApiToken, ip: string | undefined, now: Date): Promise<void> {
@@ -456,7 +510,7 @@ export class AdminBotApiTokenService {
         user_code: shown,
         verification_uri: base,
         // No code in the link: see ADMINBOT_CLI_LOGIN_PATH.
-        verification_uri_complete: `${base}?cliLogin`,
+        verification_uri_complete: base,
         expires_in: DEVICE_LOGIN_TTL_MS / 1000,
         interval: DEVICE_LOGIN_POLL_SECONDS,
       },
@@ -489,23 +543,19 @@ export class AdminBotApiTokenService {
       return found;
     }
     const login = found.payload;
-    if (this.isPowerUser(principal.member)) login.power_user = true;
-    if (login.power_user && !this.isPowerUser(principal.member)) {
-      return fail(403, "this account is not enrolled in the CLI pilot");
-    }
+    const pilot = login.power_user || this.prefersPilotFormat(principal.member);
     return {
       ok: true,
       status: 200,
       payload: {
         user_code: formatUserCode(login.user_code),
         name: login.name,
-        ...(this.isPowerUser(principal.member)
+        web_role: adminBotIsAdminOrAbove(principal.member.privilege_level)
+          ? ("admin" as const)
+          : ("member" as const),
+        ...(pilot
           ? {
               token_role: "power_user" as const,
-              web_role:
-                principal.member.privilege_level === "admin"
-                  ? ("admin" as const)
-                  : ("member" as const),
               expires_in_days: Math.min(login.expires_in_days ?? 30, 30),
             }
           : login.expires_in_days
@@ -534,10 +584,7 @@ export class AdminBotApiTokenService {
     if (!found.ok) {
       return found;
     }
-    if (found.payload.power_user && !this.isPowerUser(principal.member)) {
-      return fail(403, "this account is not enrolled in the CLI pilot");
-    }
-    const powerUser = this.isPowerUser(principal.member);
+    const powerUser = found.payload.power_user || this.prefersPilotFormat(principal.member);
     // Who approved, and the address that asked: if the approval was a mistake, this is the trail.
     // Written before the login flips to approved, so a failed audit write cannot leave a token
     // ready to mint with no record of who allowed it. The request is reserved first (synchronously,
@@ -612,17 +659,13 @@ export class AdminBotApiTokenService {
     this.deviceLogins.remove(hash);
     const member = login.member_id ? await this.store.getLabMember(login.member_id) : undefined;
     // Demoted or removed between approving and collecting: the approval no longer stands.
-    if (
-      !member ||
-      (login.power_user || member.cli_role === "power_user"
-        ? !this.isPowerUser(member)
-        : !apiTokensAllowed(member, this.levels))
-    ) {
+    if (!member || !this.eligible(member)) {
       return ok({ status: "access_denied" });
     }
     const { secret, token } = await this.mint(member, login.name, login.expires_in_days, {
       ...(login.requested_ip ? { ip: login.requested_ip } : {}),
       via: "cli_login",
+      pilot: login.power_user,
     });
     return ok({
       status: "approved",
@@ -641,7 +684,7 @@ export class AdminBotApiTokenService {
     if (principal.impersonator) {
       return fail(403, "stop viewing as this member before creating tokens");
     }
-    if (principal.apiToken?.role === "power_user" || !this.allowedFor(principal)) {
+    if (adminBotIsRestrictedToken(principal) || !this.allowedFor(principal)) {
       return fail(403, "API tokens are not available for your account");
     }
     return undefined;
@@ -665,11 +708,11 @@ export class AdminBotApiTokenService {
     member: AdminBotMemberPrincipal["member"],
     name: string,
     days: unknown,
-    origin: { ip?: string; via: "profile" | "api_token" | "cli_login" },
+    origin: { ip?: string; via: "profile" | "api_token" | "cli_login"; pilot?: boolean },
   ): Promise<{ secret: string; token: AdminBotApiToken }> {
     const created = this.now();
     const memberId = member.id;
-    const powerUser = this.isPowerUser(member);
+    const powerUser = origin.pilot ?? this.prefersPilotFormat(member);
     const secret = mintApiTokenSecret(powerUser);
     const requestedDays = clampApiTokenDays(days);
     const fixedDays = powerUser ? Math.min(requestedDays ?? 30, 30) : requestedDays;

@@ -48,6 +48,26 @@ export function firstHeaderValue(value: string | string[] | undefined): string |
 
 const PREFLIGHT_MAX_AGE_SECONDS = 24 * 60 * 60;
 
+export function isSameRequestOrigin(
+  req: IncomingMessage,
+  origin: string,
+  trustProxyHeaders: boolean,
+): boolean {
+  const host = trustProxyHeaders
+    ? (firstHeaderValue(req.headers["x-forwarded-host"]) ?? req.headers.host)
+    : req.headers.host;
+  const forwardedProto = trustProxyHeaders
+    ? firstHeaderValue(req.headers["x-forwarded-proto"])
+    : undefined;
+  const proto =
+    forwardedProto ?? ((req.socket as { encrypted?: boolean }).encrypted ? "https" : "http");
+  try {
+    return Boolean(host && new URL(`${proto}://${host}`).origin === origin);
+  } catch {
+    return false;
+  }
+}
+
 export function applyCors(
   req: IncomingMessage,
   res: ServerResponse,
@@ -55,9 +75,15 @@ export function applyCors(
   // Origins already reported, so the warning fires once each rather than once per request. Held by
   // the service rather than the module so two services in one process cannot silence each other.
   refusedOrigins: Set<string>,
+  trustProxyHeaders = false,
 ): boolean {
   const origin = req.headers.origin;
   if (typeof origin !== "string") {
+    return true;
+  }
+  // A page served by this service is same-origin and needs no CORS headers. The allow-list only
+  // governs other sites; otherwise the service's own sign-in page can be unable to sign in.
+  if (isSameRequestOrigin(req, origin, trustProxyHeaders)) {
     return true;
   }
   if (!allowedOrigins.has(origin)) {

@@ -5,6 +5,7 @@
 // a ledger and nothing else -- different channel, different cadence, different way of being
 // answered.
 import { describe, expect, it } from "vitest";
+import { AdminBotMemoryStore } from "../persistence/memory.js";
 import { AdminBotService } from "./service.js";
 
 function unwrap<T>(
@@ -108,6 +109,25 @@ describe("collectPaperflowStageNudges", () => {
     // exactly the paper somebody needs to look at.
     expect(orphan?.recipient_member_id).toBeUndefined();
     expect(orphan?.unroutable_reason).toBe("no full member on the author list");
+  });
+
+  it("does not mail about reviews on a paper the OpenReview sync is following", () => {
+    const store = new AdminBotMemoryStore();
+    const target = new AdminBotService(store, { paperflowBotEmail: "adminbot@example.org" });
+    seed(target);
+    // Written by the OpenReview sync, never by a request, so it goes straight to the store.
+    store.savePaper({
+      ...store.getPaper("p1")!,
+      venue: "ICLR 2027",
+      openreview_sync: {
+        fingerprint: "f",
+        status: "under_review",
+        source: "author_results",
+        venue: "ICLR 2027",
+        applied_at: "2026-07-01T00:00:00.000Z",
+      },
+    });
+    expect(unwrap(target.collectPaperflowStageNudges()).items).toEqual([]);
   });
 });
 

@@ -263,6 +263,10 @@ export function recLetterReminderBody(
     "",
     `Each request, with the member's full school list, is on AdminBot: ${portalUrl}`,
     "",
+    // One word settles one request; with several, which one "done" means is a person's call.
+    ...(due.length === 1
+      ? ['Once it is submitted, you can just reply "done" and AdminBot marks it submitted.', ""]
+      : []),
     "— AdminBot, Jinesis AI Lab",
   ].join("\n");
 }

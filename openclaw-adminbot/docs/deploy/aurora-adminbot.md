@@ -317,6 +317,45 @@ access requires a CSLab-approved HTTPS/WSS reverse proxy or approved private
 network ingress. Ask Eugenia before installing Tailscale, Docker, a public
 reverse proxy, or making firewall changes.
 
+## `/mfs1` is shared and was full (December 2026)
+
+On 14 December 2026 CS IT (Eugenia) reported that `/mfs1` was at 100%. It is a 250 TB MooseFS
+filesystem that stores two copies of every file, so 1 GB written costs 2 GB. Trash retention is 0:
+`rm` frees space at once and cannot be undone. Before writing large files there, agents should:
+
+- check `df -h /mfs1` and `mfsdirinfo -h /mfs1/u/<cs-user>` first;
+- not keep public base models or Hugging Face caches on `/mfs1` after a run. Download them again
+  instead, and delete `hf_cache/`, `.venv/`, `uv-cache/`, `torchinductor_*` and similar caches when done;
+- keep only final adapters and results, not every RL iteration checkpoint or `resume.pt`;
+- pack directories of many small files into one `tar.zst`.
+
+### State of `/mfs1/u/nangia` after the cleanup
+
+The 14 December 2026 cleanup reduced `/mfs1/u/nangia` from 826 GiB (1.6 TiB on disk) and 514k files
+to one 5.1 GiB archive (30,867 files). What was removed is **gone**: Hugging Face caches and downloaded base models
+(Qwen, DeepSeek-R1-Distill, Llama, Gemma, Nemotron, GGUF builds), virtualenvs, compile caches, the RL
+trial-iteration checkpoints under `adminbot-paper/ayush/jev-eval/unsloth-parity-20261023/*/*.pt`,
+`compare-20261213/bw-1797159418-ds1.5-full/resume.pt`, and the public privacy-filter weights.
+
+What was kept (code, configs, eval data, results, notebooks, final LoRA/merged adapters, guard
+probes) is packed in:
+
+`/mfs1/u/nangia/_archive/nangia-mfs1-keep-20261214.tar.zst`, with its `.sha256` and a `.files`
+list of every member. This archive is the only copy; there is no off-site backup. The U of T
+sandbox hosts (`maple`, `concerto3`) send data out at about 0.1 MB/s, so copying large data off
+`/mfs1` is impractical; rebuild outputs or re-download models instead.
+
+To restore one project, run:
+
+```bash
+cd /mfs1/u/nangia
+zstd -dc _archive/nangia-mfs1-keep-20261214.tar.zst | tar xf - ./adminbot-paper/ayush/jev-eval/src
+```
+
+Scripts or notes that point at the old unpacked paths (for example `adminbot-paper/...`,
+`compare-20261213/...`, `Safe_Router/...` under `/mfs1/u/nangia`) need that restore step first. Do
+not re-download base models into `/mfs1/u/nangia` and leave them there.
+
 ## Migration safety
 
 The current machine's OpenClaw hourly email cron must remain enabled until the

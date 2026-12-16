@@ -7,12 +7,14 @@
 #     neither signed in nor edited anything, they get a Slack reminder; three days later a second;
 #     five days after that both reminders go to the professor's desk and AdminBot stops asking.
 #
-#   * The standing reminder for anybody who has never signed in at all, every three days. It stands
-#     aside while the ladder is running, so a newly welcomed member is not chased twice about the
-#     same thing in different words.
+#   * The standing reminder. It stands aside while the ladder is running, so a newly welcomed member
+#     is not chased twice about the same thing in different words. Until ADMINBOT_ENGAGEMENT_ENFORCE=1
+#     is set in the service's env file, it is the old rule (full members who have never signed in,
+#     every three days), and the per-group engagement policy is only previewed: the summary lists
+#     who it would remind or escalate, and nothing in that list is sent.
 #
-# Who is chased comes from `adminBotDormantChaseMemberTypes` in the service (full members today;
-# alumni, own-pace advisees and major coauthors are a one-line widening there).
+# Who the ladder chases comes from `adminBotDormantChaseMemberTypes` in the service; who the policy
+# would chase, from contracts/engagement.ts and the `engagement_policy` setting.
 #
 # Safe to run daily -- and meant to be. The cadences live in the service, so a doubled crontab or a
 # manual run cannot turn either rule into a daily nag.
@@ -98,9 +100,33 @@ for entry in escalated:
         f"{entry.get('notifications')} reminder(s) now on the professor's desk"
     )
 for member_id in dormant:
-    print(f"  never signed in: {member_id}")
+    print(f"  standing reminder: {member_id}")
+for entry in result.get("dormant_escalated", []):
+    print(
+        f"  escalated {entry.get('member_id')} after their standing reminders: "
+        f"{entry.get('notifications')} on the professor's desk"
+    )
 for entry in skipped:
     print(f"  skipped {entry.get('member_id')}: {entry.get('reason')}")
+for entry in result.get("flagged", []):
+    print(f"  fix the address for {entry.get('member_id')}: {entry.get('problem')}")
+
+# The engagement policy previews until ADMINBOT_ENGAGEMENT_ENFORCE=1 is set in the service's env.
+preview = result.get("preview")
+if preview is not None:
+    would_remind = preview.get("would_remind", [])
+    would_escalate = preview.get("would_escalate", [])
+    print(
+        f"engagement policy (preview only, nothing sent): {len(would_remind)} would be reminded, "
+        f"{len(would_escalate)} would be escalated"
+    )
+    for entry in would_remind:
+        print(
+            f"  would remind {entry.get('member_id')} "
+            f"({entry.get('audience')}, {entry.get('channel')})"
+        )
+    for entry in would_escalate:
+        print(f"  would escalate {entry.get('member_id')} ({entry.get('audience')})")
 
 raise SystemExit(0)
 PY

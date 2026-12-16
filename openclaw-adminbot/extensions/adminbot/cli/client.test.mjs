@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -279,32 +280,88 @@ await test("successful production commands show a release notice once without ch
     releaseCalls += 1;
     return Response.json([
       {
-        tag_name: "adminbot-cli-v0.2.0",
-        html_url: "https://github.com/akhkim/adminbot/releases/tag/adminbot-cli-v0.2.0",
+        tag_name: "adminbot-cli-v99.0.0",
+        html_url: "https://github.com/akhkim/adminbot/releases/tag/adminbot-cli-v99.0.0",
         assets: [
           {
-            name: "adminbot-cli-0.2.0.tgz",
+            name: "adminbot-cli-99.0.0.tgz",
             browser_download_url:
-              "https://github.com/akhkim/adminbot/releases/download/adminbot-cli-v0.2.0/adminbot-cli-0.2.0.tgz",
+              "https://github.com/akhkim/adminbot/releases/download/adminbot-cli-v99.0.0/adminbot-cli-99.0.0.tgz",
           },
         ],
       },
     ]);
   };
-  const first = await invoke(["whoami"], { env, fetchImpl });
+  const opts = { env, fetchImpl, installKind: "package" };
+  const first = await invoke(["whoami"], opts);
   assert.equal(first.code, 0, first.err);
   assert.equal(JSON.parse(first.out).member.id, "test");
-  assert.match(first.err, /AdminBot CLI 0\.2\.0 is available/u);
-  const second = await invoke(["whoami"], { env, fetchImpl });
+  assert.match(first.err, /AdminBot CLI 99\.0\.0 is available/u);
+  const second = await invoke(["whoami"], opts);
   assert.equal(second.code, 0, second.err);
   assert.equal(second.err, "");
   assert.equal(releaseCalls, 1);
-  const manual = await invoke(["update", "check"], { env, fetchImpl });
+  const manual = await invoke(["update", "check"], opts);
   assert.equal(manual.code, 0);
   assert.match(
     manual.out,
-    /Changes: https:\/\/github\.com\/akhkim\/adminbot\/releases\/tag\/adminbot-cli-v0\.2\.0/u,
+    /Changes: https:\/\/github\.com\/akhkim\/adminbot\/releases\/tag\/adminbot-cli-v99\.0\.0/u,
   );
+});
+
+await test("adminbot update installs only the verified release, and source checkouts are told to git pull", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "pilot-cli-update-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const env = { ADMINBOT_UPDATE_STATE_FILE: join(folder, "update-check.json") };
+  const url =
+    "https://github.com/akhkim/adminbot/releases/download/adminbot-cli-v99.0.0/adminbot-cli-99.0.0.tgz";
+  const fetchImpl = async () =>
+    Response.json([
+      {
+        tag_name: "adminbot-cli-v99.0.0",
+        html_url: "https://github.com/akhkim/adminbot/releases/tag/adminbot-cli-v99.0.0",
+        assets: [{ name: "adminbot-cli-99.0.0.tgz", browser_download_url: url }],
+      },
+    ]);
+  const calls = [];
+  const spawnWith = (code) => (command, args) => {
+    calls.push([command, ...args]);
+    const child = new EventEmitter();
+    queueMicrotask(() => child.emit("close", code));
+    return child;
+  };
+  const installed = await invoke(["update"], {
+    env,
+    fetchImpl,
+    installKind: "package",
+    spawnImpl: spawnWith(0),
+  });
+  assert.equal(installed.code, 0, installed.err);
+  assert.match(installed.out, /AdminBot CLI 99\.0\.0 installed/u);
+  assert.deepEqual(calls.at(-1).slice(1), ["install", "--global", url]);
+  const failed = await invoke(["update"], {
+    env,
+    fetchImpl,
+    installKind: "package",
+    spawnImpl: spawnWith(1),
+  });
+  assert.equal(failed.code, 1);
+  assert.equal(JSON.parse(failed.err).error.hint, `npm install --global ${url}`);
+  const checkOnly = calls.length;
+  const checked = await invoke(["update", "check"], {
+    env,
+    fetchImpl,
+    installKind: "package",
+    spawnImpl: spawnWith(0),
+  });
+  assert.equal(checked.code, 0);
+  assert.equal(calls.length, checkOnly);
+  const source = await invoke(["update"], { env, fetchImpl, installKind: "source" });
+  assert.equal(source.code, 0);
+  assert.match(source.out, /source checkout/u);
+  assert.equal(calls.length, checkOnly);
+  const usage = await invoke(["update", "now"], { env, fetchImpl, installKind: "package" });
+  assert.equal(usage.code, 2);
 });
 
 await test("input errors come before sign-in, and logout without a login succeeds", async () => {
@@ -657,16 +714,23 @@ await test("browser login keeps polling through a server error", async (t) => {
   assert.equal(result.api_token.id, approved.api_token.id);
 });
 
-await test("pilot login stops before browser approval on an older server", async () => {
+await test("login needs no enrolment flag, and the old --power-user flag is accepted but not sent", async () => {
+  const bodies = [];
   const result = await invoke(["login", "--power-user", "--no-browser"], {
     fetchImpl: async (request) => {
-      assert.equal((await request.json()).token_role, "power_user");
+      bodies.push(await request.json());
       return new Response(JSON.stringify({ device_code: "sample", user_code: "BCDF-GHJK" }));
     },
   });
-  assert.equal(result.code, 3);
-  assert.match(result.err, /does not support restricted CLI sign-in/u);
-  assert.doesNotMatch(result.err, /BCDF-GHJK/u);
+  assert.equal(bodies[0].token_role, undefined);
+  assert.doesNotMatch(result.err, /Unknown login option|restricted CLI sign-in/u);
+  const plain = await invoke(["login", "--no-browser"], {
+    fetchImpl: async (request) => {
+      assert.equal((await request.json()).token_role, undefined);
+      return new Response(JSON.stringify({ device_code: "sample", user_code: "BCDF-GHJK" }));
+    },
+  });
+  assert.doesNotMatch(plain.err, /Unknown login option|restricted CLI sign-in/u);
 });
 
 await test("browser login refuses unknown flags and redacts tokens from errors", async () => {

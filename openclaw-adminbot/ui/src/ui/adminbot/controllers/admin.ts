@@ -10,6 +10,7 @@ import type {
 } from "../../../../../extensions/adminbot/src/contracts/reimbursement-rules.js";
 import type { GatewayBrowserClient } from "../../gateway.ts";
 import type { UiSettings } from "../../storage.ts";
+import { isAdminPrivilegeLevel } from "../access.ts";
 // Control UI controller for the AdminBot dashboard surface.
 import type { CalendarEvent, CalendarEventDraft, LabCalendar } from "../api/calendar.ts";
 import {
@@ -49,7 +50,12 @@ import { papersWithUnread, seenSaveInput } from "../nudge-alerts.ts";
 import { paperScopeForTab, papersReadyFor } from "../papers-required.ts";
 import { type AdminQueueCounts, type AdminQueuePages, loadAdminQueues } from "./admin-queues.ts";
 
-export type AdminBotPrivilegeLevel = "external_collaborator" | "trial" | "member" | "admin";
+export type AdminBotPrivilegeLevel =
+  | "external_collaborator"
+  | "trial"
+  | "member"
+  | "admin"
+  | "maintainer";
 
 /**
  * The service's subgroup vocabulary, derived rather than copied.
@@ -446,6 +452,22 @@ export type AdminBotSettings = {
   /** Recordings shorter than this are filed but not listed on the Meeting Recordings tab. */
   meeting_minimum_minutes?: number;
   venue_sources?: AdminBotVenueSource[];
+  /** Lab-wide switch for the activeness sweep; it acts live only when this is true. */
+  activeness_enabled?: boolean;
+  /** Lab-wide switch for the 1:1 folder check; it renames and nudges only when this is true. */
+  one_on_one_folder_check_enabled?: boolean;
+  /** RA List onboarding/offboarding requests (still admin-approved), the comment reply, the resolve. */
+  ra_list_intake_enabled?: boolean;
+  ra_list_comment_replies_enabled?: boolean;
+  ra_list_resolve_comments?: boolean;
+  /** Members the activeness sweep never warns or pauses. */
+  activeness_exempt_member_ids?: string[];
+  /** Removes members quiet in a public channel; live only when this is true. */
+  public_channel_inactivity_enabled?: boolean;
+  /** Days without a message before removal. Default 35. */
+  public_channel_inactivity_days?: number;
+  /** Public channels the inactivity sweep never touches. */
+  public_channel_inactivity_exempt_channels?: string[];
   updated_at: string;
 };
 
@@ -815,6 +837,9 @@ export type AdminBotHost = {
   adminBotMeetingNudgeError?: string | null;
   adminBotMeetingNudgeResult?: MeetingAttendanceNudgeResult | null;
   adminBotMeetingRosters?: MeetingRosters;
+  // Admin-only: each series' check-in link (`/m/<id>`) and its latest day's check-ins.
+  adminBotMeetingCheckins?: import("../api/meetings.ts").MeetingCheckinEntries;
+  adminBotMeetingCheckinBoard?: import("../api/meetings.ts").MeetingCheckinBoard;
   // Whole records read on open; the summary roster carries list cells only (member-detail.ts).
   adminBotMemberDetails?: import("./member-detail.ts").AdminBotMemberDetails;
   adminBotDuplicatePairs?: import("./member-detail.ts").AdminBotDuplicatePairs;
@@ -1378,7 +1403,8 @@ export function pendingAdminBotLoad(host: AdminBotHost): Promise<void> | undefin
 // session has already loaded it -- a write on a page without papers has nothing to refresh there.
 export function loadAdminBot(
   host: AdminBotHost,
-  mode: AdminBotLoadMode = loadStoredMemberSession() && host.memberPrivilegeLevel !== "admin"
+  mode: AdminBotLoadMode = loadStoredMemberSession() &&
+  !isAdminPrivilegeLevel(host.memberPrivilegeLevel)
     ? "general"
     : "admin",
   includePapers = Boolean(host.adminBotData.papersLoadedAt || host.adminBotData.ownPapersLoadedAt),

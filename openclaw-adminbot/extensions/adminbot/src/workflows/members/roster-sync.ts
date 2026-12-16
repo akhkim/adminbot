@@ -236,6 +236,28 @@ export function rosterRowForMember(
 }
 
 /**
+ * Every sheet row that is this member, for removing them after their record is deleted.
+ *
+ * Unlike `rosterRowForMember` this returns duplicates too: each row left behind would be read as a
+ * new joiner by the next roster sync, because no record answers its id or addresses any more. A row
+ * carrying somebody else's id is theirs even when it shares an address, so it is never included.
+ */
+export function rosterRowsForDeletedMember(
+  sheet: RosterSheetParse,
+  member: AdminBotLabMember,
+): RosterSheetRow[] {
+  const addresses = new Set([
+    ...addressesOf(member),
+    ...(member.alternate_emails ?? []).map((email) => email.trim().toLowerCase()).filter(Boolean),
+  ]);
+  return sheet.rows.filter((row) =>
+    row.member_id
+      ? row.member_id === member.id || (member.former_member_ids ?? []).includes(row.member_id)
+      : row.emails.some((email) => addresses.has(email)),
+  );
+}
+
+/**
  * What would have to change for the database to agree with the sheet.
  *
  * Matching is id first, then any address against any address. Both directions are reported: a sheet

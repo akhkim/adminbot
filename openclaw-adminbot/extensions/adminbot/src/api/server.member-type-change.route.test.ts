@@ -270,6 +270,54 @@ describe("PUT /lab/members/:id changing Member Type", () => {
     expect(JSON.stringify(sheet?.proposed_payload)).toContain("D2");
   });
 
+  it("updates PeopleList activity cells with the membership edit", async () => {
+    const { baseUrl, mock, executed } = await startService({
+      header: [
+        "Name",
+        "Email",
+        "Membership",
+        "Active (1/0)",
+        "Status",
+        "Membership review",
+        "AdminBot ID",
+      ],
+      sheetRows: [
+        [
+          "Cora Coauthor",
+          "cora@lab.test",
+          "alumni, coauthor-major",
+          "0",
+          "",
+          "Review inactive",
+          "cora",
+        ],
+      ],
+    });
+    const token = await adminToken(mock, baseUrl);
+
+    const body = (await (
+      await save(baseUrl, token, "cora", {
+        member_type: "full",
+        status: "active",
+      })
+    ).json()) as ChangeBody;
+    expect(body.member_type_change?.steps.find((step) => step.step === "sheet")).toMatchObject({
+      status: "done",
+    });
+    const sheet = executed.find((proposal) => proposal.type === "sheet.update_cells");
+    const payload = sheet?.proposed_payload as {
+      updates: Array<{ range: string; values: string[][] }>;
+    };
+    expect(
+      Object.fromEntries(payload.updates.map((item) => [item.range, item.values[0]?.[0]])),
+    ).toEqual({
+      "Roster!C2": "full",
+      "Roster!D2": "1",
+      "Roster!E2": "active",
+      "Roster!F2": "Recorded active",
+    });
+  });
+
   it("sends nothing when the new type onboards with the same guide", async () => {
     const { baseUrl, mock, mailed } = await startService();
     const token = await adminToken(mock, baseUrl);
@@ -373,14 +421,9 @@ describe("PUT /lab/members/:id changing Member Type", () => {
     expect(explicit.privilege_level).toBe("trial");
   });
 
-  it("grants admin from the admin tag, and refuses an admin removing their own", async () => {
+  it("grants admin from the admin tag for a maintainer only, and refuses an admin removing their own", async () => {
     const { baseUrl, mock, mailed } = await startService();
     const token = await adminToken(mock, baseUrl);
-
-    const promoted = (await (
-      await save(baseUrl, token, "cora", { member_type: "full, adminbot-admin" })
-    ).json()) as ChangeBody;
-    expect(promoted.privilege_level).toBe("admin");
 
     const self = await save(baseUrl, token, "admin", { member_type: "alumni" });
     expect(self.status).toBe(409);
@@ -389,10 +432,26 @@ describe("PUT /lab/members/:id changing Member Type", () => {
     expect(
       stillAdmin.ok && stillAdmin.payload.members.find((row) => row.id === "admin"),
     ).toMatchObject({ privilege_level: "admin", member_type: "full" });
-    // Cora's move into `full` is the only mail; the refused self-demotion sends nothing.
+
+    // A plain admin cannot hand out admin: that is a maintainer power.
+    const refused = await save(baseUrl, token, "cora", { member_type: "full, adminbot-admin" });
+    expect(refused.status).toBe(403);
+    expect(mock.store.getLabMember("cora")?.privilege_level).toBe("external_collaborator");
+    // Neither the refused self-demotion nor the refused grant sends anything.
+    expect(mailed).toEqual([]);
+
+    const me = mock.store.getLabMember("admin");
+    if (!me) {
+      throw new Error("admin missing");
+    }
+    mock.store.saveLabMember({ ...me, privilege_level: "maintainer" });
+    const promoted = (await (
+      await save(baseUrl, token, "cora", { member_type: "full, adminbot-admin" })
+    ).json()) as ChangeBody;
+    expect(promoted.privilege_level).toBe("admin");
     expect(mailed).toEqual([{ email: "cora@lab.test", template: "member" }]);
 
-    // Another admin can take it away.
+    // And a maintainer can take it away.
     const demoted = (await (
       await save(baseUrl, token, "cora", { member_type: "full" })
     ).json()) as ChangeBody;

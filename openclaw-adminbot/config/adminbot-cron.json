@@ -9,10 +9,10 @@
   "jobs": [
     {
       "name": "adminbot-active-channels",
-      "description": "Daily: remove ineligible accounts from active Slack channels, the Monday meeting, and lab calendar subscriptions",
+      "description": "Daily: remove ineligible accounts from active Slack channels, the Monday meeting, and lab calendar subscriptions; then the public-channel inactivity sweep (preview until the setting is on and ADMINBOT_PUBLIC_CHANNEL_INACTIVITY_ENFORCE=1)",
       "cron": "0 8 * * *",
       "argv": ["bash", "scripts/adminbot-active-channels-cron.sh"],
-      "timeoutSeconds": 1800
+      "timeoutSeconds": 2700
     },
     {
       "name": "adminbot-email",
@@ -303,6 +303,13 @@
       "timeoutSeconds": 900
     },
     {
+      "name": "adminbot-one-on-one-folders",
+      "description": "1:1 folder check: rename to the naming convention, nudge when the head professor cannot edit (preview until the lab setting is on)",
+      "cron": "45 9 * * 1-5",
+      "argv": ["bash", "scripts/adminbot-one-on-one-folders-cron.sh"],
+      "timeoutSeconds": 900
+    },
+    {
       "name": "adminbot-activeness",
       "description": "Activeness policy: warn, pause or restore active-channel access (preview until ADMINBOT_ACTIVENESS_ENFORCE=1)",
       "cron": "20 11 * * 1-5",
@@ -400,6 +407,26 @@
       "timeoutSeconds": 900
     },
     {
+      "name": "adminbot-paper-duplicate-check",
+      "description": "Ask an author about paper records that look like the same paper filed twice",
+      "cron": "25 3 * * *",
+      "argv": [
+        "bash",
+        "scripts/adminbot-paper-duplicate-check-cron.sh"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
+      "name": "adminbot-slack-reactions",
+      "description": "Record the ✅ / ⏳ / 🚫 answers members left on AdminBot's Slack nudges",
+      "cron": "*/15 * * * *",
+      "argv": [
+        "bash",
+        "scripts/adminbot-slack-reactions-cron.sh"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
       "name": "adminbot-paper-stages",
       "description": "Verify paper evidence, advance each paper on it, and queue the ones at the PI's gate",
       "cron": "45 * * * *",
@@ -461,8 +488,8 @@
     },
     {
       "name": "adminbot-weekly-updates",
-      "description": "Ask authors for the week's paper updates",
-      "cron": "0 10 * * 1",
+      "description": "Ask authors for the week's paper updates. Runs first on Monday morning: the long-term reminders share one per-member cycle, and the weekly ask is the only one that cannot wait a day",
+      "cron": "15 9 * * 1",
       "argv": [
         "bash",
         "scripts/adminbot-weekly-update-cron.sh"

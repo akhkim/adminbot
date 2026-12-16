@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { CheckinCalendarReader } from "../connectors/calendar-checkin.js";
 import type {
   CalendarMembershipReader,
   CalendarAccessReader,
@@ -10,6 +11,7 @@ import {
 } from "../connectors/mail-send-failure.js";
 import type { PaperMentorUpload } from "../connectors/papermentor-uploads.js";
 import type { ReverseGeocoder } from "../connectors/reverse-geocode.js";
+import type { SlackReactionReader } from "../connectors/slack-conversations.js";
 import type { AdminBotExternalCollaboratorSubgroup } from "../contracts/actions.js";
 import {
   adminBotActionTypes,
@@ -113,6 +115,7 @@ import {
   adminBotTimeOffKinds,
   isAdminBotTimezone,
 } from "../contracts/actions.js";
+import { adminBotIsAdminOrAbove, adminBotIsMaintainer } from "../contracts/actions.js";
 import {
   paperRecordSlotId,
   paperSlotId,
@@ -171,8 +174,28 @@ import type {
   AdminBotEmailReviewItem,
   AdminBotEmailReviewPaperflowCandidate,
   AdminBotEmailReviewResolution,
+  AdminBotReminderReplyMatch,
+  AdminBotReminderReplyReading,
+  AdminBotReminderReplyTarget,
   AdminBotResolvedEmailReviewItem,
 } from "../contracts/email-review.js";
+import {
+  adminBotEmailAddressProblem,
+  adminBotEngagementAudienceOf,
+  adminBotEngagementAudiences,
+  adminBotLongTermReminderGate,
+  adminBotStandingReminderKind,
+  type AdminBotEngagementAudience,
+  type AdminBotEngagementPolicy,
+  type AdminBotEngagementPolicyEntry,
+  type AdminBotLongTermReminderGate,
+  type AdminBotMemberEngagement,
+  type AdminBotLongTermReminderKind,
+  adminBotMemberEngagement,
+  renderEngagementReminder,
+  resolveEngagementPolicy,
+  validateEngagementPolicyOverrides,
+} from "../contracts/engagement.js";
 import {
   adminBotFeedbackCommentMax,
   adminBotFeedbackId,
@@ -197,6 +220,12 @@ import type { LabHelpInterest } from "../contracts/lab-sharing-interest.js";
 import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
+import { LAST_MAINTAINER_REFUSAL, leavesNoMaintainer } from "../contracts/maintainers.js";
+import type {
+  AdminBotMeetingCheckin,
+  AdminBotMeetingCheckinCalendarReport,
+  AdminBotMeetingCheckinLink,
+} from "../contracts/meeting-checkins.js";
 import {
   findDuplicateMembers,
   absorbedIdentity,
@@ -208,6 +237,7 @@ import {
 import {
   adminBotCalendarEmail,
   adminBotCalendarShareEmail,
+  adminBotAlumniOutreachEmail,
   adminBotOutreachEmail,
 } from "../contracts/member-outreach-email.js";
 import {
@@ -323,6 +353,7 @@ import {
 import {
   byUrgency,
   deadlineInstant,
+  isLetterStatusSubmitted,
   prepareLogisticsRequest,
   withoutAttachmentBytes,
   withCurrentLogisticsDeadline,
@@ -335,10 +366,19 @@ import {
   validateSignedDocuments,
 } from "../workflows/logistics/signed-documents.js";
 import {
+  resolveUrgentSignatureLeadDays,
+  storedSignatureLedgerSubject,
+  storedSignatureNotice,
+  storedSignaturesDue,
+  type StoredSignatureDue,
+} from "../workflows/logistics/urgent-signature.js";
+import {
   absenceStreakKey,
   adminBotMeetingAbsenceStreak,
+  adminBotMeetingNudgeMaxAgeDays,
   buildMeetingAttendanceMessage,
   consecutiveAbsences,
+  groupMeetingOccurrences,
   meetingAudience,
   streakMeetings,
   type AdminBotMeetingAbsence,
@@ -346,6 +386,7 @@ import {
 import { mergeAttendance } from "../workflows/meetings/attendance.js";
 import {
   byMostRecent,
+  meetingSeriesKey,
   meetsDurationFloor,
   mergeMeeting,
   normalizedMeetingStartedAt,
@@ -365,6 +406,7 @@ import {
 import { hasCurrentOrUpcomingAvailability } from "../workflows/members/availability.js";
 import { validateBirthday } from "../workflows/members/birthday.js";
 import { collaboratorSubgroupAccess } from "../workflows/members/collaborator-subgroups.js";
+import { isDoNotContact } from "../workflows/members/do-not-contact.js";
 import { travelConferenceSites } from "../workflows/members/lab-travel.js";
 import {
   localEventAudience,
@@ -396,10 +438,18 @@ import { summarizeLabMember } from "../workflows/members/member-summary.js";
 import {
   dormantChaseDue,
   isChaseableMember,
+  planEngagementReminder,
   planOnboardingFollowUp,
+  type EngagementReminderDecision,
   type OnboardingFollowUpPlan,
   type OnboardingFollowUpStep,
 } from "../workflows/members/onboarding-followup.js";
+import type { OneOnOneFolderReader } from "../workflows/members/one-on-one-folder.js";
+import {
+  PUBLIC_CHANNEL_INACTIVITY_DEFAULT_DAYS,
+  PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS,
+  PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS,
+} from "../workflows/members/public-channel-inactivity.js";
 import {
   classifyMemberThemes,
   isThemeMeetingEligible,
@@ -430,6 +480,7 @@ import {
   type AdminBotNudgeCampaignRefusal,
   type AdminBotNudgeCampaignResult,
   campaignSubjectId,
+  firstName,
   isCampaignRefusal,
   runNudgeCampaign,
 } from "../workflows/nudges/campaign.js";
@@ -466,6 +517,10 @@ import {
   paperConferenceKey,
   type ConferenceAttendanceView,
 } from "../workflows/papers/conference-attendance.js";
+import {
+  likelyDuplicatePapers,
+  type LikelyDuplicateReason,
+} from "../workflows/papers/duplicate-papers.js";
 import {
   buildLabProjects,
   labProjectStatus,
@@ -560,6 +615,7 @@ import { derivePaperStage, isStageAhead } from "../workflows/papers/paper-stage.
 import {
   openPaperflowStage,
   paperflowRecipient,
+  paperflowStageAsksAuthor,
   paperflowStageEmail,
 } from "../workflows/papers/paperflow-stages.js";
 import { applyPiReviewAcks } from "../workflows/papers/pi-review-ack.js";
@@ -636,11 +692,36 @@ import {
   previewRecommendation,
   sendRecommendation,
 } from "./service.deadline-recommendations.js";
+import {
+  duplicateCarryOver,
+  duplicateCheckAskKey,
+  duplicateCheckBody,
+  duplicateCheckLookbackDays,
+  duplicateCheckOutcomeKey,
+  duplicateCheckRunLimit,
+  duplicateCheckSubject,
+  duplicateCheckVerdict,
+  duplicatePairKey,
+  duplicateSubmissionId,
+  mergedPaperRecord,
+  parseDuplicateCheckAsk,
+  parseDuplicateCheckOutcome,
+  type DuplicateCheckOutcomePayload,
+  type DuplicateCheckReading,
+  type DuplicateCheckSent,
+} from "./service.duplicate-check.js";
 import { LabSharingInvites } from "./service.lab-sharing-invites.js";
 import { LabSharingService } from "./service.lab-sharing.js";
 import { LabTravelService } from "./service.lab-travel.js";
 import { inviteLocalLunches } from "./service.local-lunches.js";
+import { checkinNoteWriteError, syncCheckinCalendar } from "./service.meeting-checkin-calendar.js";
+import { MeetingCheckinService } from "./service.meeting-checkins.js";
 import { type IntroRunResult, MeetupService } from "./service.meetups.js";
+import {
+  ONE_ON_ONE_FOLDER_POLICY_APPROVER,
+  runOneOnOneFolderCheck,
+  type OneOnOneFolderRunResult,
+} from "./service.one-on-one-folders.js";
 import {
   paperImpactSlotWrite,
   piApprovalImpactDenial,
@@ -653,6 +734,10 @@ import {
   sweepProfessorDigest,
   type ProfessorDigestSweepResult,
 } from "./service.professor-digest.js";
+import {
+  runPublicChannelInactivitySweep,
+  type PublicChannelInactivityReader,
+} from "./service.public-channel-inactivity.js";
 import { RecLetterEligibilityService } from "./service.rec-letter-eligibility.js";
 import {
   applyAdminLetterConfirmation,
@@ -665,7 +750,47 @@ import {
   undoLetterConfirmation,
 } from "./service.rec-letter-overdue.js";
 import { ReimbursementStepsService } from "./service.reimbursement-steps.js";
+import {
+  isReminderReplyReading,
+  listReminderSends,
+  matchReminderSend,
+  parseEmailReviewResolution,
+  reminderReplyResolution,
+  reminderReplySnoozeDays,
+  reminderTargets,
+  type ReminderSend,
+} from "./service.reminder-replies.js";
+import {
+  applySummaryVerb,
+  autoApplyReminderReply,
+  bareAddress,
+  executeReminderReplyApply,
+  executeReminderReplyUndo,
+  expectedReceipt,
+  findUndoableApply,
+  parseApplyPayload,
+  parseSenderEvidence,
+  reminderReplyConfirmationBody,
+  reminderReplyReceiptSubject,
+  safeAutoVerdict,
+  sendReminderReplyNote,
+  undoneBy,
+  type ReminderReplyAutoDeps,
+  type ReminderReplyAutoOutcome,
+  type ReminderReplySenderEvidence,
+} from "./service.reminder-reply-auto.js";
 import { ScheduledMemberChangeService } from "./service.scheduled-member-changes.js";
+import {
+  listSlackReactionNudges,
+  readSlackReactionAnswer,
+  slackReactionAnswerPayload,
+  slackReactionEmoji,
+  slackReactionResolution,
+  withSlackReactionLegend,
+  type SlackReactionAnswerPayload,
+  type SlackReactionAnswerRow,
+  type SlackReactionNudge,
+} from "./service.slack-reactions.js";
 import { runSlackRosterSync, type SlackRosterSyncOptions } from "./service.slack-roster-sync.js";
 import {
   affectsWorkingGroupsSlide,
@@ -711,6 +836,11 @@ export type AdminBotMeetingArtifactRecord = {
 };
 
 export type AdminBotServiceStore = AdminBotCitationCheckStores & {
+  /**
+   * Run `fn` as one write transaction: everything it writes commits together or not at all, and
+   * no other connection writes in between. Optional: a store without it runs `fn` directly.
+   */
+  runInTransaction?<T>(fn: () => T): T;
   saveHelpInterest(interest: LabHelpInterest): void;
   listHelpInterests(): LabHelpInterest[];
   saveDirectorStatus(status: LabDirectorStatus | null): void;
@@ -739,6 +869,11 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
     submitterMemberId: string,
     idempotencyKey: string,
   ): { proposal: AdminBotStoredProposal; created: boolean };
+  /** The proposal saved under this key by `saveDeadlineProposalSubmission`, if any. Read only. */
+  getDeadlineProposalSubmission?(
+    submitterMemberId: string,
+    idempotencyKey: string,
+  ): AdminBotStoredProposal | undefined;
   replaceDeadlineProposalRevision(
     previous: AdminBotStoredProposal,
     next: AdminBotStoredProposal,
@@ -780,6 +915,7 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
         | "location_permission"
         | "location_permission_at"
         | "last_seen_at"
+        | "last_cli_at"
       >
     >,
   ): boolean;
@@ -889,6 +1025,7 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   listPaperSlots(paperId?: string): AdminBotPaperSlotRecord[];
   /** First sighting wins: a stage that already closed keeps the mail that closed it. */
   savePaperflowEvidence(record: AdminBotPaperflowEvidenceRecord): void;
+  deletePaperflowEvidence(paperId: string, stage: string): boolean;
   /** One paper's stage evidence, or every paper's when the id is omitted. */
   listPaperflowEvidence(paperId?: string): AdminBotPaperflowEvidenceRecord[];
   /** Messages the hourly mailbox pass refused to automate, newest first. */
@@ -963,6 +1100,21 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   deleteMeeting(meetingId: string): boolean;
   /** Changes on every meeting write, like paperVersion. */
   meetingVersion?(): string;
+  /** Meeting check-in links and check-ins. See persistence/meeting-checkins.ts. */
+  saveMeetingCheckinLink(link: AdminBotMeetingCheckinLink): void;
+  getMeetingCheckinLink(id: string): AdminBotMeetingCheckinLink | undefined;
+  getMeetingCheckinLinkBySeries(seriesKey: string): AdminBotMeetingCheckinLink | undefined;
+  /** False when `personKey` already checked in on that link that day. */
+  insertMeetingCheckin(checkin: AdminBotMeetingCheckin, personKey: string): boolean;
+  /** One day's check-ins, earliest first. */
+  listMeetingCheckins(linkId: string, occurrenceDate: string): AdminBotMeetingCheckin[];
+  getMeetingCheckin(id: string): AdminBotMeetingCheckin | undefined;
+  listMeetingCheckinLinks(): AdminBotMeetingCheckinLink[];
+  /** Every check-in on a link from `fromDate` (YYYY-MM-DD) on, oldest first. */
+  listMeetingCheckinsSince(linkId: string, fromDate: string): AdminBotMeetingCheckin[];
+  /** Attribute a check-in to a member; a duplicate of that member's own row is dropped. */
+  mapMeetingCheckin(id: string, memberId: string): boolean;
+  deleteMeetingCheckin(id: string): boolean;
   hasAttachedMeetingArtifact(fileId: string): boolean;
   recordMeetingArtifact(record: AdminBotMeetingArtifactRecord): void;
   /**
@@ -1196,6 +1348,20 @@ export type AdminBotPaperflowStageNudge = {
    * and the paper needs a person to ask in a different way.
    */
   exhausted?: boolean;
+};
+
+/** One likely duplicate pair, as the duplicate-check pass found it and what it did about it. */
+export type AdminBotDuplicatePaperCandidate = {
+  survivor_id: string;
+  survivor_title: string;
+  duplicate_id: string;
+  duplicate_title: string;
+  reason: LikelyDuplicateReason;
+  member_id?: string;
+  member_name?: string;
+  status: "would_ask" | "asked" | "deferred" | "unroutable" | "failed";
+  action_id?: string;
+  detail?: string;
 };
 
 export type AdminBotNudgeBatch = {
@@ -1434,6 +1600,13 @@ export type AdminBotServiceOptions = {
    */
   driveProbe?: AdminBotDriveProbe;
   /**
+   * Reads a member's 1:1 folder: its name and who it is shared with. Injected like the Drive probe;
+   * unset, the 1:1 folder check cannot run and says so rather than passing every folder.
+   */
+  oneOnOneFolderReader?: OneOnOneFolderReader;
+  /** How long after a profile save the 1:1 folder check runs for that member. Tests set it. */
+  oneOnOneFolderCheckDelayMs?: number;
+  /**
    * Asks arXiv and OpenReview about the public record of a paper.
    *
    * Injected like the Drive probe, and unset is the same answer: the slot goes unchecked. The
@@ -1446,6 +1619,12 @@ export type AdminBotServiceOptions = {
    * has not shared a deck with AdminBot: the routes answer 503 and profile saves schedule nothing.
    */
   slidesWorkingGroups?: SlidesWorkingGroupsSource;
+  /**
+   * Whether the per-group engagement policy (contracts/engagement.ts) acts or only previews.
+   * Defaults to `ADMINBOT_ENGAGEMENT_ENFORCE=1` in the service environment; tests set it directly.
+   * See `engagementEnforced`.
+   */
+  engagementEnforce?: boolean;
 };
 
 const DEFAULT_ACTION_POLICIES = {
@@ -1476,6 +1655,9 @@ const DEFAULT_ACTION_POLICIES = {
   // an admin says yes before that happens. The admin-driven onboarding paths approve it on the
   // click that started them; the weekly sweep leaves it in Pending Actions.
   "calendar.revoke_lab_calendar": approvalPolicy("T3", ["admin"]),
+  // Every guest reads it, so the tier of any other calendar write. The hourly check-in pass approves
+  // its own under a standing policy (service.meeting-checkin-calendar.ts).
+  "calendar.set_checkin_note": approvalPolicy("T3", ["admin"]),
   "calendar.grant_lab_calendar": approvalPolicy("T3", ["admin"]),
   "calendar.reschedule": approvalPolicy("T3", ["admin"]),
   "calendar.cancel": approvalPolicy("T3", ["admin"]),
@@ -1505,6 +1687,8 @@ const DEFAULT_ACTION_POLICIES = {
   // A placeholder/test account the Slack roster sync wants gone. T3 so it can never ride the auto
   // tier: the sync only proposes, and an admin approving it is the only way a record is deleted.
   "lab_member.remove": approvalPolicy("T3", ["admin"]),
+  "lab_member.intake": approvalPolicy("T3", ["admin"]),
+  "lab_member.offboard": approvalPolicy("T3", ["admin"]),
   // An admin approves every package before it reaches the finance office. The recipient comes
   // from settings and the forms from the service, but what the forms *say* rests on the model's
   // reading of receipts the member uploaded, and AdminBot's check is not finance approval. A mail
@@ -1529,6 +1713,10 @@ const DEFAULT_ACTION_POLICIES = {
   // that waited in Pending actions would arrive after the letter was late, which is the one
   // failure this exists to prevent. resolvePolicy only honors auto_allowed below T2.
   "logistics.rec_letter_reminder": autoPolicy("T1"),
+  // Auto (T1) for the same reasons: the recipient is the head professor on file, the body is
+  // composed from the stored request, and a notice waiting in Pending actions would arrive after
+  // the deadline it exists to beat. resolvePolicy only honors auto_allowed below T2.
+  "logistics.urgent_signature_notice": autoPolicy("T1"),
   // Auto (T1) for the letter reminder's reasons: the recipient is the head professor on file and
   // the body is composed from the portal's own queues. A digest about overdue items that first
   // waited in Pending actions -- one of the queues it reports -- would defeat itself.
@@ -1554,6 +1742,31 @@ const DEFAULT_ACTION_POLICIES = {
   // is not done here (a role is not a person); it is the Slack account's allowFrom list, which is
   // what `isSlackApprovalAuthorizedSender` tests. See deploy/aurora/adminbot.env.example.
   "email_review.resolve": approvalPolicy("T3", ["admin"]),
+  // The three reminder-reply actions run without an approval, and T1 because resolvePolicy only
+  // honors auto_allowed below T2. Nothing a caller types reaches them: createProposal refuses the
+  // types outright, and the only creator is the service's own keyed path for a reply that passed
+  // safeAutoVerdict -- authenticated From on the member's roster address, the reminder's own
+  // thread, not forwarded, a plain "done" for one open PaperFlow stage. The execute arms re-check
+  // all of it rather than trusting the creator, the confirm may only mail the fixed receipt to the
+  // roster address, and the undo only runs for the member. Everything else is email_review.resolve
+  // above, which changes nothing until a named admin approves it.
+  "reminder_reply.apply": autoPolicy("T1"),
+  "reminder_reply.undo": autoPolicy("T1"),
+  "reminder_reply.confirm": autoPolicy("T1"),
+  // The duplicate-paper question runs end to end without an approver, for the same reason and on
+  // the same bar as a reminder reply: createProposal refuses all three types, the ask is a fixed
+  // template to a paper author's roster address, and the merge and close are created only from an
+  // authenticated author's plain "same" / "different" on the ask's own thread, then re-checked in
+  // the execute arm. T1 because resolvePolicy only honors auto_allowed below T2.
+  "duplicate_check.ask": autoPolicy("T1"),
+  "duplicate_check.merge": autoPolicy("T1"),
+  "duplicate_check.close": autoPolicy("T1"),
+  // A Slack reaction that settles one thing by itself runs with no approver, on the bar of a plain
+  // email reply: only the reaction pass creates it (createProposal refuses the type), it counts
+  // only the member's own reaction on the member's own DM, and what it writes is rebuilt in the
+  // execute arm from the nudge it answers. Every other answer waits for an admin.
+  "slack_reaction.apply": autoPolicy("T1"),
+  "slack_reaction.review": approvalPolicy("T1", ["admin"]),
   "deadline.recommend": approvalPolicy("T1", ["recommender"]),
   "member_nudge.send": autoPolicy("T1"),
   // Auto-approved on the same reasoning as member_nudge.send, and T1 for the same mechanical
@@ -1632,11 +1845,26 @@ const DEFAULT_ACTION_POLICIES = {
   // Same tier as editing cells: the new row is read by the same sweeps. It cannot overwrite a row,
   // which is why it is not higher.
   "sheet.append_rows": approvalPolicy("T2", ["admin"]),
+  // Same tier: it only ever follows a maintainer's member delete, and the payload pins each row to
+  // the member id it must still carry, so a re-sorted tab cannot lose the wrong person.
+  "sheet.delete_rows": approvalPolicy("T2", ["admin"]),
   // Same tier as the roster sheet: a shared document several people present from, written in
   // place. The weekly run and the profile-save trigger only ever propose; an admin signs the
   // exact requests after looking at the before/after preview.
   "slides.sync_working_groups": approvalPolicy("T2", ["admin"]),
+  // Same tier as the check-in note: a write to a member's confidential document. The 1:1 folder
+  // check approves it under a standing policy, so the tier is what an ad hoc rename would need.
+  "drive.rename_folder": approvalPolicy("T3", ["admin"]),
 } as const satisfies Record<AdminBotActionType, AdminBotActionPolicy>;
+
+const ADMIN_ACCESS: AdminBotAccessGrant[] = [
+  { service: "slack", access: "admin", scope: "lab workspace" },
+  { service: "google_drive", access: "admin", scope: "lab drive" },
+  { service: "overleaf", access: "admin", scope: "lab projects" },
+  { service: "calendar", access: "admin", scope: "lab calendars" },
+  { service: "github", access: "admin", scope: "lab org" },
+  { service: "paper_pipeline", access: "admin", scope: "all records" },
+];
 
 const PRIVILEGE_ACCESS: Record<AdminBotPrivilegeLevel, AdminBotAccessGrant[]> = {
   external_collaborator: [
@@ -1661,14 +1889,9 @@ const PRIVILEGE_ACCESS: Record<AdminBotPrivilegeLevel, AdminBotAccessGrant[]> = 
     { service: "github", access: "edit", scope: "lab repos" },
     { service: "paper_pipeline", access: "edit", scope: "paper records" },
   ],
-  admin: [
-    { service: "slack", access: "admin", scope: "lab workspace" },
-    { service: "google_drive", access: "admin", scope: "lab drive" },
-    { service: "overleaf", access: "admin", scope: "lab projects" },
-    { service: "calendar", access: "admin", scope: "lab calendars" },
-    { service: "github", access: "admin", scope: "lab org" },
-    { service: "paper_pipeline", access: "admin", scope: "all records" },
-  ],
+  admin: ADMIN_ACCESS,
+  // Same reach into the lab's tools; what sets a maintainer apart is governance on AdminBot itself.
+  maintainer: ADMIN_ACCESS,
 };
 
 // How often the Slack sync re-stamps an unchanged `slack_tz`, so its date says "seen recently".
@@ -1784,7 +2007,7 @@ export function buildOnboardingFollowUpMessage(params: {
    *
    * Absent for the already-emailed backlog, whose sends predate the audit trail. The alternative
    * was to derive a number from `created_at`, which would have produced "your onboarding email
-   * went out 400 days ago" -- the exact accusation buildDormantAccountMessage exists to avoid. A
+   * went out 400 days ago" -- the exact accusation renderEngagementReminder exists to avoid. A
    * sentence that does not claim a date is better than one that claims a wrong one.
    */
   days?: number;
@@ -1808,7 +2031,9 @@ export function buildOnboardingFollowUpMessage(params: {
 }
 
 /**
- * The standing reminder for an account nobody has ever opened.
+ * The standing reminder for an account nobody has ever opened: what the disengagement sweep sends
+ * while `ADMINBOT_ENGAGEMENT_ENFORCE` is off. With it on, the group's policy template replaces it
+ * (see renderEngagementReminder).
  *
  * Deliberately not the onboarding copy. This one goes to people whose welcome was months ago, and
  * a message saying "your onboarding email went out 90 days ago" reads as an accusation rather than
@@ -2113,6 +2338,24 @@ export class AdminBotService {
     }
     if (typeof proposal.summary !== "string" || !proposal.summary.trim()) {
       return serviceError(400, "summary is required");
+    }
+    if (proposal.type.startsWith("reminder_reply.")) {
+      // These run with no approver, so nobody may file one: not a tool call, not the HTTP API, not
+      // another sweep. The service makes them itself, from a reply it checked, through
+      // createKeyedInternalProposal.
+      return serviceError(403, "reminder_reply actions are created only by AdminBot from a reply");
+    }
+    if (proposal.type.startsWith("duplicate_check.")) {
+      // The same rule: the ask goes out from askDuplicatePaperCheck, and the merge and close only
+      // from a reply that answerDuplicateCheck checked.
+      return serviceError(403, "duplicate_check actions are created only by AdminBot");
+    }
+    if (proposal.type.startsWith("slack_reaction.")) {
+      // Only the reaction pass files these, from a reaction it read on the member's own DM.
+      return serviceError(
+        403,
+        "slack_reaction actions are created only by AdminBot from a reaction",
+      );
     }
     const blocked = this.slackInviteBlock(proposal);
     if (blocked) {
@@ -2608,6 +2851,35 @@ export class AdminBotService {
       joined.push({ channel: theme.meetingChannel, theme: theme.id, member_id: member.id });
     }
     return { joined, skipped };
+  }
+
+  /**
+   * A proposal the service files for itself, at most once per key, whatever became of the first.
+   *
+   * The key is enforced in storage (the same join deadline submissions use), so two mail passes
+   * over one message at once, or a pass after the first was approved but not yet run, get the
+   * existing proposal back with `created: false` and run nothing new.
+   */
+  private createKeyedInternalProposal(
+    proposal: AdminBotActionProposal,
+    scope: "reminder_reply" | "email_review" | "duplicate_check" | "slack_reaction",
+    key: string,
+  ): AdminBotServiceResponse<{ proposal: AdminBotStoredProposal; created: boolean }> {
+    if (!(adminBotActionTypes as readonly string[]).includes(proposal.type)) {
+      return serviceError(400, "unsupported action type");
+    }
+    if (typeof proposal.summary !== "string" || !proposal.summary.trim()) {
+      return serviceError(400, "summary is required");
+    }
+    const saved = this.store.saveDeadlineProposalSubmission(
+      this.prepareProposal(proposal),
+      scope,
+      key,
+    );
+    if (saved.created) {
+      this.auditProposalCreation(saved.proposal);
+    }
+    return { ok: true, status: 200, payload: saved };
   }
 
   /**
@@ -3435,7 +3707,11 @@ export class AdminBotService {
       return { ok: true, status: 200, payload: result };
     }
     const membershipError = proposal.type.startsWith("calendar.")
-      ? calendarMembershipWriteError(proposal, this.store.listLabMembers(), resolveLabCalendar().id)
+      ? (calendarMembershipWriteError(
+          proposal,
+          this.store.listLabMembers(),
+          resolveLabCalendar().id,
+        ) ?? checkinNoteWriteError(proposal, this.store, resolveLabCalendar().id))
       : undefined;
     if (membershipError) {
       return this.executionFailure(proposal, membershipError.status, membershipError.message);
@@ -3533,21 +3809,124 @@ export class AdminBotService {
           "email review resolution has no named approver",
         );
       }
-      const applied = this.resolveEmailReview({
-        messageId: settlement.message_id,
-        resolution: settlement.resolution,
-        actor: resolvedBy,
-      });
-      // Its own guards decide this: the item may have been settled in the Control UI while the
-      // approval sat in Slack, or the stage it would close may have shut since. Either way the
-      // execution fails with that reason instead of reporting a resolution that did not happen.
-      if (!applied.ok) {
-        return this.executionFailure(proposal, applied.status, applied.error.message);
+      // One store transaction from the checks to the last write. The safe path's apply writes the
+      // stage and withdraws this proposal in a transaction of its own, so with SQLite's writer lock
+      // the two run one after the other, even from two processes: whichever runs second sees the
+      // other's writes and fails here, instead of both reading "not settled" and both writing.
+      const settled = this.inStoreTransaction(
+        (): AdminBotServiceResponse<Record<string, string>> => {
+          // The apply may have withdrawn this proposal after it was approved and before this ran.
+          if (this.store.getProposal(proposal.id)?.status === "rejected") {
+            return serviceError(409, "this proposal was withdrawn before it executed");
+          }
+          // A reply the safe path already applied is settled. A stale proposal for it may have
+          // been approved before the apply withdrew it; it must not write the reply twice.
+          const appliedBy = this.liveReminderReplyApply(settlement.message_id);
+          if (appliedBy) {
+            return serviceError(409, `this reply was already applied by ${appliedBy}`);
+          }
+          const applied = this.resolveEmailReview({
+            messageId: settlement.message_id,
+            resolution: settlement.resolution,
+            actor: resolvedBy,
+          });
+          // Its own guards decide this: the item may have been settled in the Control UI while
+          // the approval sat in Slack, or the stage it would close may have shut since. Either
+          // way the execution fails with that reason instead of reporting a resolution that did
+          // not happen.
+          if (!applied.ok) {
+            return applied;
+          }
+          // A reminder reply's proposal carries the nudges it answers. They are quieted only
+          // now, once an admin has approved: a rejected proposal leaves the reminders as they were.
+          const snoozed = this.snoozeReminderReplyTargets(proposal, settlement.resolution);
+          return {
+            ok: true as const,
+            status: 200,
+            payload: {
+              resolution: applied.payload.resolution,
+              evidence_recorded: String(applied.payload.evidence_recorded),
+              ...(snoozed > 0 ? { snoozed: String(snoozed) } : {}),
+            },
+          };
+        },
+      );
+      if (!settled.ok) {
+        return this.executionFailure(proposal, settled.status, settled.error.message);
       }
-      artifacts = {
-        resolution: applied.payload.resolution,
-        evidence_recorded: String(applied.payload.evidence_recorded),
-      };
+      artifacts = settled.payload;
+      handled = true;
+    } else if (
+      proposal.type === "reminder_reply.apply" ||
+      proposal.type === "reminder_reply.undo"
+    ) {
+      // In-service like `email_review.resolve`: the write is to this store. No approver: only the
+      // service creates these (createProposal refuses them), and the apply is re-checked here
+      // against the live match and the safe-auto rule before anything is written.
+      const outcome =
+        proposal.type === "reminder_reply.apply"
+          ? // One store transaction for the re-check, the stage write and the withdrawal of every
+            // review proposal still open for this reply. A crash in between leaves none of it, and
+            // a resolve execute in another process waits for the commit and then sees both.
+            this.inStoreTransaction((): AdminBotServiceResponse<Record<string, string>> => {
+              const why = this.reminderReplyApplyProblem(proposal);
+              if (why) {
+                return serviceError(409, why);
+              }
+              const applied = executeReminderReplyApply(this.reminderReplyAutoDeps(), proposal);
+              if (!applied.ok) {
+                return applied;
+              }
+              const messageId = parseApplyPayload(proposal)?.review.message_id;
+              const superseded = messageId
+                ? this.withdrawReviewProposals(messageId, "adminbot")
+                : [];
+              this.afterReminderReplyStageWrite?.();
+              return {
+                ...applied,
+                payload: superseded.length
+                  ? { ...applied.payload, superseded: superseded.join(",") }
+                  : applied.payload,
+              };
+            })
+          : executeReminderReplyUndo(
+              this.reminderReplyAutoDeps(),
+              proposal,
+              String(
+                (proposal.proposed_payload as { requested_by?: unknown } | undefined)
+                  ?.requested_by ?? "",
+              ) || "unknown",
+            );
+      if (!outcome.ok) {
+        return this.executionFailure(proposal, outcome.status, outcome.error.message);
+      }
+      artifacts = outcome.payload;
+      handled = true;
+    } else if (
+      proposal.type === "duplicate_check.merge" ||
+      proposal.type === "duplicate_check.close"
+    ) {
+      // In-service: the merge is a write to this store. No approver: only answerDuplicateCheck
+      // creates these (createProposal refuses them), and the outcome is re-checked here against
+      // the sent question and the live records, inside one transaction with every write.
+      const outcome = this.inStoreTransaction(() => this.executeDuplicateCheckOutcome(proposal));
+      if (!outcome.ok) {
+        return this.executionFailure(proposal, outcome.status, outcome.error.message);
+      }
+      artifacts = outcome.payload;
+      handled = true;
+    } else if (
+      proposal.type === "slack_reaction.apply" ||
+      proposal.type === "slack_reaction.review"
+    ) {
+      // In-service: a reaction's write is to this store. `apply` has no approver -- only the
+      // reaction pass files it (createProposal refuses the type) -- so what it writes is rebuilt
+      // here from the nudge and the live records and must match what was filed.
+      const outcome = this.inStoreTransaction(() => this.executeSlackReaction(proposal));
+      if (!outcome.ok) {
+        return this.executionFailure(proposal, outcome.status, outcome.error.message);
+      }
+      artifacts = outcome.payload;
       handled = true;
     } else if (proposal.type === "lab_member.remove") {
       // In-service for the same reason as the two arms above: deleting a roster record is a write
@@ -3582,6 +3961,22 @@ export class AdminBotService {
       artifacts = { deleted_id: deleted.payload.deleted_id };
       handled = true;
     } else {
+      if (proposal.type === "reminder_reply.confirm") {
+        // The connector sends whatever the payload says, so the payload is checked first: the
+        // fixed receipt, for an apply that ran, to that member's roster address. Nothing else.
+        const why = this.reminderReplyConfirmProblem(proposal);
+        if (why) {
+          return this.executionFailure(proposal, 409, why);
+        }
+      }
+      if (proposal.type === "duplicate_check.ask") {
+        // The same rule for the question: the fixed template for these two papers, to an author's
+        // roster address.
+        const why = this.duplicateCheckAskProblem(proposal);
+        if (why) {
+          return this.executionFailure(proposal, 409, why);
+        }
+      }
       if (!this.options.executor) {
         return this.executionFailure(proposal, 501, "no live connector is configured");
       }
@@ -3853,7 +4248,10 @@ export class AdminBotService {
   private automationAlertAdmins(): AdminBotLabMember[] {
     return this.store
       .listLabMembers()
-      .filter((member) => member.privilege_level === "admin" && !adminBotIsAlumniMember(member));
+      .filter(
+        (member) =>
+          adminBotIsAdminOrAbove(member.privilege_level) && !adminBotIsAlumniMember(member),
+      );
   }
 
   /**
@@ -4104,6 +4502,24 @@ export class AdminBotService {
       return serviceError(400, validation);
     }
     const current = this.resolveSettings();
+    const activenessExemptIds = settings.activeness_exempt_member_ids
+      ? [...new Set(settings.activeness_exempt_member_ids.map((id) => id.trim()).filter(Boolean))]
+      : undefined;
+    // Refused rather than stored: an id that matches nobody would look like an exemption while
+    // exempting nobody, and the member it was meant for would be warned.
+    const inactivityExemptChannels = settings.public_channel_inactivity_exempt_channels
+      ? [
+          ...new Set(
+            settings.public_channel_inactivity_exempt_channels
+              .map((name) => name.trim().replace(/^#/u, ""))
+              .filter(Boolean),
+          ),
+        ]
+      : undefined;
+    const unknownExempt = activenessExemptIds?.filter((id) => !this.store.getLabMember(id));
+    if (unknownExempt?.length) {
+      return serviceError(400, `activeness exemption names unknown member: ${unknownExempt[0]}`);
+    }
     const headProfessorMemberId = normalizeOptionalString(settings.head_professor_member_id);
     const headProfessorWhatsapp = normalizeOptionalString(settings.head_professor_whatsapp);
     const labManagerMemberId = normalizeOptionalString(settings.lab_manager_member_id);
@@ -4214,8 +4630,47 @@ export class AdminBotService {
       ...(settings.venue_sources
         ? { venue_sources: normalizeVenueSources(settings.venue_sources) }
         : {}),
+      // Replaced wholesale too, for the same reason: going back to a default has to be expressible,
+      // and a merge could only ever add overrides. Validated above, so what lands here is exactly
+      // what the admin sent.
+      ...(settings.engagement_policy ? { engagement_policy: settings.engagement_policy } : {}),
+      ...(typeof settings.activeness_enabled === "boolean"
+        ? { activeness_enabled: settings.activeness_enabled }
+        : {}),
+      ...(typeof settings.one_on_one_folder_check_enabled === "boolean"
+        ? { one_on_one_folder_check_enabled: settings.one_on_one_folder_check_enabled }
+        : {}),
+      // Replaced wholesale, like the venue list: taking somebody off has to be expressible.
+      ...(activenessExemptIds ? { activeness_exempt_member_ids: activenessExemptIds } : {}),
+      ...(typeof settings.public_channel_inactivity_enabled === "boolean"
+        ? { public_channel_inactivity_enabled: settings.public_channel_inactivity_enabled }
+        : {}),
+      ...(settings.public_channel_inactivity_days !== undefined
+        ? { public_channel_inactivity_days: settings.public_channel_inactivity_days }
+        : {}),
+      ...(inactivityExemptChannels
+        ? { public_channel_inactivity_exempt_channels: inactivityExemptChannels }
+        : {}),
+      ...(typeof settings.ra_list_intake_enabled === "boolean"
+        ? { ra_list_intake_enabled: settings.ra_list_intake_enabled }
+        : {}),
+      ...(typeof settings.ra_list_comment_replies_enabled === "boolean"
+        ? { ra_list_comment_replies_enabled: settings.ra_list_comment_replies_enabled }
+        : {}),
+      ...(typeof settings.ra_list_resolve_comments === "boolean"
+        ? { ra_list_resolve_comments: settings.ra_list_resolve_comments }
+        : {}),
       updated_at: new Date().toISOString(),
     };
+    if (activenessExemptIds?.length === 0) {
+      delete next.activeness_exempt_member_ids;
+    }
+    if (inactivityExemptChannels?.length === 0) {
+      delete next.public_channel_inactivity_exempt_channels;
+    }
+    if (settings.engagement_policy && Object.keys(settings.engagement_policy).length === 0) {
+      delete next.engagement_policy;
+    }
     if (settings.head_professor_member_id !== undefined && !headProfessorMemberId) {
       delete next.head_professor_member_id;
     }
@@ -4237,6 +4692,20 @@ export class AdminBotService {
         has_head_professor_member_id: Boolean(next.head_professor_member_id),
         has_lab_manager_member_id: Boolean(next.lab_manager_member_id),
         has_applicant_sheet_id: Boolean(next.applicant_sheet_id),
+        // Which groups the lab has moved off the defaults: a change to who gets chased is the one
+        // part of this row a member would ask about later.
+        engagement_policy_groups: Object.keys(next.engagement_policy ?? {}),
+        activeness_enabled: next.activeness_enabled === true,
+        one_on_one_folder_check_enabled: next.one_on_one_folder_check_enabled === true,
+        activeness_exempt_member_ids: next.activeness_exempt_member_ids ?? [],
+        public_channel_inactivity_enabled: next.public_channel_inactivity_enabled === true,
+        public_channel_inactivity_days:
+          next.public_channel_inactivity_days ?? PUBLIC_CHANNEL_INACTIVITY_DEFAULT_DAYS,
+        public_channel_inactivity_exempt_channels:
+          next.public_channel_inactivity_exempt_channels ?? [],
+        ra_list_intake_enabled: next.ra_list_intake_enabled === true,
+        ra_list_comment_replies_enabled: next.ra_list_comment_replies_enabled === true,
+        ra_list_resolve_comments: next.ra_list_resolve_comments === true,
         ...(next.applicant_last_reviewed_at
           ? { applicant_last_reviewed_at: next.applicant_last_reviewed_at }
           : {}),
@@ -4310,6 +4779,19 @@ export class AdminBotService {
     }
     const privilegeLevel =
       member.privilege_level ?? existing?.privilege_level ?? DEFAULT_MEMBER_PRIVILEGE_LEVEL;
+    // Every writer comes through here (the editor, approvals, the importers), so the floor is held
+    // here rather than per route: only a maintainer can grant the role back, and with none left the
+    // recovery is a database edit.
+    if (
+      existing &&
+      adminBotIsMaintainer(existing.privilege_level) &&
+      !adminBotIsMaintainer(privilegeLevel) &&
+      leavesNoMaintainer(this.store.listLabMembers(), {
+        replacement: { ...existing, privilege_level: privilegeLevel },
+      })
+    ) {
+      return serviceError(409, LAST_MAINTAINER_REFUSAL);
+    }
     // This is a patch, not a replace: `stored` below is {...existing, ...member}, and callers send
     // only the fields they are changing. So a *required* field has to be checked against what will
     // actually be stored rather than against the patch -- an admin saving their schedule sends
@@ -4489,6 +4971,56 @@ export class AdminBotService {
     return this.slidesWorkingGroupsRun;
   }
 
+  private readonly oneOnOneFolderTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * The 1:1 folder check for every current full member, or for `memberIds`. A preview unless
+   * `live` and the lab setting are both on; see service.one-on-one-folders.ts.
+   */
+  async checkOneOnOneFolders(options: {
+    actor: string;
+    live: boolean;
+    memberIds?: readonly string[];
+  }): Promise<AdminBotServiceResponse<OneOnOneFolderRunResult>> {
+    const reader = this.options.oneOnOneFolderReader;
+    if (!reader) {
+      return serviceError(503, "no Google Drive reader is configured for the 1:1 folder check");
+    }
+    const result = await runOneOnOneFolderCheck(this, this.store, { ...options, reader });
+    return { ok: true, status: 200, payload: result };
+  }
+
+  private scheduleOneOnOneFolderCheck(memberId: string): void {
+    if (!this.options.oneOnOneFolderReader) {
+      return;
+    }
+    if (this.resolveSettings().one_on_one_folder_check_enabled !== true) {
+      return;
+    }
+    const pending = this.oneOnOneFolderTimers.get(memberId);
+    if (pending) {
+      clearTimeout(pending);
+    }
+    // A few minutes' grace: somebody who has just pasted the link is often still sharing the
+    // folder in the other tab, and a nudge for a step they are halfway through is noise.
+    const timer = setTimeout(
+      () => {
+        this.oneOnOneFolderTimers.delete(memberId);
+        void this.checkOneOnOneFolders({
+          actor: ONE_ON_ONE_FOLDER_POLICY_APPROVER,
+          live: true,
+          memberIds: [memberId],
+        }).catch(() => {
+          // Each step that lands or fails is audited inside the run, and the daily job retries; a
+          // profile save that finished minutes ago has nobody to tell.
+        });
+      },
+      this.options.oneOnOneFolderCheckDelayMs ?? 5 * 60_000,
+    );
+    timer.unref?.();
+    this.oneOnOneFolderTimers.set(memberId, timer);
+  }
+
   private scheduleSlidesWorkingGroupsSync(): void {
     const source = this.options.slidesWorkingGroups;
     if (!source) {
@@ -4551,6 +5083,31 @@ export class AdminBotService {
       });
     }
     return this.activeChannelCleanup;
+  }
+
+  private publicChannelInactivity = new Map<
+    "live" | "preview",
+    ReturnType<typeof runPublicChannelInactivitySweep>
+  >();
+
+  /**
+   * The daily public-channel inactivity sweep (workflows/members/public-channel-inactivity.ts).
+   * Overlapping runs of the same mode share one pass, so two live runs cannot both remove and
+   * notify the same person; a preview never borrows a live run's answer, or the reverse.
+   */
+  runPublicChannelInactivity(
+    read: PublicChannelInactivityReader,
+    options: { live?: boolean; preview?: boolean; piApproverIds?: readonly string[] },
+  ) {
+    const mode = options.live === true ? "live" : "preview";
+    let run = this.publicChannelInactivity.get(mode);
+    if (!run) {
+      run = runPublicChannelInactivitySweep(this, this.store, read, options).finally(() => {
+        this.publicChannelInactivity.delete(mode);
+      });
+      this.publicChannelInactivity.set(mode, run);
+    }
+    return run;
   }
 
   private slackRosterSync: ReturnType<typeof runSlackRosterSync> | undefined;
@@ -4718,6 +5275,12 @@ export class AdminBotService {
     // Google, and a roster import of 150 rows should become one plan, not 150.
     if (affectsWorkingGroupsSlide(existing, stored)) {
       this.scheduleSlidesWorkingGroupsSync();
+    }
+    // A new or changed 1:1 folder link is checked soon after, rather than at the next daily run, so
+    // a member hears about a wrong name or missing access while the folder is still on their mind.
+    const folderUrl = stored.one_on_one_folder_url?.trim();
+    if (folderUrl && folderUrl !== existing?.one_on_one_folder_url?.trim()) {
+      this.scheduleOneOnOneFolderCheck(stored.id);
     }
     // The same hook again, for theme membership. This is what makes onboarding automatic: a new
     // member describing their research is a profile write, so the channels they belong in are
@@ -5817,7 +6380,7 @@ export class AdminBotService {
     actor: string,
     body: Record<string, unknown>,
   ): AdminBotServiceResponse<{ request: AdminBotMemberRequest }> {
-    if (this.store.getLabMember(actor)?.privilege_level !== "admin") {
+    if (!adminBotIsAdminOrAbove(this.store.getLabMember(actor)?.privilege_level)) {
       return serviceError(403, "only an admin can edit a member request");
     }
     const existing = this.store.getMemberRequest(requestId);
@@ -6438,7 +7001,7 @@ export class AdminBotService {
     if (!member) {
       return serviceError(404, "member not found");
     }
-    if (member.privilege_level !== "admin" && !this.memberOwnsPaper(member, paper)) {
+    if (!adminBotIsAdminOrAbove(member.privilege_level) && !this.memberOwnsPaper(member, paper)) {
       return serviceError(403, "Members can only update projects they authored");
     }
     const body = params.body.trim().slice(0, adminBotWeeklyUpdateBodyMax);
@@ -6553,6 +7116,7 @@ export class AdminBotService {
       return collected;
     }
     const { week_start: weekStart, gaps } = collected.payload;
+    const now = nowIso ? new Date(nowIso) : new Date();
     const alreadyAsked = this.weeklyUpdateAskedFor(weekStart);
     const byMember = new Map<string, string[]>();
     for (const gap of gaps) {
@@ -6564,7 +7128,23 @@ export class AdminBotService {
     const created: AdminBotMemberNudgeResult["created"] = [];
     const skipped: AdminBotMemberNudgeResult["skipped"] = [];
     const asked: string[] = [];
+    const policy = this.engagementPolicy();
+    const ledger = this.nudgeLedgerIndex();
+    const enforce = this.engagementEnforced();
     for (const [memberId, titles] of byMember) {
+      const member = this.store.getLabMember(memberId);
+      // Only with the policy switched on: off, the weekly ask goes to everyone it always did.
+      const gate = !enforce
+        ? ({ allowed: true } as const)
+        : member
+          ? this.longTermReminderGate(member, "weekly_notes", { policy, ledger, now })
+          : ({ allowed: false, reason: "unclassified" } as const);
+      if (!gate.allowed) {
+        if (gate.reason !== "off") {
+          skipped.push({ member_id: memberId, reason: longTermReminderSkipReason(gate) });
+        }
+        continue;
+      }
       const result = await this.sendMemberNudge(
         {
           channel: "slack",
@@ -6588,6 +7168,7 @@ export class AdminBotService {
       }
     }
     if (asked.length > 0) {
+      this.stampNudgeLedger(asked.map(longTermReminderStamp), now.toISOString());
       this.recordAudit({
         type: "paper_weekly_updates.nudged",
         actor,
@@ -6937,6 +7518,16 @@ export class AdminBotService {
     // Remembered so the daily imports recognize the retired record's id, addresses and Slack
     // account as this person instead of re-creating the duplicate the next morning.
     const merged: AdminBotLabMember = { ...patched, ...absorbedIdentity(patched, duplicate) };
+    // The duplicate's record is retired, and its privilege does not survive into the merged one,
+    // so folding the last maintainer into anybody else would leave the lab with none.
+    if (
+      leavesNoMaintainer(this.store.listLabMembers(), {
+        removedIds: [duplicate.id],
+        replacement: merged,
+      })
+    ) {
+      return serviceError(409, LAST_MAINTAINER_REFUSAL);
+    }
     reconcileBirthdayEvent(this.calendarProposalDeps, duplicate, true);
     this.store.saveLabMember(merged);
     reconcileBirthdayEvent(this.calendarProposalDeps, merged);
@@ -7249,6 +7840,13 @@ export class AdminBotService {
         status: 409,
         message: "the head professor cannot be deleted while nudge escalation points at them",
       };
+    }
+    // Not liftable with force: the only way back from no maintainer is a database edit.
+    if (
+      adminBotIsMaintainer(member.privilege_level) &&
+      leavesNoMaintainer(this.store.listLabMembers(), { removedIds: [member.id] })
+    ) {
+      return { status: 409, message: LAST_MAINTAINER_REFUSAL };
     }
     if (!force && this.store.getCredentialByMemberId(member.id)) {
       return {
@@ -7660,6 +8258,49 @@ export class AdminBotService {
     return this.readModels.get("all-papers", this.store.rowVersion?.(["adminbot_papers"]), () =>
       this.store.listPapers(),
     );
+  }
+
+  /** The meeting check-in link (kernel/service.meeting-checkins.ts). */
+  meetingCheckins() {
+    return new MeetingCheckinService(
+      this.store,
+      (event) => this.recordAudit(event),
+      this.options.now,
+      () => this.resolveSettings().meeting_minimum_minutes ?? 0,
+    );
+  }
+
+  private checkinCalendarSync: Promise<AdminBotMeetingCheckinCalendarReport> | undefined;
+  private checkinCalendarReport: AdminBotMeetingCheckinCalendarReport | undefined;
+
+  /** One pass over the lab calendar's check-in links; a second caller joins the one running. */
+  syncMeetingCheckinCalendar(
+    read: CheckinCalendarReader,
+    probe: (url: string) => Promise<boolean>,
+  ): Promise<AdminBotMeetingCheckinCalendarReport> {
+    this.checkinCalendarSync ??= syncCheckinCalendar({
+      service: this,
+      store: this.store,
+      audit: (event) => this.recordAudit(event),
+      now: this.options.now ?? (() => new Date()),
+      calendarId: resolveLabCalendar().id,
+      read,
+      probe,
+      previous: this.checkinCalendarReport,
+    })
+      .then((report) => {
+        this.checkinCalendarReport = report;
+        return report;
+      })
+      .finally(() => {
+        this.checkinCalendarSync = undefined;
+      });
+    return this.checkinCalendarSync;
+  }
+
+  /** What the last pass found; undefined until the first one after a start. */
+  meetingCheckinCalendarReport(): AdminBotMeetingCheckinCalendarReport | undefined {
+    return this.checkinCalendarReport;
   }
 
   /** The member Travel tab: conference RSVPs, trips and the opt-in location sharing. */
@@ -8080,7 +8721,14 @@ export class AdminBotService {
     slots: AdminBotPaperSlotRecord[],
   ): AdminBotPaperflowStageView[] {
     const evidence = this.store.listPaperflowEvidence(paper.id);
-    const open = openPaperflowStage({ paper, slots, evidence, now: new Date() });
+    const now = new Date();
+    const open = openPaperflowStage({
+      paper,
+      slots,
+      evidence,
+      now,
+      conferenceOver: isPaperConferenceOver(paper, this.deadlineReadModel(DEADLINE_VENUES), now),
+    });
     return adminBotPaperflowStages.map((stage) => {
       const closed = evidence.find((row) => row.stage === stage);
       const definition = adminBotPaperflowStageRegistry[stage];
@@ -10382,6 +11030,158 @@ export class AdminBotService {
   }
 
   /**
+   * The shared long-term reminder gate for one member (see adminBotLongTermReminderGate).
+   *
+   * Every long-term sweep asks this with its own `now` and stamps `longTermReminderStamp` with the
+   * same `now` once the member was reached, so the five sweeps keep one clock between them.
+   */
+  private longTermReminderGate(
+    member: AdminBotLabMember,
+    kind: AdminBotLongTermReminderKind,
+    params: {
+      policy: AdminBotEngagementPolicy;
+      ledger: Map<string, AdminBotNudgeLedgerRecord>;
+      now: Date;
+    },
+  ): AdminBotLongTermReminderGate {
+    return adminBotLongTermReminderGate({
+      member,
+      kind,
+      policy: params.policy,
+      lastLongTermReminderAt: params.ledger.get(longTermReminderKey(member.id))?.last_nudged_at,
+      now: params.now,
+    });
+  }
+
+  /** The policy table as settings leave it. */
+  private engagementPolicy(): AdminBotEngagementPolicy {
+    return resolveEngagementPolicy(this.resolveSettings().engagement_policy);
+  }
+
+  /**
+   * Whether the engagement policy acts, or only previews (`ADMINBOT_ENGAGEMENT_ENFORCE=1`).
+   *
+   * Off by default, as the activeness policy ships: the policy reaches groups the old sweep never
+   * messaged, so its first live pass is reviewed as a preview before anybody is sent anything. Off,
+   * every sweep sends what it sent before the policy existed -- no long-term cycle holds, the ladder
+   * reads the sightings it always has, and the never-signed-in reminder runs as before -- while the
+   * disengagement sweep reports who the policy would reach under `preview`. Set in the service's
+   * environment file, so switching it is an edit and a service restart.
+   */
+  private engagementEnforced(): boolean {
+    return (
+      this.options.engagementEnforce ?? process.env.ADMINBOT_ENGAGEMENT_ENFORCE?.trim() === "1"
+    );
+  }
+
+  /**
+   * Active members whose type matches no policy row, so no long-term reminder reaches them.
+   *
+   * Reported by the disengagement sweep on every pass rather than assumed empty: the gate fails
+   * closed for them, and the fix is a roster edit somebody has to be told to make.
+   */
+  unclassifiedReminderMembers(): string[] {
+    return this.store
+      .listLabMembers()
+      .filter(isActiveRosterMember)
+      .filter((member) => !adminBotEngagementAudienceOf(member))
+      .map((member) => member.id);
+  }
+
+  /**
+   * The standing reminder's decision for one member: the planner over the member's own
+   * `engagement_reminder` count and `engagement_escalation` stamp, with the shared gate.
+   *
+   * Alumni get the periodic check-in, everybody else the dormant-login reminder; both are the same
+   * ladder underneath. A kind the table turns off disables the planner outright, so the spell is not
+   * counted. A cycle hold leaves it enabled: the escalation step goes to the professor rather than
+   * the member and is not the member's reminder to ration, and a due member reminder is held by the
+   * caller without a stamp.
+   */
+  private planStandingReminder(
+    member: AdminBotLabMember,
+    audience: AdminBotEngagementAudience,
+    entry: AdminBotEngagementPolicyEntry,
+    params: {
+      policy: AdminBotEngagementPolicy;
+      ledger: Map<string, AdminBotNudgeLedgerRecord>;
+      now: Date;
+      laddered: boolean;
+      lastLoginAt: string | undefined;
+      lastEditAt: string | undefined;
+    },
+  ): {
+    decision: EngagementReminderDecision;
+    gate: AdminBotLongTermReminderGate;
+    engagement: AdminBotMemberEngagement;
+    counted: AdminBotNudgeLedgerRecord | undefined;
+  } {
+    const counted = params.ledger.get(`engagement_reminder|${member.id}|${member.id}`);
+    const escalation = params.ledger.get(`engagement_escalation|${member.id}|${member.id}`);
+    const engagement = adminBotMemberEngagement(member, {
+      lastLoginAt: params.lastLoginAt,
+      lastSelfEditAt: params.lastEditAt,
+    });
+    const gate = this.longTermReminderGate(member, adminBotStandingReminderKind(audience), params);
+    const decision = planEngagementReminder({
+      policy: { ...entry, enabled: gate.allowed || gate.reason === "cycle" },
+      lastActiveAt: engagement.last_active_at,
+      sentCount: counted?.nudge_count ?? 0,
+      lastNudgedAt: counted?.last_nudged_at,
+      escalatedAt: escalation?.last_nudged_at,
+      now: params.now,
+      laddered: params.laddered,
+    });
+    return { decision, gate, engagement, counted };
+  }
+
+  /**
+   * Why the standing reminder must not go to this member at all, or undefined when it may.
+   *
+   * Asked ahead of the send rather than left to sendMemberNudge: that funnel has no do-not-contact
+   * check of its own yet, and a timer is the worst place to find that out. The head professor and
+   * the nudge list are checked here as well as there so the preview names the same people the
+   * live pass would reach. A broken address comes back with `flag` set: the one refusal an admin
+   * can fix, by correcting the roster.
+   */
+  private standingReminderRefusal(
+    member: AdminBotLabMember,
+    audience: AdminBotEngagementAudience,
+    entry: AdminBotEngagementPolicyEntry,
+  ):
+    | {
+        reason: string;
+        flag?: { member_id: string; address: string; problem: "trailing_dot" | "malformed" };
+      }
+    | undefined {
+    if (member.do_not_contact === true || isDoNotContact(member)) {
+      return { reason: "member asked not to be contacted" };
+    }
+    const headProfessorMemberId = this.resolveSettings().head_professor_member_id?.trim();
+    if (headProfessorMemberId && member.id === headProfessorMemberId) {
+      return { reason: "member is the head professor" };
+    }
+    if (!adminBotReceivesNudges(member)) {
+      return { reason: "member is not on the nudge list" };
+    }
+    if (entry.channel !== "email") {
+      return undefined;
+    }
+    const address =
+      audience === "alumni" ? adminBotAlumniOutreachEmail(member) : adminBotOutreachEmail(member);
+    if (!address) {
+      return { reason: "member has no correspondence or account email" };
+    }
+    const problem = adminBotEmailAddressProblem(address);
+    return problem
+      ? {
+          reason: `member's email address is ${problem === "trailing_dot" ? "followed by a stray dot" : "malformed"}`,
+          flag: { member_id: member.id, address, problem },
+        }
+      : undefined;
+  }
+
+  /**
    * The say-once ledger: has this subject ever been announced?
    *
    * Distinct from the counting sweeps on purpose. A graduation or a thesis milestone is an event
@@ -10537,6 +11337,7 @@ export class AdminBotService {
     stamped: Array<{ item: NudgeItem; memberId: string }>;
     papersConsidered: number;
   } {
+    let dataset: unknown[] | undefined;
     const ledger = this.nudgeLedgerIndex();
     const papers = this.store.listPapers();
     const byRecipient = new Map<string, Map<string, NudgeGroup>>();
@@ -10693,10 +11494,12 @@ export class AdminBotService {
       // The whole roll-call, not the rows somebody remembered to add. This is what makes "tell us
       // who is attending" mandatory rather than optional: an accepted paper nobody has answered
       // for produces one line per author here, and keeps producing them until it is answered.
-      for (const attendee of mergeConferenceAttendance(
-        paper,
-        this.paperRows().listConferenceAttendees(paper.id),
-      )) {
+      // Unless the conference has been held: who went is history, not a question.
+      dataset ??= this.deadlineReadModel(DEADLINE_VENUES);
+      const roll = isPaperConferenceOver(paper, dataset, now)
+        ? []
+        : mergeConferenceAttendance(paper, this.paperRows().listConferenceAttendees(paper.id));
+      for (const attendee of roll) {
         if (attendee.attending !== "unknown") {
           continue;
         }
@@ -10848,7 +11651,13 @@ export class AdminBotService {
         actor,
         // Each paper in the message carries its own link to the page its gaps are filled in on,
         // so the bare portal address under them would be a fourth link to a less useful place.
-        { appendPortalLink: false },
+        // A message about exactly one missing item takes a one-tap answer; one about several
+        // would leave a single ✅ meaning nothing in particular, so those take a reply instead.
+        {
+          appendPortalLink: false,
+          askReactions:
+            [...groups.values()].reduce((count, group) => count + group.items.length, 0) === 1,
+        },
       );
       if (this.absorbNudgeSend(result, memberId, { created, skipped })) {
         delivered.add(memberId);
@@ -10907,6 +11716,7 @@ export class AdminBotService {
     const roster = this.store.listLabMembers();
     const priorityMemberId = this.options.paperflowPriorityMemberId;
     const items: AdminBotPaperflowStageNudge[] = [];
+    const dataset = this.deadlineReadModel(DEADLINE_VENUES);
 
     for (const paper of this.store.listPapers()) {
       const evidence = this.paperRows().listPaperflowEvidence(paper.id);
@@ -10915,8 +11725,9 @@ export class AdminBotService {
         slots: this.paperRows().listPaperSlots(paper.id),
         evidence,
         now,
+        conferenceOver: isPaperConferenceOver(paper, dataset, now),
       });
-      if (!open) {
+      if (!open || !paperflowStageAsksAuthor(paper, open.stage)) {
         continue;
       }
       const recipient = paperflowRecipient(paper, roster, priorityMemberId);
@@ -11106,6 +11917,8 @@ export class AdminBotService {
     sender?: string;
     confidence?: number;
     recordedBy?: AdminBotPaperflowEvidenceRecord["recorded_by"];
+    /** Why, in a person's words: "moved to a Springer journal". Shown with the record. */
+    note?: string;
     actor: string;
   }): AdminBotServiceResponse<{ recorded: boolean; record: AdminBotPaperflowEvidenceRecord }> {
     if (!isAdminBotPaperflowStage(params.stage)) {
@@ -11140,6 +11953,7 @@ export class AdminBotService {
       ...(params.subject ? { subject: params.subject } : {}),
       ...(params.sender ? { sender: params.sender } : {}),
       ...(typeof params.confidence === "number" ? { confidence: params.confidence } : {}),
+      ...(params.note?.trim() ? { note: params.note.trim() } : {}),
     };
     this.store.savePaperflowEvidence(record);
     this.recordAudit({
@@ -11239,9 +12053,16 @@ export class AdminBotService {
     }
     const { reviews, paperflow_candidates: candidates } = queue.payload;
     const ledger = this.nudgeLedgerIndex();
+    const pending = this.pendingEmailReviewProposals({ remindersOnly: true });
     const proposed: string[] = [];
     const alreadyAsked: string[] = [];
     for (const review of reviews) {
+      // A reply to a reminder is proposed the moment it arrives, with the resolution it actually
+      // supports. A second, generic dismissal beside it would be two approvals for one email.
+      if (pending.has(review.message_id)) {
+        alreadyAsked.push(review.message_id);
+        continue;
+      }
       // The updated stamp is part of the subject so a message the pass re-examines and holds again
       // is asked about again, while one sitting untouched is asked exactly once.
       const subject = `${review.message_id}|${review.updated_at}`;
@@ -11290,6 +12111,8 @@ export class AdminBotService {
     messageId: string;
     resolution: AdminBotEmailReviewResolution;
     actor: string;
+    /** `reply` when the member's own answer is applied without a reviewer; see reminder-reply-auto. */
+    recordedBy?: "admin" | "reply";
   }): AdminBotServiceResponse<{
     resolution: AdminBotEmailReviewResolution["kind"];
     evidence_recorded: boolean;
@@ -11317,13 +12140,25 @@ export class AdminBotService {
         messageId: review.message_id,
         ...(review.subject ? { subject: review.subject } : {}),
         sender: review.sender,
-        recordedBy: "admin",
+        recordedBy: params.recordedBy ?? "admin",
+        ...(resolution.note ? { note: resolution.note } : {}),
         actor: params.actor,
       });
       if (!evidence.ok) {
         return evidence;
       }
       evidenceRecorded = evidence.payload.recorded;
+    } else if (resolution.kind !== "dismissed") {
+      const applied = this.applyReminderReplyResolution(
+        review,
+        resolution,
+        params.actor,
+        params.recordedBy ?? "admin",
+      );
+      if (!applied.ok) {
+        return applied;
+      }
+      evidenceRecorded = applied.payload.evidence_recorded;
     }
     const resolvedAt = new Date().toISOString();
     if (
@@ -11342,15 +12177,1247 @@ export class AdminBotService {
       details: {
         message_id: review.message_id,
         resolution: resolution.kind,
-        ...(resolution.kind === "paperflow_evidence"
+        ...(resolution.kind === "paperflow_evidence" || resolution.kind === "paperflow_skipped"
           ? { paper_id: resolution.paper_id, stage: resolution.stage }
           : {}),
+        ...(resolution.kind === "paperflow_skipped" && resolution.later_stages
+          ? { later_stages: true }
+          : {}),
+        ...(resolution.kind === "paper_slot_waived"
+          ? { paper_id: resolution.paper_id, slot: resolution.slot }
+          : {}),
+        ...(resolution.kind === "rec_letter_submitted"
+          ? { request_id: resolution.request_id, schools: resolution.schools }
+          : {}),
+        ...(resolution.kind === "rec_letter_confirmed"
+          ? { request_id: resolution.request_id, member_id: resolution.member_id }
+          : {}),
+        ...(params.recordedBy === "reply" ? { recorded_by: "reply" } : {}),
+        ...(resolution.kind === "reminder_snoozed"
+          ? {
+              domain: resolution.domain,
+              subject_id: resolution.subject_id,
+              member_id: resolution.member_id,
+              until: resolution.until,
+            }
+          : {}),
+        ...("note" in resolution && resolution.note ? { note: resolution.note } : {}),
       },
     });
     return {
       ok: true,
       status: 200,
       payload: { resolution: resolution.kind, evidence_recorded: evidenceRecorded },
+    };
+  }
+
+  /** Message ids that already have an `email_review.resolve` waiting on somebody. */
+  /**
+   * Message ids with an `email_review.resolve` still waiting on an admin. `remindersOnly` keeps it
+   * to the ones a reminder reply proposed (they carry the model's reading): the hourly pass still
+   * re-asks about its own proposals once it has touched the message again.
+   */
+  private pendingEmailReviewProposals(options: { remindersOnly?: boolean } = {}): Set<string> {
+    const ids = new Set<string>();
+    for (const proposal of this.store.listProposalsByType("email_review.resolve")) {
+      const payload = proposal.proposed_payload as
+        | { message_id?: unknown; reading?: unknown }
+        | undefined;
+      if (
+        proposal.status === "pending" &&
+        typeof payload?.message_id === "string" &&
+        (!options.remindersOnly || payload.reading !== undefined)
+      ) {
+        ids.add(payload.message_id);
+      }
+    }
+    return ids;
+  }
+
+  /**
+   * The AdminBot reminder an inbound email answers, and what that reminder asked about.
+   *
+   * Undefined when it answers none -- including when it looks like a reply but came from somebody
+   * other than the person the reminder went to. The open-stage walk only runs once a reminder has
+   * matched, so the inbox pass can ask this of every message.
+   */
+  matchReminderReply(params: {
+    sender: string;
+    subject?: string;
+    threadId?: string;
+    nowIso?: string;
+  }): AdminBotReminderReplyMatch | undefined {
+    const now = params.nowIso ? new Date(params.nowIso) : new Date();
+    if (Number.isNaN(now.getTime())) {
+      return undefined;
+    }
+    const found = matchReminderSend(
+      listReminderSends(this.store, now),
+      {
+        sender: params.sender,
+        ...(params.subject ? { subject: params.subject } : {}),
+        ...(params.threadId ? { threadId: params.threadId } : {}),
+      },
+      (memberId) => {
+        const member = this.store.getLabMember(memberId);
+        return member ? memberAddresses(member) : [];
+      },
+    );
+    if (!found) {
+      return undefined;
+    }
+    const { send, matched_by } = found;
+    const targets = this.reminderSendTargets(send, now);
+    return {
+      reminder_action_id: send.action_id,
+      reminder_type: send.type,
+      reminder_subject: send.subject,
+      reminder_body: send.body,
+      reminder_sent_at: send.sent_at,
+      member_id: send.member_id,
+      member_name: this.store.getLabMember(send.member_id)?.name ?? send.member_id,
+      matched_by,
+      ...(send.message_id_header ? { reminder_message_id: send.message_id_header } : {}),
+      targets,
+    };
+  }
+
+  /**
+   * Read the one-tap answers on AdminBot's Slack nudges and record each one.
+   *
+   * Every delivered nudge that carried the legend (service.slack-reactions.ts) is read from the
+   * member's own DM. Each answer becomes one `slack_reaction.*` proposal keyed on the nudge and the
+   * answer, so re-running finds nothing new and an answer is never applied twice. An answer that
+   * settles the one thing the nudge asked about runs at once (`apply`); every other answer is kept
+   * for an admin (`review`). A dry run reads and reports, and writes nothing.
+   */
+  async runSlackReactions(params: {
+    dryRun: boolean;
+    reader: SlackReactionReader;
+    nowIso?: string;
+    limit?: number;
+  }): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      checked: number;
+      answers: SlackReactionAnswerRow[];
+      read_errors: number;
+    }>
+  > {
+    const now = params.nowIso ? new Date(params.nowIso) : new Date();
+    if (Number.isNaN(now.getTime())) {
+      return serviceError(400, "nowIso is not a date");
+    }
+    const nowIso = now.toISOString();
+    const limit = Math.max(1, Math.min(params.limit ?? 200, 500));
+    const nudges = listSlackReactionNudges(this.store, now).slice(0, limit);
+    const answers: SlackReactionAnswerRow[] = [];
+    let readErrors = 0;
+    for (const nudge of nudges) {
+      const member = this.store.getLabMember(nudge.member_id);
+      // The record was relinked to another Slack account since the send: that DM is not theirs now.
+      if (!member || (member.slack_user_id?.trim() ?? "") !== nudge.slack_user_id) {
+        continue;
+      }
+      let reactions;
+      try {
+        reactions = await params.reader(nudge.slack_user_id, nudge.slack_ts);
+      } catch {
+        readErrors += 1;
+        continue;
+      }
+      const answer = readSlackReactionAnswer(reactions, nudge.slack_user_id);
+      if (!answer) {
+        continue;
+      }
+      const payload = this.slackReactionPayload(nudge, answer, now, nowIso);
+      const mode = payload.resolution ? "apply" : "review";
+      const row: SlackReactionAnswerRow = {
+        nudge_action_id: nudge.action_id,
+        member_id: nudge.member_id,
+        reaction: payload.reaction,
+        mode,
+        label: payload.label,
+        ...(payload.why ? { why: payload.why } : {}),
+      };
+      answers.push(row);
+      if (params.dryRun) {
+        continue;
+      }
+      const key = `slack-reaction:${nudge.action_id}:${payload.intent ?? "conflict"}`;
+      const emoji = payload.intent ? slackReactionEmoji[payload.intent] : payload.reaction;
+      const created = this.createKeyedInternalProposal(
+        {
+          type: mode === "apply" ? "slack_reaction.apply" : "slack_reaction.review",
+          summary:
+            mode === "apply"
+              ? `${member.name} answered ${emoji} on Slack: ${payload.label}`
+              : `${member.name} answered ${emoji} on Slack about ${payload.label}; needs an admin (${payload.why})`,
+          target: {
+            service: "adminbot",
+            channel: "slack",
+            target: nudge.slack_user_id,
+            recipientMemberId: member.id,
+          },
+          proposed_payload: payload,
+          rationale: "The member reacted to AdminBot's Slack reminder.",
+          undo_plan:
+            mode === "apply"
+              ? "Reopen the stage or slot, or clear the snooze, from the admin page."
+              : "Nothing to undo: executing only records that an admin saw it.",
+          idempotency_key: key,
+        },
+        "slack_reaction",
+        key,
+      );
+      if (!created.ok) {
+        row.status = "failed";
+        row.error = created.error.message;
+        continue;
+      }
+      row.action_id = created.payload.proposal.id;
+      if (!created.payload.created) {
+        row.status = "already_recorded";
+        continue;
+      }
+      if (mode === "review") {
+        row.status = "pending";
+        continue;
+      }
+      const ran = await this.execute(row.action_id, { dry_run: false, idempotency_key: key });
+      row.status = ran.ok && ran.payload.status === "executed" ? "executed" : "failed";
+      if (row.status === "failed") {
+        row.error = ran.ok ? "not executed" : ran.error.message;
+      }
+    }
+    if (!params.dryRun) {
+      this.recordAudit({
+        type: "slack_reactions.swept",
+        actor: "adminbot",
+        details: {
+          checked: nudges.length,
+          new_answers: answers.filter((row) => row.status && row.status !== "already_recorded")
+            .length,
+          applied: answers.filter((row) => row.status === "executed").length,
+          for_review: answers.filter((row) => row.status === "pending").length,
+          read_errors: readErrors,
+        },
+      });
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: { dry_run: params.dryRun, checked: nudges.length, answers, read_errors: readErrors },
+    };
+  }
+
+  private slackReactionPayload(
+    nudge: SlackReactionNudge,
+    answer: NonNullable<ReturnType<typeof readSlackReactionAnswer>>,
+    now: Date,
+    nowIso: string,
+  ): SlackReactionAnswerPayload {
+    const base = {
+      nudge_action_id: nudge.action_id,
+      member_id: nudge.member_id,
+      slack_user_id: nudge.slack_user_id,
+      slack_ts: nudge.slack_ts,
+      read_at: nowIso,
+    };
+    const targets = this.reminderSendTargets(nudge, now);
+    const label =
+      targets
+        .filter((target) => target.open)
+        .map((target) => target.label)
+        .join("; ") ||
+      targets.map((target) => target.label).join("; ") ||
+      "the reminder";
+    if ("conflict" in answer) {
+      return {
+        ...base,
+        reaction: answer.conflict.join(","),
+        label,
+        why: "the member left two different answers",
+      };
+    }
+    const plan = slackReactionResolution(targets, answer.intent, now);
+    return "why" in plan
+      ? { ...base, reaction: answer.emoji, intent: answer.intent, label, why: plan.why }
+      : {
+          ...base,
+          reaction: answer.emoji,
+          intent: answer.intent,
+          label: plan.target.label,
+          resolution: plan.resolution,
+        };
+  }
+
+  private executeSlackReaction(
+    proposal: AdminBotStoredProposal,
+  ): AdminBotServiceResponse<Record<string, string>> {
+    const payload = slackReactionAnswerPayload(proposal.proposed_payload);
+    if (!payload) {
+      return serviceError(400, "slack reaction payload is invalid");
+    }
+    const ref = `slack:${payload.slack_ts}`;
+    if (proposal.type === "slack_reaction.review") {
+      // A person read it. Whatever they decide, they do from the page the label points at.
+      return { ok: true, status: 200, payload: { recorded: "seen", slack_message: ref } };
+    }
+    const nudge = listSlackReactionNudges(this.store, new Date(payload.read_at)).find(
+      (row) => row.action_id === payload.nudge_action_id,
+    );
+    if (
+      !nudge ||
+      nudge.slack_ts !== payload.slack_ts ||
+      nudge.member_id !== payload.member_id ||
+      nudge.slack_user_id !== payload.slack_user_id ||
+      !payload.intent ||
+      !payload.resolution
+    ) {
+      return serviceError(409, "the reaction no longer matches the nudge it answers");
+    }
+    // Rebuilt from the live records: if the item closed or changed since the pass read the
+    // reaction, the filed write is not what the reaction now supports, and nothing is written.
+    const plan = slackReactionResolution(
+      this.reminderSendTargets(nudge, new Date(payload.read_at)),
+      payload.intent,
+      new Date(payload.read_at),
+    );
+    if ("why" in plan || JSON.stringify(plan.resolution) !== JSON.stringify(payload.resolution)) {
+      return serviceError(409, `not applied: ${"why" in plan ? plan.why : "the item changed"}`);
+    }
+    const resolution = plan.resolution;
+    if (resolution.kind === "paperflow_evidence") {
+      const evidence = this.recordPaperflowEvidence({
+        paperId: resolution.paper_id,
+        stage: resolution.stage,
+        messageId: ref,
+        sender: payload.slack_user_id,
+        recordedBy: "reply",
+        ...(resolution.note ? { note: resolution.note } : {}),
+        actor: payload.member_id,
+      });
+      return evidence.ok
+        ? { ok: true, status: 200, payload: { applied: resolution.kind, slack_message: ref } }
+        : evidence;
+    }
+    const applied = this.applyReminderReplyResolution(
+      {
+        message_id: ref,
+        thread_id: ref,
+        sender: payload.slack_user_id,
+        category: "slack_reaction",
+        reason: `${payload.reaction} on the Slack reminder`,
+        updated_at: payload.read_at,
+      },
+      resolution,
+      payload.member_id,
+      "reply",
+    );
+    return applied.ok
+      ? { ok: true, status: 200, payload: { applied: resolution.kind, slack_message: ref } }
+      : applied;
+  }
+
+  /** What one sent reminder asked about, each marked open or settled. */
+  private reminderSendTargets(send: ReminderSend, now: Date): AdminBotReminderReplyTarget[] {
+    return this.withPaperTables(() =>
+      reminderTargets(send, {
+        papers: this.store.listPapers(),
+        openStages: this.sweepPaperflowStages(now).items,
+        openSlots: (paper, memberId) => {
+          if (isPaperDormant(paper, now) || isPaperClosed(paper)) {
+            return [];
+          }
+          const stored = this.paperRows().listPaperSlots(paper.id);
+          return actionablePaperSlots(
+            paper,
+            stored,
+            now,
+            this.paperRows().listSocialDrafts(paper.id),
+          )
+            .filter(
+              (item) =>
+                item.slot !== undefined &&
+                this.resolvePaperSlotOwner(paper, item.owner).includes(memberId),
+            )
+            .map((item) => ({ slot: item.slot as string, label: item.label }));
+        },
+        ledger: this.store.listNudgeLedger(),
+        getLogisticsRequest: (requestId) => this.store.getLogisticsRequest(requestId),
+      }),
+    );
+  }
+
+  /**
+   * Hold a reply to a reminder for one-click approval. Changes nothing until an admin approves.
+   *
+   * The reply is filed in the review queue and one `email_review.resolve` proposal carries the
+   * resolution the reading supports, plus the nudges to quiet. Nothing is snoozed here: the
+   * approval's execution does that, so a rejection leaves the member's reminders as they were.
+   * Keyed on the Gmail message id in storage, so the same mail is never proposed twice.
+   */
+  proposeReminderReply(params: {
+    messageId: string;
+    threadId: string;
+    sender: string;
+    subject?: string;
+    receivedAt?: string;
+    reading: AdminBotReminderReplyReading;
+    senderEvidence?: ReminderReplySenderEvidence;
+    actor: string;
+    nowIso?: string;
+  }): AdminBotServiceResponse<{
+    proposal_id?: string;
+    already_proposed: boolean;
+    resolution: AdminBotEmailReviewResolution["kind"];
+    snooze_on_approval: string[];
+  }> {
+    if (!isReminderReplyReading(params.reading)) {
+      return serviceError(400, "reminder reply reading is malformed");
+    }
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const now = new Date(nowIso);
+    if (Number.isNaN(now.getTime())) {
+      return serviceError(400, "now must be a date");
+    }
+    const match = this.matchReminderReply({
+      sender: params.sender,
+      ...(params.subject ? { subject: params.subject } : {}),
+      threadId: params.threadId,
+      nowIso,
+    });
+    if (!match) {
+      return serviceError(404, "this email does not answer an AdminBot reminder from its sender");
+    }
+    const { resolution, summary, undo_plan } = reminderReplyResolution(match, params.reading, now);
+    const snoozeTargets = match.targets
+      .filter((target) => target.open && target.domain !== "rec_letter_reminder")
+      .map((target) => ({
+        domain: target.domain,
+        subject_id: target.subject_id,
+        member_id: target.member_id,
+      }));
+    const snoozeKeys = snoozeTargets.map(
+      (target) => `${target.domain}|${target.subject_id}|${target.member_id}`,
+    );
+    if (this.pendingEmailReviewProposals().has(params.messageId)) {
+      return {
+        ok: true,
+        status: 200,
+        payload: { already_proposed: true, resolution: resolution.kind, snooze_on_approval: [] },
+      };
+    }
+    const review: AdminBotEmailReviewItem = {
+      message_id: params.messageId,
+      thread_id: params.threadId,
+      sender: params.sender,
+      ...(params.subject ? { subject: params.subject } : {}),
+      category: "reminder_reply",
+      reason: `reply to "${match.reminder_subject}": ${params.reading.intent}`,
+      ...(params.receivedAt ? { received_at: params.receivedAt } : {}),
+      updated_at: nowIso,
+    };
+    const created = this.createKeyedInternalProposal(
+      {
+        type: "email_review.resolve",
+        summary,
+        target: { service: "adminbot", channel: "adminbot", target: params.messageId },
+        proposed_payload: {
+          message_id: params.messageId,
+          thread_id: params.threadId,
+          sender: params.sender,
+          ...(params.subject ? { subject: params.subject } : {}),
+          held_because: review.reason,
+          reminder_action_id: match.reminder_action_id,
+          reading: params.reading,
+          resolution,
+          snooze_targets: snoozeTargets,
+          ...(params.senderEvidence ? { sender_evidence: params.senderEvidence } : {}),
+        },
+        rationale: `${match.member_name} replied to the reminder "${match.reminder_subject}" (matched by ${match.matched_by}).`,
+        undo_plan,
+        idempotency_key: `email_review.resolve:${params.messageId}`,
+      },
+      "email_review",
+      `email_review.resolve:${params.messageId}`,
+    );
+    if (!created.ok) {
+      return serviceError(created.status, created.error.message);
+    }
+    if (!created.payload.created) {
+      return {
+        ok: true,
+        status: 200,
+        payload: {
+          proposal_id: created.payload.proposal.id,
+          already_proposed: true,
+          resolution: resolution.kind,
+          snooze_on_approval: [],
+        },
+      };
+    }
+    this.store.saveEmailReview(review);
+    // The hourly pass keys on the same stamp, so it does not ask about this message a second time.
+    this.markNudgeSaid(
+      "email_review",
+      `${review.message_id}|${review.updated_at}`,
+      params.actor,
+      nowIso,
+    );
+    this.recordAudit({
+      type: "email_review.reminder_reply",
+      actor: params.actor,
+      action_id: created.payload.proposal.id,
+      details: {
+        message_id: params.messageId,
+        reminder_action_id: match.reminder_action_id,
+        member_id: match.member_id,
+        intent: params.reading.intent,
+        resolution: resolution.kind,
+        snooze_on_approval: snoozeKeys.length,
+      },
+    });
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        proposal_id: created.payload.proposal.id,
+        already_proposed: false,
+        resolution: resolution.kind,
+        snooze_on_approval: snoozeKeys,
+      },
+    };
+  }
+
+  /** Quiet the nudges an approved reminder-reply proposal answers. Returns how many it quieted. */
+  private snoozeReminderReplyTargets(
+    proposal: AdminBotStoredProposal,
+    resolution: AdminBotEmailReviewResolution,
+  ): number {
+    // A dismissal says the reply settles nothing, so the reminders keep running.
+    if (resolution.kind === "dismissed") {
+      return 0;
+    }
+    const targets = (proposal.proposed_payload as { snooze_targets?: unknown } | undefined)
+      ?.snooze_targets;
+    if (!Array.isArray(targets)) {
+      return 0;
+    }
+    const until = new Date(
+      Date.now() + reminderReplySnoozeDays * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    let count = 0;
+    for (const raw of targets) {
+      const target = raw as { domain?: unknown; subject_id?: unknown; member_id?: unknown };
+      if (
+        typeof target?.domain !== "string" ||
+        typeof target.subject_id !== "string" ||
+        typeof target.member_id !== "string"
+      ) {
+        continue;
+      }
+      // The resolution already set this one to the member's own date; a 14-day snooze would
+      // overwrite it.
+      if (
+        resolution.kind === "reminder_snoozed" &&
+        resolution.domain === target.domain &&
+        resolution.subject_id === target.subject_id &&
+        resolution.member_id === target.member_id
+      ) {
+        continue;
+      }
+      const result = this.snoozeNudge({
+        domain: target.domain,
+        subjectId: target.subject_id,
+        memberId: target.member_id,
+        until,
+      });
+      count += result.ok ? 1 : 0;
+    }
+    return count;
+  }
+
+  /** Why an apply must not run now, re-derived from the store rather than read from the payload. */
+  private reminderReplyApplyProblem(proposal: AdminBotStoredProposal): string | undefined {
+    const payload = parseApplyPayload(proposal);
+    if (!payload) {
+      return "reminder reply payload is invalid";
+    }
+    const member = this.store.getLabMember(payload.member_id);
+    const roster = member ? memberAddresses(member).map((address) => address.toLowerCase()) : [];
+    const match = this.matchReminderReply({
+      sender: payload.review.sender,
+      ...(payload.review.subject ? { subject: payload.review.subject } : {}),
+      threadId: payload.review.thread_id,
+    });
+    if (
+      !match ||
+      match.reminder_action_id !== payload.reminder_action_id ||
+      match.member_id !== payload.member_id
+    ) {
+      return "the reply no longer matches the reminder it was applied for";
+    }
+    const verdict = safeAutoVerdict({
+      match,
+      reading: payload.reading,
+      evidence: payload.sender_evidence,
+      sender: payload.review.sender,
+      rosterAddresses: roster,
+      now: new Date(payload.review.updated_at),
+    });
+    if (!verdict.ok) {
+      return `not safe to apply without an admin: ${verdict.why}`;
+    }
+    const resolved = this.store
+      .listProposalsByType("email_review.resolve")
+      .find(
+        (review) =>
+          (review.proposed_payload as { message_id?: unknown } | undefined)?.message_id ===
+            payload.review.message_id &&
+          this.store.getExecutionResult(review.id)?.status === "executed",
+      );
+    if (resolved) {
+      return `an admin already resolved this reply (${resolved.id})`;
+    }
+    if (JSON.stringify(verdict.resolution) !== JSON.stringify(payload.resolution)) {
+      return "the stored resolution is not the one the safe path builds";
+    }
+    if (
+      payload.receipt_to !== bareAddress(payload.review.sender) ||
+      !roster.includes(payload.receipt_to)
+    ) {
+      return "the receipt address is not the member's roster address";
+    }
+    return undefined;
+  }
+
+  /** Why a receipt must not be sent: anything but the fixed text, to the roster address, for an apply. */
+  private reminderReplyConfirmProblem(proposal: AdminBotStoredProposal): string | undefined {
+    const row = proposal.proposed_payload as Record<string, unknown> | undefined;
+    const sourceId = typeof row?.source_action_id === "string" ? row.source_action_id : "";
+    const kind = row?.kind === "applied" || row?.kind === "undone" ? row.kind : undefined;
+    const apply = sourceId ? this.store.getProposal(sourceId) : undefined;
+    const payload = apply ? parseApplyPayload(apply) : undefined;
+    const result = sourceId ? this.store.getExecutionResult(sourceId) : undefined;
+    if (!kind || !payload || result?.status !== "executed" || result.dry_run) {
+      return "a receipt is only sent for a reminder reply that was applied";
+    }
+    if (kind === "undone" && !undoneBy(this.store, sourceId)) {
+      return "an undo receipt is only sent once the reply was undone";
+    }
+    const member = this.store.getLabMember(payload.member_id);
+    const roster = member ? memberAddresses(member).map((address) => address.toLowerCase()) : [];
+    const expected = expectedReceipt(payload, kind);
+    if (row?.to !== expected.to || !roster.includes(expected.to)) {
+      return "a receipt only goes to the member's roster address";
+    }
+    if (row?.subject !== expected.subject || row?.body !== expected.body) {
+      return "a receipt must be the fixed template";
+    }
+    return undefined;
+  }
+
+  /** The writes behind the resolutions a reminder reply can propose. Each checks it still applies. */
+  private applyReminderReplyResolution(
+    review: AdminBotEmailReviewItem,
+    resolution: Exclude<
+      AdminBotEmailReviewResolution,
+      { kind: "dismissed" | "paperflow_evidence" }
+    >,
+    actor: string,
+    recordedBy: "admin" | "reply",
+  ): AdminBotServiceResponse<{ evidence_recorded: boolean }> {
+    switch (resolution.kind) {
+      case "paperflow_skipped": {
+        if (!isAdminBotPaperflowStage(resolution.stage)) {
+          return serviceError(400, `${resolution.stage} is not a PaperFlow stage`);
+        }
+        const openStages = this.collectPaperflowStageNudges();
+        if (!openStages.ok) {
+          return openStages;
+        }
+        if (
+          !openStages.payload.items.some(
+            (item) => item.paper_id === resolution.paper_id && item.stage === resolution.stage,
+          )
+        ) {
+          return serviceError(409, "that paper stage is no longer open");
+        }
+        // A paper that left this venue's track will not reach its later stages either. Each gets
+        // the same admin record, so the chase does not step onto the next one tomorrow.
+        const stages = resolution.later_stages
+          ? adminBotPaperflowStages.slice(adminBotPaperflowStages.indexOf(resolution.stage))
+          : [resolution.stage];
+        let recorded = false;
+        for (const stage of stages) {
+          const evidence = this.recordPaperflowEvidence({
+            paperId: resolution.paper_id,
+            stage,
+            messageId: review.message_id,
+            ...(review.subject ? { subject: review.subject } : {}),
+            sender: review.sender,
+            recordedBy,
+            note: `skipped: ${resolution.note}`,
+            actor,
+          });
+          if (!evidence.ok) {
+            return evidence;
+          }
+          recorded ||= evidence.payload.recorded;
+        }
+        return { ok: true, status: 200, payload: { evidence_recorded: recorded } };
+      }
+      case "paper_slot_waived": {
+        const waived = this.waivePaperSlot({
+          paperId: resolution.paper_id,
+          slot: resolution.slot,
+          reason: resolution.note,
+          memberId: actor,
+        });
+        return waived.ok
+          ? { ok: true, status: 200, payload: { evidence_recorded: false } }
+          : serviceError(waived.status, waived.error.message);
+      }
+      case "rec_letter_submitted": {
+        const request = this.store.getLogisticsRequest(resolution.request_id);
+        if (!request) {
+          return serviceError(404, "letter request not found");
+        }
+        const named = new Set(resolution.schools);
+        let changed = false;
+        const schools = (request.schools ?? []).map((school) => {
+          if (!named.has(school.school) || isLetterStatusSubmitted(school.letter_status)) {
+            return school;
+          }
+          changed = true;
+          return { ...school, letter_status: "submitted" };
+        });
+        if (!changed) {
+          return serviceError(409, "those letters are already marked submitted");
+        }
+        this.store.saveLogisticsRequest({
+          ...request,
+          schools,
+          updated_at: new Date().toISOString(),
+        });
+        return { ok: true, status: 200, payload: { evidence_recorded: false } };
+      }
+      case "rec_letter_confirmed": {
+        const confirmed = confirmLetterSubmitted(
+          this.letterConfirmDeps(),
+          resolution.request_id,
+          resolution.member_id,
+        );
+        return confirmed.ok
+          ? { ok: true, status: 200, payload: { evidence_recorded: false } }
+          : serviceError(confirmed.status, confirmed.error.message);
+      }
+      case "paper_venue_decision": {
+        const paper = this.store.getPaper(resolution.paper_id);
+        if (!paper) {
+          return serviceError(404, "paper not found");
+        }
+        // Only onto an undecided paper. A recorded verdict came from the website, OpenReview or an
+        // earlier reply, and a stray "rejected" on an old thread must not overwrite any of them.
+        if ((paper.venue_decision ?? "pending") !== "pending") {
+          return serviceError(409, `the paper is already recorded as ${paper.venue_decision}`);
+        }
+        // The same gate the author's own card applies: an acceptance needs the Overleaf link filed.
+        if (
+          resolution.decision === "accept" &&
+          !isAdminBotPaperAcceptanceUnblocked(this.store.listPaperSlots(paper.id))
+        ) {
+          return serviceError(409, adminBotPaperAcceptanceNeedsOverleafReason);
+        }
+        const saved = this.upsertPaper(
+          { ...paper, venue_decision: resolution.decision },
+          { actor },
+        );
+        if (!saved.ok) {
+          return saved;
+        }
+        const evidence = this.recordPaperflowEvidence({
+          paperId: paper.id,
+          stage: "decision",
+          messageId: review.message_id,
+          ...(review.subject ? { subject: review.subject } : {}),
+          sender: review.sender,
+          recordedBy,
+          note: `${resolution.decision === "accept" ? "accepted" : "rejected"}: ${resolution.note}`,
+          actor,
+        });
+        if (!evidence.ok) {
+          return evidence;
+        }
+        return {
+          ok: true,
+          status: 200,
+          payload: { evidence_recorded: evidence.payload.recorded },
+        };
+      }
+      case "reminder_snoozed": {
+        const snoozed = this.snoozeNudge({
+          domain: resolution.domain,
+          subjectId: resolution.subject_id,
+          memberId: resolution.member_id,
+          until: resolution.until,
+        });
+        return snoozed.ok
+          ? { ok: true, status: 200, payload: { evidence_recorded: false } }
+          : serviceError(snoozed.status, snoozed.error.message);
+      }
+    }
+  }
+
+  private reminderReplyAutoDeps(): ReminderReplyAutoDeps {
+    return {
+      store: this.store,
+      createKeyedProposal: (proposal, key) =>
+        this.createKeyedInternalProposal(proposal, "reminder_reply", key),
+      execute: (actionId, request) => this.execute(actionId, request),
+      resolveEmailReview: (params) => this.resolveEmailReview(params),
+      undoLetterConfirmation: (requestId, memberId) =>
+        undoLetterConfirmation(this.letterConfirmDeps(), requestId, memberId),
+      recordAudit: (event) => this.recordAudit(event),
+    };
+  }
+
+  /**
+   * What one reminder reply would do, without doing it: apply and confirm, or hold for review.
+   *
+   * The dry run and the backfill both read this, so what they print is what the live path does.
+   * Only safeAutoVerdict decides "apply"; the model's reading can send a reply to review but can
+   * never widen what an apply writes.
+   */
+  planReminderReply(params: {
+    sender: string;
+    threadId: string;
+    subject?: string;
+    reading: AdminBotReminderReplyReading;
+    senderEvidence?: ReminderReplySenderEvidence;
+    nowIso?: string;
+  }): AdminBotServiceResponse<{
+    mode: "apply" | "review";
+    member_id: string;
+    member_name: string;
+    resolution: AdminBotEmailReviewResolution;
+    summary: string;
+    label?: string;
+    receipt?: { to: string; subject: string; body: string };
+    why_review?: string;
+  }> {
+    if (!isReminderReplyReading(params.reading)) {
+      return serviceError(400, "reminder reply reading is malformed");
+    }
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const match = this.matchReminderReply({
+      sender: params.sender,
+      ...(params.subject ? { subject: params.subject } : {}),
+      threadId: params.threadId,
+      nowIso,
+    });
+    if (!match) {
+      return serviceError(404, "this email does not answer an AdminBot reminder from its sender");
+    }
+    const member = this.store.getLabMember(match.member_id);
+    const verdict = safeAutoVerdict({
+      match,
+      reading: params.reading,
+      evidence: params.senderEvidence,
+      sender: params.sender,
+      rosterAddresses: member ? memberAddresses(member) : [],
+      now: new Date(nowIso),
+    });
+    if (!verdict.ok) {
+      const { resolution, summary } = reminderReplyResolution(
+        match,
+        params.reading,
+        new Date(nowIso),
+      );
+      return {
+        ok: true,
+        status: 200,
+        payload: {
+          mode: "review",
+          member_id: match.member_id,
+          member_name: match.member_name,
+          resolution,
+          summary,
+          why_review: verdict.why,
+        },
+      };
+    }
+    const label = verdict.target.label;
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        mode: "apply",
+        member_id: match.member_id,
+        member_name: match.member_name,
+        resolution: verdict.resolution,
+        summary: `${applySummaryVerb(verdict.resolution)}: ${label} (${match.member_name} replied to the reminder)`,
+        label,
+        receipt: {
+          to: bareAddress(params.sender),
+          subject: reminderReplyReceiptSubject(match.reminder_subject),
+          body: reminderReplyConfirmationBody({
+            memberName: match.member_name,
+            label,
+            resolution: verdict.resolution,
+          }),
+        },
+      },
+    };
+  }
+
+  /**
+   * A reminder reply: applied only when it passes the safe-auto rule, held for an admin otherwise.
+   *
+   * The safe path marks one PaperFlow stage done, as the member, and mails the fixed receipt to
+   * their roster address. Everything else -- and an apply that fails its own checks -- goes through
+   * `proposeReminderReply`, which changes nothing until approved. A successful apply withdraws any
+   * proposal still waiting on the same message, so a stale approval cannot write it a second time.
+   */
+  async autoApplyReminderReply(params: {
+    messageId: string;
+    threadId: string;
+    sender: string;
+    subject?: string;
+    receivedAt?: string;
+    reading: AdminBotReminderReplyReading;
+    senderEvidence?: ReminderReplySenderEvidence;
+    actor: string;
+    /** The bot mailbox the receipt goes from. */
+    account?: string;
+    nowIso?: string;
+  }): Promise<
+    AdminBotServiceResponse<
+      | ({ mode: "applied" } & ReminderReplyAutoOutcome & { superseded: string[] })
+      | { mode: "duplicate"; apply_action_id?: string }
+      | {
+          mode: "proposed";
+          proposal_id?: string;
+          already_proposed: boolean;
+          resolution: AdminBotEmailReviewResolution["kind"];
+          apply_error?: string;
+        }
+    >
+  > {
+    // A reply already applied (by another pass, or a backfill) is settled: never re-file it. An
+    // apply that was filed but never executed (the pass stopped in between) is not settled; it
+    // falls through and is run, or goes to an admin.
+    const applied = this.store.listProposalsByType("reminder_reply.apply").find((proposal) => {
+      const ran = this.store.getExecutionResult(proposal.id);
+      return (
+        proposal.target?.target === params.messageId && ran?.status === "executed" && !ran.dry_run
+      );
+    });
+    if (applied) {
+      return { ok: true, status: 200, payload: { mode: "duplicate", apply_action_id: applied.id } };
+    }
+    // One clock for the plan and the apply: the execute-time re-check rebuilds the resolution from
+    // the review's updated_at, so a snooze planned a millisecond earlier would not match it.
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const plan = this.planReminderReply({ ...params, nowIso });
+    if (!plan.ok) {
+      return plan;
+    }
+    let applyError: string | undefined;
+    const match =
+      plan.payload.mode === "apply"
+        ? this.matchReminderReply({
+            sender: params.sender,
+            ...(params.subject ? { subject: params.subject } : {}),
+            threadId: params.threadId,
+            nowIso,
+          })
+        : undefined;
+    if (
+      plan.payload.mode === "apply" &&
+      match &&
+      params.senderEvidence &&
+      plan.payload.resolution.kind !== "dismissed" &&
+      plan.payload.receipt
+    ) {
+      const outcome = await autoApplyReminderReply(this.reminderReplyAutoDeps(), {
+        review: {
+          message_id: params.messageId,
+          thread_id: params.threadId,
+          sender: params.sender,
+          ...(params.subject ? { subject: params.subject } : {}),
+          category: "reminder_reply",
+          reason: `reply to "${match.reminder_subject}": ${params.reading.decision ?? params.reading.intent}`,
+          ...(params.receivedAt ? { received_at: params.receivedAt } : {}),
+          updated_at: nowIso,
+        },
+        match,
+        reading: params.reading,
+        resolution: plan.payload.resolution,
+        evidence: params.senderEvidence,
+        summary: plan.payload.summary,
+        label: plan.payload.label ?? "this stage",
+        receiptTo: plan.payload.receipt.to,
+        ...(params.account ? { account: params.account } : {}),
+      });
+      if (outcome.outcome === "duplicate") {
+        return {
+          ok: true,
+          status: 200,
+          payload: {
+            mode: "duplicate",
+            ...(outcome.apply_action_id ? { apply_action_id: outcome.apply_action_id } : {}),
+          },
+        };
+      }
+      if (outcome.outcome === "applied") {
+        // The apply's execute withdraws the pending review proposals in the same write; this second
+        // sweep only catches one filed after that write.
+        const withdrawn = outcome.apply_action_id
+          ? String(
+              this.store.getExecutionResult(outcome.apply_action_id)?.artifacts?.superseded ?? "",
+            )
+          : "";
+        const superseded = [
+          ...new Set([
+            ...withdrawn.split(",").filter(Boolean),
+            ...this.withdrawReviewProposals(params.messageId, params.actor),
+          ]),
+        ];
+        return { ok: true, status: 200, payload: { mode: "applied", ...outcome, superseded } };
+      }
+      applyError = outcome.error;
+    }
+    const proposed = this.proposeReminderReply(params);
+    if (!proposed.ok) {
+      return proposed;
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        mode: "proposed",
+        ...(proposed.payload.proposal_id ? { proposal_id: proposed.payload.proposal_id } : {}),
+        already_proposed: proposed.payload.already_proposed,
+        resolution: proposed.payload.resolution,
+        ...(applyError ? { apply_error: applyError } : {}),
+      },
+    };
+  }
+
+  /** The executed, not undone, apply that settled this reply, if any. */
+  private liveReminderReplyApply(messageId: string): string | undefined {
+    return this.store
+      .listProposalsByType("reminder_reply.apply")
+      .find(
+        (apply) =>
+          apply.target?.target === messageId &&
+          this.store.getExecutionResult(apply.id)?.status === "executed" &&
+          !undoneBy(this.store, apply.id),
+      )?.id;
+  }
+
+  /** Reject every review proposal still waiting on this message; an apply has settled it. */
+  /**
+   * Test seam: runs inside the apply's transaction, after the stage write and the withdrawals. A
+   * throw here stands in for a crash between them and must leave neither behind.
+   */
+  afterReminderReplyStageWrite?: () => void;
+
+  /**
+   * Run `fn` as one store transaction where the store has them (SQLite), rolling back when it
+   * returns a failure or throws. The memory store is synchronous and single-process, so a plain
+   * call is already atomic there.
+   */
+  private inStoreTransaction<T extends { ok: boolean }>(fn: () => T): T {
+    if (!this.store.runInTransaction) {
+      return fn();
+    }
+    let failed: T | undefined;
+    try {
+      return this.store.runInTransaction<T>(() => {
+        const result = fn();
+        if (!result.ok) {
+          failed = result;
+          throw new Error("adminbot: store transaction rolled back");
+        }
+        return result;
+      });
+    } catch (error) {
+      if (failed) {
+        return failed;
+      }
+      throw error;
+    }
+  }
+
+  private withdrawReviewProposals(messageId: string, actor: string): string[] {
+    const withdrawn: string[] = [];
+    for (const proposal of this.store.listProposalsByType("email_review.resolve")) {
+      const payload = proposal.proposed_payload as { message_id?: unknown } | undefined;
+      if (
+        payload?.message_id !== messageId ||
+        (proposal.status !== "pending" && proposal.status !== "approved") ||
+        this.store.getExecutionResult(proposal.id)?.status === "executed"
+      ) {
+        continue;
+      }
+      const removed = this.removePending(proposal.id, {
+        actor,
+        note: "superseded by reminder_reply.apply",
+      });
+      if (removed.ok) {
+        withdrawn.push(proposal.id);
+      }
+    }
+    return withdrawn;
+  }
+
+  /** Take back one applied reply, for the member it was applied for. Only reached from their mail. */
+  private async undoReminderReply(
+    applyActionId: string,
+    requestedBy: string,
+  ): Promise<AdminBotServiceResponse<{ undo_action_id: string; reverted: string }>> {
+    const key = `reminder_reply.undo:${applyActionId}`;
+    const created = this.createKeyedInternalProposal(
+      {
+        type: "reminder_reply.undo",
+        summary: `Undo reminder reply ${applyActionId}`,
+        target: { service: "adminbot", channel: "adminbot", target: applyActionId },
+        proposed_payload: { apply_action_id: applyActionId, requested_by: requestedBy },
+        undo_plan: "Resolve the reply again from the review queue.",
+        idempotency_key: key,
+      },
+      "reminder_reply",
+      key,
+    );
+    if (!created.ok) {
+      return serviceError(created.status, created.error.message);
+    }
+    const undoId = created.payload.proposal.id;
+    const executed = await this.execute(undoId, { dry_run: false, idempotency_key: key });
+    if (!executed.ok) {
+      return serviceError(executed.status, executed.error.message);
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: { undo_action_id: undoId, reverted: executed.payload.artifacts?.reverted ?? "" },
+    };
+  }
+
+  /**
+   * Accepted papers whose conference has been held (or whose venue moved on), so their conference
+   * stage and attendance roll-call are no longer asked about. Read-only; for the backfill report.
+   */
+  conferencesClosedByVenue(nowIso?: string): Array<{
+    paper_id: string;
+    title: string;
+    venue?: string;
+    unanswered_attendance: number;
+  }> {
+    const now = nowIso ? new Date(nowIso) : new Date();
+    const dataset = this.deadlineReadModel(DEADLINE_VENUES);
+    const rows: Array<{
+      paper_id: string;
+      title: string;
+      venue?: string;
+      unanswered_attendance: number;
+    }> = [];
+    for (const paper of this.store.listPapers()) {
+      if (isPaperClosed(paper) || !isConferenceBranchOpen(paper)) {
+        continue;
+      }
+      if (!isPaperConferenceOver(paper, dataset, now)) {
+        continue;
+      }
+      if (this.store.listPaperflowEvidence(paper.id).some((row) => row.stage === "conference")) {
+        continue;
+      }
+      const venue = paper.accepted_venue ?? paper.venue;
+      rows.push({
+        paper_id: paper.id,
+        title: paper.title,
+        ...(venue ? { venue } : {}),
+        unanswered_attendance: mergeConferenceAttendance(
+          paper,
+          this.paperRows().listConferenceAttendees(paper.id),
+        ).filter((row) => row.attending === "unknown").length,
+      });
+    }
+    return rows;
+  }
+
+  /** The applied reply an "undo" from this sender on this thread would take back, if any. Read-only. */
+  findUndoableReminderReply(params: {
+    threadId: string;
+    sender: string;
+  }): ReturnType<typeof findUndoableApply> {
+    return findUndoableApply(this.store, {
+      threadId: params.threadId,
+      sender: params.sender,
+      addressesOf: (memberId) => {
+        const member = this.store.getLabMember(memberId);
+        return member ? memberAddresses(member).map((address) => address.toLowerCase()) : [];
+      },
+    });
+  }
+
+  /**
+   * A member's "undo" on the thread of a receipt: revert the newest applied reply there that was
+   * applied for them, and tell them it is back. 403 unless the mail is authenticated from their own
+   * roster address; 404 when there is nothing of theirs to undo.
+   */
+  async undoReminderReplyFromEmail(params: {
+    threadId: string;
+    sender: string;
+    messageId: string;
+    senderEvidence?: ReminderReplySenderEvidence;
+    account?: string;
+  }): Promise<
+    AdminBotServiceResponse<{
+      undo_action_id: string;
+      apply_action_id: string;
+      confirm_action_id?: string;
+      confirm_error?: string;
+    }>
+  > {
+    const evidence = parseSenderEvidence(params.senderEvidence);
+    const sender = bareAddress(params.sender);
+    if (
+      !evidence?.authenticated ||
+      evidence.from !== sender ||
+      (evidence.reply_to && evidence.reply_to !== sender) ||
+      evidence.forwarded
+    ) {
+      return serviceError(403, "an undo must come authenticated from the member's own address");
+    }
+    const found = this.findUndoableReminderReply(params);
+    if (!found) {
+      return serviceError(404, "no applied reminder reply of this sender's on this thread");
+    }
+    const undone = await this.undoReminderReply(found.proposal.id, found.payload.member_id);
+    if (!undone.ok) {
+      return undone;
+    }
+    const note = await sendReminderReplyNote(this.reminderReplyAutoDeps(), {
+      sourceActionId: found.proposal.id,
+      kind: "undone",
+      ...expectedReceipt(found.payload, "undone"),
+      summary: `Tell ${found.payload.member_name} their reply was undone`,
+      ...(params.account ? { account: params.account } : {}),
+      key: `reminder_reply.confirm:${params.messageId}`,
+    });
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        undo_action_id: undone.payload.undo_action_id,
+        apply_action_id: found.proposal.id,
+        ...note,
+      },
     };
   }
 
@@ -11612,7 +13679,7 @@ export class AdminBotService {
       }
       case "admin":
         return roster
-          .filter((member) => member.privilege_level === "admin")
+          .filter((member) => adminBotIsAdminOrAbove(member.privilege_level))
           .map((member) => member.id);
     }
   }
@@ -12142,10 +14209,10 @@ export class AdminBotService {
     const startedAt = unchangedHistoricalDate
       ? input.started_at
       : normalizedMeetingStartedAt(input.started_at)!;
-    const stored = mergeMeeting(
-      existing,
-      { ...input, started_at: startedAt },
-      new Date().toISOString(),
+    // Check-ins made through the series' link while people were joining ride along with every
+    // write, so a record filed after the meeting picks up who checked in before it existed.
+    const stored = this.meetingCheckins().foldIntoRecord(
+      mergeMeeting(existing, { ...input, started_at: startedAt }, new Date().toISOString()),
     );
     this.store.saveMeeting(stored);
     this.recordAudit({
@@ -12357,7 +14424,7 @@ export class AdminBotService {
    * nudge rather than stopping it.
    */
   collectMeetingAttendanceNudges(
-    params: { inviteEmails?: readonly string[] } = {},
+    params: { inviteEmails?: readonly string[]; nowIso?: string } = {},
   ): AdminBotServiceResponse<{
     streak: number;
     meeting_label: string;
@@ -12369,20 +14436,34 @@ export class AdminBotService {
   }> {
     const inviteEmails = params.inviteEmails ?? [];
     const members = this.store.listLabMembers();
-    const meetings = this.listedMeetings(false);
+    // Attendance records cover every Zoom series. Only the configured weekly group meeting can
+    // establish a streak for the group-meeting nudge; a newer topic meeting says nothing about it.
+    const groupSeries = meetingSeriesKey(resolveGroupMeetingTopic());
+    const records = this.listedMeetings(false).filter(
+      (meeting) => meetingSeriesKey(meeting.topic) === groupSeries,
+    );
+    const meetings = groupMeetingOccurrences(records, this.groupMeetingSchedule());
     const counted = streakMeetings(meetings, adminBotMeetingAbsenceStreak);
+    const now = params.nowIso ? new Date(params.nowIso) : new Date();
+    const latestAgeMs = counted.length
+      ? now.getTime() - Date.parse(counted[0]!.started_at)
+      : Number.POSITIVE_INFINITY;
+    const fresh =
+      latestAgeMs >= 0 && latestAgeMs <= adminBotMeetingNudgeMaxAgeDays * 24 * 60 * 60 * 1000;
+    const eligibleMeetings = fresh ? meetings : [];
+    const eligibleCounted = fresh ? counted : [];
     return {
       ok: true,
       status: 200,
       payload: {
         streak: adminBotMeetingAbsenceStreak,
         meeting_label: this.groupMeetingLabel(),
-        meetings: counted.map((meeting) => ({
-          id: meeting.id,
+        meetings: eligibleCounted.map((meeting) => ({
+          id: meeting.representative_id,
           topic: meeting.topic,
           started_at: meeting.started_at,
         })),
-        absent: consecutiveAbsences({ meetings, members, inviteEmails }),
+        absent: consecutiveAbsences({ meetings: eligibleMeetings, members, inviteEmails }),
         invite_resolved: inviteEmails.length > 0,
         audience_size: meetingAudience(members, inviteEmails).length,
       },
@@ -13136,6 +15217,552 @@ export class AdminBotService {
       ok: true,
       status: 200,
       payload: { attendees: this.store.listConferenceAttendees() },
+    };
+  }
+
+  /**
+   * Ask one author whether two paper records are the same paper (service.duplicate-check.ts).
+   *
+   * A fixed email to the member's roster address, filed and sent at once: the question is AdminBot's
+   * own and says nothing beyond the two titles, so no approver stands in between. Keyed on the pair
+   * and the person, so asking again returns the question already sent instead of mailing twice.
+   */
+  async askDuplicatePaperCheck(params: {
+    survivorId: string;
+    duplicateId: string;
+    memberId: string;
+    /** The bot mailbox the question goes from. */
+    account?: string;
+  }): Promise<
+    AdminBotServiceResponse<{ action_id: string; sent: boolean; already_asked: boolean }>
+  > {
+    const survivorId = params.survivorId.trim();
+    const duplicateId = params.duplicateId.trim();
+    if (!survivorId || !duplicateId || survivorId === duplicateId) {
+      return serviceError(400, "two different paper ids are required");
+    }
+    const survivor = this.store.getPaper(survivorId);
+    const duplicate = this.store.getPaper(duplicateId);
+    if (!survivor || !duplicate) {
+      return serviceError(404, `paper not found: ${survivor ? duplicateId : survivorId}`);
+    }
+    const member = this.store.getLabMember(params.memberId.trim());
+    if (!member) {
+      return serviceError(404, "member not found");
+    }
+    if (!this.memberOwnsPaper(member, survivor) && !this.memberOwnsPaper(member, duplicate)) {
+      return serviceError(409, `${member.name} is not an author of either paper`);
+    }
+    const to = member.email?.trim().toLowerCase() || memberAddresses(member)[0];
+    if (!to) {
+      return serviceError(409, `${member.name} has no email address on the roster`);
+    }
+    const key = duplicateCheckAskKey(survivor.id, duplicate.id, member.id);
+    const created = this.createKeyedInternalProposal(
+      {
+        type: "duplicate_check.ask",
+        summary: `Ask ${member.name} whether "${survivor.title}" and "${duplicate.title}" are the same paper`,
+        target: { service: "email", channel: "email", target: to },
+        proposed_payload: {
+          survivor_id: survivor.id,
+          duplicate_id: duplicate.id,
+          asked_member_id: member.id,
+          to,
+          subject: duplicateCheckSubject(survivor),
+          body: duplicateCheckBody({ memberName: member.name, survivor, duplicate }),
+          ...(params.account ? { account: params.account } : {}),
+        },
+        undo_plan: "Send a follow-up saying to ignore the question.",
+        idempotency_key: key,
+      },
+      "duplicate_check",
+      key,
+    );
+    if (!created.ok) {
+      return created;
+    }
+    const id = created.payload.proposal.id;
+    const ran = this.store.getExecutionResult(id);
+    if (ran?.status === "executed" && !ran.dry_run) {
+      return { ok: true, status: 200, payload: { action_id: id, sent: true, already_asked: true } };
+    }
+    const sent = await this.execute(id, { dry_run: false, idempotency_key: key });
+    if (!sent.ok) {
+      return sent;
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        action_id: id,
+        sent: sent.payload.status === "executed",
+        already_asked: !created.payload.created,
+      },
+    };
+  }
+
+  /**
+   * Find paper records that look like one paper filed twice, and ask an author about each.
+   *
+   * Dry run unless `dryRun` is false, like the OpenReview sync: a hand-run call reports the pairs
+   * and whom it would ask. A pair already asked about, or already settled either way, is skipped,
+   * so a "different" is never asked again. At most `limit` questions go out per pass, so a first
+   * run over a messy table does not land a dozen mails in one inbox at once.
+   */
+  async runDuplicatePaperChecks(params: { dryRun?: boolean; limit?: number } = {}): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      papers_considered: number;
+      candidates: AdminBotDuplicatePaperCandidate[];
+    }>
+  > {
+    const dryRun = params.dryRun !== false;
+    const limit = Math.max(0, Math.floor(params.limit ?? duplicateCheckRunLimit));
+    const roster = this.store.listLabMembers();
+    const { papers, pairs } = this.withPaperTables(() => {
+      const papers = this.store.listPapers();
+      return {
+        papers,
+        pairs: likelyDuplicatePapers(
+          papers.map((paper) => ({ paper, slots: this.paperRows().listPaperSlots(paper.id) })),
+        ),
+      };
+    });
+    const byId = new Map(papers.map((paper) => [paper.id, paper]));
+    const settled = this.settledDuplicatePairs();
+    const candidates: AdminBotDuplicatePaperCandidate[] = [];
+    let asked = 0;
+    for (const pair of pairs) {
+      const survivor = byId.get(pair.survivor_id);
+      const duplicate = byId.get(pair.duplicate_id);
+      if (!survivor || !duplicate || settled.has(duplicatePairKey(survivor.id, duplicate.id))) {
+        continue;
+      }
+      // The survivor's first full member, else the duplicate's: whoever filed either knows.
+      const recipient =
+        paperflowRecipient(survivor, roster, this.options.paperflowPriorityMemberId) ??
+        paperflowRecipient(duplicate, roster, this.options.paperflowPriorityMemberId);
+      const base = {
+        survivor_id: survivor.id,
+        survivor_title: survivor.title,
+        duplicate_id: duplicate.id,
+        duplicate_title: duplicate.title,
+        reason: pair.reason,
+      };
+      if (!recipient) {
+        candidates.push({
+          ...base,
+          status: "unroutable",
+          detail: "no full member on either author list",
+        });
+        continue;
+      }
+      const who = { member_id: recipient.member.id, member_name: recipient.member.name };
+      if (dryRun) {
+        candidates.push({ ...base, ...who, status: "would_ask" });
+        continue;
+      }
+      if (asked >= limit) {
+        candidates.push({ ...base, ...who, status: "deferred", detail: "over this pass's cap" });
+        continue;
+      }
+      asked += 1;
+      const sent = await this.askDuplicatePaperCheck({
+        survivorId: survivor.id,
+        duplicateId: duplicate.id,
+        memberId: recipient.member.id,
+      });
+      candidates.push(
+        sent.ok
+          ? {
+              ...base,
+              ...who,
+              status: sent.payload.sent ? "asked" : "failed",
+              action_id: sent.payload.action_id,
+            }
+          : { ...base, ...who, status: "failed", detail: sent.error.message },
+      );
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: { dry_run: dryRun, papers_considered: papers.length, candidates },
+    };
+  }
+
+  /**
+   * Pairs that need no question: one already went out (to anybody, in either order), or a merge
+   * or close settled it. Not bounded by the reply lookback: a pair asked a year ago and never
+   * answered is still a pair somebody was asked about.
+   */
+  private settledDuplicatePairs(): Set<string> {
+    const settled = new Set<string>();
+    for (const type of [
+      "duplicate_check.ask",
+      "duplicate_check.merge",
+      "duplicate_check.close",
+    ] as const) {
+      for (const proposal of this.store.listProposalsByType(type)) {
+        const ran = this.store.getExecutionResult(proposal.id);
+        if (ran?.status !== "executed" || ran.dry_run) {
+          continue;
+        }
+        const pair =
+          type === "duplicate_check.ask"
+            ? parseDuplicateCheckAsk(proposal)
+            : parseDuplicateCheckOutcome(proposal);
+        if (pair) {
+          settled.add(duplicatePairKey(pair.survivor_id, pair.duplicate_id));
+        }
+      }
+    }
+    return settled;
+  }
+
+  /** Duplicate checks that went out inside the lookback, newest first. */
+  listDuplicateCheckSends(now: Date = new Date()): DuplicateCheckSent[] {
+    const since = now.getTime() - duplicateCheckLookbackDays * 24 * 60 * 60 * 1000;
+    const sends: DuplicateCheckSent[] = [];
+    for (const proposal of this.store.listProposalsByType("duplicate_check.ask")) {
+      const ask = parseDuplicateCheckAsk(proposal);
+      const ran = this.store.getExecutionResult(proposal.id);
+      if (!ask || ran?.status !== "executed" || ran.dry_run) {
+        continue;
+      }
+      if (Date.parse(ran.executed_at) < since) {
+        continue;
+      }
+      sends.push({
+        ...ask,
+        action_id: proposal.id,
+        sent_at: ran.executed_at,
+        ...(ran.artifacts?.gmail_thread_id
+          ? { gmail_thread_id: ran.artifacts.gmail_thread_id }
+          : {}),
+        ...(ran.artifacts?.rfc_message_id ? { rfc_message_id: ran.artifacts.rfc_message_id } : {}),
+      });
+    }
+    return sends.toSorted((a, b) => b.sent_at.localeCompare(a.sent_at));
+  }
+
+  /** The executed merge or close that settled a pair, if any. */
+  private duplicateCheckOutcome(
+    survivorId: string,
+    duplicateId: string,
+  ): { action_id: string; payload: DuplicateCheckOutcomePayload } | undefined {
+    for (const type of ["duplicate_check.merge", "duplicate_check.close"] as const) {
+      for (const proposal of this.store.listProposalsByType(type)) {
+        const payload = parseDuplicateCheckOutcome(proposal);
+        const ran = this.store.getExecutionResult(proposal.id);
+        if (
+          payload?.survivor_id === survivorId &&
+          payload.duplicate_id === duplicateId &&
+          ran?.status === "executed" &&
+          !ran.dry_run
+        ) {
+          return { action_id: proposal.id, payload };
+        }
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Act on a reply to a duplicate check: merge on "same", close on "different", anything else to
+   * the email review queue with the question's id in the reason.
+   *
+   * `mode: "none"` means the mail is not on any duplicate check's thread, and the caller goes on to
+   * its other handlers. Every other mode means the mail was this handler's.
+   */
+  async answerDuplicateCheck(params: {
+    messageId: string;
+    threadId: string;
+    sender: string;
+    subject?: string;
+    receivedAt?: string;
+    reading?: DuplicateCheckReading;
+    senderEvidence?: ReminderReplySenderEvidence;
+    nowIso?: string;
+  }): Promise<
+    AdminBotServiceResponse<{
+      mode: "none" | "merged" | "closed" | "review" | "duplicate";
+      ask_action_id?: string;
+      outcome_action_id?: string;
+      why?: string;
+    }>
+  > {
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const ask = this.listDuplicateCheckSends(new Date(nowIso)).find(
+      (send) => send.gmail_thread_id && send.gmail_thread_id === params.threadId,
+    );
+    if (!ask) {
+      return { ok: true, status: 200, payload: { mode: "none" } };
+    }
+    const toReview = (why: string, outcomeActionId?: string) => {
+      this.store.saveEmailReview({
+        message_id: params.messageId,
+        thread_id: params.threadId,
+        sender: params.sender,
+        ...(params.subject ? { subject: params.subject } : {}),
+        category: "duplicate_check",
+        reason: `duplicate check ${ask.action_id} (${ask.survivor_id} / ${ask.duplicate_id}): ${why}`,
+        ...(params.receivedAt ? { received_at: params.receivedAt } : {}),
+        updated_at: nowIso,
+      });
+      return {
+        ok: true as const,
+        status: 200,
+        payload: {
+          mode: "review" as const,
+          ask_action_id: ask.action_id,
+          ...(outcomeActionId ? { outcome_action_id: outcomeActionId } : {}),
+          why,
+        },
+      };
+    };
+    const address = bareAddress(params.sender);
+    const member = this.store
+      .listLabMembers()
+      .find((candidate) => memberAddresses(candidate).includes(address));
+    const survivor = this.store.getPaper(ask.survivor_id);
+    const duplicate = this.store.getPaper(ask.duplicate_id);
+    const isAuthor = Boolean(
+      member &&
+      ((survivor && this.memberOwnsPaper(member, survivor)) ||
+        (duplicate && this.memberOwnsPaper(member, duplicate))),
+    );
+    const verdict = duplicateCheckVerdict({
+      ask,
+      evidence: params.senderEvidence,
+      sender: params.sender,
+      member: member ? { name: member.name, addresses: memberAddresses(member) } : undefined,
+      isAuthor,
+      reading: params.reading,
+    });
+    const settled = this.duplicateCheckOutcome(ask.survivor_id, ask.duplicate_id);
+    if (settled) {
+      // Already answered. The same reply seen again, or another author saying the same thing, is
+      // nothing new; a different answer after the fact is for an admin to look at.
+      if (
+        settled.payload.message_id === params.messageId ||
+        (verdict.ok && verdict.answer === settled.payload.answer)
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          payload: {
+            mode: "duplicate",
+            ask_action_id: ask.action_id,
+            outcome_action_id: settled.action_id,
+          },
+        };
+      }
+      return toReview(
+        `already answered "${settled.payload.answer}" (${settled.action_id})`,
+        settled.action_id,
+      );
+    }
+    if (!verdict.ok) {
+      return toReview(verdict.why);
+    }
+    if (!survivor || !duplicate) {
+      return toReview("one of the two papers no longer exists");
+    }
+    const key = duplicateCheckOutcomeKey(ask.survivor_id, ask.duplicate_id);
+    const merge = verdict.answer === "same";
+    const created = this.createKeyedInternalProposal(
+      {
+        type: merge ? "duplicate_check.merge" : "duplicate_check.close",
+        summary: merge
+          ? `Merge "${duplicate.title}" (${duplicate.id}) into "${survivor.title}" (${survivor.id}): ${member!.name} replied "same"`
+          : `Keep "${survivor.title}" and "${duplicate.title}" apart: ${member!.name} replied "different"`,
+        target: { service: "adminbot", channel: "adminbot", target: survivor.id },
+        proposed_payload: {
+          ask_action_id: ask.action_id,
+          survivor_id: survivor.id,
+          duplicate_id: duplicate.id,
+          member_id: member!.id,
+          message_id: params.messageId,
+          thread_id: params.threadId,
+          answer: verdict.answer,
+        } satisfies DuplicateCheckOutcomePayload,
+        undo_plan: merge
+          ? "Recreate the duplicate record from the paper.merged audit event."
+          : "Ask again.",
+        idempotency_key: key,
+      },
+      "duplicate_check",
+      key,
+    );
+    if (!created.ok) {
+      return toReview(`could not file the ${merge ? "merge" : "close"}: ${created.error.message}`);
+    }
+    const id = created.payload.proposal.id;
+    const ran = await this.execute(id, { dry_run: false, idempotency_key: key });
+    if (!ran.ok || ran.payload.status !== "executed") {
+      return toReview(
+        `the ${merge ? "merge" : "close"} did not run: ${ran.ok ? "not executed" : ran.error.message}`,
+        id,
+      );
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        mode: merge ? "merged" : "closed",
+        ask_action_id: ask.action_id,
+        outcome_action_id: id,
+      },
+    };
+  }
+
+  /** Why a duplicate-check ask may not go out as written, or undefined when it may. */
+  private duplicateCheckAskProblem(proposal: AdminBotStoredProposal): string | undefined {
+    const ask = parseDuplicateCheckAsk(proposal);
+    if (!ask) {
+      return "duplicate check payload is invalid";
+    }
+    const survivor = this.store.getPaper(ask.survivor_id);
+    const duplicate = this.store.getPaper(ask.duplicate_id);
+    const member = this.store.getLabMember(ask.asked_member_id);
+    if (!survivor || !duplicate || !member) {
+      return "a paper or the member in the duplicate check no longer exists";
+    }
+    if (!memberAddresses(member).includes(ask.to.trim().toLowerCase())) {
+      return "the duplicate check is not addressed to the member's roster address";
+    }
+    if (!this.memberOwnsPaper(member, survivor) && !this.memberOwnsPaper(member, duplicate)) {
+      return `${member.name} is not an author of either paper`;
+    }
+    if (
+      ask.subject !== duplicateCheckSubject(survivor) ||
+      ask.body !== duplicateCheckBody({ memberName: member.name, survivor, duplicate })
+    ) {
+      return "the duplicate check is not the fixed question for these papers";
+    }
+    return undefined;
+  }
+
+  /**
+   * Run a `duplicate_check.merge` or `.close`, re-checked against the live records. Called inside
+   * one store transaction, so a merge is all of it or none of it.
+   */
+  private executeDuplicateCheckOutcome(
+    proposal: AdminBotStoredProposal,
+  ): AdminBotServiceResponse<Record<string, string>> {
+    const outcome = parseDuplicateCheckOutcome(proposal);
+    if (!outcome) {
+      return serviceError(400, "duplicate check outcome payload is invalid");
+    }
+    const askProposal = this.store.getProposal(outcome.ask_action_id);
+    const ask = askProposal ? parseDuplicateCheckAsk(askProposal) : undefined;
+    const asked = askProposal ? this.store.getExecutionResult(askProposal.id) : undefined;
+    if (
+      !ask ||
+      asked?.status !== "executed" ||
+      asked.dry_run ||
+      ask.survivor_id !== outcome.survivor_id ||
+      ask.duplicate_id !== outcome.duplicate_id ||
+      asked.artifacts?.gmail_thread_id !== outcome.thread_id
+    ) {
+      return serviceError(409, "the outcome does not answer a duplicate check that was sent");
+    }
+    const survivor = this.store.getPaper(outcome.survivor_id);
+    const duplicate = this.store.getPaper(outcome.duplicate_id);
+    const member = this.store.getLabMember(outcome.member_id);
+    if (!member) {
+      return serviceError(404, "member not found");
+    }
+    if (
+      !(survivor && this.memberOwnsPaper(member, survivor)) &&
+      !(duplicate && this.memberOwnsPaper(member, duplicate))
+    ) {
+      return serviceError(409, `${member.name} is not an author of either paper`);
+    }
+    if (outcome.answer === "different") {
+      this.recordAudit({
+        type: "duplicate_check.closed",
+        action_id: proposal.id,
+        actor: "adminbot",
+        details: {
+          survivor_id: outcome.survivor_id,
+          duplicate_id: outcome.duplicate_id,
+          member_id: member.id,
+          message_id: outcome.message_id,
+        },
+      });
+      return {
+        ok: true,
+        status: 200,
+        payload: { survivor_id: outcome.survivor_id, duplicate_id: outcome.duplicate_id },
+      };
+    }
+    if (!survivor || !duplicate) {
+      return serviceError(404, "one of the two papers no longer exists");
+    }
+    const nowIso = new Date().toISOString();
+    const carried = duplicateCarryOver({
+      survivorId: survivor.id,
+      survivor: {
+        slots: this.store.listPaperSlots(survivor.id),
+        evidence: this.store.listPaperflowEvidence(survivor.id),
+        weeklyUpdates: this.store.listPaperWeeklyUpdates({ paperId: survivor.id }),
+        drafts: this.store.listSocialDrafts(survivor.id),
+        attendees: this.store.listConferenceAttendees(survivor.id),
+        reimbursements: this.store.listPaperReimbursements(survivor.id),
+      },
+      duplicate: {
+        slots: this.store.listPaperSlots(duplicate.id),
+        evidence: this.store.listPaperflowEvidence(duplicate.id),
+        weeklyUpdates: this.store.listPaperWeeklyUpdates({ paperId: duplicate.id }),
+        drafts: this.store.listSocialDrafts(duplicate.id),
+        consents: (draftId) => this.store.listSocialConsents(draftId),
+        attendees: this.store.listConferenceAttendees(duplicate.id),
+        reimbursements: this.store.listPaperReimbursements(duplicate.id),
+      },
+      newDraftId: () => `draft_${randomUUID()}`,
+    });
+    // The duplicate goes first: its child rows are deleted with it, and the copies written after
+    // carry the survivor's id, so nothing is left pointing at a record that is gone.
+    this.store.deletePaper(duplicate.id);
+    this.store.savePaper(mergedPaperRecord(survivor, duplicate, nowIso));
+    carried.slots.forEach((row) => this.store.savePaperSlot(row));
+    carried.evidence.forEach((row) => this.store.savePaperflowEvidence(row));
+    carried.weeklyUpdates.forEach((row) => this.store.savePaperWeeklyUpdate(row));
+    for (const { draft, consents } of carried.drafts) {
+      this.store.saveSocialDraft(draft);
+      consents.forEach((consent) => this.store.saveSocialConsent(consent));
+    }
+    carried.attendees.forEach((row) => this.store.saveConferenceAttendee(row));
+    carried.reimbursements.forEach((row) => this.store.savePaperReimbursement(row));
+    const counts = {
+      slots: String(carried.slots.length),
+      evidence: String(carried.evidence.length),
+      weekly_updates: String(carried.weeklyUpdates.length),
+      social_drafts: String(carried.drafts.length),
+      attendees: String(carried.attendees.length),
+      reimbursements: String(carried.reimbursements.length),
+    };
+    this.recordAudit({
+      type: "paper.merged",
+      action_id: proposal.id,
+      actor: "adminbot",
+      details: {
+        survivor_id: survivor.id,
+        duplicate_id: duplicate.id,
+        duplicate_submission_id: duplicateSubmissionId(duplicate),
+        member_id: member.id,
+        message_id: outcome.message_id,
+        // The whole retired record, as lab_member.merged keeps it: a merge has no undo, and the id
+        // alone would not be enough to put back what was folded in.
+        retired_record: duplicate,
+        carried: counts,
+      },
+    });
+    return {
+      ok: true,
+      status: 200,
+      payload: { survivor_id: survivor.id, duplicate_id: duplicate.id, ...counts },
     };
   }
 
@@ -14239,6 +16866,11 @@ export class AdminBotService {
             : {}),
           updated_at: member.updated_at,
           ...(selfEdited ? { last_self_edit_at: selfEdited } : {}),
+          ...(member.last_cli_at ? { last_cli_at: member.last_cli_at } : {}),
+          engagement: adminBotMemberEngagement(member, {
+            lastLoginAt: activity.get(member.id)?.last_login_at ?? member.last_login_at,
+            lastSelfEditAt: selfEdited,
+          }),
           ...(reminded ? { last_reminded_at: new Date(reminded).toISOString() } : {}),
         };
       })
@@ -14380,9 +17012,13 @@ export class AdminBotService {
       include?: AdminBotProfileReminderScope;
       /** Narrows to people an admin picked out of the page. Only ever subtracts. */
       recipientIds?: string[];
+      /** The sweep's clock, for both its own cadence and the shared long-term cycle. */
+      nowIso?: string;
     } = {},
   ): Promise<AdminBotServiceResponse<AdminBotMemberNudgeResult>> {
     const include = options.include ?? "both";
+    const now = options.nowIso ? new Date(options.nowIso) : new Date();
+    const nowIso = now.toISOString();
     const chosen = options.recipientIds?.length ? new Set(options.recipientIds) : undefined;
     // Take back what is already settled before deciding who to chase. A member can close their gap
     // without touching their own profile page -- an admin fills in a field, a trip lands on the
@@ -14403,10 +17039,40 @@ export class AdminBotService {
     // whatever schedule happens to invoke the cron script. A misconfigured crontab, a manual run,
     // or two hosts running the same job cannot turn this into a daily nag.
     const remindedAt = this.lastMandatoryFieldsReminderByMember();
-    const cutoff = Date.now() - MANDATORY_FIELDS_REMINDER_INTERVAL_MS;
-    const due = attention.filter((row) => (remindedAt.get(row.id) ?? 0) <= cutoff);
+    const cutoff = now.getTime() - MANDATORY_FIELDS_REMINDER_INTERVAL_MS;
+    const cadenceDue = attention.filter((row) => (remindedAt.get(row.id) ?? 0) <= cutoff);
+    // The shared long-term gate, for the timer only. Members an admin picked out of the page by
+    // hand are sent to as asked: that is a person's decision about these people today, which the
+    // cycle exists to approximate when nobody is deciding. They are still stamped below, so the
+    // sweeps back off afterwards.
+    const policy = this.engagementPolicy();
+    const ledger = this.nudgeLedgerIndex();
+    const gateSkipped: AdminBotMemberNudgeResult["skipped"] = [];
+    // With the policy off (engagementEnforced), nobody is held: the timer sends what it always did.
+    const due =
+      chosen || !this.engagementEnforced()
+        ? cadenceDue
+        : cadenceDue.filter((row) => {
+            const member = this.store.getLabMember(row.id);
+            if (!member) {
+              return false;
+            }
+            const gate = this.longTermReminderGate(member, "profile_fields", {
+              policy,
+              ledger,
+              now,
+            });
+            if (gate.allowed) {
+              return true;
+            }
+            // "Off" is the policy working, not something to report every morning.
+            if (gate.reason !== "off") {
+              gateSkipped.push({ member_id: row.id, reason: longTermReminderSkipReason(gate) });
+            }
+            return false;
+          });
     if (due.length === 0) {
-      return { ok: true, status: 200, payload: { created: [], skipped: [] } };
+      return { ok: true, status: 200, payload: { created: [], skipped: gateSkipped } };
     }
     // Grouped by the message they get rather than sent one request per person: everybody in a group
     // is owed exactly the same sentence, so they can share one send. The key is the gap itself now
@@ -14428,7 +17094,7 @@ export class AdminBotService {
       groups.set(key, group);
     }
     const created: AdminBotMemberNudgeResult["created"] = [];
-    const skipped: AdminBotMemberNudgeResult["skipped"] = [];
+    const skipped: AdminBotMemberNudgeResult["skipped"] = [...gateSkipped];
     const notified: string[] = [];
     for (const { missingFields, timelineEntries, ids: recipients } of groups.values()) {
       const needsProfile = missingFields.length > 0;
@@ -14466,6 +17132,7 @@ export class AdminBotService {
       );
     }
     if (notified.length > 0) {
+      this.stampNudgeLedger(notified.map(longTermReminderStamp), nowIso);
       this.recordAudit({
         type: "mandatory_fields.reminded",
         actor,
@@ -14932,6 +17599,17 @@ export class AdminBotService {
        * `admin_override`, an admin's deliberate send; see the loop below.
        */
       ignoreNudgeList?: boolean;
+      /**
+       * Fall back to an alumnus's Calendar email when no outreach address is on file. Only the
+       * engagement sweep's alumni check-in sets it; see adminBotAlumniOutreachEmail.
+       */
+      alumniCalendarFallback?: boolean;
+      /**
+       * The nudge asks about one thing a ✅ / ⏳ / 🚫 reaction can answer: the Slack copy ends with
+       * the legend, and the send is marked so the reaction pass reads it
+       * (service.slack-reactions.ts). Email copies are unchanged; they take a one-word reply.
+       */
+      askReactions?: boolean;
     } = {},
   ): Promise<AdminBotServiceResponse<AdminBotMemberNudgeResult>> {
     const message = request.message.trim();
@@ -14980,13 +17658,18 @@ export class AdminBotService {
       // before there was a list. The allowlist must not become a way to undo it by ticking a box --
       // an admin who wants to reach an alumnus has their address, and this is not that path.
       //
-      // The exception is an admin override: POST /nudges/send with `admin_override`, from an admin
-      // who named these recipients by hand, sets `allowAlumni` and `ignoreNudgeList`, which skip
-      // this check and the nudge list below. Both exist so a *sweep* cannot reach somebody the lab
-      // has stopped chasing, and an admin choosing to write to them is not a sweep. It is per send,
+      // Two callers are excepted, both through arguments on this call that no request body maps
+      // onto directly. An admin override: POST /nudges/send with `admin_override`, from an admin who
+      // named these recipients by hand, sets `allowAlumni` and `ignoreNudgeList`, which skip this
+      // check and the nudge list below. Both exist so a *sweep* cannot reach somebody the lab has
+      // stopped chasing, and an admin choosing to write to them is not a sweep. It is per send,
       // never stored, so nothing about the member changes and the next sweep skips them again. The
       // head professor and a "stop" on an optional nudge are not covered: those are not the lab's
       // call about the member.
+      //
+      // And the engagement sweep, acting on the alumni row of the lab's own policy
+      // (contracts/engagement.ts): it sets `allowAlumni` alone, so the nudge list and the head
+      // professor still apply to that check-in.
       if (adminBotIsAlumniMember(member) && options.allowAlumni !== true) {
         skipped.push({ member_id: memberId, reason: "member is alumni" });
         continue;
@@ -15048,7 +17731,12 @@ export class AdminBotService {
       // `email` is the departmental identity the account is keyed by; it is not necessarily a
       // mailbox anybody reads, and four members on the roster have no departmental address at all
       // while having had a correspondence address on file the whole time.
-      const outreachEmail = adminBotOutreachEmail(member);
+      // The alumni check-in may fall back to the Calendar email; see adminBotAlumniOutreachEmail for
+      // why nobody else does, an admin override included.
+      const outreachEmail =
+        options.alumniCalendarFallback === true && adminBotIsAlumniMember(member)
+          ? adminBotAlumniOutreachEmail(member)
+          : adminBotOutreachEmail(member);
       const proposalInput =
         request.channel === "slack"
           ? member.slack_user_id
@@ -15065,7 +17753,10 @@ export class AdminBotService {
                   tool: "message",
                   action: "send",
                   target: member.slack_user_id,
-                  message: outboundMessage,
+                  message: options.askReactions
+                    ? withSlackReactionLegend(outboundMessage)
+                    : outboundMessage,
+                  ...(options.askReactions ? { reactions: true } : {}),
                 },
                 undo_plan: "Send a Slack follow-up correcting or retracting the message.",
               }
@@ -15350,7 +18041,7 @@ export class AdminBotService {
       .listLabMembers()
       .filter(
         (member) =>
-          member.privilege_level === "admin" &&
+          adminBotIsAdminOrAbove(member.privilege_level) &&
           member.slack_user_id &&
           member.status !== "alumni" &&
           member.id !== headProfessorId,
@@ -16528,6 +19219,202 @@ export class AdminBotService {
   }
 
   /**
+   * The head professor and the address a signature notice goes to, or the 409 that says why not.
+   * Read off the roster and the setting only: nothing about who is mailed comes from a caller.
+   */
+  private resolveSignatureNoticeRecipient():
+    | { ok: true; headProfessorId: string; name: string; recipient: string }
+    | { ok: false; error: AdminBotServiceResponse<never> } {
+    const headProfessorId = this.resolveSettings().head_professor_member_id?.trim();
+    const headProfessor = headProfessorId ? this.store.getLabMember(headProfessorId) : undefined;
+    if (!headProfessorId || !headProfessor) {
+      return {
+        ok: false,
+        error: serviceError(409, "no head professor is configured to hear about urgent signatures"),
+      };
+    }
+    const recipient = headProfessor.email?.trim();
+    if (!recipient) {
+      return {
+        ok: false,
+        error: serviceError(409, `${headProfessor.name} has no email address on the roster`),
+      };
+    }
+    return { ok: true, headProfessorId, name: headProfessor.name, recipient };
+  }
+
+  /**
+   * Mail one notice for these requests through the normal proposal and email executor, then stamp
+   * the say-once ledger for each. A failed send stamps nothing, so the next run tries again.
+   */
+  private async sendSignatureNotice(
+    due: readonly StoredSignatureDue[],
+    to: { headProfessorId: string; name: string; recipient: string },
+    notice: { subject: string; body: string },
+    nowIso: string,
+  ): Promise<AdminBotServiceResponse<{ proposal_id: string }>> {
+    const proposed = this.createProposal({
+      type: "logistics.urgent_signature_notice",
+      summary:
+        due.length === 1 && due[0]
+          ? `Tell ${to.name}: ${due[0].member_name}'s signature request is due ${due[0].deadline_at.slice(0, 10)}`
+          : `Tell ${to.name}: ${due.length} signature requests are due soon`,
+      target: { service: "email", channel: "email", target: to.recipient },
+      proposed_payload: { to: to.recipient, subject: notice.subject, body: notice.body },
+      undo_plan: "Send an email follow-up correcting or retracting the notice.",
+    });
+    if (!proposed.ok) {
+      return serviceError(proposed.status, proposed.error.message);
+    }
+    const executed = await this.execute(proposed.payload.id, { dry_run: false });
+    if (!executed.ok) {
+      return serviceError(502, `could not email the signature notice: ${executed.error.message}`);
+    }
+    for (const entry of due) {
+      this.markNudgeSaid(
+        "urgent_signature",
+        storedSignatureLedgerSubject(entry),
+        to.headProfessorId,
+        nowIso,
+      );
+    }
+    return { ok: true, status: 200, payload: { proposal_id: proposed.payload.id } };
+  }
+
+  /**
+   * Mail the head professor one signature request the moment it is filed, when its deadline is
+   * inside the urgent window (default three days, ADMINBOT_URGENT_SIGNATURE_DAYS).
+   *
+   * Not batched and not gated on a daily pass. It is said once per request per deadline, so
+   * pressing the form's button twice, or the sweep running afterwards, does not mail twice.
+   * Returns `notified: false` for a request that is not urgent, not a signature request, already
+   * settled, or already said. Only the requester may trigger it for their own request. The caller
+   * has already filed the request, so a failure here is reported to it, never allowed to undo it.
+   */
+  async notifyUrgentSignatureRequest(
+    memberId: string,
+    requestId: string,
+    options: { nowIso?: string; leadDays?: number } = {},
+  ): Promise<AdminBotServiceResponse<{ notified: boolean; recipient?: string }>> {
+    const request = this.store.getLogisticsRequest(requestId);
+    if (!request || request.member_id !== memberId) {
+      return serviceError(404, `unknown logistics request ${requestId}`);
+    }
+    const now = options.nowIso ? new Date(options.nowIso) : new Date();
+    const ledger = this.nudgeLedgerIndex();
+    const due = storedSignaturesDue(
+      [request],
+      now,
+      options.leadDays ?? resolveUrgentSignatureLeadDays(),
+    ).filter(
+      (entry) =>
+        !this.hasNudgeBeenSaid(ledger, "urgent_signature", storedSignatureLedgerSubject(entry)),
+    );
+    if (!due.length) {
+      return { ok: true, status: 200, payload: { notified: false } };
+    }
+    const to = this.resolveSignatureNoticeRecipient();
+    if (!to.ok) {
+      return to.error;
+    }
+    const sent = await this.sendSignatureNotice(
+      due,
+      to,
+      storedSignatureNotice(due, resolveAdminBotControlUiUrl()),
+      now.toISOString(),
+    );
+    if (!sent.ok) {
+      return sent;
+    }
+    this.recordAudit({
+      type: "urgent_signature.notified",
+      actor: memberId,
+      details: {
+        to: to.recipient,
+        request_id: requestId,
+        deadline_at: due[0]?.deadline_at,
+        days_until: due[0]?.days_until,
+        proposal_id: sent.payload.proposal_id,
+      },
+    });
+    return { ok: true, status: 200, payload: { notified: true, recipient: to.recipient } };
+  }
+
+  /**
+   * Mail the head professor every open signature request already on file that is due inside the
+   * urgent window: the catch-up for requests filed before the filing-time notice, and the on-demand
+   * path behind `POST /logistics/urgent-signatures/run`.
+   *
+   * Previews by default: `dryRun` returns the recipient, subject and body without sending or
+   * stamping anything. A live run is one mail however many requests are due, said once per request
+   * per deadline, so running it twice does not mail twice.
+   */
+  async sweepStoredSignatureRequests(
+    actor: string,
+    options: { nowIso?: string; dryRun?: boolean; leadDays?: number } = {},
+  ): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      recipient?: string;
+      subject?: string;
+      body?: string;
+      notified: Array<{
+        request_id: string;
+        member_name: string;
+        deadline_at: string;
+        days_until: number;
+      }>;
+    }>
+  > {
+    const now = options.nowIso ? new Date(options.nowIso) : new Date();
+    const dryRun = options.dryRun ?? true;
+    const ledger = this.nudgeLedgerIndex();
+    const due = storedSignaturesDue(
+      this.store.listLogisticsRequests(),
+      now,
+      options.leadDays ?? resolveUrgentSignatureLeadDays(),
+    ).filter(
+      (entry) =>
+        !this.hasNudgeBeenSaid(ledger, "urgent_signature", storedSignatureLedgerSubject(entry)),
+    );
+    if (!due.length) {
+      return { ok: true, status: 200, payload: { dry_run: dryRun, notified: [] } };
+    }
+    // Resolved after the window, so a deployment with no head professor is only an error on a day
+    // there was something to say.
+    const to = this.resolveSignatureNoticeRecipient();
+    if (!to.ok) {
+      return to.error;
+    }
+    const notice = storedSignatureNotice(due, resolveAdminBotControlUiUrl());
+    const notified = due.map((entry) => ({
+      request_id: entry.request_id,
+      member_name: entry.member_name,
+      deadline_at: entry.deadline_at,
+      days_until: entry.days_until,
+    }));
+    const preview = {
+      recipient: to.recipient,
+      subject: notice.subject,
+      body: notice.body,
+      notified,
+    };
+    if (dryRun) {
+      return { ok: true, status: 200, payload: { dry_run: true, ...preview } };
+    }
+    const sent = await this.sendSignatureNotice(due, to, notice, now.toISOString());
+    if (!sent.ok) {
+      return sent;
+    }
+    this.recordAudit({
+      type: "urgent_signature.swept",
+      actor,
+      details: { to: to.recipient, requests: due.length, proposal_id: sent.payload.proposal_id },
+    });
+    return { ok: true, status: 200, payload: { dry_run: false, ...preview } };
+  }
+
+  /**
    * Mail the head professor the letters that come due in the next three days.
    *
    * The one thing AdminBot sends the head professor, and the exception is deliberate. Every nudge
@@ -17344,10 +20231,19 @@ export class AdminBotService {
    * signed in" reminder and the onboarding ladder would both fire on them, three days apart,
    * saying the same thing in different words. The ladder owns anybody it is still running for and
    * the standing reminder stands aside -- which is a decision the two sweeps can only make
-   * together, and is why `dormantChaseDue` takes a `laddered` flag rather than working it out.
+   * together, and is why `planEngagementReminder` takes a `laddered` flag rather than working it
+   * out.
    *
-   * Who is chased at all comes from `adminBotDormantChaseMemberTypes`, which is one line to widen
-   * when alumni, own-pace advisees and major coauthors are brought in.
+   * Who the standing reminder reaches, how often and on which channel comes from the per-group
+   * policy (contracts/engagement.ts, overridable in settings), and "quiet" means no sighting on
+   * any channel -- a CLI user is not dormant. What no policy reaches: the nudge list, the
+   * head professor and do-not-contact members are refused whatever the table says.
+   *
+   * The policy acts only with `ADMINBOT_ENGAGEMENT_ENFORCE=1` (see engagementEnforced). Off, the
+   * pass sends exactly what it did before the policy: the ladder, and the never-signed-in reminder
+   * (`dormantChaseDue`) for the ladder's members. The policy is still planned member by member and
+   * reported under `preview` -- who would be reminded and who escalated -- so its first live pass is
+   * one somebody has already read.
    *
    * Server-computed like the other sweeps -- nothing about who is chased or what is said comes
    * from the caller -- so cron can run it under the service principal.
@@ -17370,8 +20266,39 @@ export class AdminBotService {
     AdminBotServiceResponse<{
       reminded: Array<{ member_id: string; step: OnboardingFollowUpStep; days?: number }>;
       escalated: Array<{ member_id: string; notifications: number }>;
+      /** Members sent their group's standing reminder this pass. */
       dormant: string[];
+      /** Members whose standing reminders ran out and went to the professor's desk this pass. */
+      dormant_escalated: Array<{ member_id: string; notifications: number }>;
       skipped: AdminBotMemberNudgeSkip[];
+      /**
+       * Members the email policy could not reach because the address on file is broken. Listed
+       * apart from `skipped` because it is the one skip an admin can fix: the roster is wrong.
+       */
+      flagged: Array<{
+        member_id: string;
+        address: string;
+        problem: "trailing_dot" | "malformed";
+      }>;
+      /**
+       * Active members whose type matches no policy row, so no long-term reminder reaches them.
+       * Reported every pass because the gate fails closed for them and only a roster edit helps.
+       */
+      unclassified: string[];
+      /** Whether the engagement policy acted this pass (`ADMINBOT_ENGAGEMENT_ENFORCE`). */
+      enforced: boolean;
+      /**
+       * With the policy off: who its standing reminder would have reached this pass, and who it
+       * would have put on the professor's desk. Nothing in it was sent. Absent when it acted.
+       */
+      preview?: {
+        would_remind: Array<{
+          member_id: string;
+          audience: AdminBotEngagementAudience;
+          channel: "slack" | "email";
+        }>;
+        would_escalate: Array<{ member_id: string; audience: AdminBotEngagementAudience }>;
+      };
     }>
   > {
     const now = options.nowIso ? new Date(options.nowIso) : new Date();
@@ -17385,15 +20312,36 @@ export class AdminBotService {
     const reminded: Array<{ member_id: string; step: OnboardingFollowUpStep; days?: number }> = [];
     const escalated: Array<{ member_id: string; notifications: number }> = [];
     const dormant: string[] = [];
+    const dormantEscalated: Array<{
+      member_id: string;
+      notifications: number;
+    }> = [];
     const skipped: AdminBotMemberNudgeSkip[] = [];
+    const flagged: Array<{
+      member_id: string;
+      address: string;
+      problem: "trailing_dot" | "malformed";
+    }> = [];
     const stamps: Array<{ domain: AdminBotNudgeDomain; subjectId: string; memberId: string }> = [];
+    const policy = this.engagementPolicy();
+    const gateParams = { policy, ledger, now };
+    const enforce = this.engagementEnforced();
+    const wouldRemind: Array<{
+      member_id: string;
+      audience: AdminBotEngagementAudience;
+      channel: "slack" | "email";
+    }> = [];
+    const wouldEscalate: Array<{ member_id: string; audience: AdminBotEngagementAudience }> = [];
 
     for (const member of this.store.listLabMembers()) {
       // Widened for the catch-up round: `adminBotDormantChaseMemberTypes` is `["full"]`, so a
-      // member carrying a Test Onboard batch but not the `full` token is outside this sweep
+      // member carrying a Test Onboard batch but not the `full` token is outside the ladder
       // entirely -- and those are half the people the round is for.
       const emailed = claimAlreadyEmailed && adminBotHasBeenOnboardEmailed(member);
-      if (!isChaseableMember(member) && !emailed) {
+      const ladderable = isChaseableMember(member) || emailed;
+      const audience = adminBotEngagementAudienceOf(member);
+      const reminderPolicy = audience ? policy[audience] : undefined;
+      if (!ladderable && !reminderPolicy?.enabled) {
         continue;
       }
       const lastLoginAt = this.lastLoginOf(member);
@@ -17401,13 +20349,17 @@ export class AdminBotService {
       const welcomedAt = welcomes.get(member.id);
       let laddered = false;
 
-      if (welcomedAt || emailed) {
+      if (ladderable && (welcomedAt || emailed)) {
         const entry = ledger.get(`onboarding_followup|${member.id}|${member.id}`);
         const decision = planOnboardingFollowUp({
           ...(welcomedAt ? { welcomedAt } : {}),
           alreadyEmailed: emailed,
           ...(lastLoginAt ? { lastLoginAt } : {}),
           ...(lastEditAt ? { lastSelfEditAt: lastEditAt } : {}),
+          // The web-seen and CLI sightings join the ladder with the policy; off, it reads what it
+          // always has.
+          ...(enforce && member.last_seen_at ? { lastSeenAt: member.last_seen_at } : {}),
+          ...(enforce && member.last_cli_at ? { lastCliAt: member.last_cli_at } : {}),
           sentCount: entry?.nudge_count ?? 0,
           ...(entry?.last_nudged_at ? { lastNudgedAt: entry.last_nudged_at } : {}),
           now,
@@ -17427,6 +20379,20 @@ export class AdminBotService {
             memberId: member.id,
           });
         } else if (decision.due && decision.step !== "escalate") {
+          // The ladder's asks are onboarding chases, so they share the long-term cycle. Held back
+          // without a stamp: the rung stays due, and the first pass the cycle allows sends it.
+          // `laddered` stays true either way, so the standing reminder does not step in instead.
+          // An untyped member is chased on the fallback cycle (see adminBotEvidenceReminderKinds):
+          // the catch-up round exists for people the roster has not typed yet. Off, never held.
+          const gate = enforce
+            ? this.longTermReminderGate(member, "onboarding_chase", gateParams)
+            : ({ allowed: true } as const);
+          if (!gate.allowed) {
+            if (gate.reason !== "off") {
+              skipped.push({ member_id: member.id, reason: longTermReminderSkipReason(gate) });
+            }
+            continue;
+          }
           // Undefined when no welcome was ever recorded -- the message then drops the day count
           // rather than inventing one. See buildOnboardingFollowUpMessage.
           const days = welcomedAt ? daysBetween(welcomedAt, now) : undefined;
@@ -17465,46 +20431,169 @@ export class AdminBotService {
             // "emailed today", which is the opposite of why these people are being chased.
             ...(days === undefined ? {} : { days }),
           });
-          stamps.push({
-            domain: "onboarding_followup",
-            subjectId: member.id,
-            memberId: member.id,
-          });
+          stamps.push(
+            { domain: "onboarding_followup", subjectId: member.id, memberId: member.id },
+            longTermReminderStamp(member.id),
+          );
           continue;
         }
       }
 
-      const dormantEntry = ledger.get(`dormant_account|${member.id}|${member.id}`);
-      if (
-        dormantChaseDue({
-          ...(lastLoginAt ? { lastLoginAt } : {}),
-          ...(dormantEntry?.last_nudged_at ? { lastNudgedAt: dormantEntry.last_nudged_at } : {}),
-          now,
-          laddered,
-        })
-      ) {
-        const sent = await this.sendMemberNudge(
-          {
-            channel: "slack",
-            recipient_member_ids: [member.id],
-            message: buildDormantAccountMessage(),
-            kind: "nudge",
-            title: "You have never signed in to AdminBot",
-            tab: "myOnboarding",
-          },
-          actor,
-        );
-        if (!sent.ok) {
-          skipped.push({ member_id: member.id, reason: sent.error.message });
-          continue;
+      // Planned in both modes: off, this is the preview; on, it is what the pass does.
+      const standing =
+        audience && reminderPolicy
+          ? this.planStandingReminder(member, audience, reminderPolicy, {
+              ...gateParams,
+              laddered,
+              lastLoginAt,
+              lastEditAt,
+            })
+          : undefined;
+
+      if (!enforce) {
+        if (audience && reminderPolicy && standing?.decision.due) {
+          if (standing.decision.step === "escalate") {
+            wouldEscalate.push({ member_id: member.id, audience });
+          } else if (standing.gate.allowed) {
+            const refusal = this.standingReminderRefusal(member, audience, reminderPolicy);
+            if (refusal?.flag) {
+              flagged.push(refusal.flag);
+            }
+            if (!refusal) {
+              wouldRemind.push({ member_id: member.id, audience, channel: reminderPolicy.channel });
+            }
+          }
         }
-        skipped.push(...sent.payload.skipped);
-        dormant.push(member.id);
-        stamps.push({ domain: "dormant_account", subjectId: member.id, memberId: member.id });
+        // The never-signed-in reminder, exactly as it ran before the policy, on its own ledger
+        // domain. Only for the ladder's members: the policy's wider reach is what the flag holds.
+        const dormantEntry = ledger.get(`dormant_account|${member.id}|${member.id}`);
+        if (
+          ladderable &&
+          dormantChaseDue({
+            ...(lastLoginAt ? { lastLoginAt } : {}),
+            ...(dormantEntry?.last_nudged_at ? { lastNudgedAt: dormantEntry.last_nudged_at } : {}),
+            now,
+            laddered,
+          })
+        ) {
+          const sent = await this.sendMemberNudge(
+            {
+              channel: "slack",
+              recipient_member_ids: [member.id],
+              message: buildDormantAccountMessage(),
+              kind: "nudge",
+              title: "You have never signed in to AdminBot",
+              tab: "myOnboarding",
+            },
+            actor,
+          );
+          if (!sent.ok) {
+            skipped.push({ member_id: member.id, reason: sent.error.message });
+            continue;
+          }
+          skipped.push(...sent.payload.skipped);
+          dormant.push(member.id);
+          stamps.push(
+            { domain: "dormant_account", subjectId: member.id, memberId: member.id },
+            // Recorded on the shared clock too, so the cycle has real history behind it on the
+            // day the policy is switched on.
+            longTermReminderStamp(member.id),
+          );
+        }
+        continue;
       }
+
+      if (!audience || !reminderPolicy || !standing) {
+        continue;
+      }
+      const { decision, gate, engagement, counted } = standing;
+      if (decision.reset) {
+        // Written before anything is sent so the spell's count restarts even when this pass sends
+        // nothing: `stampNudgeLedger` below increments from whatever is stored.
+        this.store.saveNudgeLedgerEntry({
+          domain: "engagement_reminder",
+          subject_id: member.id,
+          member_id: member.id,
+          last_nudged_at: counted?.last_nudged_at ?? nowIso,
+          nudge_count: 0,
+          ...(counted?.snoozed_until ? { snoozed_until: counted.snoozed_until } : {}),
+        });
+      }
+      if (!decision.due) {
+        continue;
+      }
+      if (decision.step === "escalate") {
+        const raised = this.escalateOnboardingFollowUp(member.id, nowIso);
+        dormantEscalated.push({ member_id: member.id, notifications: raised });
+        // On its own domain, not the count: the planner reads it to escalate once per spell.
+        stamps.push({
+          domain: "engagement_escalation",
+          subjectId: member.id,
+          memberId: member.id,
+        });
+        continue;
+      }
+      if (!gate.allowed) {
+        skipped.push({ member_id: member.id, reason: longTermReminderSkipReason(gate) });
+        continue;
+      }
+      const refusal = this.standingReminderRefusal(member, audience, reminderPolicy);
+      if (refusal) {
+        // Not stamped: once the roster is corrected, the next pass reaches them on schedule.
+        if (refusal.flag) {
+          flagged.push(refusal.flag);
+        }
+        skipped.push({ member_id: member.id, reason: refusal.reason });
+        continue;
+      }
+      const sent = await this.sendMemberNudge(
+        {
+          channel: reminderPolicy.channel,
+          recipient_member_ids: [member.id],
+          message: renderEngagementReminder(reminderPolicy.template, {
+            firstName: firstName(member.preferred_name || member.name),
+            lastActiveAt: engagement.last_active_at,
+          }),
+          ...(reminderPolicy.channel === "email" ? { subject: reminderPolicy.subject } : {}),
+          kind: "nudge",
+          title: reminderPolicy.subject,
+          tab: "myOnboarding",
+          // Important only where the policy escalates: escalateOnboardingFollowUp lifts important
+          // unread notifications onto the professor's desk, and a group that never escalates has no
+          // business putting anything there.
+          ...(reminderPolicy.escalate ? { important: true } : {}),
+        },
+        actor,
+        // No portal dedupe, unlike the outreach sweeps: each reminder here is a deliberate repeat of
+        // the same text an interval apart, and deduping it would file nothing, read as "not
+        // reached" below, and stall the count. A failed channel send is not retried in a loop
+        // either way -- the portal card was filed, so the pass is stamped.
+        audience === "alumni" ? { allowAlumni: true, alumniCalendarFallback: true } : {},
+      );
+      if (!sent.ok) {
+        skipped.push({ member_id: member.id, reason: sent.error.message });
+        continue;
+      }
+      skipped.push(...sent.payload.skipped);
+      // Counted only when the member was actually told something -- the channel send went out (or
+      // may have: see nudgeReachedMember) or a portal notification was filed. A member the funnel
+      // refused outright (not on the nudge list, the head professor) got nothing, and stamping them
+      // anyway would walk them up the count to an escalation about reminders they never received.
+      const reached =
+        nudgeReachedMember(sent.payload, member.id) ||
+        (sent.payload.portal_notified ?? []).includes(member.id);
+      if (!reached) {
+        continue;
+      }
+      dormant.push(member.id);
+      stamps.push(
+        { domain: "engagement_reminder", subjectId: member.id, memberId: member.id },
+        longTermReminderStamp(member.id),
+      );
     }
 
     this.stampNudgeLedger(stamps, nowIso);
+    const unclassified = this.unclassifiedReminderMembers();
     this.recordAudit({
       type: "members.disengagement_swept",
       actor,
@@ -17512,11 +20601,40 @@ export class AdminBotService {
         reminded: reminded.length,
         escalated: escalated.length,
         dormant: dormant.length,
+        dormant_escalated: dormantEscalated.length,
         skipped: skipped.length,
-        member_types: [...adminBotDormantChaseMemberTypes],
+        flagged: flagged.length,
+        ladder_member_types: [...adminBotDormantChaseMemberTypes],
+        policy_groups: adminBotEngagementAudiences.filter((group) => policy[group].enabled),
+        unclassified,
+        enforced: enforce,
+        // The preview, named, so the decision to switch the policy on can be checked afterwards
+        // against what it said it would do.
+        ...(enforce
+          ? {}
+          : {
+              would_remind: wouldRemind.map((entry) => entry.member_id),
+              would_escalate: wouldEscalate.map((entry) => entry.member_id),
+            }),
       },
     });
-    return { ok: true, status: 200, payload: { reminded, escalated, dormant, skipped } };
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        reminded,
+        escalated,
+        dormant,
+        dormant_escalated: dormantEscalated,
+        skipped,
+        flagged,
+        unclassified,
+        enforced: enforce,
+        ...(enforce
+          ? {}
+          : { preview: { would_remind: wouldRemind, would_escalate: wouldEscalate } }),
+      },
+    };
   }
 
   /**
@@ -17572,6 +20690,9 @@ export class AdminBotService {
     const nowIso = now.toISOString();
     const nudged: Array<{ member_id: string; open_steps: number; days_open: number }> = [];
     const skipped: AdminBotMemberNudgeSkip[] = [];
+    const policy = this.engagementPolicy();
+    const ledger = this.nudgeLedgerIndex();
+    const enforce = this.engagementEnforced();
 
     for (const member of this.store.listLabMembers()) {
       // The checklist is for people currently working in the lab. Chasing somebody who has left is
@@ -17595,6 +20716,18 @@ export class AdminBotService {
       }
       const lastNudged = onboarding?.last_nudged_at;
       if (lastNudged && daysBetween(lastNudged, now) < adminBotOnboardingRepeatChaseDays) {
+        continue;
+      }
+      // Only with the policy on (engagementEnforced); off, the checklist keeps its own clock alone.
+      const gate = enforce
+        ? this.longTermReminderGate(member, "onboarding_chase", { policy, ledger, now })
+        : ({ allowed: true } as const);
+      if (!gate.allowed) {
+        // Not stamped: the checklist's own clock stays where it was, so the next pass the cycle
+        // allows picks this member up rather than waiting another two months.
+        if (gate.reason !== "off") {
+          skipped.push({ member_id: member.id, reason: longTermReminderSkipReason(gate) });
+        }
         continue;
       }
       const sent = await this.sendMemberNudge(
@@ -17626,6 +20759,10 @@ export class AdminBotService {
       });
       nudged.push({ member_id: member.id, open_steps: open.length, days_open: daysOpen });
     }
+    this.stampNudgeLedger(
+      nudged.map((row) => longTermReminderStamp(row.member_id)),
+      nowIso,
+    );
 
     this.recordAudit({
       type: "onboarding.chased",
@@ -18126,31 +21263,8 @@ function emailReviewResolutionPayload(
   }
   const row = payload as Record<string, unknown>;
   const messageId = typeof row.message_id === "string" ? row.message_id.trim() : "";
-  const resolution = row.resolution;
-  if (!messageId || !resolution || typeof resolution !== "object") {
-    return undefined;
-  }
-  const kind = (resolution as Record<string, unknown>).kind;
-  if (kind === "dismissed") {
-    return { message_id: messageId, resolution: { kind: "dismissed" } };
-  }
-  if (kind !== "paperflow_evidence") {
-    return undefined;
-  }
-  const paperId = (resolution as Record<string, unknown>).paper_id;
-  const stage = (resolution as Record<string, unknown>).stage;
-  if (
-    typeof paperId !== "string" ||
-    !paperId.trim() ||
-    typeof stage !== "string" ||
-    !stage.trim()
-  ) {
-    return undefined;
-  }
-  return {
-    message_id: messageId,
-    resolution: { kind: "paperflow_evidence", paper_id: paperId, stage },
-  };
+  const resolution = parseEmailReviewResolution(row.resolution);
+  return messageId && resolution ? { message_id: messageId, resolution } : undefined;
 }
 
 function deadlinePayload(proposal: AdminBotStoredProposal): DeadlinePublicationPayload | undefined {
@@ -18229,6 +21343,7 @@ const SELF_PROFILE_EDITABLE_FIELDS = [
   "birthday",
   "whatsapp",
   "correspondence_email",
+  "gmail_forwarding_address",
   // What the member wants from the next merch order. Theirs to state and theirs to change, right
   // up until somebody places it.
   "merch_requests",
@@ -18415,6 +21530,32 @@ function serviceError<T>(status: number, message: string): AdminBotServiceRespon
 // often as it likes -- daily is fine, and gives a member who fills their profile in on day one a
 // prompt exit from the list -- but nobody is nudged about the same gap more than once per window.
 const MANDATORY_FIELDS_REMINDER_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000;
+
+function longTermReminderKey(memberId: string): string {
+  return `long_term_reminder|${memberId}|${memberId}`;
+}
+
+function longTermReminderStamp(memberId: string): {
+  domain: AdminBotNudgeDomain;
+  subjectId: string;
+  memberId: string;
+} {
+  return { domain: "long_term_reminder", subjectId: memberId, memberId };
+}
+
+/** Why the shared gate held a member back, in the words a sweep's `skipped` list uses. */
+function longTermReminderSkipReason(
+  gate: Extract<AdminBotLongTermReminderGate, { allowed: false }>,
+): string {
+  switch (gate.reason) {
+    case "unclassified":
+      return "member has no type, and this reminder needs one";
+    case "off":
+      return `reminder is off for ${gate.audience ?? "this group"}`;
+    case "cycle":
+      return "already sent a long-term reminder this cycle";
+  }
+}
 const WEEKLY_UPDATE_NUDGE_TITLE = "This week's paper update";
 // Eight days: the Sunday sweep asks about the week just ending, so its nudge stays up through the
 // following week and gives way to the next Sunday's.
@@ -18818,6 +21959,16 @@ function validateLabMember(
     const calendarEmailError = validateEmailFormat(member.calendar_email, "calendar email");
     if (calendarEmailError) {
       return calendarEmailError;
+    }
+  }
+  if (member.gmail_forwarding_address !== undefined) {
+    const address = member.gmail_forwarding_address;
+    const emailError = validateEmailFormat(address, "Gmail forwarding address");
+    if (emailError) {
+      return emailError;
+    }
+    if (address.trim() && !/@(?:gmail|googlemail)\.com$/iu.test(address.trim())) {
+      return "Gmail forwarding address must end in @gmail.com or @googlemail.com";
     }
   }
   if (member.collaborator_subgroup !== undefined) {
@@ -19593,6 +22744,51 @@ function normalizeVenueSources(sources: AdminBotVenueSource[]): AdminBotVenueSou
 }
 
 function validateSettings(settings: AdminBotSettingsInput): string | undefined {
+  if (
+    settings.activeness_enabled !== undefined &&
+    typeof settings.activeness_enabled !== "boolean"
+  ) {
+    return "activeness enabled must be true or false";
+  }
+  if (
+    settings.one_on_one_folder_check_enabled !== undefined &&
+    typeof settings.one_on_one_folder_check_enabled !== "boolean"
+  ) {
+    return "1:1 folder check enabled must be true or false";
+  }
+  if (
+    settings.activeness_exempt_member_ids !== undefined &&
+    (!Array.isArray(settings.activeness_exempt_member_ids) ||
+      settings.activeness_exempt_member_ids.some((id) => typeof id !== "string"))
+  ) {
+    return "activeness exempt member ids must be a list of member ids";
+  }
+  if (
+    settings.public_channel_inactivity_enabled !== undefined &&
+    typeof settings.public_channel_inactivity_enabled !== "boolean"
+  ) {
+    return "public channel inactivity enabled must be true or false";
+  }
+  if (
+    settings.public_channel_inactivity_days !== undefined &&
+    (typeof settings.public_channel_inactivity_days !== "number" ||
+      !Number.isInteger(settings.public_channel_inactivity_days) ||
+      settings.public_channel_inactivity_days < PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS ||
+      settings.public_channel_inactivity_days > PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS)
+  ) {
+    return `public channel inactivity days must be a whole number from ${PUBLIC_CHANNEL_INACTIVITY_MIN_DAYS} to ${PUBLIC_CHANNEL_INACTIVITY_MAX_DAYS}`;
+  }
+  if (
+    settings.public_channel_inactivity_exempt_channels !== undefined &&
+    (!Array.isArray(settings.public_channel_inactivity_exempt_channels) ||
+      settings.public_channel_inactivity_exempt_channels.some((name) => typeof name !== "string"))
+  ) {
+    return "public channel inactivity exempt channels must be a list of channel names";
+  }
+  const policyProblem = validateEngagementPolicyOverrides(settings.engagement_policy);
+  if (policyProblem) {
+    return policyProblem;
+  }
   if (
     settings.group_meeting_weekday !== undefined &&
     (!Number.isInteger(settings.group_meeting_weekday) ||

@@ -4,14 +4,14 @@
 // service refuses to anyone but an admin, so the tab being admin-only (access.ts) is only the
 // courtesy of not offering a page that would answer 403. A row opens the same project page My
 // Projects draws -- this view has no detail of its own to drift from it.
-import { css, html, LitElement, nothing, type PropertyValues } from "lit";
+import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import type {
   AdminBotLabProject,
   AdminBotLabProjectPaperLinkKind,
   AdminBotLabProjectStatus,
 } from "../../../../../extensions/adminbot/src/workflows/papers/lab-projects.js";
-import { renderSkeleton, skeletonStyles } from "../../loading/skeleton.ts";
+import { renderSkeleton } from "../../loading/skeleton.ts";
 import { authedJson, peekAuthedRead } from "../auth/session.ts";
 import { stepLabels } from "../data/paper-steps.ts";
 
@@ -23,6 +23,12 @@ const STATUS_LABEL: Record<AdminBotLabProjectStatus, string> = {
   completed: "Completed",
   rejected: "Rejected",
 };
+
+// Active projects are the list; the rest sink into one closed fold each, in this order.
+const SETTLED: readonly AdminBotLabProjectStatus[] = ["dormant", "completed", "rejected"];
+
+/** Rows drawn per group before "Show more", so a long lab stays a short page. */
+export const LAB_PROJECTS_PAGE = 20;
 
 const PAPER_LINK_LABEL: Record<AdminBotLabProjectPaperLinkKind, string> = {
   arxiv: "Paper (arXiv)",
@@ -56,128 +62,38 @@ function day(iso: string | undefined): string {
   return iso ? iso.slice(0, 10) : "";
 }
 
+/** Everyone on the project: linked members first, else the paper's author list. */
+function people(project: LabProject): string[] {
+  return project.members.length ? project.members.map((member) => member.name) : project.authors;
+}
+
+/** The row's one-line people summary: the first name and how many more. */
+function peopleShort(project: LabProject): string {
+  const names = people(project);
+  if (names.length === 0) {
+    return "No members linked";
+  }
+  return names.length === 1 ? names[0] : `${names[0]} +${names.length - 1}`;
+}
+
 export class LabProjectsView extends LitElement {
   @property() baseUrl = "";
   @property() sessionToken = "";
   @property({ attribute: false }) onOpen: (paperId: string) => void = () => {};
   @state() private projects: LabProject[] | null = null;
   @state() private query = "";
-  @state() private status: AdminBotLabProjectStatus | "all" = "all";
   @state() private loading = false;
   @state() private error = "";
+  // How many rows each group draws; a group not named here draws LAB_PROJECTS_PAGE.
+  @state() private limits: Partial<Record<AdminBotLabProjectStatus, number>> = {};
   // Counts loads so an answer that arrives after a newer one was asked for is dropped.
   private request = 0;
 
-  static override styles = [
-    skeletonStyles,
-    css`
-      :host {
-        display: block;
-        max-width: 1100px;
-        color: var(--text);
-      }
-      .controls {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-        align-items: center;
-        margin-bottom: var(--space-3);
-      }
-      input[type="search"] {
-        flex: 1 1 18rem;
-        min-height: 36px;
-      }
-      input,
-      select,
-      button {
-        font: inherit;
-        color: inherit;
-        background: transparent;
-        border: 1px solid var(--input, var(--border));
-        border-radius: var(--radius-md);
-        padding: var(--space-1) var(--space-3);
-      }
-      button,
-      select {
-        cursor: pointer;
-      }
-      .hint {
-        color: var(--muted);
-        font-size: var(--control-ui-text-sm);
-        margin: 0 0 var(--space-3);
-      }
-      .error {
-        color: var(--danger);
-      }
-      ul {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-      }
-      /* Rows, not cards: a hairline between projects and no side padding, so each title starts
-       on the same edge as the search box above. */
-      li {
-        border-bottom: 1px solid var(--border);
-        padding: var(--space-3) 0;
-        display: grid;
-        gap: var(--space-1);
-      }
-      li:last-child {
-        border-bottom: 0;
-      }
-      .head {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-2);
-        align-items: baseline;
-      }
-      .title {
-        font: inherit;
-        font-weight: 600;
-        font-size: 15px;
-        border: 0;
-        padding: 0;
-        text-align: left;
-        color: var(--accent);
-      }
-      .title:hover {
-        text-decoration: underline;
-      }
-      .alias,
-      .meta {
-        color: var(--muted);
-        font-size: 13px;
-      }
-      .pill {
-        display: inline-block;
-        padding: 1px var(--space-2);
-        border-radius: var(--radius-full);
-        font-size: var(--control-ui-text-xs);
-        border: 1px solid var(--border);
-      }
-      .pill.active {
-        border-color: var(--accent);
-        color: var(--accent);
-      }
-      .links {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-1) var(--space-3);
-        font-size: var(--control-ui-text-sm);
-      }
-      .links a {
-        color: var(--accent);
-      }
-      .slot.empty {
-        color: var(--muted);
-      }
-      :focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 3px;
-      }
-    `,
-  ];
+  // Light DOM, so the shared fold and button styles apply; this page's own rules live in
+  // styles/lab-projects-list.css under the element's name.
+  protected override createRenderRoot() {
+    return this;
+  }
 
   protected override willUpdate(changed: PropertyValues) {
     if (changed.has("sessionToken") || changed.has("baseUrl")) {
@@ -270,7 +186,9 @@ export class LabProjectsView extends LitElement {
   private renderProject(project: LabProject) {
     const weekly = project.last_weekly_update;
     const primary = project.links.primary;
-    return html`<li data-testid=${`lab-project-${project.paper_id}`}>
+    const names = people(project);
+    const step = stepLabels[project.current_step] ?? project.current_step;
+    return html`<li class="lab-projects__row" data-testid=${`lab-project-${project.paper_id}`}>
       <div class="head">
         <button
           type="button"
@@ -281,86 +199,115 @@ export class LabProjectsView extends LitElement {
           ${project.title}
         </button>
         ${project.alias ? html`<span class="alias">#${project.alias}</span>` : nothing}
-        <span class="pill ${project.status}">${STATUS_LABEL[project.status]}</span>
-        <span class="pill">${stepLabels[project.current_step] ?? project.current_step}</span>
       </div>
-      <div class="meta">
-        ${project.topic ? html`<span>${project.topic}</span> · ` : nothing}
-        ${project.tags.length ? html`<span>${project.tags.join(", ")}</span> · ` : nothing}
-        <span class="members"
-          >${project.members.length
-            ? project.members.map((member) => member.name).join(", ")
-            : project.authors.join(", ") || "No members linked"}</span
-        >
-      </div>
-      <div class="meta">
-        Last update <span class="updated">${day(project.last_update_at)}</span>
-        ${weekly
-          ? ` · weekly update by ${weekly.name ?? weekly.member_id} for the week of ${weekly.week_start}`
-          : nothing}
-      </div>
-      <div class="links">
-        ${primary
-          ? html`<a class="primary" href=${primary.url} target="_blank" rel="noopener noreferrer"
-              >${PAPER_LINK_LABEL[primary.kind]}</a
-            >`
-          : html`<span class="slot empty">No paper, repo or doc linked yet</span>`}
-        ${project.links.github && primary?.kind !== "github"
-          ? html`<a href=${project.links.github.url} target="_blank" rel="noopener noreferrer"
-              >GitHub repo</a
-            >`
-          : nothing}
-        ${project.links.slack_channel
-          ? html`<span class="slack">Slack #${project.links.slack_channel}</span>`
-          : nothing}
-        ${this.renderSlot("Slides", project.links.slides)}
-        ${this.renderSlot("Poster", project.links.poster)}
-      </div>
+      <details class="lab-projects__more">
+        <summary>
+          <span class="summary-text"
+            >${peopleShort(project)} · ${step} ·
+            <span class="updated">${day(project.last_update_at)}</span></span
+          >
+        </summary>
+        <div class="lab-projects__detail">
+          ${names.length > 1 ? html`<p class="members">${names.join(", ")}</p>` : nothing}
+          ${project.topic || project.tags.length
+            ? html`<p class="meta">
+                ${[project.topic, ...project.tags].filter(Boolean).join(" · ")}
+              </p>`
+            : nothing}
+          ${weekly
+            ? html`<p class="meta">
+                Weekly update by ${weekly.name ?? weekly.member_id}, week of ${weekly.week_start}
+              </p>`
+            : nothing}
+          <div class="links">
+            ${primary
+              ? html`<a
+                  class="primary"
+                  href=${primary.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >${PAPER_LINK_LABEL[primary.kind]}</a
+                >`
+              : html`<span class="slot empty">No paper, repo or doc linked yet</span>`}
+            ${project.links.github && primary?.kind !== "github"
+              ? html`<a href=${project.links.github.url} target="_blank" rel="noopener noreferrer"
+                  >GitHub repo</a
+                >`
+              : nothing}
+            ${project.links.slack_channel
+              ? html`<span class="slack">Slack #${project.links.slack_channel}</span>`
+              : nothing}
+            ${this.renderSlot("Slides", project.links.slides)}
+            ${this.renderSlot("Poster", project.links.poster)}
+          </div>
+        </div>
+      </details>
     </li>`;
   }
 
+  /** One group's rows, the first LAB_PROJECTS_PAGE of them, then "Show more". */
+  private renderRows(status: AdminBotLabProjectStatus, rows: LabProject[]) {
+    const limit = this.limits[status] ?? LAB_PROJECTS_PAGE;
+    const hidden = rows.length - limit;
+    return html`<ul class="lab-projects__list" data-testid=${`lab-projects-${status}`}>
+        ${rows.slice(0, limit).map((project) => this.renderProject(project))}
+      </ul>
+      ${hidden > 0
+        ? html`<button
+            type="button"
+            class="btn btn--sm lab-projects__show-more"
+            data-testid=${`lab-projects-more-${status}`}
+            @click=${() => (this.limits = { ...this.limits, [status]: limit + LAB_PROJECTS_PAGE })}
+          >
+            Show ${Math.min(hidden, LAB_PROJECTS_PAGE)} more
+          </button>`
+        : nothing}`;
+  }
+
+  private renderList(all: LabProject[]) {
+    const searching = this.query.trim() !== "";
+    const shown = all.filter((project) => labProjectMatches(project, this.query));
+    const of = (status: AdminBotLabProjectStatus) =>
+      shown.filter((project) => project.status === status);
+    const active = of("active");
+    return html`${searching
+      ? html`<p class="hint" data-testid="lab-projects-count">
+          ${shown.length} of ${all.length} projects
+        </p>`
+      : nothing}
+    ${shown.length === 0
+      ? html`<p class="hint" data-testid="lab-projects-empty">No project matches.</p>`
+      : nothing}
+    ${active.length ? this.renderRows("active", active) : nothing}
+    ${SETTLED.map((status) => {
+      const rows = of(status);
+      // A search opens the folds it found something in; a fold the viewer opened stays open.
+      return rows.length
+        ? html`<details
+            class="adminbot-fold lab-projects__fold"
+            data-testid=${`lab-projects-fold-${status}`}
+            ?open=${searching}
+          >
+            <summary>${STATUS_LABEL[status]} (${rows.length})</summary>
+            ${this.renderRows(status, rows)}
+          </details>`
+        : nothing;
+    })}`;
+  }
+
   override render() {
-    const all = this.projects ?? [];
-    const shown = all.filter(
-      (project) =>
-        (this.status === "all" || project.status === this.status) &&
-        labProjectMatches(project, this.query),
-    );
-    return html`<section>
-      <div class="controls">
-        <input
-          type="search"
-          aria-label="Search projects"
-          placeholder="Search by title, member or topic"
-          .value=${this.query}
-          @input=${(event: Event) => (this.query = (event.target as HTMLInputElement).value)}
-        />
-        <select
-          aria-label="Status"
-          @change=${(event: Event) =>
-            (this.status = (event.target as HTMLSelectElement).value as typeof this.status)}
-        >
-          <option value="all" ?selected=${this.status === "all"}>Every status</option>
-          ${(Object.keys(STATUS_LABEL) as AdminBotLabProjectStatus[]).map(
-            (status) =>
-              html`<option value=${status} ?selected=${this.status === status}>
-                ${STATUS_LABEL[status]}
-              </option>`,
-          )}
-        </select>
-      </div>
+    return html`<section class="lab-projects">
+      <input
+        class="lab-projects__search"
+        type="search"
+        aria-label="Search projects"
+        placeholder="Search title, person, topic"
+        .value=${this.query}
+        @input=${(event: Event) => (this.query = (event.target as HTMLInputElement).value)}
+      />
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.projects
-        ? html`<p class="hint" data-testid="lab-projects-count">
-              ${shown.length === all.length
-                ? `${all.length} projects`
-                : `${shown.length} of ${all.length} projects`}
-            </p>
-            ${shown.length
-              ? html`<ul>
-                  ${shown.map((project) => this.renderProject(project))}
-                </ul>`
-              : html`<p class="hint" data-testid="lab-projects-empty">No project matches.</p>`}`
+        ? this.renderList(this.projects)
         : this.loading
           ? renderSkeleton({
               count: 6,

@@ -185,6 +185,14 @@ const PROFILE_FIELD_DEFINITIONS: ProfileField[] = [
     group: "identity",
   },
   {
+    key: "gmail_forwarding_address",
+    labelKey: "profile.fields.gmailForwardingAddress",
+    example: "name@gmail.com",
+    type: "short_text",
+    hintKey: "profile.hints.gmailForwardingAddress",
+    group: "identity",
+  },
+  {
     key: "whatsapp",
     labelKey: "profile.fields.whatsapp",
     example: "555 0100",

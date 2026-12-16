@@ -7,7 +7,8 @@ const execFile = promisify(execFileCallback);
 const OPENCLAW_MESSAGE_TIMEOUT_MS = 60_000;
 const OPENCLAW_MESSAGE_MAX_OUTPUT_BYTES = 1024 * 1024;
 
-type OpenClawMessageRun = (args: string[]) => Promise<void>;
+/** Runs `openclaw message ...`; resolves with its stdout (the `--json` result), or nothing. */
+type OpenClawMessageRun = (args: string[]) => Promise<string | void>;
 
 export type AdminBotMessageExecutorOptions = {
   command?: string;
@@ -26,8 +27,10 @@ export function createAdminBotMessageExecutor(
       if (!args) {
         return { handled: false };
       }
-      await run(args);
-      return { handled: true };
+      const sent = slackMessageRef(await run(args));
+      // The message's ts is what a later reaction is read against (slack-reactions.ts), so it is
+      // kept with the execution. A send whose output cannot be read is still a send.
+      return sent ? { handled: true, artifacts: sent } : { handled: true };
     },
   };
 }
@@ -108,16 +111,58 @@ function appendOptional(args: string[], flag: string, value: string | undefined)
   }
 }
 
+/**
+ * The Slack ts (and DM channel, when given) out of `openclaw message send --json`.
+ *
+ * The CLI prints `{ messageId, payload: { result: { messageId, channelId } } }`; for Slack the
+ * messageId is the message ts. Anything else -- no output, not JSON, a suppressed send -- is no ref.
+ */
+export function slackMessageRef(
+  stdout: string | void,
+): { slack_ts: string; slack_channel?: string } | undefined {
+  if (typeof stdout !== "string" || !stdout.trim()) {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  const record = asRecord(parsed);
+  const result = asRecord(asRecord(record?.payload)?.result);
+  const ts = [record?.messageId, result?.messageId].find(
+    (value): value is string => typeof value === "string" && /^\d+\.\d+$/u.test(value),
+  );
+  if (!ts) {
+    return undefined;
+  }
+  const channel = result?.channelId;
+  return {
+    slack_ts: ts,
+    ...(typeof channel === "string" && /^[CDG][A-Z0-9]+$/u.test(channel)
+      ? { slack_channel: channel }
+      : {}),
+  };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
 function createOpenClawMessageRunner(options: AdminBotMessageExecutorOptions): OpenClawMessageRun {
   const command = options.command ?? "openclaw";
   return async (args) => {
     try {
-      await execFile(command, args, {
+      const { stdout } = await execFile(command, args, {
         env: options.env ?? process.env,
         maxBuffer: OPENCLAW_MESSAGE_MAX_OUTPUT_BYTES,
         timeout: OPENCLAW_MESSAGE_TIMEOUT_MS,
         windowsHide: true,
       });
+      return String(stdout);
     } catch (error) {
       throw new Error(formatOpenClawMessageError(error), { cause: error });
     }

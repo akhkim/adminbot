@@ -20,8 +20,10 @@ import { deviceLogin } from "./login.mjs";
 import { installSkill } from "./skill.mjs";
 import {
   checkForCliUpdate,
+  cliInstallKind,
   cliUpdateNotice,
   cliUpdateStateFile,
+  installCliUpdate,
   markCliUpdateNotified,
 } from "./updates.mjs";
 
@@ -38,22 +40,22 @@ for (const [words, alias] of Object.entries(aliases)) {
 }
 const help = `AdminBot CLI — commands derived from OpenAPI (${Object.keys(operations).length} operations)
 
-adminbot permissions                         Show your role, scope and commands (pilot login)
+adminbot permissions                         Show your role, scope and commands
 adminbot operations                          List API operations and generated commands
 adminbot schema [OPERATION_ID]                Show OpenAPI, or one operation's contract
 adminbot call OPERATION_ID [flags]            Call any documented operation
 adminbot <generated command> [IDs] [flags]    Same API with readable command names
 adminbot <command> --help                     Show generated parameters and flags
 adminbot skill install                        Install the agent skill for Claude Code and Codex
+adminbot update                               Install the newest CLI release
 adminbot update check                         Check for a newer CLI release
 
 Sign-in (type the code in the browser, like gh):
   adminbot login                              Approve access in your browser
-  adminbot login --power-user                 Request an enrolled pilot credential
   adminbot login --no-browser                 Print the link instead of opening it (agents, SSH)
   adminbot login --insecure-storage           Keep the token in the credentials file, not the Keychain
   adminbot whoami                             Who you are signed in as (also: auth status)
-  adminbot auth token [--reveal]              Print the token (pilot tokens: --reveal, terminal only)
+  adminbot auth token [--reveal]              Print the token (--reveal, terminal only)
   adminbot logout                             Revoke this machine's token
 
 Examples:
@@ -175,7 +177,7 @@ function findCommand(argv) {
 }
 
 const LOGIN_USAGE =
-  "Usage: adminbot login [--power-user] [--name NAME] [--days 1-365] [--no-browser] [--insecure-storage] [--url ORIGIN] [--timeout MS]";
+  "Usage: adminbot login [--name NAME] [--days 1-365] [--no-browser] [--insecure-storage] [--url ORIGIN] [--timeout MS]";
 // gh-style shortcuts: `adminbot login` is `adminbot auth login`, and so on.
 const TOP_LEVEL = { login: "login", logout: "logout", whoami: "whoami" };
 
@@ -195,8 +197,8 @@ function deviceLoginArgs(argv) {
   const options = { browser: true, insecureStorage: false };
   for (let index = 0; index < args.length; index++) {
     const [flag, inline] = args[index].split(/[=](.*)/su);
+    // Old scripts pass --power-user; every login now gets the same role-scoped token.
     if (flag === "--power-user" && inline === undefined) {
-      options.powerUser = true;
       continue;
     }
     if (flag === "--no-browser" && inline === undefined) {
@@ -282,6 +284,7 @@ function exitCode(code, status) {
       "KEYCHAIN_ERROR",
       "LOCAL_FILE_ERROR",
       "CLI_ERROR",
+      "UPDATE_FAILED",
     ].includes(code)
     ? 1
     : 2;
@@ -319,6 +322,8 @@ export async function run(
     stdout = process.stdout,
     stderr = process.stderr,
     fetchImpl = globalThis.fetch,
+    spawnImpl,
+    installKind,
   } = {},
 ) {
   let operationId;
@@ -338,25 +343,50 @@ export async function run(
       return 0;
     }
     if (argv[0] === "update") {
-      if (argv.length !== 2 || argv[1] !== "check") {
-        throw new ApiError("INVALID_ARGUMENTS", "Usage: adminbot update check");
+      const checkOnly = argv[1] === "check";
+      if (argv.length > 2 || (argv.length === 2 && !checkOnly)) {
+        throw new ApiError("INVALID_ARGUMENTS", "Usage: adminbot update [check]");
       }
       const { version } = JSON.parse(
         await readFile(new URL("package.json", import.meta.url), "utf8"),
       );
+      if ((installKind ?? (await cliInstallKind())) === "source") {
+        stdout.write(
+          `This AdminBot CLI (${version}) runs from a source checkout, not a release package.\n` +
+            "Update it with git pull in that checkout, or install the release package from\n" +
+            "https://github.com/akhkim/adminbot/releases to get update notices.\n",
+        );
+        return 0;
+      }
       const result = await checkForCliUpdate({
         currentVersion: version,
         fetchImpl,
         stateFile: cliUpdateStateFile(env),
         force: true,
       });
-      stdout.write(
-        result.update
-          ? cliUpdateNotice(result.update)
-          : result.unavailable
+      if (!result.update) {
+        stdout.write(
+          result.unavailable
             ? "Could not check GitHub releases right now.\n"
             : `AdminBot CLI ${version} is current.\n`,
-      );
+        );
+        return result.unavailable ? 1 : 0;
+      }
+      stdout.write(cliUpdateNotice(result.update, version));
+      if (checkOnly) {
+        return 0;
+      }
+      stdout.write(`Installing AdminBot CLI ${result.update.version}...\n`);
+      const code = await installCliUpdate(result.update, spawnImpl ? { spawnImpl } : {});
+      if (code !== 0) {
+        throw new ApiError(
+          "UPDATE_FAILED",
+          `npm could not install AdminBot CLI ${result.update.version} (exit ${code})`,
+          undefined,
+          { hint: `npm install --global ${result.update.url}` },
+        );
+      }
+      stdout.write(`AdminBot CLI ${result.update.version} installed.\n`);
       return 0;
     }
     if (argv[0] === "schema") {
@@ -411,7 +441,6 @@ export async function run(
         credentials,
         name: browserLogin.name,
         days: browserLogin.days,
-        powerUser: browserLogin.powerUser,
         browser: browserLogin.browser,
         timeout: requestTimeout(browserLogin.timeout),
         env: browserLogin.insecureStorage ? { ...env, ADMINBOT_KEYCHAIN: "0" } : env,
@@ -448,13 +477,13 @@ export async function run(
           401,
         );
       }
-      // A pilot (member) token is printed only to a person at a terminal who asks for it. Agents
+      // A CLI token is printed only to a person at a terminal who asks for it. Agents
       // run with stdout piped into their transcript, so this keeps the secret out of it; the CLI
       // itself never needs the token printed to use it.
       if (saved.startsWith("abt_p1_") && !(reveal && stdout.isTTY)) {
         throw new ApiError(
           "ACCESS_DENIED",
-          "Not printing a CLI pilot token. The adminbot command uses it for you. To see it yourself, run `adminbot auth token --reveal` in a terminal",
+          "Not printing a CLI token. The adminbot command uses it for you. To see it yourself, run `adminbot auth token --reveal` in a terminal",
           403,
         );
       }
@@ -563,8 +592,8 @@ export async function run(
     if (argv[0] === "permissions") {
       if (!Array.isArray(result?.operations)) {
         throw new ApiError(
-          "PILOT_LOGIN_REQUIRED",
-          "To inspect pilot permissions, run adminbot login --power-user first.",
+          "LOGIN_REQUIRED",
+          "To inspect your permissions, sign in with adminbot login first (an ADMINBOT_TOKEN from an older server has no scope list).",
         );
       }
       result = {
@@ -617,7 +646,11 @@ export async function run(
     } else {
       stdout.write(typeof result === "string" ? result : `${JSON.stringify(result, null, 2)}\n`);
     }
-    if (baseUrl === "https://admin.safe.eu" && env.ADMINBOT_NO_UPDATE_CHECK !== "1") {
+    if (
+      baseUrl === "https://admin.safe.eu" &&
+      env.ADMINBOT_NO_UPDATE_CHECK !== "1" &&
+      (installKind ?? (await cliInstallKind())) === "package"
+    ) {
       const { version } = JSON.parse(
         await readFile(new URL("package.json", import.meta.url), "utf8"),
       );
@@ -628,7 +661,7 @@ export async function run(
         stateFile,
       });
       if (updateCheck.notify) {
-        stderr.write(cliUpdateNotice(updateCheck.update));
+        stderr.write(cliUpdateNotice(updateCheck.update, version));
         await markCliUpdateNotified(stateFile, updateCheck.update.version);
       }
     }

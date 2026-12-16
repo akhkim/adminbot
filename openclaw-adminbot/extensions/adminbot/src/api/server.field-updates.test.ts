@@ -47,6 +47,12 @@ const ANSWERS: Record<string, ParsedFieldUpdate> = {
     changes: [{ field: "personal_circumstances", op: "set", value: "moving house" }],
     unclear: [],
   },
+  "move Ada's email to new@example.com": {
+    subject_kind: "member",
+    subject: "Ada Example",
+    changes: [{ field: "email", op: "set", value: "new@example.com" }],
+    unclear: [],
+  },
   "set Ada's shoe size to 9": {
     subject_kind: "member",
     subject: "Ada",
@@ -359,6 +365,20 @@ describe("plain-language field updates (Slack DM)", () => {
         body: (await res.json()) as { matched: boolean; reply?: string },
       }),
     );
+
+  it("takes a maintainer's DM, but without the maintainer-only edits", async () => {
+    const { mock, call } = await startService();
+    mock.service.upsertLabMember({
+      id: "admin",
+      name: "Admin Example",
+      privilege_level: "maintainer",
+    });
+    const planned = await slack(call, "UADMIN", "move Ada's email to new@example.com");
+    expect(planned.body.matched).toBe(true);
+    const done = await slack(call, "UADMIN", "yes");
+    expect(done.body.reply).toContain("Only a maintainer can change another member's email");
+    expect(mock.store.getLabMember("ada")?.email).toBe("ada@example.com");
+  });
 
   it("answers with the diff, and applies only on yes", async () => {
     const { mock, call } = await startService();

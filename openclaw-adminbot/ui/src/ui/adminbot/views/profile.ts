@@ -77,6 +77,7 @@ import { onViewSessionReset } from "../view-session-reset.ts";
 import { renderMemberBadgeSymbols, badgeCountLabel } from "./badge-symbols.ts";
 import { renderCountrySelect } from "./country-select.ts";
 import { renderMemberSelect } from "./member-select.ts";
+import { renderPageViews, viewFromHash, writeViewHash } from "./page-views.ts";
 import { checkAccount, isCheckableField } from "./profile-account-check.ts";
 import {
   blankFields,
@@ -440,13 +441,16 @@ function renderFieldHint(field: EditableField) {
  * something the boundary does not do.
  */
 function renderFieldVisibility(field: EditableField) {
-  if (adminBotMemberFieldVisibility(field.key) !== "self") {
+  const visibility = adminBotMemberFieldVisibility(field.key);
+  if (visibility === "lab") {
     return nothing;
   }
   return html`<span
     class="profile__field-visibility"
     data-testid=${`profile-visibility-${field.key}`}
-    >${icons.lock}${t("profile.visibility.self")}</span
+    >${icons.lock}${t(
+      visibility === "self" ? "profile.visibility.self" : "profile.visibility.members",
+    )}</span
   >`;
 }
 
@@ -468,10 +472,39 @@ function renderPrefillHint(member: LabMember, field: EditableField) {
   `;
 }
 
+/**
+ * The profile's parts, one at a time. Stacked, they ran to eight screens; as tabs, each part is one
+ * click away and a count on the tab says where the lab is still waiting on an answer.
+ *
+ * The first four are the basics form's field groups. The form itself stays whole on the page with
+ * the other groups hidden: its save reads every field, and a field missing from it would be saved
+ * as blank.
+ */
+const PROFILE_VIEWS = [
+  { id: "identity", label: "About me" },
+  { id: "research", label: "Research" },
+  { id: "links", label: "Links" },
+  { id: "work", label: "Work" },
+  { id: "photo", label: "Photo" },
+  { id: "badges", label: "Badges" },
+] as const;
+type ProfileView = (typeof PROFILE_VIEWS)[number]["id"];
+let profileView: ProfileView | null = null;
+
+function currentProfileView(): ProfileView {
+  return profileView ?? viewFromHash(PROFILE_VIEWS, "identity");
+}
+
 function consumePendingFieldFocus(): void {
   const key = takePendingFieldFocus();
   if (!key || typeof document === "undefined") {
     return;
+  }
+  // A link to one field opens the part of the page that holds it.
+  const group = EDITABLE_FIELDS.find((field) => field.key === key)?.group;
+  if (group && PROFILE_VIEWS.some((view) => view.id === group)) {
+    profileView = group as ProfileView;
+    writeViewHash(group);
   }
   // After paint: the control this names is rendered by the same template that is running now.
   requestAnimationFrame(() => {
@@ -710,6 +743,7 @@ function renderProjectChips(state: AppViewState, props: ProfileProps): ReturnTyp
           <button
             type="button"
             class="profile__project-chip"
+            title=${paper.title}
             @click=${(e: Event) => {
               e.preventDefault();
               void toggleAdminBotPaperCard(state, paper.id);
@@ -1072,10 +1106,11 @@ function renderBasics(state: AppViewState, member: LabMember, props: ProfileProp
     commit(form)();
   };
   return html`
-    <section class="profile__section" data-testid="profile-basics">
-      <div class="profile__section-head">
-        <h2 class="profile__section-title">${t("profile.basics.title")}</h2>
-      </div>
+    <section
+      class="profile__section"
+      data-testid="profile-basics"
+      ?hidden=${!PROFILE_FIELD_GROUPS.some((group) => group.id === currentProfileView())}
+    >
       <form
         class="profile__form"
         ${ref((element) => {
@@ -1116,11 +1151,13 @@ function renderBasics(state: AppViewState, member: LabMember, props: ProfileProp
       >
         ${groupFields(EDITABLE_FIELDS.filter((field) => field.type !== "image")).map(
           (group) => html`
-            <div class="profile__field-group">
-              <h3 class="profile__group-title">
-                <span class="profile__group-icon" aria-hidden="true">${icons[group.icon]}</span>
-                ${t(group.labelKey)}
-              </h3>
+            <div
+              class="profile__field-group"
+              role="group"
+              aria-label=${t(group.labelKey)}
+              data-group=${group.id}
+              ?hidden=${group.id !== currentProfileView()}
+            >
               <div class="profile__field-grid">
                 ${group.fields.map(
                   (field) => html`
@@ -2012,6 +2049,7 @@ let toastNoticeText: string | null = null;
 let toastDismissTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function resetProfileSessionState(): void {
+  profileView = null;
   if (basicsSaveTimer) {
     clearTimeout(basicsSaveTimer);
     basicsSaveTimer = undefined;
@@ -2066,6 +2104,43 @@ function renderSaveToast(state: AppViewState) {
   `;
 }
 
+function renderProfileViews(state: AppViewState, member: LabMember) {
+  const blanks = blankFields(member);
+  return renderPageViews({
+    label: "Profile",
+    testId: "profile-views",
+    views: PROFILE_VIEWS.map((view) => ({
+      id: view.id,
+      label: view.label,
+      count: blanks.filter((field) => field.group === view.id).length,
+    })),
+    active: currentProfileView(),
+    onSelect: (view) => {
+      profileView = view;
+      (state as AppViewState & { requestUpdate?: () => void }).requestUpdate?.();
+    },
+  });
+}
+
+/** What sits under the basics form on each part: the extras that belong to that part. */
+function renderProfileView(state: AppViewState, member: LabMember, props: ProfileProps) {
+  switch (currentProfileView()) {
+    case "identity":
+      return html`${renderOnboardingPointer(state, props)}
+        <adminbot-practice-switch></adminbot-practice-switch>`;
+    case "photo":
+      return renderPhotoCompliance(state, member, props);
+    case "badges":
+      return html`${renderBadgesSection(state, member)}
+      ${props.badgesDisabled
+        ? nothing
+        : html`${renderBadgeSelfNomination(state, member, props)}
+          ${renderBadgeSuggestion(state, props)}`}`;
+    default:
+      return nothing;
+  }
+}
+
 export function renderProfile(state: AppViewState, props: ProfileProps) {
   const member = findOwnMember(state);
   if (!member) {
@@ -2095,14 +2170,10 @@ export function renderProfile(state: AppViewState, props: ProfileProps) {
         </div>
         ${renderCompletionLedger(member, state)}
       </header>
-      ${renderBadgesSection(state, member)} ${renderBasics(state, member, props)}
-      ${renderPhotoCompliance(state, member, props)}
-      <adminbot-practice-switch></adminbot-practice-switch>
-      ${props.badgesDisabled
-        ? nothing
-        : html`${renderBadgeSelfNomination(state, member, props)}
-          ${renderBadgeSuggestion(state, props)}`}
-      ${renderOnboardingPointer(state, props)}
+      ${renderProfileViews(state, member)}
+      <div class="profile__view" role="tabpanel" data-view=${currentProfileView()}>
+        ${renderBasics(state, member, props)} ${renderProfileView(state, member, props)}
+      </div>
       <!-- Who has been in this record. Last, and shut: it is history about the fields above, and
            the answer to a question somebody asks occasionally rather than on every visit. Since
            "view as" landed, an admin editing this profile is a thing that happens, and this is

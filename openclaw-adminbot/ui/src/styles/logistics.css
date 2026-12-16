@@ -1036,7 +1036,10 @@
   vertical-align: top;
 }
 
+/* Wide enough for two or three names a line: squeezed by the columns beside it, the list stood one
+   name a line and made each row a screen-third tall. */
 .profile-overview__cell--missing {
+  min-width: 15rem;
   max-width: 24rem;
 }
 

@@ -328,12 +328,32 @@ describe("renderGrantReport", () => {
     const view = container.querySelector("adminbot-grant-report-view") as HTMLElement & {
       updateComplete: Promise<unknown>;
     };
-    const before = container.querySelectorAll(".gr-paper").length;
+    // The list shows its first rows only, so the count in its heading is what the filter changes.
+    const listed = () =>
+      Number(/\d+/u.exec(container.querySelector(".gr-listhead")?.textContent ?? "")?.[0]);
+    const before = listed();
     (container.querySelectorAll(".gr-area")[0] as HTMLButtonElement).click();
     await view.updateComplete;
-    const after = container.querySelectorAll(".gr-paper").length;
-    expect(after).toBeLessThan(before);
-    expect(after).toBeGreaterThan(0);
+    expect(listed()).toBeLessThan(before);
+    expect(container.querySelectorAll(".gr-paper").length).toBeGreaterThan(0);
+  });
+
+  it("lists the first twenty papers and the rest behind Show all", async () => {
+    const container = await renderView();
+    const view = container.querySelector("adminbot-grant-report-view") as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    const total = Number(
+      /\d+/u.exec(container.querySelector(".gr-listhead")?.textContent ?? "")?.[0],
+    );
+    expect(total).toBeGreaterThan(20);
+    expect(container.querySelectorAll(".gr-papers > .gr-paper").length).toBe(20);
+    const showAll = container.querySelector(".gr-show-all") as HTMLButtonElement;
+    expect(showAll.textContent?.trim()).toBe(`Show all ${total}`);
+    showAll.click();
+    await view.updateComplete;
+    expect(container.querySelectorAll(".gr-papers > .gr-paper").length).toBe(total);
+    expect(container.querySelector(".gr-show-all")).toBeNull();
   });
 
   it("shows the track record panel with the proposal's sections", async () => {

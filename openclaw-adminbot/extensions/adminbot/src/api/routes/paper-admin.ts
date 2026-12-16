@@ -391,6 +391,23 @@ export const paperAdminRoutes: readonly Route[] = [
       sendServiceResult(res, await service.verifyPaperEvidence(principalActor(principal)));
     }),
   ),
+  // Paper records that look like one paper filed twice. Dry run unless the body says
+  // `dry_run: false`; the daily cron passes false and each pair becomes one question to an author,
+  // whose reply merges or closes it (service.duplicate-check.ts).
+  post(
+    "/papers/duplicate-check/run",
+    privilegedOnly(async ({ req, res, ctx }) => {
+      const { service } = ctx;
+      const body = readRecord(await readJsonOrEmpty(req));
+      sendServiceResult(
+        res,
+        await service.runDuplicatePaperChecks({
+          dryRun: body.dry_run !== false,
+          ...(typeof body.limit === "number" ? { limit: body.limit } : {}),
+        }),
+      );
+    }),
+  ),
   // Paper records follow the PI's OpenReview submissions. Dry run unless the body says
   // `dry_run: false`, so a hand-run call reports before it writes; the six-hourly cron passes
   // false. The body may carry the author-results snapshot itself; otherwise the configured file

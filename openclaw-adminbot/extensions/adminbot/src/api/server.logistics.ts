@@ -16,6 +16,7 @@ import {
   type AdminBotLogisticsRequestInput,
   type AdminBotLogisticsRequestStatus,
 } from "../contracts/actions.js";
+import { adminBotIsAdminOrAbove } from "../contracts/actions.js";
 import { pageOf, readAdminListPage } from "../contracts/list-page.js";
 import type { AdminBotService } from "../kernel/service.js";
 import { logisticsListRow } from "../workflows/logistics/list-row.js";
@@ -103,7 +104,7 @@ export async function handleLogisticsRoute(
   /** The queue read's version tag, when the router could make one (routes/logistics.ts). */
   queueEtag?: string,
 ): Promise<void> {
-  const isAdmin = member.privilege_level === "admin";
+  const isAdmin = adminBotIsAdminOrAbove(member.privilege_level);
   // Falls back to the id rather than sending a blank first column: a row nobody can be matched to
   // is worse than an ugly one, and an unnamed roster row is a thing to fix on the profile.
   const memberName = member.name?.trim() || member.id;
@@ -190,7 +191,17 @@ export async function handleLogisticsRoute(
       deadline: asString(body.deadline),
       context: asString(body.context),
     });
-    const tracking = tracked.ok ? { request_id: tracked.id } : { tracking_error: tracked.error };
+    // The request is filed already, so a notice that cannot go out is reported beside it rather than
+    // turned into a failed submission. Said once per request and deadline, so a second press of the
+    // button for the same document does not mail the head professor again.
+    const urgent = tracked.ok
+      ? await service.notifyUrgentSignatureRequest(member.id, tracked.id)
+      : undefined;
+    const tracking = {
+      ...(tracked.ok ? { request_id: tracked.id } : { tracking_error: tracked.error }),
+      ...(urgent?.ok && urgent.payload.notified ? { urgent_notified: true } : {}),
+      ...(urgent && !urgent.ok ? { urgent_notice_error: urgent.error.message } : {}),
+    };
     if (!result.ok) {
       // Not a failure of the service or of Google: the form wants a signed-in response, which only
       // the member can give. The answer is the form with their answers in it, for them to submit.
