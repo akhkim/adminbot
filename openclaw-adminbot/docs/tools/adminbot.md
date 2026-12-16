@@ -2886,6 +2886,12 @@ The page answers a typed check-in exactly as it answers a stranger's, inside the
 outside it, so a forwarded link cannot be used to ask whether somebody is in the lab. Typed rows
 are capped at 300 a day per link; signed-in members are recorded past that cap.
 
+A maintainer can check a member in to a past meeting by hand, any time after it started:
+`adminbot call post-meeting-checkins-manual --topic <series> --occurrence-date YYYY-MM-DD
+--member-id <id>`. The row is the one a signed-in, on-time check-in at the meeting's start would
+have made, with no audit entry of its own, so the day's list, attendance rates and the meeting
+record treat it like any other check-in. A member already checked in that day is refused.
+
 Sharing a location is optional. The page asks when the person presses the button, and after 8
 seconds checks them in without it. A refusal or a failure does not stop the check-in. Admins see
 the reported coordinates and accuracy, which do not prove that anybody was there.

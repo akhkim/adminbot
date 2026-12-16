@@ -760,6 +760,59 @@ describe("meeting check-in link", () => {
     expect(guest.ok && guest.payload).toMatchObject({ recorded: false, reason: "full" });
   });
 
+  it("lets a maintainer check a member in later, exactly as an on-time check-in", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    await checkIn(lab, link.id, "Zhijing Jin");
+    // Three days on, Ada is checked in to Monday's meeting by hand.
+    lab.clock.at = MEETING_START + minutes(3 * 24 * 60);
+    const add = (member: string, body: Record<string, string>) =>
+      fetch(`${lab.baseUrl}/meeting-checkins/manual`, {
+        method: "POST",
+        headers: as(lab, member),
+        body: JSON.stringify({ topic: TOPIC, member_id: "ada", ...body }),
+      });
+
+    expect((await add("ada", { occurrence_date: "2026-11-30" })).status).toBe(403);
+    expect((await add("zhijing", { occurrence_date: "2026-12-01" })).status).toBe(400);
+    expect((await add("zhijing", { occurrence_date: "2026-12-07" })).status).toBe(400);
+    expect(
+      (await add("zhijing", { occurrence_date: "2026-11-30", member_id: "nobody" })).status,
+    ).toBe(400);
+    const added = await add("zhijing", { occurrence_date: "2026-11-30" });
+    expect(added.status).toBe(200);
+    const day = (await added.json()) as AdminBotMeetingCheckinOverview;
+    const real = day.checkins.find((row) => row.member_id === "zhijing");
+    const marked = day.checkins.find((row) => row.member_id === "ada");
+    const shape = (row: typeof real) => {
+      const {
+        id: _id,
+        member_id: _member,
+        display_name: _name,
+        location: _where,
+        ...rest
+      } = row ?? ({} as NonNullable<typeof real>);
+      return rest;
+    };
+    expect(marked).toMatchObject({
+      display_name: "Ada Lovelace",
+      status: "on_time",
+      via: "account",
+      checked_in_at: new Date(MEETING_START).toISOString(),
+    });
+    expect(Object.keys(marked ?? {}).toSorted()).toEqual(
+      Object.keys(real ?? {})
+        .filter((key) => key !== "location")
+        .toSorted(),
+    );
+    expect(shape(marked)).toEqual(shape(real));
+    expect(day.unmatched).toEqual([]);
+    expect((await add("zhijing", { occurrence_date: "2026-11-30" })).status).toBe(409);
+
+    const audit = lab.mock.service.listAuditEvents();
+    expect(JSON.stringify(audit)).not.toContain(marked?.id ?? "missing");
+  });
+
   it("lets an admin remove a check-in, and takes it out of the meeting's record", async () => {
     const lab = await startLab();
     const link = await createLink(lab);

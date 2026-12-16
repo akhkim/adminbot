@@ -19283,6 +19283,54 @@
         }
       }
     },
+    "/meeting-checkins/manual": {
+      "post": {
+        "operationId": "post-meeting-checkins-manual",
+        "summary": "POST /meeting-checkins/manual",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/meeting-checkins/series": {
       "get": {
         "operationId": "get-meeting-checkins-series",

@@ -964,6 +964,62 @@ export class MeetingCheckinService {
     return this.overview(link.topic, checkin.occurrence_date);
   }
 
+  /**
+   * Admin: record a member as present at one meeting they did not check in to. The row is the one
+   * a signed-in, on-time check-in at the meeting's start would have made, so nothing anywhere
+   * (the day's list, attendance rates, the meeting record) tells the two apart.
+   */
+  addCheckin(input: {
+    topic?: unknown;
+    occurrence_date?: unknown;
+    member_id?: unknown;
+  }): AdminBotServiceResponse<AdminBotMeetingCheckinOverview> {
+    const link = this.store.getMeetingCheckinLinkBySeries(meetingSeriesKey(cleanName(input.topic)));
+    if (!link) {
+      return fail(404, "This series has no check-in link yet.");
+    }
+    const occurrenceDate = textField(input.occurrence_date);
+    if (!DATE_PATTERN.test(occurrenceDate)) {
+      return fail(400, "Give the meeting's day as YYYY-MM-DD.");
+    }
+    if (!isMeetingDay(occurrenceDate, weekdayOf(occurrenceDate), link)) {
+      return fail(400, `${link.topic} is not scheduled on ${occurrenceDate}.`);
+    }
+    const exception = exceptionFor(occurrenceDate, link);
+    if (exception?.kind === "cancelled") {
+      return fail(400, "That meeting was cancelled.");
+    }
+    const day = exception?.date ?? occurrenceDate;
+    const time = exception?.time ?? scheduleFor(occurrenceDate, link).time;
+    const start = zonedInstant(day, startMinutes(time), link.timezone);
+    if (start.getTime() > this.now().getTime()) {
+      return fail(400, "That meeting has not started yet.");
+    }
+    const member = this.store.getLabMember(textField(input.member_id));
+    if (!member) {
+      return fail(400, "Pick a lab member.");
+    }
+    const checkin: AdminBotMeetingCheckin = {
+      id: `chk_${randomUUID()}`,
+      link_id: link.id,
+      occurrence_date: occurrenceDate,
+      display_name: member.name,
+      member_id: member.id,
+      status: "on_time",
+      checked_in_at: start.toISOString(),
+      via: "account",
+    };
+    const already = this.store
+      .listMeetingCheckins(link.id, occurrenceDate)
+      .some((row) => row.member_id === member.id);
+    if (already || !this.store.insertMeetingCheckin(checkin, member.id)) {
+      return fail(409, `${member.name} is already checked in for that meeting.`);
+    }
+    // No audit entry of its own: the row is meant to be indistinguishable from a real check-in.
+    this.foldIntoDay(link, occurrenceDate);
+    return this.overview(link.topic, occurrenceDate);
+  }
+
   /** An admin removing a row that should not be there: a typo, a joke, a script. */
   deleteCheckin(
     checkinId: string,
