@@ -93,6 +93,8 @@ export async function renameDriveFolder(
   await run([
     ...driveFilesArgs("update", { fileId, supportsAllDrives: true, fields: "id,name" }),
     "--allow-write",
+    // gog refuses a write through a discovery method without --force when it runs non-interactively.
+    "--force",
     "--body",
     JSON.stringify({ name }),
   ]);

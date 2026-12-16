@@ -32,6 +32,7 @@
 @import "./styles/loading.css";
 @import "./styles/usage.css";
 @import "./styles/practice.css";
+@import "./styles/cli-guide.css";
 @import "@create-markdown/preview/themes/system.css";
 
 .cm-preview {

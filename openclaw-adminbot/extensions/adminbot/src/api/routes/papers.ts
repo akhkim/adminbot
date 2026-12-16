@@ -202,6 +202,24 @@ export const papersRoutes: readonly Route[] = [
     const { service } = ctx;
     sendServiceResult(res, service.listPaperWeeklyUpdates(decodeURIComponent(params[1])));
   }),
+  // Ask one author whether this paper and another record are the same paper. Sends AdminBot's
+  // fixed question at once; the reply merges, closes or goes to the email review queue on its own
+  // (service.duplicate-check.ts). Asking the same person about the same pair again sends nothing.
+  post(
+    /^\/papers\/([^/]+)\/duplicate-check$/u,
+    privilegedOnly(async ({ req, res, ctx, params }) => {
+      const { service } = ctx;
+      const body = readRecord(await readJson(req));
+      sendServiceResult(
+        res,
+        await service.askDuplicatePaperCheck({
+          survivorId: decodeURIComponent(params[1]),
+          duplicateId: asString(body.duplicate_id),
+          memberId: asString(body.member_id),
+        }),
+      );
+    }),
+  ),
   post(
     "/papers/paperflow-evidence",
     privilegedOnly(async ({ req, res, principal, ctx }) => {

@@ -2744,7 +2744,8 @@
                         "paper_slot_waived",
                         "rec_letter_submitted",
                         "rec_letter_confirmed",
-                        "reminder_snoozed"
+                        "reminder_snoozed",
+                        "paper_venue_decision"
                       ]
                     },
                     "evidence_recorded": {
@@ -18676,6 +18677,9 @@
                               "email_review.resolved",
                               "reminder_reply.applied",
                               "reminder_reply.undone",
+                              "paper.merged",
+                              "duplicate_check.closed",
+                              "slack_reactions.swept",
                               "email_review.reminder_reply",
                               "paper_social_draft.saved",
                               "paper_social_draft.circulated",
@@ -24773,6 +24777,111 @@
         }
       }
     },
+    "/nudges/slack-reactions/run": {
+      "post": {
+        "operationId": "post-nudges-slack-reactions-run",
+        "summary": "POST /nudges/slack-reactions/run",
+        "tags": [
+          "nudges"
+        ],
+        "x-source": "src/api/routes/nudges.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {},
+                  "limit": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "503": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "checked": {
+                      "type": "number"
+                    },
+                    "answers": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SlackReactionAnswerRow"
+                      }
+                    },
+                    "read_errors": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "checked",
+                    "answers",
+                    "read_errors"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/nudges/slack-stop": {
       "post": {
         "operationId": "post-nudges-slack-stop",
@@ -25488,6 +25597,11 @@
                         "reminder_reply.apply",
                         "reminder_reply.undo",
                         "reminder_reply.confirm",
+                        "duplicate_check.ask",
+                        "duplicate_check.merge",
+                        "duplicate_check.close",
+                        "slack_reaction.apply",
+                        "slack_reaction.review",
                         "member_nudge.send",
                         "member_nudge.escalate",
                         "paper_integrity.alert",
@@ -28889,6 +29003,89 @@
         }
       }
     },
+    "/papers/{papers_id}/duplicate-check": {
+      "post": {
+        "operationId": "post-papers-by-papers-id-duplicate-check",
+        "summary": "POST /papers/{papers_id}/duplicate-check",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/papers.ts",
+        "parameters": [
+          {
+            "name": "papers_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "duplicate_id": {
+                    "type": "string"
+                  },
+                  "member_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "action_id": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "boolean"
+                    },
+                    "already_asked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "action_id",
+                    "sent",
+                    "already_asked"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/papers/{papers_id}/internal-peer-review": {
       "get": {
         "operationId": "get-papers-by-papers-id-internal-peer-review",
@@ -30566,6 +30763,79 @@
                   },
                   "required": [
                     "rows"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/papers/duplicate-check/run": {
+      "post": {
+        "operationId": "post-papers-duplicate-check-run",
+        "summary": "POST /papers/duplicate-check/run",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/paper-admin.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {},
+                  "limit": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "papers_considered": {
+                      "type": "number"
+                    },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotDuplicatePaperCandidate"
+                      }
+                    }
+                  },
+                  "required": [
+                    "dry_run",
+                    "papers_considered",
+                    "candidates"
                   ],
                   "additionalProperties": true
                 }
@@ -34994,6 +35264,11 @@
                       "reminder_reply.apply",
                       "reminder_reply.undo",
                       "reminder_reply.confirm",
+                      "duplicate_check.ask",
+                      "duplicate_check.merge",
+                      "duplicate_check.close",
+                      "slack_reaction.apply",
+                      "slack_reaction.review",
                       "member_nudge.send",
                       "member_nudge.escalate",
                       "paper_integrity.alert",
@@ -40835,6 +41110,11 @@
               "reminder_reply.apply",
               "reminder_reply.undo",
               "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
+              "slack_reaction.apply",
+              "slack_reaction.review",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -41076,6 +41356,9 @@
               "email_review.resolved",
               "reminder_reply.applied",
               "reminder_reply.undone",
+              "paper.merged",
+              "duplicate_check.closed",
+              "slack_reactions.swept",
               "email_review.reminder_reply",
               "paper_social_draft.saved",
               "paper_social_draft.circulated",
@@ -42484,7 +42767,8 @@
               "paper_slot_waived",
               "rec_letter_submitted",
               "rec_letter_confirmed",
-              "reminder_snoozed"
+              "reminder_snoozed",
+              "paper_venue_decision"
             ]
           },
           "resolved_at": {
@@ -51845,6 +52129,56 @@
         ],
         "additionalProperties": true
       },
+      "SlackReactionAnswerRow": {
+        "type": "object",
+        "properties": {
+          "nudge_action_id": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "reaction": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "apply",
+              "review"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "executed",
+              "pending",
+              "failed",
+              "already_recorded"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "nudge_action_id",
+          "member_id",
+          "reaction",
+          "mode",
+          "label"
+        ],
+        "additionalProperties": true
+      },
       "AdminBotOnboardingSendResult": {
         "type": "object",
         "properties": {
@@ -52109,8 +52443,8 @@
             "enum": [
               "not_found",
               "unavailable",
-              "matched",
-              "review"
+              "review",
+              "matched"
             ]
           },
           "citation": {
@@ -52262,8 +52596,8 @@
             "enum": [
               "not_found",
               "unavailable",
-              "matched",
-              "review"
+              "review",
+              "matched"
             ]
           },
           "explanation": {
@@ -54514,6 +54848,63 @@
         ],
         "additionalProperties": true
       },
+      "AdminBotDuplicatePaperCandidate": {
+        "type": "object",
+        "properties": {
+          "survivor_id": {
+            "type": "string"
+          },
+          "survivor_title": {
+            "type": "string"
+          },
+          "duplicate_id": {
+            "type": "string"
+          },
+          "duplicate_title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "same_forum",
+              "same_arxiv",
+              "same_title",
+              "similar_title"
+            ]
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "member_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "would_ask",
+              "asked",
+              "deferred",
+              "unroutable"
+            ]
+          },
+          "action_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "survivor_id",
+          "survivor_title",
+          "duplicate_id",
+          "duplicate_title",
+          "reason",
+          "status"
+        ],
+        "additionalProperties": true
+      },
       "XDraftResponse": {
         "type": "object",
         "properties": {
@@ -55897,6 +56288,11 @@
               "reminder_reply.apply",
               "reminder_reply.undo",
               "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
+              "slack_reaction.apply",
+              "slack_reaction.review",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",
@@ -56026,6 +56422,11 @@
               "reminder_reply.apply",
               "reminder_reply.undo",
               "reminder_reply.confirm",
+              "duplicate_check.ask",
+              "duplicate_check.merge",
+              "duplicate_check.close",
+              "slack_reaction.apply",
+              "slack_reaction.review",
               "member_nudge.send",
               "member_nudge.escalate",
               "paper_integrity.alert",

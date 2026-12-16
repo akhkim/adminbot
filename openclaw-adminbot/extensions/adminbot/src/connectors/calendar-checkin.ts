@@ -119,8 +119,8 @@ function payloadText(payload: Record<string, unknown>, key: string): string {
 
 /**
  * Puts the check-in note into one invite. The invite is read first and the write refused when it is
- * not the one that was approved: its text changed since, or the Zoom room named in the note is not
- * the invite's own. It is read again afterwards, so "executed" means the note is really there.
+ * not the one that was approved: its text changed since, or the Zoom room the check-in page forwards
+ * to is not the invite's own. It is read again afterwards, so "executed" means the note is there.
  */
 export async function setCheckinNote(
   payload: Record<string, unknown>,

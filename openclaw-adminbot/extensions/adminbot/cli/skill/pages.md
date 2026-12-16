@@ -179,6 +179,7 @@ Website: `/members` · Who: member (edits: admin)
 | `post-nudges-escalate-run`                                           | POST `/nudges/escalate/run`                                          |
 | `post-nudges-professor-digest-run`                                   | POST `/nudges/professor-digest/run` (dry-run)                        |
 | `post-nudges-send`                                                   | POST `/nudges/send`                                                  |
+| `post-nudges-slack-reactions-run`                                    | POST `/nudges/slack-reactions/run` (dry-run)                         |
 | `post-nudges-slack-stop`                                             | POST `/nudges/slack-stop`                                            |
 | `post-nudges-snooze`                                                 | POST `/nudges/snooze`                                                |
 | `put-lab-members-by-members-id-practice`                             | PUT `/lab/members/{members_id}/practice`                             |
@@ -465,9 +466,11 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `post-openreview-cycle-run`                                               | POST `/openreview/cycle/run`                                              |
 | `post-openreview-integrity-checks-run`                                    | POST `/openreview/integrity-checks/run`                                   |
 | `post-papers-author-links-backfill`                                       | POST `/papers/author-links/backfill` (dry-run)                            |
+| `post-papers-by-papers-id-duplicate-check`                                | POST `/papers/{papers_id}/duplicate-check`                                |
 | `post-papers-by-papers-id-social-drafts`                                  | POST `/papers/{papers_id}/social-drafts`                                  |
 | `post-papers-conference-rosters-by-conference-rosters-id-channel-invites` | POST `/papers/conference-rosters/{conference_rosters_id}/channel-invites` |
 | `post-papers-conference-rosters-by-conference-rosters-id-intros`          | POST `/papers/conference-rosters/{conference_rosters_id}/intros`          |
+| `post-papers-duplicate-check-run`                                         | POST `/papers/duplicate-check/run` (dry-run)                              |
 | `post-papers-evidence-verify-run`                                         | POST `/papers/evidence/verify/run`                                        |
 | `post-papers-import-columns`                                              | POST `/papers/import/columns`                                             |
 | `post-papers-linkedin-draft`                                              | POST `/papers/linkedin-draft`                                             |

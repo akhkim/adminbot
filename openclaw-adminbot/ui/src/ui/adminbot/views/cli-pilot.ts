@@ -5,9 +5,8 @@ import { submitFeedback } from "../api/workspace.ts";
 import { loadStoredMemberSession } from "../auth/session.ts";
 import { fetchApiTokenAvailability } from "./api-tokens.ts";
 
-// The newest CLI release: its notes carry the install command for that exact package, which a
-// README pinned to an old tag would not.
-const setupGuide = "https://github.com/akhkim/adminbot/releases/latest";
+// The CLI page explains what it is and links the newest release for the install command.
+const setupGuide = "/cli";
 
 export class CliPilotNotice extends LitElement {
   @property({ attribute: false }) baseUrl = "";
@@ -123,7 +122,7 @@ export class CliPilotNotice extends LitElement {
         requests with your existing permissions. Anything that messages others or spends model time
         stays on the website.
       </p>
-      <a href=${setupGuide} target="_blank" rel="noopener noreferrer">Setup guide</a>
+      <a href=${setupGuide}>Setup guide</a>
       <details>
         <summary>CLI feedback</summary>
         <form @submit=${this.sendFeedback}>

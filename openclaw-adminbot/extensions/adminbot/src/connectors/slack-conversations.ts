@@ -33,13 +33,9 @@ type SlackFetch = (
 const HISTORY_LIMIT = 40;
 const SLACK_USER = /^[UW][A-Z0-9]{2,}$/u;
 
-export function createSlackConversationReader(options: {
-  token: () => string;
-  fetchImpl?: SlackFetch;
-}): SlackConversationReader {
+function slackCaller(options: { token: () => string; fetchImpl?: SlackFetch }) {
   const fetchImpl = options.fetchImpl ?? (globalThis.fetch as unknown as SlackFetch);
-  let botUserId: string | undefined;
-  const call = async (method: string, body: Record<string, unknown>) => {
+  return async (method: string, body: Record<string, unknown>) => {
     const response = await fetchImpl(`https://slack.com/api/${method}`, {
       method: "POST",
       headers: {
@@ -55,6 +51,23 @@ export function createSlackConversationReader(options: {
     }
     return payload;
   };
+}
+
+async function openDm(call: ReturnType<typeof slackCaller>, slackUserId: string): Promise<string> {
+  const opened = await call("conversations.open", { users: slackUserId, return_im: true });
+  const channel = (opened.channel as { id?: unknown } | undefined)?.id;
+  if (typeof channel !== "string" || !channel) {
+    throw new Error("Slack returned no conversation for this member.");
+  }
+  return channel;
+}
+
+export function createSlackConversationReader(options: {
+  token: () => string;
+  fetchImpl?: SlackFetch;
+}): SlackConversationReader {
+  const call = slackCaller(options);
+  let botUserId: string | undefined;
   return async (slackUserId) => {
     if (!SLACK_USER.test(slackUserId)) {
       throw new Error("The member has no valid Slack user id.");
@@ -63,11 +76,7 @@ export function createSlackConversationReader(options: {
       const auth = await call("auth.test", {});
       botUserId = typeof auth.user_id === "string" ? auth.user_id : "";
     }
-    const opened = await call("conversations.open", { users: slackUserId, return_im: true });
-    const channel = (opened.channel as { id?: unknown } | undefined)?.id;
-    if (typeof channel !== "string" || !channel) {
-      throw new Error("Slack returned no conversation for this member.");
-    }
+    const channel = await openDm(call, slackUserId);
     const history = await call("conversations.history", { channel, limit: HISTORY_LIMIT });
     const rows = Array.isArray(history.messages) ? history.messages : [];
     return { channel, messages: normalizeSlackMessages(rows, botUserId ?? "") };
@@ -105,4 +114,78 @@ export function normalizeSlackMessages(
   }
   // Slack answers newest first; a conversation reads oldest first.
   return out.toSorted((a, b) => Number.parseFloat(a.ts) - Number.parseFloat(b.ts));
+}
+
+/** One emoji on a message: Slack's name for it and who added it. */
+export type SlackMessageReaction = { name: string; users: string[] };
+
+/**
+ * The reactions on one message AdminBot sent to this member, or undefined when that message is
+ * not in their DM any more (deleted). Read from the member's own DM, opened from their user id,
+ * never from a channel id stored with the send: a reaction counts only where only they could add it.
+ */
+export type SlackReactionReader = (
+  slackUserId: string,
+  ts: string,
+) => Promise<SlackMessageReaction[] | undefined>;
+
+const SLACK_TS = /^\d+\.\d+$/u;
+
+/**
+ * `conversations.history` bounded to the one message returns its reactions inline (`reactions:
+ * [{name, users, count}]`), so the bot's `im:history` scope is enough: no `reactions:read`.
+ */
+export function createSlackReactionReader(options: {
+  token: () => string;
+  fetchImpl?: SlackFetch;
+}): SlackReactionReader {
+  const call = slackCaller(options);
+  return async (slackUserId, ts) => {
+    if (!SLACK_USER.test(slackUserId)) {
+      throw new Error("The member has no valid Slack user id.");
+    }
+    if (!SLACK_TS.test(ts)) {
+      throw new Error("Not a Slack message timestamp.");
+    }
+    const channel = await openDm(call, slackUserId);
+    const history = await call("conversations.history", {
+      channel,
+      latest: ts,
+      oldest: ts,
+      inclusive: true,
+      limit: 1,
+    });
+    const rows = Array.isArray(history.messages) ? history.messages : [];
+    const row = rows.find(
+      (value): value is Record<string, unknown> =>
+        Boolean(value) && typeof value === "object" && (value as { ts?: unknown }).ts === ts,
+    );
+    if (!row) {
+      return undefined;
+    }
+    return normalizeSlackReactions(row.reactions);
+  };
+}
+
+export function normalizeSlackReactions(value: unknown): SlackMessageReaction[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const out: SlackMessageReaction[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") {
+      continue;
+    }
+    const { name, users } = item as { name?: unknown; users?: unknown };
+    if (typeof name !== "string" || !name) {
+      continue;
+    }
+    out.push({
+      name,
+      users: Array.isArray(users)
+        ? users.filter((user): user is string => typeof user === "string")
+        : [],
+    });
+  }
+  return out;
 }

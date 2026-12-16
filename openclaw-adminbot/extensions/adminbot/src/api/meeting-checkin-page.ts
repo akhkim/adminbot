@@ -278,10 +278,6 @@ export function renderMeetingCheckinPage(
 ): string {
   const action = checkinPath(link);
   const viewer = options.error ? { kind: "none" as const } : (options.viewer ?? { kind: "none" });
-  const live =
-    window.status === "on_time"
-      ? `<p class="state open"><span class="dot"></span>Check-in open · on time until ${window.on_time_until}</p>`
-      : `<p class="state late"><span class="dot"></span>Already started · you'll be marked late</p>`;
   let who: string;
   if (viewer.kind === "none") {
     const error = options.error
@@ -319,7 +315,6 @@ ${suggestionScript(options.nonce, action)}`;
     `Check in: ${link.topic}`,
     options.nonce,
     `${meetingLines(link, { ...window, time: window.time ?? link.time })}
-  ${live}
   ${who}
   ${locationScript(options.nonce)}
 ${localTimeScript(options.nonce, link.timezone)}`,
@@ -354,7 +349,11 @@ export function renderMeetingCheckinClosed(
     headline = window.moved_from
       ? `This week's meeting moved to ${escapeHtml(time)}`
       : `Check-in opens at ${window.opens_at}`;
-    detail = `<p class="detail">${window.moved_from ? `Check-in opens at ${window.opens_at}. ` : ""}You're on time until ${window.on_time_until}.${refreshes ? " This page will be ready when it opens." : ""}</p>`;
+    const lines = [
+      ...(window.moved_from ? [`Check-in opens at ${window.opens_at}.`] : []),
+      ...(refreshes ? ["This page will be ready when it opens."] : []),
+    ];
+    detail = lines.length ? `<p class="detail">${lines.join(" ")}</p>` : "";
   } else if (window.state === "moved") {
     const to = window.to;
     const when = `${to.date === window.occurrence_date ? "" : `${shortDayLabel(to.date, to.weekday).split(" ")[0]} `}${to.time ?? link.time}`;
@@ -384,19 +383,6 @@ ${localTimeScript(options.nonce, link.timezone)}`,
   );
 }
 
-/** "10:02", the meeting's own clock. */
-function meetingClock(iso: string, timezone: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString("en-GB", {
-      timeZone: timezone,
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso.slice(11, 16);
-  }
-}
-
 /** Seconds the confirmation stays up before forwarding: longer when there is more to read. */
 export const CHECKIN_FORWARD_SECONDS = { plain: 3, note: 6 } as const;
 
@@ -407,27 +393,17 @@ const VIA_LABEL = {
 } as const;
 
 /**
- * What a recorded check-in answers: how it counted, then on to Zoom by itself (a refresh, so it
- * works with scripts off) with a button for anyone who does not want to wait.
+ * What a recorded check-in answers, then on to Zoom by itself (a refresh, so it works with scripts
+ * off) with a button for anyone who does not want to wait. Whether it counted as on time or late is
+ * kept for the admin views only: members are never told.
  */
 export function renderMeetingCheckinConfirmation(
-  link: Pick<AdminBotMeetingCheckinLink, "topic" | "time" | "timezone">,
+  link: Pick<AdminBotMeetingCheckinLink, "topic">,
   result: Extract<MeetingCheckinResult, { recorded: true }>,
   options: { nonce: string },
 ): string {
-  const counted =
-    result.status && result.checked_in_at
-      ? `${result.status === "on_time" ? "on time" : "late"} at ${meetingClock(result.checked_in_at, link.timezone)}`
-      : "";
-  const headline = result.duplicate ? "You're already checked in" : `Checked in ${counted}`;
+  const headline = result.duplicate ? "You're already checked in" : "Checked in";
   const details: string[] = [];
-  if (result.duplicate) {
-    if (counted) {
-      details.push(`You were ${counted}.`);
-    }
-  } else if (result.status === "late") {
-    details.push(`The meeting started at ${link.time}.`);
-  }
   if (!result.matched) {
     details.push(
       "Guest check-in recorded for admin review. Lab members must sign in to AdminBot for attendance credit.",
@@ -440,7 +416,7 @@ export function renderMeetingCheckinConfirmation(
     options.nonce,
     `  <p class="topic">${escapeHtml(link.topic)}</p>
   <p class="when">${escapeHtml(result.display_name)}${result.duplicate ? "" : ` · ${VIA_LABEL[result.via]}`}</p>
-  <h1 role="status" data-status="${result.duplicate ? "duplicate" : result.status}"><span class="mark ${result.status ?? "on_time"}" aria-hidden="true"></span>${escapeHtml(headline)}</h1>
+  <h1 role="status"><span class="mark ok" aria-hidden="true"></span>${escapeHtml(headline)}</h1>
   ${details.map((line) => `<p class="detail">${escapeHtml(line)}</p>`).join("\n  ")}
   <p class="detail" id="countdown">Joining your meeting in ${wait}…</p>
   <a class="primary" href="${zoom}" rel="noreferrer">Join now</a>
@@ -471,7 +447,7 @@ export function renderMeetingCheckinFull(
     `Not recorded: ${link.topic}`,
     options.nonce,
     `  <p class="topic">${escapeHtml(link.topic)}</p>
-  <h1 role="alert"><span class="mark late" aria-hidden="true"></span>Your check-in was not recorded</h1>
+  <h1 role="alert"><span class="mark warn" aria-hidden="true"></span>Your check-in was not recorded</h1>
   <p class="detail">Today's guest list is full at ${ADMINBOT_CHECKIN_DAILY_CAP}. Lab members can still sign in to AdminBot to check in, or tell a lab admin you were here.</p>
   <a class="primary" href="${escapeHtml(options.zoomJoinUrl)}" rel="noreferrer">Join Zoom</a>`,
   );
@@ -487,7 +463,7 @@ export function renderMeetingCheckinLimited(
     `Not recorded: ${link.topic}`,
     options.nonce,
     `  <p class="topic">${escapeHtml(link.topic)}</p>
-  <h1 role="alert"><span class="mark late" aria-hidden="true"></span>Your check-in was not recorded</h1>
+  <h1 role="alert"><span class="mark warn" aria-hidden="true"></span>Your check-in was not recorded</h1>
   <p class="detail">Too many check-ins from this network. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.</p>
   <a class="secondary" href="${escapeHtml(options.zoomJoinUrl)}" rel="noreferrer">Join Zoom</a>`,
   );
@@ -536,20 +512,12 @@ const PAGE_STYLE = `
   .topic { font-weight: 600; color: var(--strong); letter-spacing: -.015em; }
   .when { margin-top: 2px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .when.moved { color: var(--warn); }
-  .state { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px;
-    font-weight: 500; }
-  .state.open { color: var(--accent); }
-  .state.late { color: var(--warn); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
-  .open .dot { animation: pulse 1.8s ease-out infinite; }
-  @keyframes pulse { from { box-shadow: 0 0 0 0 var(--ring); }
-    to { box-shadow: 0 0 0 8px transparent; } }
   h1 { margin: 32px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;
     letter-spacing: -.03em; color: var(--strong); overflow-wrap: anywhere; text-wrap: balance; }
   .mark { display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 50%;
     vertical-align: .08em; }
-  .mark.on_time { background: var(--ok); }
-  .mark.late { background: var(--warn); }
+  .mark.ok { background: var(--ok); }
+  .mark.warn { background: var(--warn); }
   form { margin-top: 20px; }
   label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
   .field { display: block; width: 100%; height: 38px; margin-top: 6px; padding: 0 12px;
@@ -589,5 +557,5 @@ const PAGE_STYLE = `
   .error { margin-top: 8px; font-size: 12px; color: var(--danger); }
   @media (pointer: coarse) { .field, .primary, .secondary { height: 44px; } }
   @media (max-width: 480px) { main { margin-top: 0; padding-top: 40px; } }
-  @media (prefers-reduced-motion: reduce) { main, .open .dot { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { main { animation: none; } }
 `;

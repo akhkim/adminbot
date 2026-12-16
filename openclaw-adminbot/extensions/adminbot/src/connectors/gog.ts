@@ -514,7 +514,8 @@ export function createGogAdminBotExecutor(
       }
       const output = await run(args);
       const sent = gmailSendArtifacts(args, output);
-      if (proposal.type === "member_nudge.send" && sent.artifacts?.gmail_message_id) {
+      // Read back for every send a reply is matched to: a reply only acts when it names this id.
+      if (repliedToSendTypes.has(proposal.type) && sent.artifacts?.gmail_message_id) {
         const header = await sentMessageIdHeader(
           capture,
           sent.artifacts.gmail_message_id,
@@ -528,6 +529,14 @@ export function createGogAdminBotExecutor(
     },
   };
 }
+
+/** The sends whose replies the inbox reads and may act on, so each needs its Message-ID. */
+const repliedToSendTypes = new Set<string>([
+  "member_nudge.send",
+  "duplicate_check.ask",
+  "logistics.rec_letter_reminder",
+  "logistics.rec_letter_overdue_check",
+]);
 
 /**
  * The RFC 5322 Message-ID Gmail stamped on a reminder it just sent.
@@ -728,6 +737,8 @@ function buildGogArgs(proposal: AdminBotStoredProposal): string[] | undefined {
       return buildSheetUpdateArgs(proposal);
     case "reminder_reply.confirm":
       return buildReminderReplyConfirmArgs(proposal);
+    case "duplicate_check.ask":
+      return buildEmailArgs(proposal, false);
     case "sheet.append_rows":
       return buildSheetAppendArgs(proposal);
     case "sheet.delete_rows":

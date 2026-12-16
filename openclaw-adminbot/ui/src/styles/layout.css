@@ -2208,6 +2208,7 @@
   grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
   gap: 2px var(--space-4);
   align-content: start;
+  align-items: start;
 }
 
 .member-map--card > .member-map__body > .member-map__list > .member-map__row--more {
@@ -2601,8 +2602,36 @@
 
 .member-map__popover-places li {
   display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.member-map__popover-place {
+  display: flex;
   gap: var(--space-3);
   justify-content: space-between;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.member-map__popover-place-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Who is in each place of a cluster: names run on and wrap, so a dozen fit in a few lines. */
+.member-map__popover-names {
+  font-size: var(--control-ui-text-xs);
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.member-map__popover-names-more {
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .member-map__count-plain {
@@ -2988,6 +3017,21 @@
   padding: var(--space-1) var(--space-2) var(--space-2) calc(var(--space-2) + 8px + var(--space-2));
 }
 
+/* In the list a name has the row's whole width, so it wraps rather than being cut to "Ale…". */
+.member-map__row .member-map__person {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.member-map__row .member-map__person .member-map__avatar {
+  margin-left: 0;
+}
+
+.member-map__row .member-map__name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Recently-active faces per city, overlapping like an avatar stack; names live in each circle's
    title rather than as text, so the row stays glanceable. */
 .member-map__avatars {
@@ -3266,10 +3310,12 @@
 .member-map__dialog .member-map__list {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  /* An opened city grows on its own; its neighbours keep their one-line height. */
+  align-items: start;
   gap: 2px var(--space-4);
   width: 100%;
-  max-height: 30dvh;
+  max-height: 38dvh;
   overflow-y: auto;
 }
 

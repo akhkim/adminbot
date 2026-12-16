@@ -11,6 +11,7 @@ import {
 } from "../connectors/mail-send-failure.js";
 import type { PaperMentorUpload } from "../connectors/papermentor-uploads.js";
 import type { ReverseGeocoder } from "../connectors/reverse-geocode.js";
+import type { SlackReactionReader } from "../connectors/slack-conversations.js";
 import type { AdminBotExternalCollaboratorSubgroup } from "../contracts/actions.js";
 import {
   adminBotActionTypes,
@@ -175,6 +176,7 @@ import type {
   AdminBotEmailReviewResolution,
   AdminBotReminderReplyMatch,
   AdminBotReminderReplyReading,
+  AdminBotReminderReplyTarget,
   AdminBotResolvedEmailReviewItem,
 } from "../contracts/email-review.js";
 import {
@@ -516,6 +518,10 @@ import {
   type ConferenceAttendanceView,
 } from "../workflows/papers/conference-attendance.js";
 import {
+  likelyDuplicatePapers,
+  type LikelyDuplicateReason,
+} from "../workflows/papers/duplicate-papers.js";
+import {
   buildLabProjects,
   labProjectStatus,
   type AdminBotLabProject,
@@ -609,6 +615,7 @@ import { derivePaperStage, isStageAhead } from "../workflows/papers/paper-stage.
 import {
   openPaperflowStage,
   paperflowRecipient,
+  paperflowStageAsksAuthor,
   paperflowStageEmail,
 } from "../workflows/papers/paperflow-stages.js";
 import { applyPiReviewAcks } from "../workflows/papers/pi-review-ack.js";
@@ -685,6 +692,24 @@ import {
   previewRecommendation,
   sendRecommendation,
 } from "./service.deadline-recommendations.js";
+import {
+  duplicateCarryOver,
+  duplicateCheckAskKey,
+  duplicateCheckBody,
+  duplicateCheckLookbackDays,
+  duplicateCheckOutcomeKey,
+  duplicateCheckRunLimit,
+  duplicateCheckSubject,
+  duplicateCheckVerdict,
+  duplicatePairKey,
+  duplicateSubmissionId,
+  mergedPaperRecord,
+  parseDuplicateCheckAsk,
+  parseDuplicateCheckOutcome,
+  type DuplicateCheckOutcomePayload,
+  type DuplicateCheckReading,
+  type DuplicateCheckSent,
+} from "./service.duplicate-check.js";
 import { LabSharingInvites } from "./service.lab-sharing-invites.js";
 import { LabSharingService } from "./service.lab-sharing.js";
 import { LabTravelService } from "./service.lab-travel.js";
@@ -733,8 +758,10 @@ import {
   reminderReplyResolution,
   reminderReplySnoozeDays,
   reminderTargets,
+  type ReminderSend,
 } from "./service.reminder-replies.js";
 import {
+  applySummaryVerb,
   autoApplyReminderReply,
   bareAddress,
   executeReminderReplyApply,
@@ -753,6 +780,17 @@ import {
   type ReminderReplySenderEvidence,
 } from "./service.reminder-reply-auto.js";
 import { ScheduledMemberChangeService } from "./service.scheduled-member-changes.js";
+import {
+  listSlackReactionNudges,
+  readSlackReactionAnswer,
+  slackReactionAnswerPayload,
+  slackReactionEmoji,
+  slackReactionResolution,
+  withSlackReactionLegend,
+  type SlackReactionAnswerPayload,
+  type SlackReactionAnswerRow,
+  type SlackReactionNudge,
+} from "./service.slack-reactions.js";
 import { runSlackRosterSync, type SlackRosterSyncOptions } from "./service.slack-roster-sync.js";
 import {
   affectsWorkingGroupsSlide,
@@ -1312,6 +1350,20 @@ export type AdminBotPaperflowStageNudge = {
   exhausted?: boolean;
 };
 
+/** One likely duplicate pair, as the duplicate-check pass found it and what it did about it. */
+export type AdminBotDuplicatePaperCandidate = {
+  survivor_id: string;
+  survivor_title: string;
+  duplicate_id: string;
+  duplicate_title: string;
+  reason: LikelyDuplicateReason;
+  member_id?: string;
+  member_name?: string;
+  status: "would_ask" | "asked" | "deferred" | "unroutable" | "failed";
+  action_id?: string;
+  detail?: string;
+};
+
 export type AdminBotNudgeBatch = {
   member_id: string;
   member_name: string;
@@ -1701,6 +1753,20 @@ const DEFAULT_ACTION_POLICIES = {
   "reminder_reply.apply": autoPolicy("T1"),
   "reminder_reply.undo": autoPolicy("T1"),
   "reminder_reply.confirm": autoPolicy("T1"),
+  // The duplicate-paper question runs end to end without an approver, for the same reason and on
+  // the same bar as a reminder reply: createProposal refuses all three types, the ask is a fixed
+  // template to a paper author's roster address, and the merge and close are created only from an
+  // authenticated author's plain "same" / "different" on the ask's own thread, then re-checked in
+  // the execute arm. T1 because resolvePolicy only honors auto_allowed below T2.
+  "duplicate_check.ask": autoPolicy("T1"),
+  "duplicate_check.merge": autoPolicy("T1"),
+  "duplicate_check.close": autoPolicy("T1"),
+  // A Slack reaction that settles one thing by itself runs with no approver, on the bar of a plain
+  // email reply: only the reaction pass creates it (createProposal refuses the type), it counts
+  // only the member's own reaction on the member's own DM, and what it writes is rebuilt in the
+  // execute arm from the nudge it answers. Every other answer waits for an admin.
+  "slack_reaction.apply": autoPolicy("T1"),
+  "slack_reaction.review": approvalPolicy("T1", ["admin"]),
   "deadline.recommend": approvalPolicy("T1", ["recommender"]),
   "member_nudge.send": autoPolicy("T1"),
   // Auto-approved on the same reasoning as member_nudge.send, and T1 for the same mechanical
@@ -2279,6 +2345,18 @@ export class AdminBotService {
       // createKeyedInternalProposal.
       return serviceError(403, "reminder_reply actions are created only by AdminBot from a reply");
     }
+    if (proposal.type.startsWith("duplicate_check.")) {
+      // The same rule: the ask goes out from askDuplicatePaperCheck, and the merge and close only
+      // from a reply that answerDuplicateCheck checked.
+      return serviceError(403, "duplicate_check actions are created only by AdminBot");
+    }
+    if (proposal.type.startsWith("slack_reaction.")) {
+      // Only the reaction pass files these, from a reaction it read on the member's own DM.
+      return serviceError(
+        403,
+        "slack_reaction actions are created only by AdminBot from a reaction",
+      );
+    }
     const blocked = this.slackInviteBlock(proposal);
     if (blocked) {
       // Refused rather than proposed: T1 auto-approves, so a proposal here is an execution, and an
@@ -2784,7 +2862,7 @@ export class AdminBotService {
    */
   private createKeyedInternalProposal(
     proposal: AdminBotActionProposal,
-    scope: "reminder_reply" | "email_review",
+    scope: "reminder_reply" | "email_review" | "duplicate_check" | "slack_reaction",
     key: string,
   ): AdminBotServiceResponse<{ proposal: AdminBotStoredProposal; created: boolean }> {
     if (!(adminBotActionTypes as readonly string[]).includes(proposal.type)) {
@@ -3824,6 +3902,32 @@ export class AdminBotService {
       }
       artifacts = outcome.payload;
       handled = true;
+    } else if (
+      proposal.type === "duplicate_check.merge" ||
+      proposal.type === "duplicate_check.close"
+    ) {
+      // In-service: the merge is a write to this store. No approver: only answerDuplicateCheck
+      // creates these (createProposal refuses them), and the outcome is re-checked here against
+      // the sent question and the live records, inside one transaction with every write.
+      const outcome = this.inStoreTransaction(() => this.executeDuplicateCheckOutcome(proposal));
+      if (!outcome.ok) {
+        return this.executionFailure(proposal, outcome.status, outcome.error.message);
+      }
+      artifacts = outcome.payload;
+      handled = true;
+    } else if (
+      proposal.type === "slack_reaction.apply" ||
+      proposal.type === "slack_reaction.review"
+    ) {
+      // In-service: a reaction's write is to this store. `apply` has no approver -- only the
+      // reaction pass files it (createProposal refuses the type) -- so what it writes is rebuilt
+      // here from the nudge and the live records and must match what was filed.
+      const outcome = this.inStoreTransaction(() => this.executeSlackReaction(proposal));
+      if (!outcome.ok) {
+        return this.executionFailure(proposal, outcome.status, outcome.error.message);
+      }
+      artifacts = outcome.payload;
+      handled = true;
     } else if (proposal.type === "lab_member.remove") {
       // In-service for the same reason as the two arms above: deleting a roster record is a write
       // to this store, and no connector could perform it.
@@ -3861,6 +3965,14 @@ export class AdminBotService {
         // The connector sends whatever the payload says, so the payload is checked first: the
         // fixed receipt, for an apply that ran, to that member's roster address. Nothing else.
         const why = this.reminderReplyConfirmProblem(proposal);
+        if (why) {
+          return this.executionFailure(proposal, 409, why);
+        }
+      }
+      if (proposal.type === "duplicate_check.ask") {
+        // The same rule for the question: the fixed template for these two papers, to an author's
+        // roster address.
+        const why = this.duplicateCheckAskProblem(proposal);
         if (why) {
           return this.executionFailure(proposal, 409, why);
         }
@@ -11539,7 +11651,13 @@ export class AdminBotService {
         actor,
         // Each paper in the message carries its own link to the page its gaps are filled in on,
         // so the bare portal address under them would be a fourth link to a less useful place.
-        { appendPortalLink: false },
+        // A message about exactly one missing item takes a one-tap answer; one about several
+        // would leave a single ✅ meaning nothing in particular, so those take a reply instead.
+        {
+          appendPortalLink: false,
+          askReactions:
+            [...groups.values()].reduce((count, group) => count + group.items.length, 0) === 1,
+        },
       );
       if (this.absorbNudgeSend(result, memberId, { created, skipped })) {
         delivered.add(memberId);
@@ -11609,7 +11727,7 @@ export class AdminBotService {
         now,
         conferenceOver: isPaperConferenceOver(paper, dataset, now),
       });
-      if (!open) {
+      if (!open || !paperflowStageAsksAuthor(paper, open.stage)) {
         continue;
       }
       const recipient = paperflowRecipient(paper, roster, priorityMemberId);
@@ -12149,7 +12267,262 @@ export class AdminBotService {
       return undefined;
     }
     const { send, matched_by } = found;
-    const targets = this.withPaperTables(() =>
+    const targets = this.reminderSendTargets(send, now);
+    return {
+      reminder_action_id: send.action_id,
+      reminder_type: send.type,
+      reminder_subject: send.subject,
+      reminder_body: send.body,
+      reminder_sent_at: send.sent_at,
+      member_id: send.member_id,
+      member_name: this.store.getLabMember(send.member_id)?.name ?? send.member_id,
+      matched_by,
+      ...(send.message_id_header ? { reminder_message_id: send.message_id_header } : {}),
+      targets,
+    };
+  }
+
+  /**
+   * Read the one-tap answers on AdminBot's Slack nudges and record each one.
+   *
+   * Every delivered nudge that carried the legend (service.slack-reactions.ts) is read from the
+   * member's own DM. Each answer becomes one `slack_reaction.*` proposal keyed on the nudge and the
+   * answer, so re-running finds nothing new and an answer is never applied twice. An answer that
+   * settles the one thing the nudge asked about runs at once (`apply`); every other answer is kept
+   * for an admin (`review`). A dry run reads and reports, and writes nothing.
+   */
+  async runSlackReactions(params: {
+    dryRun: boolean;
+    reader: SlackReactionReader;
+    nowIso?: string;
+    limit?: number;
+  }): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      checked: number;
+      answers: SlackReactionAnswerRow[];
+      read_errors: number;
+    }>
+  > {
+    const now = params.nowIso ? new Date(params.nowIso) : new Date();
+    if (Number.isNaN(now.getTime())) {
+      return serviceError(400, "nowIso is not a date");
+    }
+    const nowIso = now.toISOString();
+    const limit = Math.max(1, Math.min(params.limit ?? 200, 500));
+    const nudges = listSlackReactionNudges(this.store, now).slice(0, limit);
+    const answers: SlackReactionAnswerRow[] = [];
+    let readErrors = 0;
+    for (const nudge of nudges) {
+      const member = this.store.getLabMember(nudge.member_id);
+      // The record was relinked to another Slack account since the send: that DM is not theirs now.
+      if (!member || (member.slack_user_id?.trim() ?? "") !== nudge.slack_user_id) {
+        continue;
+      }
+      let reactions;
+      try {
+        reactions = await params.reader(nudge.slack_user_id, nudge.slack_ts);
+      } catch {
+        readErrors += 1;
+        continue;
+      }
+      const answer = readSlackReactionAnswer(reactions, nudge.slack_user_id);
+      if (!answer) {
+        continue;
+      }
+      const payload = this.slackReactionPayload(nudge, answer, now, nowIso);
+      const mode = payload.resolution ? "apply" : "review";
+      const row: SlackReactionAnswerRow = {
+        nudge_action_id: nudge.action_id,
+        member_id: nudge.member_id,
+        reaction: payload.reaction,
+        mode,
+        label: payload.label,
+        ...(payload.why ? { why: payload.why } : {}),
+      };
+      answers.push(row);
+      if (params.dryRun) {
+        continue;
+      }
+      const key = `slack-reaction:${nudge.action_id}:${payload.intent ?? "conflict"}`;
+      const emoji = payload.intent ? slackReactionEmoji[payload.intent] : payload.reaction;
+      const created = this.createKeyedInternalProposal(
+        {
+          type: mode === "apply" ? "slack_reaction.apply" : "slack_reaction.review",
+          summary:
+            mode === "apply"
+              ? `${member.name} answered ${emoji} on Slack: ${payload.label}`
+              : `${member.name} answered ${emoji} on Slack about ${payload.label}; needs an admin (${payload.why})`,
+          target: {
+            service: "adminbot",
+            channel: "slack",
+            target: nudge.slack_user_id,
+            recipientMemberId: member.id,
+          },
+          proposed_payload: payload,
+          rationale: "The member reacted to AdminBot's Slack reminder.",
+          undo_plan:
+            mode === "apply"
+              ? "Reopen the stage or slot, or clear the snooze, from the admin page."
+              : "Nothing to undo: executing only records that an admin saw it.",
+          idempotency_key: key,
+        },
+        "slack_reaction",
+        key,
+      );
+      if (!created.ok) {
+        row.status = "failed";
+        row.error = created.error.message;
+        continue;
+      }
+      row.action_id = created.payload.proposal.id;
+      if (!created.payload.created) {
+        row.status = "already_recorded";
+        continue;
+      }
+      if (mode === "review") {
+        row.status = "pending";
+        continue;
+      }
+      const ran = await this.execute(row.action_id, { dry_run: false, idempotency_key: key });
+      row.status = ran.ok && ran.payload.status === "executed" ? "executed" : "failed";
+      if (row.status === "failed") {
+        row.error = ran.ok ? "not executed" : ran.error.message;
+      }
+    }
+    if (!params.dryRun) {
+      this.recordAudit({
+        type: "slack_reactions.swept",
+        actor: "adminbot",
+        details: {
+          checked: nudges.length,
+          new_answers: answers.filter((row) => row.status && row.status !== "already_recorded")
+            .length,
+          applied: answers.filter((row) => row.status === "executed").length,
+          for_review: answers.filter((row) => row.status === "pending").length,
+          read_errors: readErrors,
+        },
+      });
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: { dry_run: params.dryRun, checked: nudges.length, answers, read_errors: readErrors },
+    };
+  }
+
+  private slackReactionPayload(
+    nudge: SlackReactionNudge,
+    answer: NonNullable<ReturnType<typeof readSlackReactionAnswer>>,
+    now: Date,
+    nowIso: string,
+  ): SlackReactionAnswerPayload {
+    const base = {
+      nudge_action_id: nudge.action_id,
+      member_id: nudge.member_id,
+      slack_user_id: nudge.slack_user_id,
+      slack_ts: nudge.slack_ts,
+      read_at: nowIso,
+    };
+    const targets = this.reminderSendTargets(nudge, now);
+    const label =
+      targets
+        .filter((target) => target.open)
+        .map((target) => target.label)
+        .join("; ") ||
+      targets.map((target) => target.label).join("; ") ||
+      "the reminder";
+    if ("conflict" in answer) {
+      return {
+        ...base,
+        reaction: answer.conflict.join(","),
+        label,
+        why: "the member left two different answers",
+      };
+    }
+    const plan = slackReactionResolution(targets, answer.intent, now);
+    return "why" in plan
+      ? { ...base, reaction: answer.emoji, intent: answer.intent, label, why: plan.why }
+      : {
+          ...base,
+          reaction: answer.emoji,
+          intent: answer.intent,
+          label: plan.target.label,
+          resolution: plan.resolution,
+        };
+  }
+
+  private executeSlackReaction(
+    proposal: AdminBotStoredProposal,
+  ): AdminBotServiceResponse<Record<string, string>> {
+    const payload = slackReactionAnswerPayload(proposal.proposed_payload);
+    if (!payload) {
+      return serviceError(400, "slack reaction payload is invalid");
+    }
+    const ref = `slack:${payload.slack_ts}`;
+    if (proposal.type === "slack_reaction.review") {
+      // A person read it. Whatever they decide, they do from the page the label points at.
+      return { ok: true, status: 200, payload: { recorded: "seen", slack_message: ref } };
+    }
+    const nudge = listSlackReactionNudges(this.store, new Date(payload.read_at)).find(
+      (row) => row.action_id === payload.nudge_action_id,
+    );
+    if (
+      !nudge ||
+      nudge.slack_ts !== payload.slack_ts ||
+      nudge.member_id !== payload.member_id ||
+      nudge.slack_user_id !== payload.slack_user_id ||
+      !payload.intent ||
+      !payload.resolution
+    ) {
+      return serviceError(409, "the reaction no longer matches the nudge it answers");
+    }
+    // Rebuilt from the live records: if the item closed or changed since the pass read the
+    // reaction, the filed write is not what the reaction now supports, and nothing is written.
+    const plan = slackReactionResolution(
+      this.reminderSendTargets(nudge, new Date(payload.read_at)),
+      payload.intent,
+      new Date(payload.read_at),
+    );
+    if ("why" in plan || JSON.stringify(plan.resolution) !== JSON.stringify(payload.resolution)) {
+      return serviceError(409, `not applied: ${"why" in plan ? plan.why : "the item changed"}`);
+    }
+    const resolution = plan.resolution;
+    if (resolution.kind === "paperflow_evidence") {
+      const evidence = this.recordPaperflowEvidence({
+        paperId: resolution.paper_id,
+        stage: resolution.stage,
+        messageId: ref,
+        sender: payload.slack_user_id,
+        recordedBy: "reply",
+        ...(resolution.note ? { note: resolution.note } : {}),
+        actor: payload.member_id,
+      });
+      return evidence.ok
+        ? { ok: true, status: 200, payload: { applied: resolution.kind, slack_message: ref } }
+        : evidence;
+    }
+    const applied = this.applyReminderReplyResolution(
+      {
+        message_id: ref,
+        thread_id: ref,
+        sender: payload.slack_user_id,
+        category: "slack_reaction",
+        reason: `${payload.reaction} on the Slack reminder`,
+        updated_at: payload.read_at,
+      },
+      resolution,
+      payload.member_id,
+      "reply",
+    );
+    return applied.ok
+      ? { ok: true, status: 200, payload: { applied: resolution.kind, slack_message: ref } }
+      : applied;
+  }
+
+  /** What one sent reminder asked about, each marked open or settled. */
+  private reminderSendTargets(send: ReminderSend, now: Date): AdminBotReminderReplyTarget[] {
+    return this.withPaperTables(() =>
       reminderTargets(send, {
         papers: this.store.listPapers(),
         openStages: this.sweepPaperflowStages(now).items,
@@ -12175,18 +12548,6 @@ export class AdminBotService {
         getLogisticsRequest: (requestId) => this.store.getLogisticsRequest(requestId),
       }),
     );
-    return {
-      reminder_action_id: send.action_id,
-      reminder_type: send.type,
-      reminder_subject: send.subject,
-      reminder_body: send.body,
-      reminder_sent_at: send.sent_at,
-      member_id: send.member_id,
-      member_name: this.store.getLabMember(send.member_id)?.name ?? send.member_id,
-      matched_by,
-      ...(send.message_id_header ? { reminder_message_id: send.message_id_header } : {}),
-      targets,
-    };
   }
 
   /**
@@ -12404,6 +12765,7 @@ export class AdminBotService {
       evidence: payload.sender_evidence,
       sender: payload.review.sender,
       rosterAddresses: roster,
+      now: new Date(payload.review.updated_at),
     });
     if (!verdict.ok) {
       return `not safe to apply without an admin: ${verdict.why}`;
@@ -12552,6 +12914,49 @@ export class AdminBotService {
           ? { ok: true, status: 200, payload: { evidence_recorded: false } }
           : serviceError(confirmed.status, confirmed.error.message);
       }
+      case "paper_venue_decision": {
+        const paper = this.store.getPaper(resolution.paper_id);
+        if (!paper) {
+          return serviceError(404, "paper not found");
+        }
+        // Only onto an undecided paper. A recorded verdict came from the website, OpenReview or an
+        // earlier reply, and a stray "rejected" on an old thread must not overwrite any of them.
+        if ((paper.venue_decision ?? "pending") !== "pending") {
+          return serviceError(409, `the paper is already recorded as ${paper.venue_decision}`);
+        }
+        // The same gate the author's own card applies: an acceptance needs the Overleaf link filed.
+        if (
+          resolution.decision === "accept" &&
+          !isAdminBotPaperAcceptanceUnblocked(this.store.listPaperSlots(paper.id))
+        ) {
+          return serviceError(409, adminBotPaperAcceptanceNeedsOverleafReason);
+        }
+        const saved = this.upsertPaper(
+          { ...paper, venue_decision: resolution.decision },
+          { actor },
+        );
+        if (!saved.ok) {
+          return saved;
+        }
+        const evidence = this.recordPaperflowEvidence({
+          paperId: paper.id,
+          stage: "decision",
+          messageId: review.message_id,
+          ...(review.subject ? { subject: review.subject } : {}),
+          sender: review.sender,
+          recordedBy,
+          note: `${resolution.decision === "accept" ? "accepted" : "rejected"}: ${resolution.note}`,
+          actor,
+        });
+        if (!evidence.ok) {
+          return evidence;
+        }
+        return {
+          ok: true,
+          status: 200,
+          payload: { evidence_recorded: evidence.payload.recorded },
+        };
+      }
       case "reminder_snoozed": {
         const snoozed = this.snoozeNudge({
           domain: resolution.domain,
@@ -12623,6 +13028,7 @@ export class AdminBotService {
       evidence: params.senderEvidence,
       sender: params.sender,
       rosterAddresses: member ? memberAddresses(member) : [],
+      now: new Date(nowIso),
     });
     if (!verdict.ok) {
       const { resolution, summary } = reminderReplyResolution(
@@ -12652,12 +13058,16 @@ export class AdminBotService {
         member_id: match.member_id,
         member_name: match.member_name,
         resolution: verdict.resolution,
-        summary: `Mark ${label} done: ${match.member_name} replied to the reminder`,
+        summary: `${applySummaryVerb(verdict.resolution)}: ${label} (${match.member_name} replied to the reminder)`,
         label,
         receipt: {
           to: bareAddress(params.sender),
           subject: reminderReplyReceiptSubject(match.reminder_subject),
-          body: reminderReplyConfirmationBody({ memberName: match.member_name, label }),
+          body: reminderReplyConfirmationBody({
+            memberName: match.member_name,
+            label,
+            resolution: verdict.resolution,
+          }),
         },
       },
     };
@@ -12708,12 +13118,14 @@ export class AdminBotService {
     if (applied) {
       return { ok: true, status: 200, payload: { mode: "duplicate", apply_action_id: applied.id } };
     }
-    const plan = this.planReminderReply(params);
+    // One clock for the plan and the apply: the execute-time re-check rebuilds the resolution from
+    // the review's updated_at, so a snooze planned a millisecond earlier would not match it.
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const plan = this.planReminderReply({ ...params, nowIso });
     if (!plan.ok) {
       return plan;
     }
     let applyError: string | undefined;
-    const nowIso = params.nowIso ?? new Date().toISOString();
     const match =
       plan.payload.mode === "apply"
         ? this.matchReminderReply({
@@ -12727,7 +13139,7 @@ export class AdminBotService {
       plan.payload.mode === "apply" &&
       match &&
       params.senderEvidence &&
-      plan.payload.resolution.kind === "paperflow_evidence" &&
+      plan.payload.resolution.kind !== "dismissed" &&
       plan.payload.receipt
     ) {
       const outcome = await autoApplyReminderReply(this.reminderReplyAutoDeps(), {
@@ -12737,7 +13149,7 @@ export class AdminBotService {
           sender: params.sender,
           ...(params.subject ? { subject: params.subject } : {}),
           category: "reminder_reply",
-          reason: `reply to "${match.reminder_subject}": done`,
+          reason: `reply to "${match.reminder_subject}": ${params.reading.decision ?? params.reading.intent}`,
           ...(params.receivedAt ? { received_at: params.receivedAt } : {}),
           updated_at: nowIso,
         },
@@ -14809,6 +15221,552 @@ export class AdminBotService {
   }
 
   /**
+   * Ask one author whether two paper records are the same paper (service.duplicate-check.ts).
+   *
+   * A fixed email to the member's roster address, filed and sent at once: the question is AdminBot's
+   * own and says nothing beyond the two titles, so no approver stands in between. Keyed on the pair
+   * and the person, so asking again returns the question already sent instead of mailing twice.
+   */
+  async askDuplicatePaperCheck(params: {
+    survivorId: string;
+    duplicateId: string;
+    memberId: string;
+    /** The bot mailbox the question goes from. */
+    account?: string;
+  }): Promise<
+    AdminBotServiceResponse<{ action_id: string; sent: boolean; already_asked: boolean }>
+  > {
+    const survivorId = params.survivorId.trim();
+    const duplicateId = params.duplicateId.trim();
+    if (!survivorId || !duplicateId || survivorId === duplicateId) {
+      return serviceError(400, "two different paper ids are required");
+    }
+    const survivor = this.store.getPaper(survivorId);
+    const duplicate = this.store.getPaper(duplicateId);
+    if (!survivor || !duplicate) {
+      return serviceError(404, `paper not found: ${survivor ? duplicateId : survivorId}`);
+    }
+    const member = this.store.getLabMember(params.memberId.trim());
+    if (!member) {
+      return serviceError(404, "member not found");
+    }
+    if (!this.memberOwnsPaper(member, survivor) && !this.memberOwnsPaper(member, duplicate)) {
+      return serviceError(409, `${member.name} is not an author of either paper`);
+    }
+    const to = member.email?.trim().toLowerCase() || memberAddresses(member)[0];
+    if (!to) {
+      return serviceError(409, `${member.name} has no email address on the roster`);
+    }
+    const key = duplicateCheckAskKey(survivor.id, duplicate.id, member.id);
+    const created = this.createKeyedInternalProposal(
+      {
+        type: "duplicate_check.ask",
+        summary: `Ask ${member.name} whether "${survivor.title}" and "${duplicate.title}" are the same paper`,
+        target: { service: "email", channel: "email", target: to },
+        proposed_payload: {
+          survivor_id: survivor.id,
+          duplicate_id: duplicate.id,
+          asked_member_id: member.id,
+          to,
+          subject: duplicateCheckSubject(survivor),
+          body: duplicateCheckBody({ memberName: member.name, survivor, duplicate }),
+          ...(params.account ? { account: params.account } : {}),
+        },
+        undo_plan: "Send a follow-up saying to ignore the question.",
+        idempotency_key: key,
+      },
+      "duplicate_check",
+      key,
+    );
+    if (!created.ok) {
+      return created;
+    }
+    const id = created.payload.proposal.id;
+    const ran = this.store.getExecutionResult(id);
+    if (ran?.status === "executed" && !ran.dry_run) {
+      return { ok: true, status: 200, payload: { action_id: id, sent: true, already_asked: true } };
+    }
+    const sent = await this.execute(id, { dry_run: false, idempotency_key: key });
+    if (!sent.ok) {
+      return sent;
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        action_id: id,
+        sent: sent.payload.status === "executed",
+        already_asked: !created.payload.created,
+      },
+    };
+  }
+
+  /**
+   * Find paper records that look like one paper filed twice, and ask an author about each.
+   *
+   * Dry run unless `dryRun` is false, like the OpenReview sync: a hand-run call reports the pairs
+   * and whom it would ask. A pair already asked about, or already settled either way, is skipped,
+   * so a "different" is never asked again. At most `limit` questions go out per pass, so a first
+   * run over a messy table does not land a dozen mails in one inbox at once.
+   */
+  async runDuplicatePaperChecks(params: { dryRun?: boolean; limit?: number } = {}): Promise<
+    AdminBotServiceResponse<{
+      dry_run: boolean;
+      papers_considered: number;
+      candidates: AdminBotDuplicatePaperCandidate[];
+    }>
+  > {
+    const dryRun = params.dryRun !== false;
+    const limit = Math.max(0, Math.floor(params.limit ?? duplicateCheckRunLimit));
+    const roster = this.store.listLabMembers();
+    const { papers, pairs } = this.withPaperTables(() => {
+      const papers = this.store.listPapers();
+      return {
+        papers,
+        pairs: likelyDuplicatePapers(
+          papers.map((paper) => ({ paper, slots: this.paperRows().listPaperSlots(paper.id) })),
+        ),
+      };
+    });
+    const byId = new Map(papers.map((paper) => [paper.id, paper]));
+    const settled = this.settledDuplicatePairs();
+    const candidates: AdminBotDuplicatePaperCandidate[] = [];
+    let asked = 0;
+    for (const pair of pairs) {
+      const survivor = byId.get(pair.survivor_id);
+      const duplicate = byId.get(pair.duplicate_id);
+      if (!survivor || !duplicate || settled.has(duplicatePairKey(survivor.id, duplicate.id))) {
+        continue;
+      }
+      // The survivor's first full member, else the duplicate's: whoever filed either knows.
+      const recipient =
+        paperflowRecipient(survivor, roster, this.options.paperflowPriorityMemberId) ??
+        paperflowRecipient(duplicate, roster, this.options.paperflowPriorityMemberId);
+      const base = {
+        survivor_id: survivor.id,
+        survivor_title: survivor.title,
+        duplicate_id: duplicate.id,
+        duplicate_title: duplicate.title,
+        reason: pair.reason,
+      };
+      if (!recipient) {
+        candidates.push({
+          ...base,
+          status: "unroutable",
+          detail: "no full member on either author list",
+        });
+        continue;
+      }
+      const who = { member_id: recipient.member.id, member_name: recipient.member.name };
+      if (dryRun) {
+        candidates.push({ ...base, ...who, status: "would_ask" });
+        continue;
+      }
+      if (asked >= limit) {
+        candidates.push({ ...base, ...who, status: "deferred", detail: "over this pass's cap" });
+        continue;
+      }
+      asked += 1;
+      const sent = await this.askDuplicatePaperCheck({
+        survivorId: survivor.id,
+        duplicateId: duplicate.id,
+        memberId: recipient.member.id,
+      });
+      candidates.push(
+        sent.ok
+          ? {
+              ...base,
+              ...who,
+              status: sent.payload.sent ? "asked" : "failed",
+              action_id: sent.payload.action_id,
+            }
+          : { ...base, ...who, status: "failed", detail: sent.error.message },
+      );
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: { dry_run: dryRun, papers_considered: papers.length, candidates },
+    };
+  }
+
+  /**
+   * Pairs that need no question: one already went out (to anybody, in either order), or a merge
+   * or close settled it. Not bounded by the reply lookback: a pair asked a year ago and never
+   * answered is still a pair somebody was asked about.
+   */
+  private settledDuplicatePairs(): Set<string> {
+    const settled = new Set<string>();
+    for (const type of [
+      "duplicate_check.ask",
+      "duplicate_check.merge",
+      "duplicate_check.close",
+    ] as const) {
+      for (const proposal of this.store.listProposalsByType(type)) {
+        const ran = this.store.getExecutionResult(proposal.id);
+        if (ran?.status !== "executed" || ran.dry_run) {
+          continue;
+        }
+        const pair =
+          type === "duplicate_check.ask"
+            ? parseDuplicateCheckAsk(proposal)
+            : parseDuplicateCheckOutcome(proposal);
+        if (pair) {
+          settled.add(duplicatePairKey(pair.survivor_id, pair.duplicate_id));
+        }
+      }
+    }
+    return settled;
+  }
+
+  /** Duplicate checks that went out inside the lookback, newest first. */
+  listDuplicateCheckSends(now: Date = new Date()): DuplicateCheckSent[] {
+    const since = now.getTime() - duplicateCheckLookbackDays * 24 * 60 * 60 * 1000;
+    const sends: DuplicateCheckSent[] = [];
+    for (const proposal of this.store.listProposalsByType("duplicate_check.ask")) {
+      const ask = parseDuplicateCheckAsk(proposal);
+      const ran = this.store.getExecutionResult(proposal.id);
+      if (!ask || ran?.status !== "executed" || ran.dry_run) {
+        continue;
+      }
+      if (Date.parse(ran.executed_at) < since) {
+        continue;
+      }
+      sends.push({
+        ...ask,
+        action_id: proposal.id,
+        sent_at: ran.executed_at,
+        ...(ran.artifacts?.gmail_thread_id
+          ? { gmail_thread_id: ran.artifacts.gmail_thread_id }
+          : {}),
+        ...(ran.artifacts?.rfc_message_id ? { rfc_message_id: ran.artifacts.rfc_message_id } : {}),
+      });
+    }
+    return sends.toSorted((a, b) => b.sent_at.localeCompare(a.sent_at));
+  }
+
+  /** The executed merge or close that settled a pair, if any. */
+  private duplicateCheckOutcome(
+    survivorId: string,
+    duplicateId: string,
+  ): { action_id: string; payload: DuplicateCheckOutcomePayload } | undefined {
+    for (const type of ["duplicate_check.merge", "duplicate_check.close"] as const) {
+      for (const proposal of this.store.listProposalsByType(type)) {
+        const payload = parseDuplicateCheckOutcome(proposal);
+        const ran = this.store.getExecutionResult(proposal.id);
+        if (
+          payload?.survivor_id === survivorId &&
+          payload.duplicate_id === duplicateId &&
+          ran?.status === "executed" &&
+          !ran.dry_run
+        ) {
+          return { action_id: proposal.id, payload };
+        }
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * Act on a reply to a duplicate check: merge on "same", close on "different", anything else to
+   * the email review queue with the question's id in the reason.
+   *
+   * `mode: "none"` means the mail is not on any duplicate check's thread, and the caller goes on to
+   * its other handlers. Every other mode means the mail was this handler's.
+   */
+  async answerDuplicateCheck(params: {
+    messageId: string;
+    threadId: string;
+    sender: string;
+    subject?: string;
+    receivedAt?: string;
+    reading?: DuplicateCheckReading;
+    senderEvidence?: ReminderReplySenderEvidence;
+    nowIso?: string;
+  }): Promise<
+    AdminBotServiceResponse<{
+      mode: "none" | "merged" | "closed" | "review" | "duplicate";
+      ask_action_id?: string;
+      outcome_action_id?: string;
+      why?: string;
+    }>
+  > {
+    const nowIso = params.nowIso ?? new Date().toISOString();
+    const ask = this.listDuplicateCheckSends(new Date(nowIso)).find(
+      (send) => send.gmail_thread_id && send.gmail_thread_id === params.threadId,
+    );
+    if (!ask) {
+      return { ok: true, status: 200, payload: { mode: "none" } };
+    }
+    const toReview = (why: string, outcomeActionId?: string) => {
+      this.store.saveEmailReview({
+        message_id: params.messageId,
+        thread_id: params.threadId,
+        sender: params.sender,
+        ...(params.subject ? { subject: params.subject } : {}),
+        category: "duplicate_check",
+        reason: `duplicate check ${ask.action_id} (${ask.survivor_id} / ${ask.duplicate_id}): ${why}`,
+        ...(params.receivedAt ? { received_at: params.receivedAt } : {}),
+        updated_at: nowIso,
+      });
+      return {
+        ok: true as const,
+        status: 200,
+        payload: {
+          mode: "review" as const,
+          ask_action_id: ask.action_id,
+          ...(outcomeActionId ? { outcome_action_id: outcomeActionId } : {}),
+          why,
+        },
+      };
+    };
+    const address = bareAddress(params.sender);
+    const member = this.store
+      .listLabMembers()
+      .find((candidate) => memberAddresses(candidate).includes(address));
+    const survivor = this.store.getPaper(ask.survivor_id);
+    const duplicate = this.store.getPaper(ask.duplicate_id);
+    const isAuthor = Boolean(
+      member &&
+      ((survivor && this.memberOwnsPaper(member, survivor)) ||
+        (duplicate && this.memberOwnsPaper(member, duplicate))),
+    );
+    const verdict = duplicateCheckVerdict({
+      ask,
+      evidence: params.senderEvidence,
+      sender: params.sender,
+      member: member ? { name: member.name, addresses: memberAddresses(member) } : undefined,
+      isAuthor,
+      reading: params.reading,
+    });
+    const settled = this.duplicateCheckOutcome(ask.survivor_id, ask.duplicate_id);
+    if (settled) {
+      // Already answered. The same reply seen again, or another author saying the same thing, is
+      // nothing new; a different answer after the fact is for an admin to look at.
+      if (
+        settled.payload.message_id === params.messageId ||
+        (verdict.ok && verdict.answer === settled.payload.answer)
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          payload: {
+            mode: "duplicate",
+            ask_action_id: ask.action_id,
+            outcome_action_id: settled.action_id,
+          },
+        };
+      }
+      return toReview(
+        `already answered "${settled.payload.answer}" (${settled.action_id})`,
+        settled.action_id,
+      );
+    }
+    if (!verdict.ok) {
+      return toReview(verdict.why);
+    }
+    if (!survivor || !duplicate) {
+      return toReview("one of the two papers no longer exists");
+    }
+    const key = duplicateCheckOutcomeKey(ask.survivor_id, ask.duplicate_id);
+    const merge = verdict.answer === "same";
+    const created = this.createKeyedInternalProposal(
+      {
+        type: merge ? "duplicate_check.merge" : "duplicate_check.close",
+        summary: merge
+          ? `Merge "${duplicate.title}" (${duplicate.id}) into "${survivor.title}" (${survivor.id}): ${member!.name} replied "same"`
+          : `Keep "${survivor.title}" and "${duplicate.title}" apart: ${member!.name} replied "different"`,
+        target: { service: "adminbot", channel: "adminbot", target: survivor.id },
+        proposed_payload: {
+          ask_action_id: ask.action_id,
+          survivor_id: survivor.id,
+          duplicate_id: duplicate.id,
+          member_id: member!.id,
+          message_id: params.messageId,
+          thread_id: params.threadId,
+          answer: verdict.answer,
+        } satisfies DuplicateCheckOutcomePayload,
+        undo_plan: merge
+          ? "Recreate the duplicate record from the paper.merged audit event."
+          : "Ask again.",
+        idempotency_key: key,
+      },
+      "duplicate_check",
+      key,
+    );
+    if (!created.ok) {
+      return toReview(`could not file the ${merge ? "merge" : "close"}: ${created.error.message}`);
+    }
+    const id = created.payload.proposal.id;
+    const ran = await this.execute(id, { dry_run: false, idempotency_key: key });
+    if (!ran.ok || ran.payload.status !== "executed") {
+      return toReview(
+        `the ${merge ? "merge" : "close"} did not run: ${ran.ok ? "not executed" : ran.error.message}`,
+        id,
+      );
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        mode: merge ? "merged" : "closed",
+        ask_action_id: ask.action_id,
+        outcome_action_id: id,
+      },
+    };
+  }
+
+  /** Why a duplicate-check ask may not go out as written, or undefined when it may. */
+  private duplicateCheckAskProblem(proposal: AdminBotStoredProposal): string | undefined {
+    const ask = parseDuplicateCheckAsk(proposal);
+    if (!ask) {
+      return "duplicate check payload is invalid";
+    }
+    const survivor = this.store.getPaper(ask.survivor_id);
+    const duplicate = this.store.getPaper(ask.duplicate_id);
+    const member = this.store.getLabMember(ask.asked_member_id);
+    if (!survivor || !duplicate || !member) {
+      return "a paper or the member in the duplicate check no longer exists";
+    }
+    if (!memberAddresses(member).includes(ask.to.trim().toLowerCase())) {
+      return "the duplicate check is not addressed to the member's roster address";
+    }
+    if (!this.memberOwnsPaper(member, survivor) && !this.memberOwnsPaper(member, duplicate)) {
+      return `${member.name} is not an author of either paper`;
+    }
+    if (
+      ask.subject !== duplicateCheckSubject(survivor) ||
+      ask.body !== duplicateCheckBody({ memberName: member.name, survivor, duplicate })
+    ) {
+      return "the duplicate check is not the fixed question for these papers";
+    }
+    return undefined;
+  }
+
+  /**
+   * Run a `duplicate_check.merge` or `.close`, re-checked against the live records. Called inside
+   * one store transaction, so a merge is all of it or none of it.
+   */
+  private executeDuplicateCheckOutcome(
+    proposal: AdminBotStoredProposal,
+  ): AdminBotServiceResponse<Record<string, string>> {
+    const outcome = parseDuplicateCheckOutcome(proposal);
+    if (!outcome) {
+      return serviceError(400, "duplicate check outcome payload is invalid");
+    }
+    const askProposal = this.store.getProposal(outcome.ask_action_id);
+    const ask = askProposal ? parseDuplicateCheckAsk(askProposal) : undefined;
+    const asked = askProposal ? this.store.getExecutionResult(askProposal.id) : undefined;
+    if (
+      !ask ||
+      asked?.status !== "executed" ||
+      asked.dry_run ||
+      ask.survivor_id !== outcome.survivor_id ||
+      ask.duplicate_id !== outcome.duplicate_id ||
+      asked.artifacts?.gmail_thread_id !== outcome.thread_id
+    ) {
+      return serviceError(409, "the outcome does not answer a duplicate check that was sent");
+    }
+    const survivor = this.store.getPaper(outcome.survivor_id);
+    const duplicate = this.store.getPaper(outcome.duplicate_id);
+    const member = this.store.getLabMember(outcome.member_id);
+    if (!member) {
+      return serviceError(404, "member not found");
+    }
+    if (
+      !(survivor && this.memberOwnsPaper(member, survivor)) &&
+      !(duplicate && this.memberOwnsPaper(member, duplicate))
+    ) {
+      return serviceError(409, `${member.name} is not an author of either paper`);
+    }
+    if (outcome.answer === "different") {
+      this.recordAudit({
+        type: "duplicate_check.closed",
+        action_id: proposal.id,
+        actor: "adminbot",
+        details: {
+          survivor_id: outcome.survivor_id,
+          duplicate_id: outcome.duplicate_id,
+          member_id: member.id,
+          message_id: outcome.message_id,
+        },
+      });
+      return {
+        ok: true,
+        status: 200,
+        payload: { survivor_id: outcome.survivor_id, duplicate_id: outcome.duplicate_id },
+      };
+    }
+    if (!survivor || !duplicate) {
+      return serviceError(404, "one of the two papers no longer exists");
+    }
+    const nowIso = new Date().toISOString();
+    const carried = duplicateCarryOver({
+      survivorId: survivor.id,
+      survivor: {
+        slots: this.store.listPaperSlots(survivor.id),
+        evidence: this.store.listPaperflowEvidence(survivor.id),
+        weeklyUpdates: this.store.listPaperWeeklyUpdates({ paperId: survivor.id }),
+        drafts: this.store.listSocialDrafts(survivor.id),
+        attendees: this.store.listConferenceAttendees(survivor.id),
+        reimbursements: this.store.listPaperReimbursements(survivor.id),
+      },
+      duplicate: {
+        slots: this.store.listPaperSlots(duplicate.id),
+        evidence: this.store.listPaperflowEvidence(duplicate.id),
+        weeklyUpdates: this.store.listPaperWeeklyUpdates({ paperId: duplicate.id }),
+        drafts: this.store.listSocialDrafts(duplicate.id),
+        consents: (draftId) => this.store.listSocialConsents(draftId),
+        attendees: this.store.listConferenceAttendees(duplicate.id),
+        reimbursements: this.store.listPaperReimbursements(duplicate.id),
+      },
+      newDraftId: () => `draft_${randomUUID()}`,
+    });
+    // The duplicate goes first: its child rows are deleted with it, and the copies written after
+    // carry the survivor's id, so nothing is left pointing at a record that is gone.
+    this.store.deletePaper(duplicate.id);
+    this.store.savePaper(mergedPaperRecord(survivor, duplicate, nowIso));
+    carried.slots.forEach((row) => this.store.savePaperSlot(row));
+    carried.evidence.forEach((row) => this.store.savePaperflowEvidence(row));
+    carried.weeklyUpdates.forEach((row) => this.store.savePaperWeeklyUpdate(row));
+    for (const { draft, consents } of carried.drafts) {
+      this.store.saveSocialDraft(draft);
+      consents.forEach((consent) => this.store.saveSocialConsent(consent));
+    }
+    carried.attendees.forEach((row) => this.store.saveConferenceAttendee(row));
+    carried.reimbursements.forEach((row) => this.store.savePaperReimbursement(row));
+    const counts = {
+      slots: String(carried.slots.length),
+      evidence: String(carried.evidence.length),
+      weekly_updates: String(carried.weeklyUpdates.length),
+      social_drafts: String(carried.drafts.length),
+      attendees: String(carried.attendees.length),
+      reimbursements: String(carried.reimbursements.length),
+    };
+    this.recordAudit({
+      type: "paper.merged",
+      action_id: proposal.id,
+      actor: "adminbot",
+      details: {
+        survivor_id: survivor.id,
+        duplicate_id: duplicate.id,
+        duplicate_submission_id: duplicateSubmissionId(duplicate),
+        member_id: member.id,
+        message_id: outcome.message_id,
+        // The whole retired record, as lab_member.merged keeps it: a merge has no undo, and the id
+        // alone would not be enough to put back what was folded in.
+        retired_record: duplicate,
+        carried: counts,
+      },
+    });
+    return {
+      ok: true,
+      status: 200,
+      payload: { survivor_id: survivor.id, duplicate_id: duplicate.id, ...counts },
+    };
+  }
+
+  /**
    * Remove a paper and everything hanging off it.
    *
    * `origin` names the person, for the same reason upsertPaper takes one: this used to record
@@ -16646,6 +17604,12 @@ export class AdminBotService {
        * engagement sweep's alumni check-in sets it; see adminBotAlumniOutreachEmail.
        */
       alumniCalendarFallback?: boolean;
+      /**
+       * The nudge asks about one thing a ✅ / ⏳ / 🚫 reaction can answer: the Slack copy ends with
+       * the legend, and the send is marked so the reaction pass reads it
+       * (service.slack-reactions.ts). Email copies are unchanged; they take a one-word reply.
+       */
+      askReactions?: boolean;
     } = {},
   ): Promise<AdminBotServiceResponse<AdminBotMemberNudgeResult>> {
     const message = request.message.trim();
@@ -16789,7 +17753,10 @@ export class AdminBotService {
                   tool: "message",
                   action: "send",
                   target: member.slack_user_id,
-                  message: outboundMessage,
+                  message: options.askReactions
+                    ? withSlackReactionLegend(outboundMessage)
+                    : outboundMessage,
+                  ...(options.askReactions ? { reactions: true } : {}),
                 },
                 undo_plan: "Send a Slack follow-up correcting or retracting the message.",
               }

@@ -10,7 +10,9 @@
 import type { AdminBotExecutionResult, AdminBotPaperRecord } from "../contracts/actions.js";
 import {
   adminBotReminderReplyIntents,
+  adminBotReplyVenueDecisions,
   type AdminBotEmailReviewResolution,
+  type AdminBotReplyVenueDecision,
   type AdminBotReminderReplyMatch,
   type AdminBotReminderReplyReading,
   type AdminBotReminderReplyTarget,
@@ -444,6 +446,28 @@ export function reminderReplyResolution(
   const target = open[0] as AdminBotReminderReplyTarget;
   const withUrl = reading.evidence_url ? `${note} (${reading.evidence_url})` : note;
 
+  // A verdict comes first: "It is rejected." is not "this stage does not apply", it is the answer
+  // the decision stage waits for, and only setting it closes the ladder the right way.
+  if (
+    reading.decision &&
+    target.domain === "paperflow_stage" &&
+    target.paper_id &&
+    target.stage &&
+    isPreDecisionStage(target.stage)
+  ) {
+    return {
+      resolution: {
+        kind: "paper_venue_decision",
+        paper_id: target.paper_id,
+        decision: reading.decision,
+        note,
+      },
+      summary: `Record ${target.label.split(" for ").slice(1).join(" for ") || target.paper_id} as ${reading.decision === "accept" ? "accepted" : "rejected"} (${who}: ${note})`,
+      undo_plan:
+        "Set the paper's venue decision back to what it was and delete the decision-stage evidence.",
+    };
+  }
+
   if (reading.intent === "needs_time") {
     // Both letter mails are said once per deadline, so there is no cadence for a snooze to pause.
     if (target.domain === "rec_letter_reminder" || target.domain === "rec_letter_overdue") {
@@ -541,6 +565,11 @@ export function reminderReplyResolution(
   return byHand(`"${note}"`);
 }
 
+/** The stages a venue verdict settles: everything up to and including the decision itself. */
+export function isPreDecisionStage(stage: string): boolean {
+  return stage === "reviews_out" || stage === "rebuttal" || stage === "decision";
+}
+
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value : undefined;
 }
@@ -617,6 +646,21 @@ export function parseEmailReviewResolution(
           }
         : undefined;
     }
+    case "paper_venue_decision": {
+      const paperId = text(row.paper_id);
+      const note = text(row.note);
+      const decision = row.decision;
+      return paperId &&
+        note &&
+        (adminBotReplyVenueDecisions as readonly unknown[]).includes(decision)
+        ? {
+            kind: "paper_venue_decision",
+            paper_id: paperId,
+            decision: decision as AdminBotReplyVenueDecision,
+            note,
+          }
+        : undefined;
+    }
     case "rec_letter_confirmed": {
       const requestId = text(row.request_id);
       const memberId = text(row.member_id);
@@ -636,6 +680,8 @@ export function isReminderReplyReading(value: unknown): value is AdminBotReminde
     (adminBotReminderReplyIntents as readonly unknown[]).includes(row.intent) &&
     typeof row.note === "string" &&
     typeof row.moved_elsewhere === "boolean" &&
+    (row.decision === undefined ||
+      (adminBotReplyVenueDecisions as readonly unknown[]).includes(row.decision)) &&
     typeof row.confidence === "number" &&
     row.confidence >= 0 &&
     row.confidence <= 1

@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   authorizeClassification,
   calendarCommandRefusal,
+  fileDuplicateCheckReply,
   fileReminderReply,
   reminderReplyHeaders,
   PERSONAL_CALENDAR_DEFAULT,
@@ -1151,6 +1152,175 @@ describe("reminder replies", () => {
       );
       expect(outcome).toBe("proposed");
       expect(state.status("reply-2")).toBe("needs_review");
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+// An author answering AdminBot's "are these the same paper?" question. Matched by the thread of
+// the question only; the merge itself is covered in service.duplicate-check.test.ts.
+describe("duplicate-check replies", () => {
+  async function asked() {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "adminbot-duplicate-check-"));
+    const databasePath = path.join(dir, "service.sqlite");
+    const seeded = createAdminBotSqliteService({
+      databasePath,
+      paperflowBotEmail: "adminbot@example.org",
+      executor: {
+        execute: async (proposal) =>
+          proposal.type === "duplicate_check.ask"
+            ? {
+                handled: true,
+                artifacts: {
+                  gmail_thread_id: "thread-dup",
+                  rfc_message_id: "<ask-1@mail.gmail.com>",
+                },
+              }
+            : { handled: false },
+      },
+    });
+    try {
+      seeded.service.upsertLabMember({
+        id: "dana",
+        name: "Dana Example",
+        privilege_level: "member",
+        email: "dana@uni.example",
+      } as never);
+      for (const [id, title] of [
+        ["p-keep", "Measuring Evaluation Awareness"],
+        ["p-dup", "Measuring Eval Awareness"],
+      ]) {
+        seeded.service.upsertPaper({
+          id,
+          title,
+          authors: ["Dana Example"],
+          current_step: "submission",
+        } as never);
+      }
+      const ask = await seeded.service.askDuplicatePaperCheck({
+        survivorId: "p-keep",
+        duplicateId: "p-dup",
+        memberId: "dana",
+      });
+      expect(ask.ok && ask.payload.sent).toBe(true);
+    } finally {
+      seeded.close();
+    }
+    const state = new StateStore(path.join(dir, "ledger.sqlite"));
+    return {
+      databasePath,
+      state,
+      cleanup: () => {
+        state.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+      },
+    };
+  }
+
+  const raw = (id: string) => ({
+    id,
+    threadId: "thread-dup",
+    payload: {
+      headers: [
+        {
+          name: "Authentication-Results",
+          value:
+            "mx.google.com; dkim=pass header.i=@uni.example header.s=s1; spf=pass smtp.mailfrom=dana@uni.example; dmarc=pass (p=NONE) header.from=uni.example",
+        },
+        { name: "From", value: "Dana Example <dana@uni.example>" },
+        { name: "In-Reply-To", value: "<ask-1@mail.gmail.com>" },
+        { name: "References", value: "<ask-1@mail.gmail.com>" },
+      ],
+    },
+  });
+
+  it('merges on an authenticated "same" and claims the mail once', async () => {
+    const { databasePath, state, cleanup } = await asked();
+    const duplicateCheckReply = vi.fn(async () => ({ answer: "same" as const, confidence: 0.97 }));
+    try {
+      const reply = message({
+        id: "reply-1",
+        threadId: "thread-dup",
+        from: "Dana Example <dana@uni.example>",
+        subject: 'Re: Are these the same paper? "Measuring Evaluation Awareness"',
+        body: "Same, thanks!\n\nOn Mon, AdminBot wrote:\n> Please reply",
+      });
+      expect(
+        await fileDuplicateCheckReply(
+          reply,
+          state,
+          { duplicateCheckReply },
+          databasePath,
+          undefined,
+          {
+            fetchMessage: async (id) => raw(id),
+          },
+        ),
+      ).toBe("handled");
+      expect(state.status("reply-1")).toBe("completed");
+      expect(duplicateCheckReply).toHaveBeenCalledWith(
+        expect.objectContaining({ body: "Same, thanks!" }),
+        expect.objectContaining({
+          subject: 'Are these the same paper? "Measuring Evaluation Awareness"',
+        }),
+      );
+      const reopened = createAdminBotSqliteService({ databasePath });
+      try {
+        expect(reopened.store.getPaper("p-dup")).toBeUndefined();
+        expect(reopened.store.getPaper("p-keep")?.notes).toContain("Merged duplicate record p-dup");
+      } finally {
+        reopened.close();
+      }
+      expect(
+        await fileDuplicateCheckReply(reply, state, { duplicateCheckReply }, databasePath),
+      ).toBe("skipped");
+      expect(duplicateCheckReply).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("files an unclear reply for review, and leaves other threads alone", async () => {
+    const { databasePath, state, cleanup } = await asked();
+    const duplicateCheckReply = vi.fn(async () => ({
+      answer: "unclear" as const,
+      confidence: 0.5,
+    }));
+    try {
+      expect(
+        await fileDuplicateCheckReply(
+          message({ id: "other", threadId: "thread-else", from: "dana@uni.example" }),
+          state,
+          { duplicateCheckReply },
+          databasePath,
+        ),
+      ).toBe("none");
+      expect(duplicateCheckReply).not.toHaveBeenCalled();
+
+      expect(
+        await fileDuplicateCheckReply(
+          message({
+            id: "reply-2",
+            threadId: "thread-dup",
+            from: "dana@uni.example",
+            body: "Not sure, ask my co-author?",
+          }),
+          state,
+          { duplicateCheckReply },
+          databasePath,
+          undefined,
+          { fetchMessage: async (id) => raw(id) },
+        ),
+      ).toBe("proposed");
+      expect(state.status("reply-2")).toBe("needs_review");
+      const reopened = createAdminBotSqliteService({ databasePath });
+      try {
+        expect(reopened.store.getPaper("p-dup")).toBeDefined();
+        expect(reopened.store.getEmailReview("reply-2")?.category).toBe("duplicate_check");
+      } finally {
+        reopened.close();
+      }
     } finally {
       cleanup();
     }

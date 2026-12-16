@@ -20,6 +20,7 @@ import {
 import { createApps0PasswdReader } from "../src/connectors/apps0-passwd.js";
 import { createCompositeAdminBotExecutor } from "../src/connectors/composite.js";
 import { createGogMailThreadReader } from "../src/connectors/gmail-threads.js";
+import { createGogRaListGoogle } from "../src/connectors/gog-drive-comments.js";
 import {
   createGogCalendarMembershipReader,
   createGogCalendarAccessReader,
@@ -33,7 +34,6 @@ import {
   readGogDrivePermissions,
   readGogSheetRows,
 } from "../src/connectors/gog.js";
-import { createGogRaListGoogle } from "../src/connectors/gog-drive-comments.js";
 import { slidesWorkingGroupsFromEnv } from "../src/connectors/google-slides.js";
 import { selectIpGeolocator } from "../src/connectors/ip-geolocation.js";
 import { createAdminBotMessageExecutor } from "../src/connectors/message.js";
@@ -45,7 +45,10 @@ import {
   createAdminBotSlackAdminExecutor,
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
-import { createSlackConversationReader } from "../src/connectors/slack-conversations.js";
+import {
+  createSlackConversationReader,
+  createSlackReactionReader,
+} from "../src/connectors/slack-conversations.js";
 import { createPublicChannelInactivityReader } from "../src/connectors/slack-public-channels.js";
 import {
   createSlackUserDirectoryReader,
@@ -997,6 +1000,9 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     readSlackConversation: createSlackConversationReader({
       token: () => adminBotSlackBotToken(process.env),
     }),
+    readSlackReactions: createSlackReactionReader({
+      token: () => adminBotSlackBotToken(process.env),
+    }),
     slackPlaceholderUserIds: slackPlaceholderUserIds(),
     fetchSlackChannelNames: () =>
       listSlackChannelNames(
@@ -1016,7 +1022,9 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
     // Under the views' one-minute freshness, so a viewer is always handed a kept view.
     sheetViewWarmIntervalMs: 50 * 1000,
     cvSweepCheckIntervalMs: 60 * 60 * 1000,
-    checkinCalendarIntervalMs: 60 * 60 * 1000,
+    // Every five minutes, so a moved meeting or a new Zoom room reaches its link and invite well
+    // before the next start. A pass is one calendar read; an invite already current writes nothing.
+    checkinCalendarIntervalMs: 5 * 60 * 1000,
     locationSheetSyncIntervalMs: 60 * 60 * 1000,
     deviceTokenIssuer: createDeviceTokenIssuer(deps),
     devicePairingApprover: createDevicePairingApprover(deps),

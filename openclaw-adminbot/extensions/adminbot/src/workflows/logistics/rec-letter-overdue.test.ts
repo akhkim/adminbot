@@ -128,6 +128,7 @@ describe("the mail", () => {
     expect(body).toContain("• MIT — due Tue 1 Dec, 23:59 UTC");
     expect(body).toContain("Letter was submitted");
     expect(body).toContain("https://portal.example/rec-letters?view=requests");
+    expect(body).toContain('reply "done"');
   });
 
   it("counts several letters in the subject", () => {
@@ -137,5 +138,6 @@ describe("the mail", () => {
     );
     expect(recLetterOverdueSubject(due)).toBe("Did your 2 recommendation letters go in?");
     expect(recLetterOverdueBody(due, "u")).toContain("have passed");
+    expect(recLetterOverdueBody(due, "u")).not.toContain('reply "done"');
   });
 });

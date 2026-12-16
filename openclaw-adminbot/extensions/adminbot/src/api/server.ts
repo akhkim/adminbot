@@ -89,7 +89,6 @@ import {
   type DcsRosterSheetWriter,
   executorWithOnboardingGuide,
 } from "./onboarding-provisioning.js";
-import { executeRaListProposal } from "./server.ra-list-intake.js";
 import {
   createPaperMentorReferenceCheck,
   createPdfReferenceCheckHandler,
@@ -136,6 +135,7 @@ import {
   handlePublicDeadlineProposal,
 } from "./server.public-deadline-proposals.js";
 import { servePublicRoute } from "./server.public.js";
+import { executeRaListProposal } from "./server.ra-list-intake.js";
 import { createSheetPageReads } from "./sheet-page-reads.js";
 
 const CHECKIN_CALENDAR_FIRST_MS = 60 * 1000;
@@ -166,6 +166,10 @@ export function defaultMemberSheet(env: NodeJS.ProcessEnv): AdminBotMemberSheetS
 
 export function createAdminBotMockService(options: AdminBotMockServiceOptions = {}) {
   warnIfLabCalendarUnconfigured(options.calendarInviteRunner);
+  // Where this server listens, once it does: the check-in probe asks it directly when Cloudflare
+  // answers the public address with a bot challenge (connectors/checkin-page-probe.ts).
+  let localOrigin: string | undefined;
+  const probeCheckinPageHere = (url: string) => probeCheckinPage(url, fetch, localOrigin);
   let store: AdminBotServiceStore;
   let service: AdminBotService;
   let closeDurable: () => void = () => {};
@@ -692,7 +696,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       : {}),
     ...(options.readCalendarAccess ? { readCalendarAccess: options.readCalendarAccess } : {}),
     ...(options.readCheckinCalendar ? { readCheckinCalendar: options.readCheckinCalendar } : {}),
-    probeCheckinPage: options.probeCheckinPage ?? probeCheckinPage,
+    probeCheckinPage: options.probeCheckinPage ?? probeCheckinPageHere,
     ...(options.raListGoogle ? { raListGoogle: options.raListGoogle } : {}),
     ...(options.readCalendarMembership
       ? { readCalendarMembership: options.readCalendarMembership }
@@ -704,6 +708,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(options.readSlackConversation
       ? { readSlackConversation: options.readSlackConversation }
       : {}),
+    ...(options.readSlackReactions ? { readSlackReactions: options.readSlackReactions } : {}),
     ...(options.parseFieldUpdate ? { parseFieldUpdate: options.parseFieldUpdate } : {}),
     ...(options.slackPlaceholderUserIds
       ? { slackPlaceholderUserIds: options.slackPlaceholderUserIds }
@@ -814,7 +819,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       void service
         .syncMeetingCheckinCalendar(
           readCheckinCalendar,
-          options.probeCheckinPage ?? probeCheckinPage,
+          options.probeCheckinPage ?? probeCheckinPageHere,
         )
         .catch((error: unknown) => console.error("adminbot check-in calendar sync failed", error));
     }
@@ -942,6 +947,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     runLocationSheetSync: (now?: Date) => runLocationSheetSync(ctx, now),
     async listen(port = 8765, host = "127.0.0.1") {
       await listen(server, port, host);
+      localOrigin = loopbackOrigin(server, host, port);
       // Parse the audit log once now, off any request. The first read after a restart parsed ~10k
       // events (a quarter of a second on Aurora) inside whichever admin request came first:
       // automation health, the audit read, profile and nudge reads all walk it. Later reads reuse
@@ -1222,6 +1228,21 @@ export function parseMemberApproverIds(value: string | undefined): string[] {
         .filter(Boolean),
     ),
   ];
+}
+
+/** The address this process can reach its own listener on, whatever interface it was bound to. */
+function loopbackOrigin(server: Server, host: string, port: number): string {
+  const bound = server.address();
+  const actualPort = bound && typeof bound === "object" ? bound.port : port;
+  const name =
+    host === "0.0.0.0" || host === ""
+      ? "127.0.0.1"
+      : host === "::"
+        ? "[::1]"
+        : host.includes(":")
+          ? `[${host}]`
+          : host;
+  return `http://${name}:${actualPort}`;
 }
 
 async function listen(server: Server, port: number, host: string): Promise<void> {

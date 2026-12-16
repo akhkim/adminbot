@@ -1,13 +1,20 @@
-// The three lines AdminBot keeps at the top of a meeting's calendar invite, and the Zoom rooms an
+// The one line AdminBot keeps at the top of a meeting's calendar invite, and the Zoom rooms an
 // invite carries.
 //
-// The note is delimited by its own first and last line, so a later change replaces exactly what
-// AdminBot wrote and every other character of the description stays as the organizer left it.
+// The note is delimited by its own opening words and closing mark, so a later change replaces
+// exactly what AdminBot wrote and every other character of the description stays as the organizer
+// left it. The invite carries only the AdminBot link: the Zoom room stays where the organizer put
+// it (Google's conferencing or the location), and the check-in page itself forwards to it.
 
 const ZOOM_HOST = /(^|\.)(zoom\.us|zoom\.com|zoomgov\.com)$/iu;
 const NOTE_START = "Check in and join with AdminBot:";
-const NOTE_FALLBACK = "If check-in is not working, join on Zoom directly:";
-const NOTE_END = "(AdminBot keeps these three lines up to date.)";
+const NOTE_END = "(AdminBot keeps this line up to date.)";
+/**
+ * How the note used to end, when it was three lines with a "join on Zoom directly" fallback in the
+ * middle. Recognised so the next sync replaces an old note with the one-line one, never adds a
+ * second note beside it.
+ */
+const LEGACY_NOTE_END = "(AdminBot keeps these three lines up to date.)";
 /** Google Calendar's own limit on an event description. */
 const DESCRIPTION_MAX = 8192;
 
@@ -51,19 +58,25 @@ type NoteSpan = { start: number; end: number };
 /** Where the note sits, undefined when there is none, "edited" when its marks do not pair up. */
 function noteSpan(description: string): NoteSpan | undefined | "edited" {
   const start = description.indexOf(NOTE_START);
-  const end = description.indexOf(NOTE_END);
-  if (start < 0 && end < 0) {
+  const ends = [NOTE_END, LEGACY_NOTE_END].flatMap((mark) => {
+    const at = description.indexOf(mark);
+    return at < 0 ? [] : [{ mark, at }];
+  });
+  if (start < 0 && !ends.length) {
     return undefined;
   }
+  const [end] = ends;
   if (
     start < 0 ||
-    end < start ||
+    !end ||
+    ends.length > 1 ||
+    end.at < start ||
     description.includes(NOTE_START, start + 1) ||
-    description.includes(NOTE_END, end + 1)
+    description.includes(end.mark, end.at + 1)
   ) {
     return "edited";
   }
-  return { start, end: end + NOTE_END.length };
+  return { start, end: end.at + end.mark.length };
 }
 
 /**
@@ -107,7 +120,7 @@ export type CheckinNotePlan =
 /** What an invite's description should become so that it carries the note exactly once. */
 export function planCheckinNote(
   description: string,
-  note: { checkin_url: string; zoom_join_url: string },
+  note: { checkin_url: string },
 ): CheckinNotePlan {
   const span = noteSpan(description);
   if (span === "edited") {
@@ -116,19 +129,15 @@ export function planCheckinNote(
       reason: "AdminBot's lines in the invite were edited by hand. Delete them and they come back.",
     };
   }
-  const lines = [
-    `${NOTE_START} ${note.checkin_url}`,
-    `${NOTE_FALLBACK} ${note.zoom_join_url}`,
-    NOTE_END,
-  ];
-  if (span && plainText(description.slice(span.start, span.end)) === plainText(lines.join(" "))) {
+  // One line: the closing mark follows the link after a space, which ends the link for Calendar's
+  // own linkifier as well as for the Zoom scan above.
+  const line = `${NOTE_START} ${note.checkin_url} ${NOTE_END}`;
+  if (span && plainText(description.slice(span.start, span.end)) === plainText(line)) {
     return { state: "current" };
   }
   // Google shows a description as HTML as soon as it holds a tag, and as plain text otherwise.
   const html = /<\/?[a-z][^>]*>/iu.test(description);
-  const block = html
-    ? lines.map((line) => line.replace(/&/gu, "&amp;")).join("<br>")
-    : lines.join("\n");
+  const block = html ? line.replace(/&/gu, "&amp;") : line;
   const gap = html ? "<br><br>" : "\n\n";
   const next = span
     ? `${description.slice(0, span.start)}${block}${description.slice(span.end)}`

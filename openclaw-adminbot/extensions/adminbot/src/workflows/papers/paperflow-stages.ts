@@ -240,6 +240,49 @@ export function openPaperflowStage(params: {
 }
 
 /**
+ * Whether the author is emailed about this open stage.
+ *
+ * OpenReview answers the three pre-decision stages itself: the author-results sync records
+ * reviews, the rebuttal and the decision from the paper's own forum. Mailing the author would only
+ * race the next sync, so a tracked paper is not asked about those. The stage is still the open
+ * one: the paper card and the queue show where the paper is, only the email is held back.
+ */
+export function paperflowStageAsksAuthor(
+  paper: AdminBotPaperRecord,
+  stage: AdminBotPaperflowStage,
+): boolean {
+  const preDecision = stage === "reviews_out" || stage === "rebuttal" || stage === "decision";
+  return !(preDecision && isOpenReviewTracked(paper));
+}
+
+/**
+ * True when the OpenReview author-results sync follows this paper's current submission.
+ *
+ * Only the `author_results` source: it is the one that reads stage evidence off the forum, while
+ * citation checks see no stages and `notifications` records are no longer refreshed. The venue
+ * must still be the one the sync saw, so a paper moved to a new venue is asked about again.
+ */
+export function isOpenReviewTracked(paper: AdminBotPaperRecord): boolean {
+  const sync = paper.openreview_sync;
+  if (!sync || sync.source !== "author_results" || sync.status !== "under_review") {
+    return false;
+  }
+  const venueKey = (value: string | undefined) =>
+    (value ?? "").toLowerCase().replace(/[^a-z0-9]/gu, "");
+  const current = venueKey(paper.venue);
+  return !current || current === venueKey(sync.venue);
+}
+
+/** The exact words a reply to this stage's mail can be, each one acted on without a person. */
+export function paperflowReplyWords(stage: AdminBotPaperflowStage): string {
+  const verdict =
+    stage === "reviews_out" || stage === "rebuttal" || stage === "decision"
+      ? ', "accepted" or "rejected" once the decision is out'
+      : "";
+  return `You can also just reply with one word: "done" if this has happened${verdict}, "not yet" to be asked again in two weeks, or "not applicable" if this step does not apply to this paper.`;
+}
+
+/**
  * The email one author gets about one stage.
  *
  * Composed here rather than drafted by the model. Every other automated mail in this codebase
@@ -278,6 +321,8 @@ export function paperflowStageEmail(params: {
     // message keeps the venue as `From` even when the bot is bcc'd, so it is deliberately held for
     // review. Forwarding from a profile address proves which lab member handed us the evidence.
     evidenceInstruction,
+    "",
+    paperflowReplyWords(stage),
   ];
   if (recipient.authorIndex > 0 || recipient.prioritized) {
     lines.push(
@@ -288,7 +333,7 @@ export function paperflowStageEmail(params: {
   if (askedBefore) {
     lines.push(
       "",
-      `Asked ${entry?.nudge_count === 1 ? "once" : `${entry?.nudge_count} times`} before. If there is genuinely nothing to report yet, reply saying so and this pauses.`,
+      `Asked ${entry?.nudge_count === 1 ? "once" : `${entry?.nudge_count} times`} before. If there is genuinely nothing to report yet, reply "not yet" and this pauses.`,
     );
   }
   lines.push("", "— AdminBot, Jinesis AI Lab");
