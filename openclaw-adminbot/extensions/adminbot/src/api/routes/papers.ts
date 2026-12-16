@@ -1,9 +1,19 @@
-import type { AdminBotPaperRecordInput } from "../../contracts/actions.js";
+import type {
+  AdminBotPaperAuthorNudgeRequest,
+  AdminBotPaperRecordInput,
+} from "../../contracts/actions.js";
 import type { AdminBotPaperSlotInput } from "../../contracts/paper-slots.js";
 import { resolvePaperPdfSource } from "../../workflows/papers/paper-pdf-source.js";
 import { paperForResponse } from "../../workflows/papers/paper-response.js";
 import { readXAnnouncement, readXCredits } from "../../workflows/papers/x-draft.js";
-import { asString, readJson, readRecord, sendJson, sendServiceResult } from "../server.http.js";
+import {
+  asString,
+  readJson,
+  readJsonOrEmpty,
+  readRecord,
+  sendJson,
+  sendServiceResult,
+} from "../server.http.js";
 import { handlePaperProgress } from "../server.paper-progress.js";
 import {
   adminSessionOnly,
@@ -12,6 +22,7 @@ import {
   memberOnly,
   principalActor,
   privilegedOnly,
+  requireMaintainer,
 } from "./guards.js";
 // Paper records, their evidence slots, and the per-paper cycle.
 //
@@ -219,6 +230,28 @@ export const papersRoutes: readonly Route[] = [
         }),
       );
     }),
+  ),
+  // Nudge a paper's authors in print order, skipping the ones AdminBot may not nudge, or, when
+  // every linked author is off the nudge list, one group email to all of them
+  // (service.paper-author-nudge.ts). A preview unless the body says `dry_run: false`, which the
+  // CLI sends only with --live. Maintainers only: CLI-only messaging tools belong to maintainers.
+  post(
+    /^\/papers\/([^/]+)\/nudge$/u,
+    async ({ req, res, principal, ctx, params }) => {
+      if (!requireMaintainer(res, principal)) {
+        return;
+      }
+      const { service } = ctx;
+      const body = readRecord(await readJsonOrEmpty(req)) as AdminBotPaperAuthorNudgeRequest;
+      sendServiceResult(
+        res,
+        await service.nudgePaperAuthors(
+          decodeURIComponent(params[1]),
+          body,
+          principalActor(principal),
+        ),
+      );
+    },
   ),
   post(
     "/papers/paperflow-evidence",

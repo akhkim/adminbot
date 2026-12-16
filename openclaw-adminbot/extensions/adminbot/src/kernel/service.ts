@@ -64,6 +64,7 @@ import type {
   AdminBotMemberNudgeChannel,
   AdminBotOnboardingCycleReason,
   AdminBotMemberNudgeRequest,
+  AdminBotPaperAuthorNudgeRequest,
   AdminBotMemberNudgeResult,
   AdminBotMemberNudgeDelivery,
   AdminBotMemberNudgeSkip,
@@ -485,6 +486,12 @@ import {
   runNudgeCampaign,
 } from "../workflows/nudges/campaign.js";
 import { ADMINBOT_NUDGE_CAMPAIGNS } from "../workflows/nudges/campaigns.js";
+import {
+  cleanNudgeMessage,
+  renderEmailNudge,
+  renderSlackNudge,
+  type NudgeLink,
+} from "../workflows/nudges/nudge-format.js";
 import type { ProfessorDigestConfig } from "../workflows/nudges/professor-digest.js";
 import { profilePhotoCampaign } from "../workflows/nudges/profile-photo-nudge.js";
 import { templateForMemberType } from "../workflows/onboarding/member-type-template.js";
@@ -722,6 +729,7 @@ import {
   runOneOnOneFolderCheck,
   type OneOnOneFolderRunResult,
 } from "./service.one-on-one-folders.js";
+import { nudgePaperAuthors, type PaperAuthorNudgeResult } from "./service.paper-author-nudge.js";
 import {
   paperImpactSlotWrite,
   piApprovalImpactDenial,
@@ -17832,9 +17840,18 @@ export class AdminBotService {
        * (service.slack-reactions.ts). Email copies are unchanged; they take a one-word reply.
        */
       askReactions?: boolean;
+      /** The link under the message, in place of the portal root (a paper nudge's paper page). */
+      link?: NudgeLink;
     } = {},
   ): Promise<AdminBotServiceResponse<AdminBotMemberNudgeResult>> {
-    const message = request.message.trim();
+    // AdminBot signs every nudge; the admin who triggered it is in the audit row, not the message.
+    // nudge-format.ts says why, and strips a sign-off or self-introduction by that admin.
+    const sender = this.store.getLabMember(actor);
+    const cleaned = cleanNudgeMessage(
+      request.message,
+      sender ? [sender.name, sender.preferred_name ?? ""].filter(Boolean) : [],
+    );
+    const message = request.message.trim() ? cleaned.message : "";
     if (!message) {
       return serviceError(400, "message is required");
     }
@@ -17858,9 +17875,14 @@ export class AdminBotService {
     //
     // On the outbound copy only. The stored notification is read *inside* the portal, where a link
     // telling the reader where they already are is noise.
-    const portalUrl = resolveAdminBotControlUiUrl();
-    const outboundMessage =
-      options.appendPortalLink === false ? message : `${message}\n\n${portalUrl}`;
+    const link =
+      options.appendPortalLink === false
+        ? undefined
+        : (options.link ?? { url: resolveAdminBotControlUiUrl(), label: "Open AdminBot" });
+    const heading = request.title?.trim() || request.subject?.trim();
+    const rendered = { ...(heading ? { title: heading } : {}), message, ...(link ? { link } : {}) };
+    const outboundMessage = renderSlackNudge(rendered);
+    const outboundEmail = renderEmailNudge(rendered);
     for (const memberId of request.recipient_member_ids) {
       const member = this.store.getLabMember(memberId);
       if (!member) {
@@ -17992,11 +18014,14 @@ export class AdminBotService {
                   target: outreachEmail,
                   recipientMemberId: member.id,
                 },
+                // No `reply_to` and no `from`: the mail leaves from AdminBot's own mailbox and a
+                // reply lands back there, where the reminder-reply pass reads it.
                 proposed_payload: {
                   channel: "email",
                   to: outreachEmail,
                   subject: request.subject?.trim(),
-                  body: outboundMessage,
+                  body: outboundEmail.body,
+                  body_html: outboundEmail.body_html,
                 },
                 undo_plan: "Send an email follow-up correcting or retracting the message.",
               }
@@ -18071,6 +18096,7 @@ export class AdminBotService {
             }
           : {}),
         important: Boolean(request.important),
+        ...(cleaned.stripped ? { personal_sign_off_removed: true } : {}),
       },
     });
     return {
@@ -18078,6 +18104,31 @@ export class AdminBotService {
       status: 200,
       payload: { created, skipped, portal_notified: portalNotified, deliveries },
     };
+  }
+
+  /** POST /papers/{paper_id}/nudge: see service.paper-author-nudge.ts. */
+  async nudgePaperAuthors(
+    paperId: string,
+    request: AdminBotPaperAuthorNudgeRequest,
+    actor: string,
+  ): Promise<AdminBotServiceResponse<PaperAuthorNudgeResult>> {
+    const sender = this.store.getLabMember(actor);
+    const senderNames = sender ? [sender.name, sender.preferred_name ?? ""].filter(Boolean) : [];
+    return await nudgePaperAuthors(
+      {
+        getPaper: (id) => this.store.getPaper(id),
+        listLabMembers: () => this.store.listLabMembers(),
+        headProfessorMemberId: this.resolveSettings().head_professor_member_id?.trim(),
+        sendMemberNudge: (nudge, link) => this.sendMemberNudge(nudge, actor, { link }),
+        cleanMessage: (message) => cleanNudgeMessage(message, senderNames).message,
+        createProposal: (proposal) => this.createProposal(proposal),
+        execute: (actionId, execution) => this.execute(actionId, execution),
+        recordAudit: (type, details) =>
+          this.recordAudit({ type: type as AdminBotAuditEvent["type"], actor, details }),
+      },
+      paperId,
+      request,
+    );
   }
 
   /**

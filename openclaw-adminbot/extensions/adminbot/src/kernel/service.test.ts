@@ -3480,6 +3480,39 @@ describe("AdminBotService", () => {
     expect(unwrap(service.listPaperNudges("2026-06-08T12:00:00.000Z")).nudges).toEqual([]);
   });
 
+  it("signs every nudge AdminBot and strips the sending admin's own sign-off", async () => {
+    const executor = { execute: vi.fn(async () => ({ handled: true })) };
+    const service = new AdminBotService(undefined, { executor });
+    unwrap(service.upsertLabMember({ id: "admin-1", name: "Ayush Nangia" }));
+    unwrap(
+      service.upsertLabMember({
+        receives_nudges: true,
+        id: "m1",
+        name: "M One",
+        slack_user_id: "U1",
+      }),
+    );
+
+    const result = unwrap(
+      await service.sendMemberNudge(
+        {
+          channel: "slack",
+          recipient_member_ids: ["m1"],
+          message: "Hi, this is Ayush. Please upload the slides.\n\nThanks,\nAyush",
+        },
+        "admin-1",
+      ),
+    );
+
+    const sent = String(result.created[0]?.proposed_payload.message);
+    expect(sent).not.toContain("Ayush");
+    expect(sent).toContain("Please upload the slides.");
+    expect(sent.endsWith("-- AdminBot")).toBe(true);
+    // The message hides who pressed send; the audit row still records it.
+    const audit = service.listAuditEvents().find((event) => event.type === "member_nudge.sent");
+    expect(audit).toMatchObject({ actor: "admin-1", details: { personal_sign_off_removed: true } });
+  });
+
   it("sends a member nudge over Slack immediately (no approval step), skipping members without a slack_user_id", async () => {
     const executor = { execute: vi.fn(async () => ({ handled: true })) };
     const service = new AdminBotService(undefined, { executor });
@@ -3514,9 +3547,10 @@ describe("AdminBotService", () => {
       proposed_payload: {
         channel: "slack",
         target: "U1",
-        // The portal address is appended to every outbound nudge -- see sendMemberNudge. Members
-        // are being asked to go and do something there, and most have not bookmarked it.
-        message: "Reminder: submit your progress update.\n\nhttps://jinesis-admin.vercel.app",
+        // The portal link goes under every outbound nudge, and AdminBot signs it -- see
+        // sendMemberNudge and nudge-format.ts.
+        message:
+          "Reminder: submit your progress update.\n\n<https://admin.safe.eu|Open AdminBot>\n\n-- AdminBot",
       },
     });
     expect(executor.execute).toHaveBeenCalledTimes(1);
@@ -4189,7 +4223,8 @@ describe("AdminBotService", () => {
         channel: "email",
         to: "e1@example.test",
         subject: "Schedule change",
-        body: "Announcement: lab meeting moved to Friday.\n\nhttps://jinesis-admin.vercel.app",
+        body: "Announcement: lab meeting moved to Friday.\n\nOpen AdminBot: https://admin.safe.eu\n\n-- AdminBot",
+        body_html: expect.stringContaining("<p>Announcement: lab meeting moved to Friday.</p>"),
       },
     });
     expect(result.skipped).toEqual([

@@ -4492,6 +4492,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/papers/{papers_id}/nudge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /papers/{papers_id}/nudge */
+    post: operations["post-papers-by-papers-id-nudge"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/papers/{papers_id}/poster-print": {
     parameters: {
       query?: never;
@@ -6757,6 +6774,7 @@ export interface components {
         | "auth.location_updated"
         | "auth.location_update_failed"
         | "member_nudge.sent"
+        | "paper_author_nudge.group_email_sent"
         | "nudge_campaign.sent"
         | "member_nudge.escalated"
         | "mandatory_fields.reminded"
@@ -10840,6 +10858,113 @@ export interface components {
       /** @enum {string} */
       attending: "unknown" | "yes" | "no";
       confirmed_at?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    PaperAuthorNudgeResult: {
+      paper_id: string;
+      dry_run: boolean;
+      plan:
+        | ({
+            /** @constant */
+            mode: "authors";
+            recipients: components["schemas"]["PaperNudgeRecipient"][];
+            skipped: components["schemas"]["PaperNudgeSkip"][];
+          } & {
+            [key: string]: unknown;
+          })
+        | ({
+            /** @constant */
+            mode: "group_email";
+            group_email: components["schemas"]["PaperNudgeGroupEmail"];
+            skipped: components["schemas"]["PaperNudgeSkip"][];
+          } & {
+            [key: string]: unknown;
+          })
+        | ({
+            /** @constant */
+            mode: "none";
+            error: string;
+            skipped: components["schemas"]["PaperNudgeSkip"][];
+          } & {
+            [key: string]: unknown;
+          });
+      subject: string;
+      paper_url: string;
+      preview: {
+        slack?: string;
+        email?: {
+          subject: string;
+          body: string;
+          body_html: string;
+        } & {
+          [key: string]: unknown;
+        };
+      } & {
+        [key: string]: unknown;
+      };
+      sent?: {
+        [key: string]: unknown;
+      };
+      group_email?: components["schemas"]["PaperAuthorNudgeGroupSend"];
+    } & {
+      [key: string]: unknown;
+    };
+    PaperNudgeRecipient: {
+      position: number;
+      name: string;
+      member_id: string;
+      /** @enum {string} */
+      channel: "email" | "slack";
+    } & {
+      [key: string]: unknown;
+    };
+    PaperNudgeSkip: {
+      position: number;
+      name: string;
+      member_id?: string;
+      /** @enum {string} */
+      reason:
+        | "do_not_contact"
+        | "alumni"
+        | "on_leave"
+        | "external_author"
+        | "member_not_found"
+        | "excluded"
+        | "duplicate_author"
+        | "head_professor"
+        | "not_on_nudge_list"
+        | "no_contact_channel"
+        | "beyond_through_position";
+      detail: string;
+    } & {
+      [key: string]: unknown;
+    };
+    PaperNudgeGroupEmail: {
+      to: string;
+      cc: string[];
+      member_ids: string[];
+      preface: string;
+    } & {
+      [key: string]: unknown;
+    };
+    PaperAuthorNudgeGroupSend: {
+      action_id?: string;
+      /** @enum {string} */
+      outcome: "executed" | "failed" | "unknown" | "not_delivered";
+      reason?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotPaperAuthorNudgeRequest: {
+      message: string;
+      subject?: string;
+      title?: string;
+      /** @enum {string} */
+      channel?: "email" | "auto" | "slack";
+      exclude_member_ids?: string[];
+      through_position?: number;
+      dry_run?: boolean;
     } & {
       [key: string]: unknown;
     };
@@ -24035,6 +24160,7 @@ export interface operations {
                 | "auth.location_updated"
                 | "auth.location_update_failed"
                 | "member_nudge.sent"
+                | "paper_author_nudge.group_email_sent"
                 | "nudge_campaign.sent"
                 | "member_nudge.escalated"
                 | "mandatory_fields.reminded"
@@ -30426,6 +30552,54 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-papers-by-papers-id-nudge": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        papers_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          message: string;
+          subject?: string;
+          title?: string;
+          /** @enum {string} */
+          channel?: "email" | "auto" | "slack";
+          exclude_member_ids?: string[];
+          through_position?: number;
+          dry_run?: boolean;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PaperAuthorNudgeResult"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
