@@ -258,7 +258,7 @@ export type MeetingCheckinResult =
 /** Who is checking in: a signed-in member, or what they typed (a name or an email). */
 export type MeetingCheckinIdentity =
   | { member: AdminBotLabMember; location?: AdminBotMeetingCheckinLocation }
-  | { typed: unknown; location?: AdminBotMeetingCheckinLocation };
+  | { typed: unknown; email?: unknown; location?: AdminBotMeetingCheckinLocation };
 
 export type MeetingCheckinCreateAll = {
   created: AdminBotMeetingCheckinLink[];
@@ -322,6 +322,7 @@ export class MeetingCheckinService {
     }
     let member: AdminBotLabMember | undefined;
     let typed: string;
+    let email: string | undefined;
     let via: AdminBotMeetingCheckinVia;
     if ("member" in identity) {
       member = identity.member;
@@ -344,6 +345,12 @@ export class MeetingCheckinService {
       } else {
         via = "name";
       }
+      if (typeof identity.email === "string" && identity.email.trim()) {
+        email = identity.email.trim().toLowerCase();
+        if (email.length > ADMINBOT_CHECKIN_NAME_MAX || !EMAIL_PATTERN.test(email)) {
+          return fail(400, "That email does not look complete.");
+        }
+      }
     }
     // A meeting moved to another Zoom room for that one day forwards there.
     const zoomJoinUrl = window.zoom_join_url ?? link.zoom_join_url;
@@ -352,7 +359,8 @@ export class MeetingCheckinService {
     const earlier = day.find((row) =>
       member
         ? row.member_id === member.id
-        : !row.member_id && normalizeName(row.display_name) === key,
+        : !row.member_id &&
+          (email ? row.email === email : normalizeName(row.display_name) === key),
     );
     if (
       !member &&
@@ -361,12 +369,14 @@ export class MeetingCheckinService {
     ) {
       return ok({ zoom_join_url: zoomJoinUrl, recorded: false, reason: "full" });
     }
-    const personKey = member?.id ?? `${via === "email" ? "email" : "name"}:${key}`;
+    const personKey =
+      member?.id ?? (email ? `email:${email}` : `${via === "email" ? "email" : "name"}:${key}`);
     const checkin: AdminBotMeetingCheckin = {
       id: `chk_${randomUUID()}`,
       link_id: link.id,
       occurrence_date: window.occurrence_date,
       display_name: typed,
+      ...(email ? { email } : {}),
       ...(member ? { member_id: member.id } : {}),
       status: window.status,
       checked_in_at: now.toISOString(),

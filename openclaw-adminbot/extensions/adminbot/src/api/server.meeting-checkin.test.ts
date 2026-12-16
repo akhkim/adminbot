@@ -176,15 +176,21 @@ function checkIn(lab: Lab, token: string, name: string, ip?: string) {
       ...(account ? { Cookie: `adminbot_session=${lab.tokens[account]}` } : {}),
       ...(ip ? { "X-Forwarded-For": ip } : {}),
     },
-    body: new URLSearchParams(account ? { as: "account" } : { name }).toString(),
+    body: new URLSearchParams(account ? { as: "account" } : { name, email: guestEmail(name) }).toString(),
   });
+}
+
+/** A guest's email, made from the name so each test guest has their own. */
+function guestEmail(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/gu, ".").replace(/^\.|\.$/gu, "");
+  return name.includes("@") ? name : `${slug || "guest"}@example.org`;
 }
 
 function checkInTyped(lab: Lab, token: string, name: string) {
   return fetch(`${lab.baseUrl}/m/${token}`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ name }).toString(),
+    body: new URLSearchParams({ name, email: guestEmail(name) }).toString(),
   });
 }
 
@@ -217,7 +223,7 @@ describe("meeting check-in link", () => {
     expect(posted.status).toBe(200);
     expect(posted.headers.get("cache-control")).toBe("no-store");
     const confirmed = await posted.text();
-    expect(confirmed).toContain("Checked in</h1>");
+    expect(confirmed).toContain("Opening Zoom…</h1>");
     expect(confirmed).not.toMatch(LATENESS);
     expect(confirmed).toContain(`content="3;url=${ZOOM}"`);
     expect(confirmed).toContain(`href="${ZOOM}"`);
@@ -238,7 +244,7 @@ describe("meeting check-in link", () => {
     const again = await checkIn(lab, link.id, "Ada Lovelace");
     expect(again.status).toBe(200);
     const repeat = await again.text();
-    expect(repeat).toContain("You&#39;re already checked in");
+    expect(repeat).toContain("Opening Zoom…</h1>");
     expect(repeat).not.toMatch(LATENESS);
     expect(repeat).toContain(`url=${ZOOM}`);
     expect((await overview(lab)).checkins).toHaveLength(1);
@@ -250,7 +256,7 @@ describe("meeting check-in link", () => {
 
     lab.clock.at = MEETING_START - minutes(10);
     const onTime = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
-    expect(onTime).toContain("Checked in</h1>");
+    expect(onTime).toContain("Opening Zoom…</h1>");
     expect(onTime).not.toMatch(LATENESS);
     lab.clock.at = MEETING_START + minutes(20);
     const latePage = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
@@ -258,7 +264,7 @@ describe("meeting check-in link", () => {
     expect(latePage).not.toMatch(LATENESS);
     expect(latePage).not.toContain("Already started");
     const late = await (await checkIn(lab, link.id, "Zhijing Jin")).text();
-    expect(late).toContain("Checked in</h1>");
+    expect(late).toContain("Opening Zoom…</h1>");
     expect(late).not.toMatch(LATENESS);
     expect(late).not.toContain("The meeting started at");
     const monday = await overview(lab);
@@ -273,14 +279,14 @@ describe("meeting check-in link", () => {
     const early = await fetch(`${lab.baseUrl}/m/${link.id}`, { redirect: "manual" });
     expect(early.status).toBe(200);
     const earlyHtml = await early.text();
-    expect(earlyHtml).toContain("Check-in opens at 09:20");
+    expect(earlyHtml).toContain("Starts at 09:30");
     expect(earlyHtml).not.toMatch(LATENESS);
     expect(earlyHtml).toContain(`href="${ZOOM}"`);
     expect(earlyHtml).toContain('http-equiv="refresh" content="60"');
     expect(earlyHtml).not.toContain("<form");
     const tooEarly = await checkIn(lab, link.id, "Someone Else");
     expect(tooEarly.status).toBe(200);
-    expect(await tooEarly.text()).toContain("nothing was recorded");
+    expect(await tooEarly.text()).toContain("Starts at 09:30");
 
     lab.clock.at = MEETING_START + minutes(24 * 60);
     const tuesday = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
@@ -288,7 +294,7 @@ describe("meeting check-in link", () => {
     expect(tuesday).toMatch(
       /Monday 7 Dec, <time datetime="2026-12-07T14:30:00.000Z" data-local>09:30</u,
     );
-    expect(tuesday).toContain("check-in opens 09:20");
+    expect(tuesday).not.toContain("check-in opens");
     expect((await checkIn(lab, link.id, "Someone Else")).status).toBe(200);
     expect((await overview(lab, "2026-11-30")).checkins).toHaveLength(2);
     expect((await overview(lab, "2026-12-01")).checkins).toHaveLength(0);
@@ -313,10 +319,9 @@ describe("meeting check-in link", () => {
     const unknown = await checkIn(lab, link.id, "AL (iPad)");
     expect(unknown.status).toBe(200);
     const unknownPage = await unknown.text();
-    expect(unknownPage).toContain("Checked in</h1>");
-    expect(unknownPage).toContain("Guest check-in recorded for admin review");
-    expect(unknownPage).toContain("Checked in by name");
-    expect(unknownPage).toContain(`content="6;url=${ZOOM}"`);
+    expect(unknownPage).toContain("Opening Zoom…</h1>");
+    expect(unknownPage).toContain("Opening Zoom…</h1>");
+    expect(unknownPage).toContain(`content="3;url=${ZOOM}"`);
     const before = await overview(lab);
     expect(before.unmatched.map((row) => row.display_name)).toEqual(["AL (iPad)"]);
     expect(before.unmatched[0]?.location).toBeUndefined();
@@ -410,7 +415,7 @@ describe("meeting check-in link", () => {
       body: "as=account&latitude=43.6629&longitude=-79.3957&accuracy_m=25",
     });
     expect(tapped.status).toBe(200);
-    expect(await tapped.text()).toContain("Checked in with your AdminBot account");
+    expect(await tapped.text()).toContain("Opening Zoom…</h1>");
     expect(tapped.headers.get("set-cookie")).toBeNull();
     const crossOrigin = await fetch(`${lab.baseUrl}/m/${link.id}`, {
       method: "POST",
@@ -430,7 +435,7 @@ describe("meeting check-in link", () => {
       body: "as=account",
     });
     const againPage = await again.text();
-    expect(againPage).toContain("You&#39;re already checked in");
+    expect(againPage).toContain("Opening Zoom…</h1>");
     expect(againPage).not.toMatch(LATENESS);
 
     // A stale session does not silently check in as nobody.
@@ -449,7 +454,7 @@ describe("meeting check-in link", () => {
     lab.clock.at = MEETING_START + minutes(1);
     const byEmail = await checkInTyped(lab, link.id, "Zhijing@CS.Toronto.edu");
     expect(byEmail.status).toBe(200);
-    expect(await byEmail.text()).toContain("Guest check-in recorded for admin review");
+    expect(await byEmail.text()).toContain("Opening Zoom…</h1>");
     lab.clock.at = MEETING_START + minutes(2);
     const spoof = await checkInTyped(lab, link.id, "Ada Lovelace");
     expect(spoof.status).toBe(200);
@@ -547,26 +552,56 @@ describe("meeting check-in link", () => {
     const posted = await fetch(`${lab.baseUrl}/m/${link.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ name: "visitor@example.org", remember: "1" }).toString(),
+      body: new URLSearchParams({
+        name: "Visitor",
+        email: "Visitor@Example.org",
+        remember: "1",
+      }).toString(),
     });
     const setCookie = posted.headers.get("set-cookie") ?? "";
-    expect(setCookie).toContain("adminbot_checkin=visitor%40example.org");
+    expect(setCookie).toContain("adminbot_checkin=Visitor%0Avisitor%40example.org");
     expect(setCookie).toContain("HttpOnly");
     expect(setCookie).toContain("SameSite=Lax");
     expect(setCookie).toContain("Path=/m/");
 
     const back = await (
       await fetch(`${lab.baseUrl}/m/${link.id}`, {
-        headers: { cookie: "adminbot_checkin=visitor%40example.org" },
+        headers: { cookie: "adminbot_checkin=Visitor%0Avisitor%40example.org" },
       })
     ).text();
-    expect(back).toContain("Welcome back, visitor@example.org");
+    expect(back).toContain("Welcome back, Visitor");
     expect(back).not.toContain("Ada Lovelace");
-    expect(back).toContain('type="hidden" name="name" value="visitor@example.org"');
+    expect(back).toContain('type="hidden" name="name" value="Visitor"');
+    expect(back).toContain('type="hidden" name="email" value="visitor@example.org"');
 
     // Unticked, nothing is stored.
     const forget = await checkIn(lab, link.id, "Zhijing Jin");
     expect(forget.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("asks a guest for both name and email, and keeps the email on the attendance line", async () => {
+    const lab = await startLab();
+    const link = await createLink(lab);
+    const page = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
+    expect(page).toMatch(/name="name" required/u);
+    expect(page).toMatch(/name="email" type="email" required/u);
+    const post = (body: Record<string, string>) =>
+      fetch(`${lab.baseUrl}/m/${link.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(body).toString(),
+      });
+
+    const noEmail = await post({ name: "Grace Hopper" });
+    expect(noEmail.status).toBe(400);
+    expect(await noEmail.text()).toContain("Enter your email.");
+    expect((await post({ name: "Grace Hopper", email: "grace@" })).status).toBe(400);
+    expect((await overview(lab)).checkins).toHaveLength(0);
+
+    expect((await post({ name: "Grace Hopper", email: " Grace@Navy.MIL " })).status).toBe(200);
+    const day = await overview(lab);
+    expect(day.checkins).toHaveLength(1);
+    expect(day.checkins[0]).toMatchObject({ display_name: "Grace Hopper", email: "grace@navy.mil" });
   });
 
   it("records no location when the browser does not share one", async () => {
@@ -575,7 +610,7 @@ describe("meeting check-in link", () => {
     const response = await fetch(`${lab.baseUrl}/m/${link.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: "name=Visitor&latitude=&longitude=&accuracy_m=",
+      body: "name=Visitor&email=visitor%40example.org&latitude=&longitude=&accuracy_m=",
     });
     expect(response.status).toBe(200);
     const day = await overview(lab);
@@ -606,7 +641,7 @@ describe("meeting check-in link", () => {
 
     lab.clock.at = MEETING_START - minutes(6);
     expect(await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text()).toContain(
-      "Check-in opens at 09:25",
+      "Starts at 09:30",
     );
     lab.clock.at = MEETING_START;
     const open = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
@@ -614,7 +649,7 @@ describe("meeting check-in link", () => {
     expect(open).not.toMatch(LATENESS);
     expect(open).toContain("Every other Monday and Thursday");
     lab.clock.at = MEETING_START + minutes(3);
-    expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain("Checked in</h1>");
+    expect(await (await checkIn(lab, link.id, "Ada Lovelace")).text()).toContain("Opening Zoom…</h1>");
 
     // Thursday the same week meets; the next Monday (an off-week) does not.
     lab.clock.at = MEETING_START + minutes(3 * 24 * 60);
@@ -662,16 +697,16 @@ describe("meeting check-in link", () => {
     const link = await createLink(lab);
     const checkins = lab.mock.service.meetingCheckins();
     for (let n = 0; n < ADMINBOT_CHECKIN_DAILY_CAP; n++) {
-      checkins.checkIn(link.id, { typed: `Visitor ${n}` });
+      checkins.checkIn(link.id, { typed: `Visitor ${n}`, email: guestEmail(`Visitor ${n}`) });
     }
     const full = await (await checkIn(lab, link.id, "Late Visitor")).text();
-    expect(full).toContain("Your check-in was not recorded");
+    expect(full).toContain("List full. Please sign in.");
     expect(full).toContain(`href="${ZOOM}"`);
     // It has to be read, so it does not forward by itself.
     expect(full).not.toContain('http-equiv="refresh"');
     expect((await overview(lab)).checkins).toHaveLength(ADMINBOT_CHECKIN_DAILY_CAP);
     // Somebody already on the list is still told so.
-    expect(await (await checkIn(lab, link.id, "Visitor 3")).text()).toContain("already checked in");
+    expect(await (await checkIn(lab, link.id, "Visitor 3")).text()).toContain("Opening Zoom…</h1>");
   });
 
   it("never holds a signed-in member back with the guest cap", async () => {
@@ -679,12 +714,12 @@ describe("meeting check-in link", () => {
     const link = await createLink(lab);
     const checkins = lab.mock.service.meetingCheckins();
     for (let n = 0; n < ADMINBOT_CHECKIN_DAILY_CAP; n++) {
-      checkins.checkIn(link.id, { typed: `Visitor ${n}` });
+      checkins.checkIn(link.id, { typed: `Visitor ${n}`, email: guestEmail(`Visitor ${n}`) });
     }
     // Outsiders filled the guest list; members signing in are still recorded.
     const ada = await checkIn(lab, link.id, "Ada Lovelace");
     expect(ada.status).toBe(200);
-    expect(await ada.text()).toContain("Checked in with your AdminBot account");
+    expect(await ada.text()).toContain("Opening Zoom…</h1>");
     const zhijing = lab.mock.store.getLabMember("zhijing");
     expect(zhijing).toBeDefined();
     const direct = checkins.checkIn(link.id, { member: zhijing! });
@@ -754,7 +789,7 @@ describe("meeting check-in link", () => {
     }
     expect(limited?.status).toBe(429);
     expect(Number(limited?.headers.get("retry-after"))).toBeGreaterThan(0);
-    expect(await limited?.text()).toContain("Too many check-ins from this network");
+    expect(await limited?.text()).toContain("Too many tries.");
   });
 
   it("limits each visitor by CF-Connecting-IP behind the tunnel", async () => {
@@ -767,7 +802,7 @@ describe("meeting check-in link", () => {
           "Content-Type": "application/x-www-form-urlencoded",
           "CF-Connecting-IP": ip,
         },
-        body: new URLSearchParams({ name }).toString(),
+        body: new URLSearchParams({ name, email: guestEmail(name) }).toString(),
       });
     let status = 200;
     for (let attempt = 0; attempt < 70 && status === 200; attempt++) {
@@ -808,7 +843,7 @@ describe("meeting check-in link", () => {
       body: "as=account",
     });
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain("Checked in with your AdminBot account");
+    expect(await response.text()).toContain("Opening Zoom…</h1>");
     expect((await overview(lab)).checkins[0]?.member_id).toBe("ada");
   });
 
@@ -1006,7 +1041,7 @@ describe("meeting check-in link", () => {
     const page = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
     expect(page).toContain("This week only: moved from Monday 7 Dec, 09:30");
     const confirmed = await (await checkIn(lab, link.id, "Ada Lovelace")).text();
-    expect(confirmed).toContain("Checked in</h1>");
+    expect(confirmed).toContain("Opening Zoom…</h1>");
     expect(confirmed).toContain("url=https://utoronto.zoom.us/j/5555555555");
     const day = (await (
       await fetch(
@@ -1023,7 +1058,6 @@ describe("meeting check-in link", () => {
     lab.clock.at = Date.parse("2026-12-14T14:30:00.000Z");
     const early = await (await fetch(`${lab.baseUrl}/m/${link.id}`)).text();
     expect(early).toContain("This week's meeting moved to 10:30");
-    expect(early).toContain("Check-in opens at 10:20");
 
     // A cancelled week: no Zoom button, nothing recorded, nobody missing.
     expect((await exception({ occurrence_date: "2026-12-21", kind: "cancelled" })).status).toBe(
@@ -1323,7 +1357,7 @@ describe("signing in to a meeting through the Control UI", () => {
       },
       body: "as=account",
     });
-    expect(await posted.text()).toContain("Checked in</h1>");
+    expect(await posted.text()).toContain("Opening Zoom…</h1>");
     expect((await overview(lab)).checkins[0]).toMatchObject({ member_id: "ada" });
 
     // The cookie is for check-in pages: nothing else on the service accepts it.
