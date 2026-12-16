@@ -3295,10 +3295,12 @@ export type AdminBotAuditEvent = {
     | "meeting.recorded"
     | "meeting.updated"
     | "meeting.attendance_updated"
-    // The series' check-in link created or changed, and an admin saying who an unmatched name is.
+    // The series' check-in link created or changed, an admin saying who an unmatched name is, and
+    // AdminBot matching a typed name or email to the one member it names.
     // A check-in itself is not audited: it is a public write whose own row is the record.
     | "meeting_checkin.link_saved"
     | "meeting_checkin.mapped"
+    | "meeting_checkin.auto_matched"
     | "meeting_checkin.deleted"
     // One meeting moved or cancelled (by an admin, or applied from the lab calendar), and undone.
     | "meeting_checkin.exception_set"

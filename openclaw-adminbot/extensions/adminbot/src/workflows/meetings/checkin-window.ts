@@ -447,6 +447,7 @@ export function attendanceFromCheckins(
   return checkins.map((checkin) => ({
     ...(checkin.member_id ? { member_id: checkin.member_id } : {}),
     display_name: checkin.display_name,
+    ...(checkin.email ? { email: checkin.email } : {}),
     joined_at: checkin.checked_in_at,
     source: "checkin" as const,
     present: true,

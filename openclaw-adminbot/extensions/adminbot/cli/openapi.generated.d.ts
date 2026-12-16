@@ -2900,6 +2900,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/meeting-checkins/manual": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /meeting-checkins/manual */
+    post: operations["post-meeting-checkins-manual"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/meeting-checkins/series": {
     parameters: {
       query?: never;
@@ -6745,6 +6762,7 @@ export interface components {
         | "meeting.attendance_updated"
         | "meeting_checkin.link_saved"
         | "meeting_checkin.mapped"
+        | "meeting_checkin.auto_matched"
         | "meeting_checkin.deleted"
         | "meeting_checkin.exception_set"
         | "meeting_checkin.exception_cleared"
@@ -8975,6 +8993,7 @@ export interface components {
       link_id: string;
       occurrence_date: string;
       display_name: string;
+      email?: string;
       member_id?: string;
       /** @enum {string} */
       status: "on_time" | "late";
@@ -23811,6 +23830,7 @@ export interface operations {
                 | "meeting.attendance_updated"
                 | "meeting_checkin.link_saved"
                 | "meeting_checkin.mapped"
+                | "meeting_checkin.auto_matched"
                 | "meeting_checkin.deleted"
                 | "meeting_checkin.exception_set"
                 | "meeting_checkin.exception_cleared"
@@ -24211,6 +24231,43 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MeetingCheckinCreateAll"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-meeting-checkins-manual": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotMeetingCheckinOverview"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
