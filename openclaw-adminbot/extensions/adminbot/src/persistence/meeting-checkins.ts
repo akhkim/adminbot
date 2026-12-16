@@ -55,7 +55,11 @@ export function ensureMeetingCheckinSchema(db: DatabaseSync): void {
     // The lab calendar series the link follows (JSON), absent for a link kept by hand.
     calendar: "TEXT",
   });
-  addMissingColumns(db, "adminbot_meeting_checkins", { via: "TEXT", location: "TEXT" });
+  addMissingColumns(db, "adminbot_meeting_checkins", {
+    via: "TEXT",
+    location: "TEXT",
+    email: "TEXT",
+  });
 }
 
 function addMissingColumns(db: DatabaseSync, table: string, columns: Record<string, string>): void {
@@ -222,8 +226,8 @@ export function insertMeetingCheckin(
       .prepare(
         `INSERT INTO adminbot_meeting_checkins
           (id, link_id, occurrence_date, person_key, display_name, member_id, status,
-           checked_in_at, via, location)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           checked_in_at, via, location, email)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(link_id, occurrence_date, person_key) DO NOTHING`,
       )
       .run(
@@ -237,6 +241,7 @@ export function insertMeetingCheckin(
         checkin.checked_in_at,
         checkin.via ?? null,
         checkin.location ? JSON.stringify(checkin.location) : null,
+        checkin.email ?? null,
       ).changes > 0
   );
 }
@@ -247,6 +252,7 @@ function checkinFromRow(row: Record<string, unknown>): AdminBotMeetingCheckin {
     link_id: String(row.link_id),
     occurrence_date: String(row.occurrence_date),
     display_name: String(row.display_name),
+    ...(typeof row.email === "string" && row.email ? { email: row.email } : {}),
     ...(typeof row.member_id === "string" && row.member_id ? { member_id: row.member_id } : {}),
     status: row.status === "late" ? "late" : "on_time",
     checked_in_at: String(row.checked_in_at),

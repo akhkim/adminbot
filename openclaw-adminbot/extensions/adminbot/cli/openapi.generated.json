@@ -18829,6 +18829,7 @@
                               "meeting.attendance_updated",
                               "meeting_checkin.link_saved",
                               "meeting_checkin.mapped",
+                              "meeting_checkin.auto_matched",
                               "meeting_checkin.deleted",
                               "meeting_checkin.exception_set",
                               "meeting_checkin.exception_cleared",
@@ -19411,6 +19412,54 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MeetingCheckinCreateAll"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/manual": {
+      "post": {
+        "operationId": "post-meeting-checkins-manual",
+        "summary": "POST /meeting-checkins/manual",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
                 }
               }
             }
@@ -41610,6 +41659,7 @@
               "meeting.attendance_updated",
               "meeting_checkin.link_saved",
               "meeting_checkin.mapped",
+              "meeting_checkin.auto_matched",
               "meeting_checkin.deleted",
               "meeting_checkin.exception_set",
               "meeting_checkin.exception_cleared",
@@ -48791,6 +48841,9 @@
             "type": "string"
           },
           "display_name": {
+            "type": "string"
+          },
+          "email": {
             "type": "string"
           },
           "member_id": {

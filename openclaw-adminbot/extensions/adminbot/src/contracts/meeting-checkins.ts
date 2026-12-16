@@ -146,6 +146,8 @@ export type AdminBotMeetingCheckin = {
   occurrence_date: string;
   /** What they typed, trimmed. */
   display_name: string;
+  /** The email a guest typed with their name, lowercased. */
+  email?: string;
   /** Set when the name resolved to one member, by name match or by an admin mapping it. */
   member_id?: string;
   status: AdminBotMeetingCheckinStatus;

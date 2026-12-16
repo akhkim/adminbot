@@ -361,6 +361,7 @@ Website: `/meetings` · Who: member
 | `post-m-by-m-id`                                     | POST `/m/{m_id}`                                     |
 | `post-meeting-checkins-links-all`                    | POST `/meeting-checkins/links/all`                   |
 | `post-meeting-checkins-links`                        | POST `/meeting-checkins/links`                       |
+| `post-meeting-checkins-manual`                       | POST `/meeting-checkins/manual`                      |
 | `post-meeting-checkins-sync`                         | POST `/meeting-checkins/sync`                        |
 | `post-meetings-attendance-nudges`                    | POST `/meetings/attendance-nudges`                   |
 | `post-meetings-invite-membership-run`                | POST `/meetings/invite-membership/run`               |
