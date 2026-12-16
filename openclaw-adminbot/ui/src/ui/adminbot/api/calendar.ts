@@ -102,7 +102,7 @@ export async function draftCalendarEvent(
 }
 
 /**
- * The Calendar tab's three writes. Each one goes straight through: the service files the typed
+ * Calendar writes go straight through: the service files the typed
  * action, records the signed-in admin as its approver, and executes it in the same request.
  *
  * The tab is admin-only, so the person clicking is the person who would have approved it anyway.
@@ -142,6 +142,19 @@ export async function updateCalendarEvent(
   return await calendarWrite(
     `/calendar/events/${encodeURIComponent(eventId)}`,
     event,
+    sessionToken,
+    baseUrl,
+  );
+}
+
+export async function cancelCalendarEvent(
+  eventId: string,
+  sessionToken: string,
+  baseUrl: string,
+): Promise<AuthResult<CalendarActionResult>> {
+  return await calendarWrite(
+    `/calendar/events/${encodeURIComponent(eventId)}/cancel`,
+    { confirm: true },
     sessionToken,
     baseUrl,
   );

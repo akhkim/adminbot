@@ -924,6 +924,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/calendar/events/{events_id}/cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /calendar/events/{events_id}/cancel */
+    post: operations["post-calendar-events-by-events-id-cancel"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/calendar/events/{events_id}/invite": {
     parameters: {
       query?: never;
@@ -10553,6 +10570,15 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    PaperMentorLabCheckSummary: {
+      /** @enum {string} */
+      status: "checked" | "no_source";
+      fail: number;
+      suggestion: number;
+      acknowledgments?: boolean;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotPaperRecord: {
       id: string;
       title: string;
@@ -11691,10 +11717,10 @@ export interface components {
         | "drive.rename_folder";
       /** @enum {string} */
       status: "executed" | "pending" | "approved" | "rejected";
-      summary: string;
       payload_hash: string;
       created_at: string;
       updated_at: string;
+      summary: string;
       /** @enum {string} */
       risk_tier: "T0" | "T1" | "T2" | "T3" | "T4";
       approval_requirement: components["schemas"]["AdminBotApprovalRequirement"];
@@ -15776,14 +15802,14 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          summary?: string;
+          summary: string;
+          start: string;
+          end: string;
           timezone?: string;
-          start?: string;
-          end?: string;
-          attendees?: unknown;
           calendar_id?: string;
           location?: string;
           description?: string;
+          attendees?: string[];
         } & {
           [key: string]: unknown;
         };
@@ -15839,10 +15865,10 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          summary?: string;
+          summary: string;
+          start: string;
+          end: string;
           timezone?: string;
-          start?: string;
-          end?: string;
           calendar_id?: string;
           location?: string;
           description?: string;
@@ -15890,6 +15916,82 @@ export interface operations {
       };
     };
   };
+  "post-calendar-events-by-events-id-cancel": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        events_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @constant */
+          confirm: true;
+          calendar_id?: string;
+          rationale?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success; response shape is validated by the server */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-calendar-events-by-events-id-invite": {
     parameters: {
       query?: never;
@@ -15902,9 +16004,9 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          attendees?: unknown;
-          remove?: unknown;
-          remaining_attendees?: unknown;
+          attendees?: string[];
+          remove?: string[];
+          remaining_attendees?: string[];
           calendar_id?: string;
           summary?: string;
           rationale?: string;
@@ -29262,7 +29364,13 @@ export interface operations {
             reviews: ({
               downloads: ({
                 /** @enum {string} */
-                kind: "references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff";
+                kind:
+                  | "references"
+                  | "lab_checks"
+                  | "commented_zip"
+                  | "reviewed_pdf"
+                  | "report"
+                  | "edits_diff";
                 filename: string;
               } & {
                 [key: string]: unknown;
@@ -29276,6 +29384,7 @@ export interface operations {
               phase?: "review" | "references";
               check_references?: boolean;
               references?: components["schemas"]["PaperMentorReferenceSummary"];
+              lab_checks?: components["schemas"]["PaperMentorLabCheckSummary"];
               created_at: string;
               started_at?: string;
               finished_at?: string;
@@ -29285,7 +29394,14 @@ export interface operations {
                 [key: string]: number;
               };
               pdf?: boolean;
-              files: ("references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff")[];
+              files: (
+                | "references"
+                | "lab_checks"
+                | "commented_zip"
+                | "reviewed_pdf"
+                | "report"
+                | "edits_diff"
+              )[];
             } & {
               [key: string]: unknown;
             })[];
@@ -29336,7 +29452,13 @@ export interface operations {
             review: {
               downloads: ({
                 /** @enum {string} */
-                kind: "references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff";
+                kind:
+                  | "references"
+                  | "lab_checks"
+                  | "commented_zip"
+                  | "reviewed_pdf"
+                  | "report"
+                  | "edits_diff";
                 filename: string;
               } & {
                 [key: string]: unknown;
@@ -29350,6 +29472,7 @@ export interface operations {
               phase?: "review" | "references";
               check_references?: boolean;
               references?: components["schemas"]["PaperMentorReferenceSummary"];
+              lab_checks?: components["schemas"]["PaperMentorLabCheckSummary"];
               created_at: string;
               started_at?: string;
               finished_at?: string;
@@ -29359,7 +29482,14 @@ export interface operations {
                 [key: string]: number;
               };
               pdf?: boolean;
-              files: ("references" | "commented_zip" | "reviewed_pdf" | "report" | "edits_diff")[];
+              files: (
+                | "references"
+                | "lab_checks"
+                | "commented_zip"
+                | "reviewed_pdf"
+                | "report"
+                | "edits_diff"
+              )[];
             } & {
               [key: string]: unknown;
             };

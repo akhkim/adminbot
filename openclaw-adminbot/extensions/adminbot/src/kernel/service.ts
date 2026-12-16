@@ -8963,6 +8963,12 @@ export class AdminBotService {
       details: {
         review_id: upload.id,
         status: upload.status,
+        ...(upload.lab_checks?.status === "checked"
+          ? {
+              lab_check_fails: upload.lab_checks.fail,
+              lab_check_suggestions: upload.lab_checks.suggestion,
+            }
+          : {}),
         ...(reviewed
           ? {
               comments: upload.comments ?? 0,
@@ -8989,6 +8995,13 @@ export class AdminBotService {
         : references
           ? " The references could not be checked."
           : "";
+    // The lab checks run before the model review and keep their file when it fails.
+    const lab = upload.lab_checks?.status === "checked" ? upload.lab_checks : undefined;
+    const labLine = lab
+      ? lab.fail
+        ? ` Lab checks: ${lab.fail} to fix${lab.suggestion ? `, ${lab.suggestion} suggested` : ""}.`
+        : ` Lab checks pass${lab.suggestion ? ` (${lab.suggestion} suggested)` : ""}.`
+      : "";
     this.store.saveMemberNotification({
       id: `notif_${randomUUID()}`,
       member_id: memberId,
@@ -8997,10 +9010,10 @@ export class AdminBotService {
         ? `PaperMentor reviewed “${upload.label}”`
         : `PaperMentor could not review “${upload.label}”`,
       body: reviewed
-        ? `${comments} comment${comments === 1 ? "" : "s"}.${referenceLine} Download the post-review zip${
+        ? `${comments} comment${comments === 1 ? "" : "s"}.${referenceLine}${labLine} Download the post-review zip${
             upload.pdf ? " and the annotated PDF" : ""
           } from the PaperMentor tab.`
-        : (upload.message ?? "The review did not finish."),
+        : `${upload.message ?? "The review did not finish."}${labLine}`,
       tab: "adminbotPaperMentor",
       created_at: nowIso,
     });

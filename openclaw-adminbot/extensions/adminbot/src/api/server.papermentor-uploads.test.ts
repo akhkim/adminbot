@@ -5,6 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  GOOD_BIB,
+  goodPaper,
+  makeZip,
+} from "../connectors/papermentor-checks/lab-checks.test-helpers.js";
+import {
   createPaperMentorUploadReviewer,
   type PaperMentorReferenceCheck,
   type PaperMentorSpawn,
@@ -237,6 +242,39 @@ describe("the PaperMentor tab", () => {
       critical: 1,
       pdf: true,
     });
+  });
+
+  it("runs the lab checks on the upload, and says what they found in the notice and the ledger", async () => {
+    const { app, url, reviewer } = await setup();
+    const ada = session(app, "ada");
+    // One rule broken: no \\clearpage between the references and the appendix.
+    const paper = makeZip({
+      "main.tex": goodPaper({ tail: "\\appendix\n\\section{More}" }),
+      "refs.bib": GOOD_BIB,
+    });
+    const started = await upload(url, ada, undefined, paper);
+    expect(started.status).toBe(202);
+    const { review } = await started.json();
+    await reviewer!.idle();
+
+    const [listed] = (await (await fetch(`${url}/papermentor/reviews`, { headers: ada })).json())
+      .reviews;
+    expect(listed).toMatchObject({
+      lab_checks: { status: "checked", fail: 1 },
+      downloads: expect.arrayContaining([
+        { kind: "lab_checks", filename: "My-Paper.lab-checks.md" },
+      ]),
+    });
+    const file = await fetch(`${url}/papermentor/reviews/${review.id}/files/lab_checks`, {
+      headers: ada,
+    });
+    expect(file.status).toBe(200);
+    expect(await file.text()).toContain("\\clearpage");
+    expect(app.store.listMemberNotifications("ada")[0]?.body).toContain("Lab checks: 1 to fix");
+    const finished = app.store
+      .listAuditEvents()
+      .find((event) => event.type === "papermentor.upload_finished");
+    expect(finished?.details).toMatchObject({ lab_check_fails: 1 });
   });
 
   it("shows a review to its uploader alone -- not another member, not an admin", async () => {
