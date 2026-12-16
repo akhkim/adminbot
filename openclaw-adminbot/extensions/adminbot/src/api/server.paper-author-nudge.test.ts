@@ -21,6 +21,7 @@ afterEach(async () => {
 
 const MEMBERS = [
   { id: "admin", name: "Ada Admin", email: "admin@lab.test", privilege_level: "admin" },
+  { id: "maint", name: "Max Maintainer", email: "maint@lab.test", privilege_level: "maintainer" },
   { id: "jazmin-diaz", name: "Jazmin Diaz", email: "jazmin@lab.test", privilege_level: "member" },
   { id: "member", name: "Mina Member", email: "member@lab.test", privilege_level: "member" },
 ] as const;
@@ -86,9 +87,9 @@ async function signIn(mock: Mock, baseUrl: string, memberId: (typeof MEMBERS)[nu
 }
 
 describe("POST /papers/{paper_id}/nudge", () => {
-  it("previews for an admin and sends nothing", async () => {
+  it("previews for a maintainer and sends nothing", async () => {
     const { mock, baseUrl } = await startLab();
-    const call = await signIn(mock, baseUrl, "admin");
+    const call = await signIn(mock, baseUrl, "maint");
     const response = await call("POST", "/papers/paper-1/nudge", {
       message: "Please add the slides.",
     });
@@ -101,10 +102,12 @@ describe("POST /papers/{paper_id}/nudge", () => {
     );
   });
 
-  it("is refused to a member who is not an admin", async () => {
+  it("is refused to admins and members: only maintainers hold the CLI's messaging tools", async () => {
     const { mock, baseUrl } = await startLab();
-    const call = await signIn(mock, baseUrl, "member");
-    const response = await call("POST", "/papers/paper-1/nudge", { message: "x" });
-    expect(response.status).toBe(403);
+    for (const who of ["admin", "member"]) {
+      const call = await signIn(mock, baseUrl, who);
+      const response = await call("POST", "/papers/paper-1/nudge", { message: "x" });
+      expect(response.status).toBe(403);
+    }
   });
 });

@@ -1685,7 +1685,7 @@ renderer (`workflows/nudges/nudge-format.ts`):
 
 ### Nudging a paper's authors in order
 
-`POST /papers/{paper_id}/nudge` (admins only) asks a paper's authors in print order:
+`POST /papers/{paper_id}/nudge` (maintainers only) asks a paper's authors in print order:
 
 1. Authors AdminBot may not nudge are skipped, each with a reason the preview shows: outside the
    lab, alumni ("member is alumni"), the head professor, do-not-contact, on leave, or not on the
