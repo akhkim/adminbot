@@ -5,6 +5,7 @@ const draftCalendarEvent = vi.fn();
 const createCalendarEvent = vi.fn();
 const updateCalendarEvent = vi.fn();
 const inviteToCalendarEvent = vi.fn();
+const cancelCalendarEvent = vi.fn();
 let currentToken = "token";
 
 vi.mock("../auth/session.ts", () => ({
@@ -17,9 +18,11 @@ vi.mock("../api/calendar.ts", () => ({
   createCalendarEvent: (...args: unknown[]) => createCalendarEvent(...args),
   updateCalendarEvent: (...args: unknown[]) => updateCalendarEvent(...args),
   inviteToCalendarEvent: (...args: unknown[]) => inviteToCalendarEvent(...args),
+  cancelCalendarEvent: (...args: unknown[]) => cancelCalendarEvent(...args),
 }));
 
 const {
+  cancelAdminBotCalendarEvent,
   inviteAdminBotCalendarAudience,
   loadAdminBotCalendar,
   requestAdminBotCalendarDraft,
@@ -41,6 +44,10 @@ beforeEach(() => {
     value: { action_id: "a", status: "executed" },
   });
   updateCalendarEvent.mockResolvedValue({
+    ok: true,
+    value: { action_id: "a", status: "executed" },
+  });
+  cancelCalendarEvent.mockResolvedValue({
     ok: true,
     value: { action_id: "a", status: "executed" },
   });
@@ -305,6 +312,21 @@ describe("saveAdminBotCalendarEvent", () => {
     expect(app.calendarDraft).toEqual(draft);
   });
 
+  it.each([null, "evt-1"])("preserves an unexecuted draft (editing %s)", async (editingId) => {
+    const mock = editingId ? updateCalendarEvent : createCalendarEvent;
+    mock.mockResolvedValue({ ok: true, value: { action_id: "a-42", status: "simulated" } });
+    const app = host({ calendarDraft: draft, calendarEditingEventId: editingId });
+    await saveAdminBotCalendarEvent(app);
+
+    expect(app.adminBotNotice).toEqual({
+      kind: "error",
+      text: "The calendar change did not run (simulated). The event was not saved. See action a-42 on the Actions tab.",
+    });
+    expect(app.calendarDraft).toBe(draft);
+    expect(app.calendarEditingEventId).toBe(editingId);
+    expect(fetchCalendarEvents).not.toHaveBeenCalled();
+  });
+
   it("updates instead of creating when an event is being edited", async () => {
     const app = host({
       calendarDraft: draft,
@@ -317,6 +339,70 @@ describe("saveAdminBotCalendarEvent", () => {
     expect(createCalendarEvent).not.toHaveBeenCalled();
     expect(updateCalendarEvent.mock.calls[0][0]).toBe("evt-1");
     expect(app.calendarEditingEventId).toBeNull();
+  });
+});
+
+describe("cancelAdminBotCalendarEvent", () => {
+  const event = { id: "evt-1", summary: "Lab retreat", start: "2026-09-01T13:00:00-04:00" };
+
+  it("refreshes, clears stale selections, and prevents a duplicate write while pending", async () => {
+    const app = host({
+      calendarOpenEventId: event.id,
+      calendarSelectedEventId: event.id,
+      calendarEditingEventId: event.id,
+      calendarDraft: { summary: "Old draft", start: event.start, end: event.start },
+      calendarEvents: [event],
+    });
+    const pending = cancelAdminBotCalendarEvent(app, event);
+    await cancelAdminBotCalendarEvent(app, event);
+    await pending;
+
+    expect(cancelCalendarEvent).toHaveBeenCalledExactlyOnceWith(
+      event.id,
+      "token",
+      "http://localhost",
+    );
+    expect(fetchCalendarEvents).toHaveBeenCalledTimes(1);
+    expect(app.calendarBusy).toBe(false);
+    expect(app.calendarOpenEventId).toBeNull();
+    expect(app.calendarSelectedEventId).toBeNull();
+    expect(app.calendarEditingEventId).toBeNull();
+    expect(app.calendarDraft).toBeNull();
+    expect(app.calendarEvents).toEqual([]);
+    expect(app.adminBotNotice?.kind).toBe("success");
+  });
+
+  it("does not act if a different event is open", async () => {
+    await cancelAdminBotCalendarEvent(host({ calendarOpenEventId: "evt-2" }), event);
+    expect(cancelCalendarEvent).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's recurring-series refusal without closing or dropping the event", async () => {
+    const message = "Choose one occurrence instead of canceling the recurring series.";
+    cancelCalendarEvent.mockResolvedValue({ ok: false, kind: "auth-failed", message });
+    const app = host({ calendarOpenEventId: event.id, calendarEvents: [event] });
+    await cancelAdminBotCalendarEvent(app, event);
+
+    expect(app.calendarCancelError).toBe(message);
+    expect(app.adminBotNotice).toEqual({ kind: "error", text: message });
+    expect(app.calendarOpenEventId).toBe(event.id);
+    expect(app.calendarEvents).toEqual([event]);
+    expect(fetchCalendarEvents).not.toHaveBeenCalled();
+  });
+
+  it("does not clear an event or report success for a simulated cancellation", async () => {
+    cancelCalendarEvent.mockResolvedValue({
+      ok: true,
+      value: { action_id: "a-42", status: "simulated" },
+    });
+    const app = host({ calendarOpenEventId: event.id, calendarEvents: [event] });
+    await cancelAdminBotCalendarEvent(app, event);
+
+    expect(app.adminBotNotice?.kind).toBe("error");
+    expect(app.calendarCancelError).toContain("The event was not canceled");
+    expect(app.calendarOpenEventId).toBe(event.id);
+    expect(app.calendarEvents).toEqual([event]);
+    expect(fetchCalendarEvents).not.toHaveBeenCalled();
   });
 });
 
