@@ -7223,6 +7223,311 @@
         }
       }
     },
+    "/deliveries": {
+      "get": {
+        "operationId": "get-deliveries",
+        "summary": "GET /deliveries",
+        "tags": [
+          "deliveries"
+        ],
+        "x-source": "src/api/routes/deliveries.ts",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "deliveries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotDelivery"
+                      }
+                    }
+                  },
+                  "required": [
+                    "deliveries"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/deliveries/{deliveries_id}": {
+      "get": {
+        "operationId": "get-deliveries-by-deliveries-id",
+        "summary": "GET /deliveries/{deliveries_id}",
+        "tags": [
+          "deliveries"
+        ],
+        "x-source": "src/api/routes/deliveries.ts",
+        "parameters": [
+          {
+            "name": "deliveries_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotDelivery"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/deliveries/{deliveries_id}/verify": {
+      "post": {
+        "operationId": "post-deliveries-by-deliveries-id-verify",
+        "summary": "POST /deliveries/{deliveries_id}/verify",
+        "tags": [
+          "deliveries"
+        ],
+        "x-source": "src/api/routes/deliveries.ts",
+        "parameters": [
+          {
+            "name": "deliveries_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "action_id": {
+                      "type": "string"
+                    },
+                    "action_type": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "string",
+                      "enum": [
+                        "email",
+                        "slack"
+                      ]
+                    },
+                    "member_id": {
+                      "type": "string"
+                    },
+                    "recipient": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "failed",
+                        "sending",
+                        "delivered",
+                        "retrying",
+                        "gave_up"
+                      ]
+                    },
+                    "attempt_count": {
+                      "type": "number"
+                    },
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminBotDeliveryAttempt"
+                      }
+                    },
+                    "last_error": {
+                      "type": "string"
+                    },
+                    "needs_check": {
+                      "type": "boolean"
+                    },
+                    "next_attempt_at": {
+                      "type": "string"
+                    },
+                    "proof": {
+                      "$ref": "#/components/schemas/AdminBotDeliveryProof"
+                    },
+                    "created_at": {
+                      "type": "string"
+                    },
+                    "updated_at": {
+                      "type": "string"
+                    },
+                    "found": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "action_id",
+                    "action_type",
+                    "channel",
+                    "recipient",
+                    "status",
+                    "attempt_count",
+                    "attempts",
+                    "created_at",
+                    "updated_at"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/drive/check-edit-access": {
       "post": {
         "operationId": "post-drive-check-edit-access",
@@ -18642,6 +18947,11 @@
                               "execution.executed",
                               "execution.failed",
                               "execution.idempotent_replay",
+                              "delivery.sent",
+                              "delivery.failed",
+                              "delivery.retried",
+                              "delivery.reconciled",
+                              "delivery.gave_up",
                               "deadline_proposal.submitted",
                               "deadline_proposal.revised",
                               "deadline_proposal.published",
@@ -20682,8 +20992,8 @@
                               "source": {
                                 "type": "string",
                                 "enum": [
-                                  "device",
                                   "slack",
+                                  "device",
                                   "checkin",
                                   "login",
                                   "roster"
@@ -41472,6 +41782,11 @@
               "execution.executed",
               "execution.failed",
               "execution.idempotent_replay",
+              "delivery.sent",
+              "delivery.failed",
+              "delivery.retried",
+              "delivery.reconciled",
+              "delivery.gave_up",
               "deadline_proposal.submitted",
               "deadline_proposal.revised",
               "deadline_proposal.published",
@@ -44113,6 +44428,130 @@
         ],
         "additionalProperties": true
       },
+      "AdminBotDelivery": {
+        "type": "object",
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "action_type": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "slack"
+            ]
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "sending",
+              "delivered",
+              "retrying",
+              "gave_up"
+            ]
+          },
+          "attempt_count": {
+            "type": "number"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminBotDeliveryAttempt"
+            }
+          },
+          "last_error": {
+            "type": "string"
+          },
+          "needs_check": {
+            "type": "boolean"
+          },
+          "next_attempt_at": {
+            "type": "string"
+          },
+          "proof": {
+            "$ref": "#/components/schemas/AdminBotDeliveryProof"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_id",
+          "action_type",
+          "channel",
+          "recipient",
+          "status",
+          "attempt_count",
+          "attempts",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotDeliveryAttempt": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "unknown",
+              "delivered",
+              "not_delivered",
+              "verified_sent",
+              "verified_absent"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "outcome"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotDeliveryProof": {
+        "type": "object",
+        "properties": {
+          "slack_channel": {
+            "type": "string"
+          },
+          "slack_ts": {
+            "type": "string"
+          },
+          "slack_permalink": {
+            "type": "string"
+          },
+          "gmail_message_id": {
+            "type": "string"
+          },
+          "gmail_thread_id": {
+            "type": "string"
+          },
+          "rfc_message_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
       "MailMessage": {
         "type": "object",
         "properties": {
@@ -44209,9 +44648,9 @@
                 "type": "string",
                 "enum": [
                   "profile",
+                  "slack",
                   "device",
-                  "ip",
-                  "slack"
+                  "ip"
                 ]
               }
             },
@@ -49927,8 +50366,8 @@
           "source": {
             "type": "string",
             "enum": [
-              "device",
               "slack",
+              "device",
               "checkin",
               "login",
               "roster"
@@ -53337,13 +53776,13 @@
           "note": {
             "type": "string"
           },
+          "link": {
+            "type": "string"
+          },
           "org": {
             "type": "string"
           },
           "deadline_aoe": {
-            "type": "string"
-          },
-          "link": {
             "type": "string"
           },
           "eligibility": {

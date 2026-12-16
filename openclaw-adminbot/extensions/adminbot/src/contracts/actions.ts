@@ -3062,6 +3062,13 @@ export type AdminBotAuditEvent = {
     | "execution.executed"
     | "execution.failed"
     | "execution.idempotent_replay"
+    // Delivery records (kernel/deliveries.ts): a Slack or email send's outcome with the provider's
+    // ids, a retry, a lost outcome settled by checking the provider, and a send given up on.
+    | "delivery.sent"
+    | "delivery.failed"
+    | "delivery.retried"
+    | "delivery.reconciled"
+    | "delivery.gave_up"
     | "deadline_proposal.submitted"
     | "deadline_proposal.revised"
     | "deadline_proposal.published"

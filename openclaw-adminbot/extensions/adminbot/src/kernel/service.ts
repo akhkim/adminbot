@@ -1449,12 +1449,18 @@ export type AdminBotSlackChannelNamingRecord = {
   rename_action_id?: string;
 };
 
+import type {
+  AdminBotDelivery,
+  AdminBotDeliveryFilter,
+  AdminBotDeliveryRetryRun,
+} from "../contracts/deliveries.js";
 import {
   ADMINBOT_TAB_ID_MAX_LENGTH,
   summarizeTabVisits,
   type AdminBotTabVisit,
   type AdminBotTabVisitReport,
 } from "../contracts/tab-visits.js";
+import { createMemoryDeliveryLedger, type DeliveryLedger } from "../persistence/deliveries.js";
 import { AdminBotMemoryStore } from "../persistence/memory.js";
 import { ADMINBOT_ACTIVE_CHANNELS } from "../workflows/members/access-audit.js";
 import {
@@ -1498,6 +1504,14 @@ import {
   thesisMilestoneActions,
   thesisMilestones,
 } from "../workflows/members/thesis-milestones.js";
+import {
+  beginDeliveryAttempt,
+  finishDeliveryAttempt,
+  resolveRetryDelaysSeconds,
+  scheduleDeliveryRetry,
+  type DeliveryAttemptResult,
+  type DeliveryVerifier,
+} from "./deliveries.js";
 import { MEMBER_RENAME_RESERVED_IDS, MemberRenameBlockedError } from "./member-rename.js";
 
 // Re-exported so callers that imported the store from the service keep working.
@@ -2245,6 +2259,16 @@ function identityToken(value: object): number {
 }
 
 export class AdminBotService {
+  private deliveryLedgerCache: DeliveryLedger | undefined;
+
+  // The sqlite store keeps delivery records in its own table; any other store keeps them in memory.
+  private get deliveries(): DeliveryLedger {
+    this.deliveryLedgerCache ??=
+      (this.store as { deliveryLedger?: () => DeliveryLedger }).deliveryLedger?.() ??
+      createMemoryDeliveryLedger();
+    return this.deliveryLedgerCache;
+  }
+
   constructor(
     private readonly store: AdminBotServiceStore = new AdminBotMemoryStore(),
     private readonly options: AdminBotServiceOptions = {},
@@ -3737,6 +3761,7 @@ export class AdminBotService {
     let delivered = true;
     let notDeliveredReason = "";
     let artifacts: Record<string, string> = {};
+    let delivery: AdminBotDelivery | undefined;
     if (proposal.type === "deadline.publish") {
       const publication = deadlinePayload(proposal);
       if (!publication) {
@@ -3988,6 +4013,7 @@ export class AdminBotService {
       if (!this.options.executor) {
         return this.executionFailure(proposal, 501, "no live connector is configured");
       }
+      delivery = beginDeliveryAttempt(this.deliveries, proposal, now);
       try {
         const outcome = await this.options.executor.execute(proposal);
         handled = outcome.handled;
@@ -4004,6 +4030,7 @@ export class AdminBotService {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "connector execution failed";
+        this.settleDelivery(delivery, { kind: "error", message });
         return this.executionFailure(proposal, 502, message);
       }
     }
@@ -4028,6 +4055,7 @@ export class AdminBotService {
     }
     if (!delivered) {
       const reason = notDeliveredReason || "connector declined to deliver";
+      this.settleDelivery(delivery, { kind: "not_delivered", reason });
       // The reason travels back with the answer: a caller told only "simulated" reports a click
       // that sent nothing as if it had, which is how a refused guide looked sent on the website.
       const result: AdminBotExecutionResult = {
@@ -4055,6 +4083,7 @@ export class AdminBotService {
       ...(Object.keys(artifacts).length ? { artifacts } : {}),
     };
     this.recordExecutedArtifacts(proposal, artifacts, now);
+    this.settleDelivery(delivery, { kind: "delivered", artifacts });
     proposal.status = "executed";
     proposal.updated_at = now;
     this.store.updateProposal(proposal);
@@ -4104,6 +4133,186 @@ export class AdminBotService {
 
   listAuditEvents(): AdminBotAuditEvent[] {
     return this.store.listAuditEvents();
+  }
+
+  /** Records how a tracked send ended, schedules a retry if one can help, and audits it. */
+  private settleDelivery(
+    delivery: AdminBotDelivery | undefined,
+    result: DeliveryAttemptResult,
+  ): void {
+    if (!delivery) {
+      return;
+    }
+    const now = new Date();
+    const record = finishDeliveryAttempt(this.deliveries, delivery, result, now.toISOString());
+    const scheduled =
+      record.status === "failed"
+        ? scheduleDeliveryRetry(this.deliveries, record.action_id, resolveRetryDelaysSeconds(), now)
+        : undefined;
+    const final = scheduled ?? record;
+    this.recordAudit({
+      type:
+        final.status === "delivered"
+          ? "delivery.sent"
+          : final.status === "gave_up"
+            ? "delivery.gave_up"
+            : "delivery.failed",
+      action_id: final.action_id,
+      details: {
+        channel: final.channel,
+        recipient: final.recipient,
+        ...(final.member_id ? { member_id: final.member_id } : {}),
+        status: final.status,
+        attempt: final.attempt_count,
+        ...(final.proof ? { proof: final.proof } : {}),
+        ...(final.last_error && final.status !== "delivered" ? { error: final.last_error } : {}),
+        ...(final.needs_check ? { needs_check: true } : {}),
+        ...(final.next_attempt_at ? { next_attempt_at: final.next_attempt_at } : {}),
+      },
+    });
+  }
+
+  listDeliveries(filter: AdminBotDeliveryFilter = {}): AdminBotDelivery[] {
+    return this.deliveries.list(filter);
+  }
+
+  getDelivery(actionId: string): AdminBotDelivery | undefined {
+    return this.deliveries.get(actionId);
+  }
+
+  /**
+   * Asks the provider whether a send arrived and records the answer. A message found there is
+   * marked delivered with the provider's ids; an absent one keeps its status (the retry pass
+   * decides what to do with it). Read-only towards the provider: nothing is ever sent from here.
+   */
+  async verifyDelivery(
+    actionId: string,
+    verify: DeliveryVerifier,
+  ): Promise<AdminBotServiceResponse<AdminBotDelivery & { found?: boolean }>> {
+    const record = this.deliveries.get(actionId);
+    const proposal = this.store.getProposal(actionId);
+    if (!record || !proposal) {
+      return serviceError(404, "no delivery record for that action");
+    }
+    let check: Awaited<ReturnType<DeliveryVerifier>>;
+    try {
+      check = await verify(record, proposal);
+    } catch (error) {
+      return serviceError(
+        502,
+        `could not check the provider: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (!check) {
+      return serviceError(501, `no reader is configured to check ${record.channel} deliveries`);
+    }
+    const nowIso = new Date().toISOString();
+    record.attempts.push({
+      at: nowIso,
+      outcome: check.found ? "verified_sent" : "verified_absent",
+    });
+    if (check.found) {
+      const wasDelivered = record.status === "delivered";
+      record.status = "delivered";
+      record.proof = { ...record.proof, ...check.proof };
+      delete record.needs_check;
+      delete record.next_attempt_at;
+      if (!wasDelivered) {
+        this.recordAudit({
+          type: "delivery.reconciled",
+          action_id: actionId,
+          details: { channel: record.channel, found: true, proof: record.proof },
+        });
+      }
+    } else {
+      delete record.needs_check;
+    }
+    record.updated_at = nowIso;
+    this.deliveries.save(record);
+    return { ok: true, status: 200, payload: { ...record, found: check.found } };
+  }
+
+  /**
+   * The retry pass (cron, every few minutes). For each due record: one whose last outcome is lost
+   * is checked with the provider first -- found means delivered, and only a confirmed absence lets
+   * it be sent again; when the provider cannot be asked it is given up for a person to look at,
+   * never resent. Everything else is executed again through the normal path, which records the
+   * new attempt and schedules the next retry or gives up.
+   */
+  async runDeliveryRetries(options: {
+    verify: DeliveryVerifier;
+    now?: Date;
+    limit?: number;
+  }): Promise<AdminBotDeliveryRetryRun> {
+    const now = options.now ?? new Date();
+    const due = this.deliveries.listDue(now.toISOString(), options.limit ?? 20);
+    const run: AdminBotDeliveryRetryRun = {
+      checked: due.length,
+      retried: [],
+      delivered: [],
+      verified_sent: [],
+      gave_up: [],
+      still_retrying: [],
+    };
+    for (const record of due) {
+      const id = record.action_id;
+      if (record.needs_check) {
+        const checked = await this.verifyDelivery(id, options.verify);
+        if (checked.ok && checked.payload.found) {
+          run.verified_sent.push(id);
+          continue;
+        }
+        if (!checked.ok) {
+          const latest = this.deliveries.get(id) ?? record;
+          latest.status = "gave_up";
+          latest.last_error = `${latest.last_error ?? "send failed"}; could not confirm with the provider (${checked.error.message}), so it was not resent -- check before sending again`;
+          delete latest.next_attempt_at;
+          latest.updated_at = now.toISOString();
+          this.deliveries.save(latest);
+          this.recordAudit({
+            type: "delivery.gave_up",
+            action_id: id,
+            details: {
+              channel: latest.channel,
+              recipient: latest.recipient,
+              error: latest.last_error,
+            },
+          });
+          run.gave_up.push(id);
+          continue;
+        }
+      }
+      const proposal = this.store.getProposal(id);
+      if (!proposal || proposal.status !== "approved") {
+        // Executed some other way, or withdrawn: nothing left to retry.
+        const latest = this.deliveries.get(id) ?? record;
+        latest.status = proposal?.status === "executed" ? "delivered" : "failed";
+        delete latest.next_attempt_at;
+        latest.updated_at = now.toISOString();
+        this.deliveries.save(latest);
+        continue;
+      }
+      this.recordAudit({
+        type: "delivery.retried",
+        action_id: id,
+        details: {
+          channel: record.channel,
+          recipient: record.recipient,
+          attempt: record.attempt_count + 1,
+        },
+      });
+      run.retried.push(id);
+      await this.execute(id, { dry_run: false });
+      const after = this.deliveries.get(id);
+      if (after?.status === "delivered") {
+        run.delivered.push(id);
+      } else if (after?.status === "gave_up") {
+        run.gave_up.push(id);
+      } else if (after?.status === "retrying") {
+        run.still_retrying.push(id);
+      }
+    }
+    return run;
   }
 
   /** One cron run, as reported by scripts/lib/adminbot-cron-run.sh. */

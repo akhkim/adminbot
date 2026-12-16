@@ -2061,6 +2061,60 @@ confirmation message is sent for a reaction. The route previews by default (`dry
 principal, and answers 503 on a server with no Slack bot token. Set
 `ADMINBOT_SLACK_REACTIONS_DRY_RUN=1` to make the cron preview only.
 
+### Delivery records and automatic retry
+
+Each Slack or email send gets a delivery record, keyed on its action id. This covers nudges,
+Slack messages, paper-author nudges, poster notices and the mail types gog sends. The record holds:
+
+- the channel, the recipient and the member;
+- every attempt, with its time and outcome;
+- the status: `sending`, `delivered`, `retrying`, `failed` or `gave_up`;
+- the last error;
+- the provider's proof. For Slack this is the DM channel, the `ts` and a permalink. For email it
+  is the Gmail message id, the thread id and the RFC `Message-ID`.
+
+Each outcome is also written to the audit log as `delivery.sent`, `delivery.failed`,
+`delivery.retried`, `delivery.reconciled` or `delivery.gave_up`.
+
+A failed send is retried automatically. By default the retries come 2, 10 and 30 minutes after
+the failure. Set `ADMINBOT_DELIVERY_RETRY_DELAYS_SECONDS` (for example `120,600,1800`) to change
+the delays, or set it to `0` to turn retries off. The server runs the due retries itself, once a
+minute and up to five sends at a time. No cron job, route or person has to start them.
+
+A send is never repeated while it may already have arrived. The Slack call can time out after
+AdminBot's 60-second limit, and gog can raise an error after reaching Google. In both cases the
+message may have gone out, so the record is marked as needing a check. Before any resend, the
+retry pass looks in the member's DM or in the mailbox:
+
+- If the message is there, the record becomes `delivered`, with the ids found.
+- If the message is confirmed absent, it is sent again.
+- If the provider cannot be asked, the record becomes `gave_up` for a maintainer to check by hand.
+
+A Slack refusal that no retry can fix fails at once and is not retried: an unknown channel or
+user, an archived channel, or a message that is too long.
+
+Reading the records is for maintainers only. Admins and the automation token get 403. Only verify
+calls the provider:
+
+```bash
+adminbot call get-deliveries --since 2026-12-16 --status failed
+adminbot call get-deliveries --member-id <member-id> --channel slack
+adminbot call get-deliveries-by-deliveries-id <action-id>
+adminbot call post-deliveries-by-deliveries-id-verify <action-id>   # look in Slack / Gmail
+```
+
+`verify` only reads. It records whether the message was found, and it never sends anything.
+
+Why nudge sends were slow: AdminBot posts to Slack by running
+`openclaw message send` as a child process. When `channels.slack.botToken` is a SecretRef, that
+command first asks the gateway to resolve it (`secrets.resolve`), and it waits up to 30 seconds
+before it resolves the token locally. A gateway that is unreachable or unpaired therefore adds
+about 30 seconds to every DM. The warning about this goes to stderr, and AdminBot reads stderr
+only when a send fails, so nobody saw it. A send that is still running at 60 seconds is killed.
+Before this change, that kill was reported only as `exit 1`, although the message may already
+have been posted. The error now says that the send timed out and may have been sent. To fix the
+delay on the host, make the gateway reachable, or give the Slack bot token directly.
+
 ## Duplicate paper checks
 
 When two paper records look like the same paper, an admin asks one of its authors:

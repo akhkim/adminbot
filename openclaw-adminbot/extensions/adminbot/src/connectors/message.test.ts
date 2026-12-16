@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import { AdminBotService } from "../kernel/service.js";
-import { createAdminBotMessageExecutor, slackMessageRef } from "./message.js";
+import {
+  createAdminBotMessageExecutor,
+  formatOpenClawMessageError,
+  slackMessageRef,
+} from "./message.js";
 
 function proposal(
   type: AdminBotStoredProposal["type"],
@@ -163,5 +167,25 @@ describe("slackMessageRef", () => {
         JSON.stringify({ messageId: "1.2", payload: { result: { channelId: "../x" } } }),
       ),
     ).toEqual({ slack_ts: "1.2" });
+  });
+});
+
+describe("formatOpenClawMessageError", () => {
+  it("says a send killed at the timeout may have been posted", () => {
+    // What execFile hands back when it kills the child: the launcher's own exit 1, or the signal.
+    for (const error of [
+      { killed: true, code: 1, signal: null, stderr: "" },
+      { killed: true, code: null, signal: "SIGTERM", stderr: "" },
+    ]) {
+      expect(formatOpenClawMessageError(error)).toBe(
+        `openclaw message send timed out after 60s (${error.signal ?? "killed"}); the message may have been sent`,
+      );
+    }
+  });
+
+  it("keeps the exit code and stderr of an ordinary failure", () => {
+    expect(
+      formatOpenClawMessageError({ killed: false, code: 1, signal: null, stderr: "ratelimited\n" }),
+    ).toBe("openclaw message send failed (exit 1): ratelimited");
   });
 });
