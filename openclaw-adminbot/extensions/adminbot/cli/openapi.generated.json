@@ -48592,6 +48592,9 @@
           "display_name": {
             "type": "string"
           },
+          "email": {
+            "type": "string"
+          },
           "member_id": {
             "type": "string"
           },

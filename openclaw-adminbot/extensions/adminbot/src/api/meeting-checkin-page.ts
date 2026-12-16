@@ -9,7 +9,6 @@ import type {
   AdminBotMeetingCheckinWindow,
 } from "../contracts/meeting-checkins.js";
 import {
-  ADMINBOT_CHECKIN_DAILY_CAP,
   ADMINBOT_CHECKIN_NAME_MAX,
   ADMINBOT_CHECKIN_PAGE_MARK,
 } from "../contracts/meeting-checkins.js";
@@ -111,7 +110,7 @@ function localTimeScript(nonce: string, timezone: string): string {
 export type CheckinViewer =
   | { kind: "account"; name: string }
   /** What this device typed last time, repeated back as typed: it is not looked up. */
-  | { kind: "remembered"; typed: string }
+  | { kind: "remembered"; typed: string; email?: string }
   | { kind: "none" };
 
 /** The lab mark (ui/public/apple-touch-icon.png) at 56px, inline so the page loads nothing. */
@@ -239,7 +238,7 @@ function locationScript(nonce: string): string {
       if (submitting) return;
       submitting = true;
       const button = form.querySelector("button.primary");
-      if (button) button.textContent = "Checking you in…";
+      if (button) button.textContent = "Joining…";
       const send = (position) => {
         if (sent) return;
         sent = true;
@@ -274,52 +273,51 @@ function locationScript(nonce: string): string {
 export function renderMeetingCheckinPage(
   link: CheckinPageLink,
   window: Extract<AdminBotMeetingCheckinWindow, { state: "open" }>,
-  options: { nonce: string; viewer?: CheckinViewer; error?: string; name?: string },
+  options: { nonce: string; viewer?: CheckinViewer; error?: string; name?: string; email?: string },
 ): string {
   const action = checkinPath(link);
   const viewer = options.error ? { kind: "none" as const } : (options.viewer ?? { kind: "none" });
-  const live =
-    window.status === "on_time"
-      ? `<p class="state open"><span class="dot"></span>Check-in open · on time until ${window.on_time_until}</p>`
-      : `<p class="state late"><span class="dot"></span>Already started · you'll be marked late</p>`;
   let who: string;
   if (viewer.kind === "none") {
     const error = options.error
       ? `\n    <p class="error" id="error" role="alert">${escapeHtml(options.error)}</p>`
       : "";
-    who = `<h1>Hey there! Who are you?</h1>
-  <form method="post" action="${escapeHtml(action)}" data-location>
-    <label for="name">Your name or email</label>
+    who = `<form method="post" action="${escapeHtml(action)}" data-location>
+    <label for="name">Name</label>
     <input class="field" id="name" name="name" required maxlength="${ADMINBOT_CHECKIN_NAME_MAX}"
       autocomplete="off" autocapitalize="words" spellcheck="false"${options.error ? ' aria-invalid="true" aria-describedby="error"' : ""}
-      value="${escapeHtml(options.name ?? "")}" autofocus>${error}
+      value="${escapeHtml(options.name ?? "")}" autofocus>
     <div id="names" role="group" aria-label="Tap your name to sign in" aria-live="polite" hidden></div>
+    <label for="email" class="next">Email</label>
+    <input class="field" id="email" name="email" type="email" required maxlength="${ADMINBOT_CHECKIN_NAME_MAX}"
+      autocomplete="email" spellcheck="false" value="${escapeHtml(options.email ?? "")}">${error}
     <label class="remember"><input type="checkbox" name="remember" value="1" checked> Remember me on this device</label>
     ${locationFields()}
-    <button class="primary" type="submit">Check in and join</button>
+    <button class="primary" type="submit">Join Zoom</button>
   </form>
-  <p class="aside">Lab member? Type your full name or lab email, or <a href="${escapeHtml(action)}?signin=1">sign in to AdminBot</a>.</p>
-  <p class="detail">Your browser may ask to share your location when you check in. Sharing is optional.</p>
+  <p class="aside">Lab member? <a href="${escapeHtml(action)}?signin=1">Sign in</a>. Guests can join by entering the above information.</p>
 ${suggestionScript(options.nonce, action)}`;
   } else {
     const [name, hidden] =
       viewer.kind === "account"
         ? [viewer.name, `<input type="hidden" name="as" value="account">`]
-        : [viewer.typed, `<input type="hidden" name="name" value="${escapeHtml(viewer.typed)}">`];
+        : [
+            viewer.typed,
+            `<input type="hidden" name="name" value="${escapeHtml(viewer.typed)}">` +
+              `<input type="hidden" name="email" value="${escapeHtml(viewer.email ?? "")}">`,
+          ];
     who = `<h1>Welcome back, ${escapeHtml(name)}</h1>
   <form method="post" action="${escapeHtml(action)}" data-location>
     ${hidden}
     ${locationFields()}
-    <button class="primary" type="submit">Check in and join</button>
+    <button class="primary" type="submit">Join Zoom</button>
   </form>
-  <p class="aside"><a href="${escapeHtml(action)}?as=other">Not you?</a></p>
-  <p class="detail">Your browser may ask to share your location when you check in. Sharing is optional.</p>`;
+  <p class="aside"><a href="${escapeHtml(action)}?as=other">Not you?</a></p>`;
   }
   return documentShell(
     `Check in: ${link.topic}`,
     options.nonce,
     `${meetingLines(link, { ...window, time: window.time ?? link.time })}
-  ${live}
   ${who}
   ${locationScript(options.nonce)}
 ${localTimeScript(options.nonce, link.timezone)}`,
@@ -340,7 +338,7 @@ export function renderMeetingCheckinClosed(
   const zoom = escapeHtml(options.zoomJoinUrl ?? link.zoom_join_url);
   const nextLine = (next: AdminBotMeetingCheckinNext | null, label = "Next") =>
     next
-      ? `<p class="detail">${label}: <strong>${escapeHtml(dayLabel(next.date, next.weekday))}, ${timeTag(next.time ?? link.time, next.starts_at)}</strong> · check-in opens ${next.opens_at}</p>`
+      ? `<p class="detail">${label}: <strong>${escapeHtml(dayLabel(next.date, next.weekday))}, ${timeTag(next.time ?? link.time, next.starts_at)}</strong></p>`
       : "";
   const refreshes =
     window.state === "early" &&
@@ -353,13 +351,13 @@ export function renderMeetingCheckinClosed(
     // Early on the day a meeting was moved to a later time: the old slot says where it went.
     headline = window.moved_from
       ? `This week's meeting moved to ${escapeHtml(time)}`
-      : `Check-in opens at ${window.opens_at}`;
-    detail = `<p class="detail">${window.moved_from ? `Check-in opens at ${window.opens_at}. ` : ""}You're on time until ${window.on_time_until}.${refreshes ? " This page will be ready when it opens." : ""}</p>`;
+      : `Starts at ${escapeHtml(time)}`;
+    detail = "";
   } else if (window.state === "moved") {
     const to = window.to;
     const when = `${to.date === window.occurrence_date ? "" : `${shortDayLabel(to.date, to.weekday).split(" ")[0]} `}${to.time ?? link.time}`;
     headline = `This week's meeting moved to ${escapeHtml(when)}`;
-    detail = `${nextLine(to, "Now on")}<p class="detail">Use this same link then.</p>`;
+    detail = nextLine(to, "Now on");
   } else {
     headline = window.state === "cancelled" ? "No meeting this week" : "No meeting today";
     detail = nextLine(window.next);
@@ -384,77 +382,27 @@ ${localTimeScript(options.nonce, link.timezone)}`,
   );
 }
 
-/** "10:02", the meeting's own clock. */
-function meetingClock(iso: string, timezone: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString("en-GB", {
-      timeZone: timezone,
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return iso.slice(11, 16);
-  }
-}
-
 /** Seconds the confirmation stays up before forwarding: longer when there is more to read. */
 export const CHECKIN_FORWARD_SECONDS = { plain: 3, note: 6 } as const;
 
-const VIA_LABEL = {
-  account: "Checked in with your AdminBot account",
-  email: "Checked in by email",
-  name: "Checked in by name",
-} as const;
-
 /**
- * What a recorded check-in answers: how it counted, then on to Zoom by itself (a refresh, so it
- * works with scripts off) with a button for anyone who does not want to wait.
+ * What a recorded check-in answers, then on to Zoom by itself (a refresh, so it works with scripts
+ * off) with a button for anyone who does not want to wait. Whether it counted as on time or late is
+ * kept for the admin views only: members are never told.
  */
 export function renderMeetingCheckinConfirmation(
-  link: Pick<AdminBotMeetingCheckinLink, "topic" | "time" | "timezone">,
+  link: Pick<AdminBotMeetingCheckinLink, "topic">,
   result: Extract<MeetingCheckinResult, { recorded: true }>,
   options: { nonce: string },
 ): string {
-  const counted =
-    result.status && result.checked_in_at
-      ? `${result.status === "on_time" ? "on time" : "late"} at ${meetingClock(result.checked_in_at, link.timezone)}`
-      : "";
-  const headline = result.duplicate ? "You're already checked in" : `Checked in ${counted}`;
-  const details: string[] = [];
-  if (result.duplicate) {
-    if (counted) {
-      details.push(`You were ${counted}.`);
-    }
-  } else if (result.status === "late") {
-    details.push(`The meeting started at ${link.time}.`);
-  }
-  if (!result.matched) {
-    details.push(
-      "Recorded as typed. It counts for a lab member when it matches the name or email the lab has for them.",
-    );
-  }
-  const wait = details.length ? CHECKIN_FORWARD_SECONDS.note : CHECKIN_FORWARD_SECONDS.plain;
+  const wait = CHECKIN_FORWARD_SECONDS.plain;
   const zoom = escapeHtml(result.zoom_join_url);
   return documentShell(
     `Checked in: ${link.topic}`,
     options.nonce,
     `  <p class="topic">${escapeHtml(link.topic)}</p>
-  <p class="when">${escapeHtml(result.display_name)}${result.duplicate ? "" : ` · ${VIA_LABEL[result.via]}`}</p>
-  <h1 role="status" data-status="${result.duplicate ? "duplicate" : result.status}"><span class="mark ${result.status ?? "on_time"}" aria-hidden="true"></span>${escapeHtml(headline)}</h1>
-  ${details.map((line) => `<p class="detail">${escapeHtml(line)}</p>`).join("\n  ")}
-  <p class="detail" id="countdown">Joining your meeting in ${wait}…</p>
-  <a class="primary" href="${zoom}" rel="noreferrer">Join now</a>
-<script nonce="${options.nonce}">
-  (() => {
-    const line = document.getElementById("countdown");
-    let left = ${wait};
-    const timer = setInterval(() => {
-      left -= 1;
-      line.textContent = left > 0 ? "Joining your meeting in " + left + "…" : "Enjoy your meeting!";
-      if (left <= 0) clearInterval(timer);
-    }, 1000);
-  })();
-</script>`,
+  <h1 role="status"><span class="mark ok" aria-hidden="true"></span>Opening Zoom…</h1>
+  <a class="primary" href="${zoom}" rel="noreferrer">Join Zoom</a>`,
     { head: `<meta http-equiv="refresh" content="${wait};url=${zoom}">\n` },
   );
 }
@@ -471,8 +419,7 @@ export function renderMeetingCheckinFull(
     `Not recorded: ${link.topic}`,
     options.nonce,
     `  <p class="topic">${escapeHtml(link.topic)}</p>
-  <h1 role="alert"><span class="mark late" aria-hidden="true"></span>Your check-in was not recorded</h1>
-  <p class="detail">Today's guest list is full at ${ADMINBOT_CHECKIN_DAILY_CAP}. Lab members can still sign in to AdminBot to check in, or tell a lab admin you were here.</p>
+  <h1 role="alert"><span class="mark warn" aria-hidden="true"></span>List full. Please sign in.</h1>
   <a class="primary" href="${escapeHtml(options.zoomJoinUrl)}" rel="noreferrer">Join Zoom</a>`,
   );
 }
@@ -487,8 +434,7 @@ export function renderMeetingCheckinLimited(
     `Not recorded: ${link.topic}`,
     options.nonce,
     `  <p class="topic">${escapeHtml(link.topic)}</p>
-  <h1 role="alert"><span class="mark late" aria-hidden="true"></span>Your check-in was not recorded</h1>
-  <p class="detail">Too many check-ins from this network. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.</p>
+  <h1 role="alert"><span class="mark warn" aria-hidden="true"></span>Too many tries. Wait ${minutes} min.</h1>
   <a class="secondary" href="${escapeHtml(options.zoomJoinUrl)}" rel="noreferrer">Join Zoom</a>`,
   );
 }
@@ -497,8 +443,7 @@ export function renderMeetingCheckinUnknown(options: { nonce: string }): string 
   return documentShell(
     "Meeting check-in",
     options.nonce,
-    `  <h1>This check-in link does not exist.</h1>
-  <p class="detail">Ask whoever shared it for the current one.</p>`,
+    `  <h1>Link not found.</h1>`,
   );
 }
 
@@ -536,20 +481,12 @@ const PAGE_STYLE = `
   .topic { font-weight: 600; color: var(--strong); letter-spacing: -.015em; }
   .when { margin-top: 2px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .when.moved { color: var(--warn); }
-  .state { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px;
-    font-weight: 500; }
-  .state.open { color: var(--accent); }
-  .state.late { color: var(--warn); }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
-  .open .dot { animation: pulse 1.8s ease-out infinite; }
-  @keyframes pulse { from { box-shadow: 0 0 0 0 var(--ring); }
-    to { box-shadow: 0 0 0 8px transparent; } }
   h1 { margin: 32px 0 0; font-size: 22px; line-height: 1.25; font-weight: 600;
     letter-spacing: -.03em; color: var(--strong); overflow-wrap: anywhere; text-wrap: balance; }
   .mark { display: inline-block; width: 10px; height: 10px; margin-right: 10px; border-radius: 50%;
     vertical-align: .08em; }
-  .mark.on_time { background: var(--ok); }
-  .mark.late { background: var(--warn); }
+  .mark.ok { background: var(--ok); }
+  .mark.warn { background: var(--warn); }
   form { margin-top: 20px; }
   label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
   .field { display: block; width: 100%; height: 38px; margin-top: 6px; padding: 0 12px;
@@ -567,6 +504,7 @@ const PAGE_STYLE = `
   .name:last-child { border-bottom: 0; }
   .name::after { content: "Sign in"; color: var(--accent); }
   .name:hover { background: var(--hover); }
+  label.next { margin-top: 16px; }
   .remember { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-top: 16px;
     font-size: 12px; font-weight: 400; cursor: pointer; }
   .remember input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
@@ -589,5 +527,5 @@ const PAGE_STYLE = `
   .error { margin-top: 8px; font-size: 12px; color: var(--danger); }
   @media (pointer: coarse) { .field, .primary, .secondary { height: 44px; } }
   @media (max-width: 480px) { main { margin-top: 0; padding-top: 40px; } }
-  @media (prefers-reduced-motion: reduce) { main, .open .dot { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { main { animation: none; } }
 `;

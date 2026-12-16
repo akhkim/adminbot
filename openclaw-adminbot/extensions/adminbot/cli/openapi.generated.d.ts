@@ -8976,6 +8976,7 @@ export interface components {
       link_id: string;
       occurrence_date: string;
       display_name: string;
+      email?: string;
       member_id?: string;
       /** @enum {string} */
       status: "on_time" | "late";

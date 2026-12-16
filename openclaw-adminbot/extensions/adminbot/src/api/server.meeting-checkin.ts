@@ -124,6 +124,7 @@ function sendNotFound(res: ServerResponse): void {
 
 type CheckinForm = {
   name: string;
+  email: string;
   remember: boolean;
   account: boolean;
   location?: AdminBotMeetingCheckinLocation;
@@ -171,17 +172,19 @@ async function readForm(req: IncomingMessage): Promise<CheckinForm | undefined> 
       const parsed = JSON.parse(body) as Record<string, unknown> | null;
       return {
         name: typeof parsed?.name === "string" ? parsed.name : "",
+        email: typeof parsed?.email === "string" ? parsed.email : "",
         remember: parsed?.remember === true,
         account: parsed?.as === "account",
         ...(parsed ? { location: checkinLocation(parsed) } : {}),
       };
     } catch {
-      return { name: "", remember: false, account: false };
+      return { name: "", email: "", remember: false, account: false };
     }
   }
   const form = new URLSearchParams(body);
   return {
     name: form.get("name") ?? "",
+    email: form.get("email") ?? "",
     remember: form.get("remember") === "1",
     account: form.get("as") === "account",
     location: checkinLocation({
@@ -192,8 +195,8 @@ async function readForm(req: IncomingMessage): Promise<CheckinForm | undefined> 
   };
 }
 
-/** The name or email this device remembered, if any. */
-function rememberedTyped(req: IncomingMessage): string | undefined {
+/** The name and email this device remembered, if any. */
+function rememberedTyped(req: IncomingMessage): { name: string; email?: string } | undefined {
   const cookies = req.headers.cookie;
   if (typeof cookies !== "string") {
     return undefined;
@@ -202,8 +205,11 @@ function rememberedTyped(req: IncomingMessage): string | undefined {
     const index = pair.indexOf("=");
     if (index !== -1 && pair.slice(0, index).trim() === CHECKIN_REMEMBER_COOKIE) {
       try {
-        const value = decodeURIComponent(pair.slice(index + 1).trim());
-        return value && value.length <= ADMINBOT_CHECKIN_NAME_MAX ? value : undefined;
+        const [name = "", email = ""] = decodeURIComponent(pair.slice(index + 1).trim()).split("\n");
+        if (!name || name.length > ADMINBOT_CHECKIN_NAME_MAX) {
+          return undefined;
+        }
+        return email && email.length <= ADMINBOT_CHECKIN_NAME_MAX ? { name, email } : { name };
       } catch {
         return undefined;
       }
@@ -393,7 +399,7 @@ export async function serveMeetingCheckin(
       viewer = member
         ? { kind: "account", name: member.name }
         : typed
-          ? { kind: "remembered", typed }
+          ? { kind: "remembered", typed: typed.name, ...(typed.email ? { email: typed.email } : {}) }
           : { kind: "none" };
     }
     const nonce = randomBytes(16).toString("base64");
@@ -453,10 +459,15 @@ export async function serveMeetingCheckin(
         return true;
       }
     }
-    const result = checkins.checkIn(
-      token,
-      member ? { member, location: form.location } : { typed: form.name, location: form.location },
-    );
+    const result =
+      !member && form.name.trim() && !form.email.trim()
+        ? ({ ok: false, status: 400, error: { message: "Enter your email." } } as const)
+        : checkins.checkIn(
+            token,
+            member
+              ? { member, location: form.location }
+              : { typed: form.name, email: form.email, location: form.location },
+          );
     if (!result.ok) {
       const window = checkins.windowNow(link);
       if (window.state === "open") {
@@ -468,6 +479,7 @@ export async function serveMeetingCheckin(
             nonce,
             error: result.error.message,
             name: form.name.slice(0, ADMINBOT_CHECKIN_NAME_MAX),
+            email: form.email.slice(0, ADMINBOT_CHECKIN_NAME_MAX),
           }),
           nonce,
         );
@@ -478,18 +490,13 @@ export async function serveMeetingCheckin(
     }
     if (result.payload.recorded) {
       if (!member && form.remember) {
-        res.setHeader("Set-Cookie", rememberCookie(form.name.trim(), secure));
+        res.setHeader(
+          "Set-Cookie",
+          rememberCookie(`${form.name.trim()}\n${form.email.trim().toLowerCase()}`, secure),
+        );
       }
       const nonce = randomBytes(16).toString("base64");
-      // A moved meeting's late note says the time it actually started.
-      const window = checkins.windowNow(link);
-      const time = window.state === "open" ? (window.time ?? link.time) : link.time;
-      sendPage(
-        res,
-        200,
-        renderMeetingCheckinConfirmation({ ...link, time }, result.payload, { nonce }),
-        nonce,
-      );
+      sendPage(res, 200, renderMeetingCheckinConfirmation(link, result.payload, { nonce }), nonce);
       return true;
     }
     // Nothing recorded, and the page says so: outside the window, or past the day's cap.

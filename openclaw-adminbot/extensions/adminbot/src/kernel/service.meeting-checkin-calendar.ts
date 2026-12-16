@@ -312,7 +312,7 @@ async function writeNote(
       target: { service: "calendar", target: payload.event_id },
       proposed_payload: payload,
       idempotency_key: `${keyPrefix}${randomUUID()}`,
-      undo_plan: "Delete AdminBot's three lines from the top of the invite's description.",
+      undo_plan: "Delete AdminBot's line from the top of the invite's description.",
     });
     if (!proposed.ok) {
       return proposed.error.message;
