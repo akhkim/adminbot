@@ -1722,6 +1722,53 @@ whether somebody was ever told.
 | Onboarding step                | admin-triggered     | Slack or email | no        |
 | Workshop matches               | admin presses Nudge | Slack          | no        |
 | Ad-hoc admin nudge             | admin types it      | Slack or email | no        |
+| Paper nudge by author order    | admin types it      | Slack or email | no        |
+
+### How every nudge looks, and who it is from
+
+Every nudge, from any sweep or from an admin, goes through `sendMemberNudge` and the shared
+renderer (`workflows/nudges/nudge-format.ts`):
+
+- **Slack** gets mrkdwn: the title in bold, the message with real bullets and numbered lists, the
+  link, and the sign-off.
+- **Email** gets a plain-text part and an HTML part: short paragraphs, real lists, and the link as
+  a button.
+- **The sender is always AdminBot.** The server signs every message "-- AdminBot" and strips a
+  personal sign-off by the admin who pressed send ("Thanks, Ayush", "-- Ayush", "this is Ayush"),
+  along with any other closing name. The admin's name is never in From, Reply-To or the
+  footer. The audit row (`member_nudge.sent`, with `personal_sign_off_removed` when something was
+  cut) still records who sent it.
+- **Replies come back to AdminBot.** No Reply-To is set, so an email reply lands in AdminBot's own
+  mailbox, where the reminder-reply pass matches it to the send.
+- **The link** is the Control UI (`https://admin.safe.eu` unless `ADMINBOT_CONTROL_UI_URL` says
+  otherwise), or, for a paper nudge, the paper's own page.
+
+### Nudging a paper's authors in order
+
+`POST /papers/{paper_id}/nudge` (maintainers only) asks a paper's authors in print order:
+
+1. Authors AdminBot may not nudge are skipped, each with a reason the preview shows: outside the
+   lab, alumni ("member is alumni"), the head professor, do-not-contact, on leave, or not on the
+   nudge list.
+2. The first nudgeable author always gets the nudge. Later nudgeable authors get it too, up to
+   `through_position` (default 3).
+3. Each author gets Slack when they have a live Slack account, else email (`channel` can force
+   one).
+4. When every linked author is off the nudge list, they all get **one** email instead: the first
+   by print order in To, the rest in CC, opening with an apology for writing to people on the
+   no-nudge list. Alumni, the head professor, do-not-contact members and authors outside the lab
+   are never added to it. If nobody has an email address, the call fails with a 422 that says so.
+
+The call is a preview unless the body has `dry_run: false`. The preview returns the plan, the
+skips and the exact Slack and email text. From the CLI:
+
+```bash
+adminbot call post-papers-by-papers-id-nudge PAPER_ID --message "Please add the camera-ready PDF."
+adminbot call post-papers-by-papers-id-nudge PAPER_ID --message "Please add the camera-ready PDF." --live
+```
+
+A reply to the group email from any author on it is matched back to the paper, and filed under
+whoever replied. The scheduled paper sweeps do not route this way yet.
 
 ### Keeping the paper reminder short
 
@@ -2939,11 +2986,22 @@ the browser holding the cookie. The session cookie it sets is HttpOnly and is ac
 `/m/` pages. `ADMINBOT_CONTROL_UI_URL` must be the portal's address. Behind a proxy,
 `ADMINBOT_TRUST_PROXY=1` is required, or signed-in check-ins are refused as coming from another site.
 
-Only the sign-in credits a member. A typed name or email is never looked up in the member store: it
-is kept as a guest row for an admin to map, whoever it names, and the page answers it exactly as it
-answers a stranger's, inside the check-in window or outside it. So a forwarded link cannot be used
-to ask whether somebody is in the lab. Guest rows are capped at 300 a day per link; signed-in
-members are recorded past that cap.
+Members do not have to sign in. A typed check-in is saved as typed, then matched to the one
+current member (not alumni or external) whose email, calendar email or full name it is. Case,
+accents and punctuation are ignored, and a name two members share matches neither. Anything else
+stays unmatched for an admin to map. A member already counted that day is not counted twice, and a
+match is audited as `meeting_checkin.auto_matched`. A typed name is not proof: anybody can type a
+member's name, so an admin who sees a wrong match maps the row to someone else or deletes it.
+
+The page answers a typed check-in exactly as it answers a stranger's, inside the check-in window or
+outside it, so a forwarded link cannot be used to ask whether somebody is in the lab. Typed rows
+are capped at 300 a day per link; signed-in members are recorded past that cap.
+
+A maintainer can check a member in to a past meeting by hand, any time after it started:
+`adminbot call post-meeting-checkins-manual --topic <series> --occurrence-date YYYY-MM-DD
+--member-id <id>`. The row is the one a signed-in, on-time check-in at the meeting's start would
+have made, with no audit entry of its own, so the day's list, attendance rates and the meeting
+record treat it like any other check-in. A member already checked in that day is refused.
 
 Sharing a location is optional. The page asks when the person presses the button, and after 8
 seconds checks them in without it. A refusal or a failure does not stop the check-in. Admins see

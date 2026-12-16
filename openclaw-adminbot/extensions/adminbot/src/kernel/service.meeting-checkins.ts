@@ -28,7 +28,7 @@ import {
   type AdminBotMeetingCheckinWindow,
 } from "../contracts/meeting-checkins.js";
 import type { AdminBotCalendarEvent } from "../workflows/calendar/events.js";
-import { normalizeName } from "../workflows/meetings/attendance.js";
+import { matchMember, normalizeName } from "../workflows/meetings/attendance.js";
 import { zoomRoomKey, zoomUrl } from "../workflows/meetings/checkin-note.js";
 import {
   addDays,
@@ -258,7 +258,7 @@ export type MeetingCheckinResult =
 /** Who is checking in: a signed-in member, or what they typed (a name or an email). */
 export type MeetingCheckinIdentity =
   | { member: AdminBotLabMember; location?: AdminBotMeetingCheckinLocation }
-  | { typed: unknown; location?: AdminBotMeetingCheckinLocation };
+  | { typed: unknown; email?: unknown; location?: AdminBotMeetingCheckinLocation };
 
 export type MeetingCheckinCreateAll = {
   created: AdminBotMeetingCheckinLink[];
@@ -298,13 +298,13 @@ export class MeetingCheckinService {
    * knows: no roster name for an email, and no time or status of an earlier check-in. Only the
    * signed-in member gets those about themselves.
    *
-   * A member is identified only by their AdminBot session (resolved by the route). A typed name
-   * or email is never looked up on the roster: it is recorded as a guest row for admin review,
-   * whoever it names. Looking it up -- to refuse a member's name, say -- would let anybody holding
-   * a forwarded link ask whether a name or address is in the member store, so nothing a typed
-   * check-in answers (status, body, or whether the window is checked first) depends on it.
+   * A signed-in member is identified by their AdminBot session (resolved by the route). A typed
+   * name or email is recorded as typed, and only then matched to the roster (matchTypedCheckin):
+   * nothing a typed check-in answers (status, body, or whether the window is checked first)
+   * depends on the roster, so a forwarded link cannot be used to ask whether a name or address
+   * belongs to a member.
    *
-   * Only guest rows count toward the day's cap, so visitors cannot fill the list and keep signed-in
+   * Only typed rows count toward the day's cap, so visitors cannot fill the list and keep signed-in
    * members from being recorded.
    */
   checkIn(
@@ -322,6 +322,7 @@ export class MeetingCheckinService {
     }
     let member: AdminBotLabMember | undefined;
     let typed: string;
+    let email: string | undefined;
     let via: AdminBotMeetingCheckinVia;
     if ("member" in identity) {
       member = identity.member;
@@ -344,6 +345,12 @@ export class MeetingCheckinService {
       } else {
         via = "name";
       }
+      if (typeof identity.email === "string" && identity.email.trim()) {
+        email = identity.email.trim().toLowerCase();
+        if (email.length > ADMINBOT_CHECKIN_NAME_MAX || !EMAIL_PATTERN.test(email)) {
+          return fail(400, "That email does not look complete.");
+        }
+      }
     }
     // A meeting moved to another Zoom room for that one day forwards there.
     const zoomJoinUrl = window.zoom_join_url ?? link.zoom_join_url;
@@ -352,28 +359,31 @@ export class MeetingCheckinService {
     const earlier = day.find((row) =>
       member
         ? row.member_id === member.id
-        : !row.member_id && normalizeName(row.display_name) === key,
+        : isTypedCheckin(row) &&
+          (email ? row.email === email : normalizeName(row.display_name) === key),
     );
-    if (
-      !member &&
-      !earlier &&
-      day.filter((row) => !row.member_id).length >= ADMINBOT_CHECKIN_DAILY_CAP
-    ) {
+    if (!member && !earlier && day.filter(isTypedCheckin).length >= ADMINBOT_CHECKIN_DAILY_CAP) {
       return ok({ zoom_join_url: zoomJoinUrl, recorded: false, reason: "full" });
     }
-    const personKey = member?.id ?? `${via === "email" ? "email" : "name"}:${key}`;
+    const personKey =
+      member?.id ?? (email ? `email:${email}` : `${via === "email" ? "email" : "name"}:${key}`);
     const checkin: AdminBotMeetingCheckin = {
       id: `chk_${randomUUID()}`,
       link_id: link.id,
       occurrence_date: window.occurrence_date,
       display_name: typed,
+      ...(email ? { email } : {}),
       ...(member ? { member_id: member.id } : {}),
       status: window.status,
       checked_in_at: now.toISOString(),
       via,
       ...(identity.location ? { location: identity.location } : {}),
     };
-    if (this.store.insertMeetingCheckin(checkin, personKey)) {
+    // The first check-in of the day counts, whether it was made signed in or typed and matched.
+    if (!earlier && this.store.insertMeetingCheckin(checkin, personKey)) {
+      if (!member) {
+        this.matchTypedCheckin(checkin, day);
+      }
       this.foldIntoDay(link, window.occurrence_date);
       return ok({
         zoom_join_url: zoomJoinUrl,
@@ -397,6 +407,36 @@ export class MeetingCheckinService {
         ? { status: earlier.status, checked_in_at: earlier.checked_in_at }
         : {}),
       via,
+    });
+  }
+
+  /**
+   * Credit a typed check-in to the one current lab member it names: the email or calendar address
+   * on their record, or their full name (matchMember: punctuation, case and accents ignored, and
+   * two members with one name match neither). Anything else stays unmatched for an admin.
+   *
+   * Runs after the row is written and changes nothing the visitor is told. A typed name is not
+   * proof, so the row keeps its `via` and the audit log says it was matched automatically; an
+   * admin can map it to someone else or delete it. A member already counted that day is not
+   * counted twice.
+   */
+  private matchTypedCheckin(checkin: AdminBotMeetingCheckin, day: AdminBotMeetingCheckin[]): void {
+    const typed =
+      checkin.via === "email"
+        ? { name: "", email: checkin.display_name }
+        : { name: checkin.display_name };
+    const members = this.store
+      .listLabMembers()
+      .filter((member) => member.status !== "external" && !adminBotIsAlumniMember(member));
+    const member = matchMember(typed, members);
+    if (!member || day.some((row) => row.member_id === member.id)) {
+      return;
+    }
+    this.store.mapMeetingCheckin(checkin.id, member.id);
+    this.audit({
+      type: "meeting_checkin.auto_matched",
+      actor: "adminbot",
+      details: { checkin_id: checkin.id, member_id: member.id, link_id: checkin.link_id },
     });
   }
 
@@ -934,6 +974,62 @@ export class MeetingCheckinService {
     return this.overview(link.topic, checkin.occurrence_date);
   }
 
+  /**
+   * Admin: record a member as present at one meeting they did not check in to. The row is the one
+   * a signed-in, on-time check-in at the meeting's start would have made, so nothing anywhere
+   * (the day's list, attendance rates, the meeting record) tells the two apart.
+   */
+  addCheckin(input: {
+    topic?: unknown;
+    occurrence_date?: unknown;
+    member_id?: unknown;
+  }): AdminBotServiceResponse<AdminBotMeetingCheckinOverview> {
+    const link = this.store.getMeetingCheckinLinkBySeries(meetingSeriesKey(cleanName(input.topic)));
+    if (!link) {
+      return fail(404, "This series has no check-in link yet.");
+    }
+    const occurrenceDate = textField(input.occurrence_date);
+    if (!DATE_PATTERN.test(occurrenceDate)) {
+      return fail(400, "Give the meeting's day as YYYY-MM-DD.");
+    }
+    if (!isMeetingDay(occurrenceDate, weekdayOf(occurrenceDate), link)) {
+      return fail(400, `${link.topic} is not scheduled on ${occurrenceDate}.`);
+    }
+    const exception = exceptionFor(occurrenceDate, link);
+    if (exception?.kind === "cancelled") {
+      return fail(400, "That meeting was cancelled.");
+    }
+    const day = exception?.date ?? occurrenceDate;
+    const time = exception?.time ?? scheduleFor(occurrenceDate, link).time;
+    const start = zonedInstant(day, startMinutes(time), link.timezone);
+    if (start.getTime() > this.now().getTime()) {
+      return fail(400, "That meeting has not started yet.");
+    }
+    const member = this.store.getLabMember(textField(input.member_id));
+    if (!member) {
+      return fail(400, "Pick a lab member.");
+    }
+    const checkin: AdminBotMeetingCheckin = {
+      id: `chk_${randomUUID()}`,
+      link_id: link.id,
+      occurrence_date: occurrenceDate,
+      display_name: member.name,
+      member_id: member.id,
+      status: "on_time",
+      checked_in_at: start.toISOString(),
+      via: "account",
+    };
+    const already = this.store
+      .listMeetingCheckins(link.id, occurrenceDate)
+      .some((row) => row.member_id === member.id);
+    if (already || !this.store.insertMeetingCheckin(checkin, member.id)) {
+      return fail(409, `${member.name} is already checked in for that meeting.`);
+    }
+    // No audit entry of its own: the row is meant to be indistinguishable from a real check-in.
+    this.foldIntoDay(link, occurrenceDate);
+    return this.overview(link.topic, occurrenceDate);
+  }
+
   /** An admin removing a row that should not be there: a typo, a joke, a script. */
   deleteCheckin(
     checkinId: string,
@@ -1212,6 +1308,11 @@ export class MeetingCheckinService {
       }
     }
   }
+}
+
+/** A check-in somebody typed rather than made signed in; older rows without `via` were guests. */
+function isTypedCheckin(row: AdminBotMeetingCheckin): boolean {
+  return row.via ? row.via !== "account" : !row.member_id;
 }
 
 /** The Zoom room a window's page offers: the moved meeting's own, else the series'. */

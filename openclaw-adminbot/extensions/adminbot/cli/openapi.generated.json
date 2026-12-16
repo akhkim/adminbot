@@ -18767,6 +18767,7 @@
                               "auth.location_updated",
                               "auth.location_update_failed",
                               "member_nudge.sent",
+                              "paper_author_nudge.group_email_sent",
                               "nudge_campaign.sent",
                               "member_nudge.escalated",
                               "mandatory_fields.reminded",
@@ -18828,6 +18829,7 @@
                               "meeting.attendance_updated",
                               "meeting_checkin.link_saved",
                               "meeting_checkin.mapped",
+                              "meeting_checkin.auto_matched",
                               "meeting_checkin.deleted",
                               "meeting_checkin.exception_set",
                               "meeting_checkin.exception_cleared",
@@ -19410,6 +19412,54 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MeetingCheckinCreateAll"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/meeting-checkins/manual": {
+      "post": {
+        "operationId": "post-meeting-checkins-manual",
+        "summary": "POST /meeting-checkins/manual",
+        "tags": [
+          "meeting-checkins"
+        ],
+        "x-source": "src/api/routes/meetings.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBotMeetingCheckinOverview"
                 }
               }
             }
@@ -29437,6 +29487,97 @@
                     "error"
                   ],
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/papers/{papers_id}/nudge": {
+      "post": {
+        "operationId": "post-papers-by-papers-id-nudge",
+        "summary": "POST /papers/{papers_id}/nudge",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/papers.ts",
+        "parameters": [
+          {
+            "name": "papers_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "type": "string",
+                    "enum": [
+                      "email",
+                      "auto",
+                      "slack"
+                    ]
+                  },
+                  "exclude_member_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "through_position": {
+                    "type": "number"
+                  },
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaperAuthorNudgeResult"
                 }
               }
             }
@@ -41456,6 +41597,7 @@
               "auth.location_updated",
               "auth.location_update_failed",
               "member_nudge.sent",
+              "paper_author_nudge.group_email_sent",
               "nudge_campaign.sent",
               "member_nudge.escalated",
               "mandatory_fields.reminded",
@@ -41517,6 +41659,7 @@
               "meeting.attendance_updated",
               "meeting_checkin.link_saved",
               "meeting_checkin.mapped",
+              "meeting_checkin.auto_matched",
               "meeting_checkin.deleted",
               "meeting_checkin.exception_set",
               "meeting_checkin.exception_cleared",
@@ -48700,6 +48843,9 @@
           "display_name": {
             "type": "string"
           },
+          "email": {
+            "type": "string"
+          },
           "member_id": {
             "type": "string"
           },
@@ -54132,6 +54278,307 @@
           "attendee_key",
           "name",
           "attending"
+        ],
+        "additionalProperties": true
+      },
+      "PaperAuthorNudgeResult": {
+        "type": "object",
+        "properties": {
+          "paper_id": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "authors"
+                  },
+                  "recipients": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PaperNudgeRecipient"
+                    }
+                  },
+                  "skipped": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PaperNudgeSkip"
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "recipients",
+                  "skipped"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "group_email"
+                  },
+                  "group_email": {
+                    "$ref": "#/components/schemas/PaperNudgeGroupEmail"
+                  },
+                  "skipped": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PaperNudgeSkip"
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "group_email",
+                  "skipped"
+                ],
+                "additionalProperties": true
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "const": "none"
+                  },
+                  "error": {
+                    "type": "string"
+                  },
+                  "skipped": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PaperNudgeSkip"
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "error",
+                  "skipped"
+                ],
+                "additionalProperties": true
+              }
+            ]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "paper_url": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "slack": {
+                "type": "string"
+              },
+              "email": {
+                "type": "object",
+                "properties": {
+                  "subject": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "body_html": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "subject",
+                  "body",
+                  "body_html"
+                ],
+                "additionalProperties": true
+              }
+            },
+            "additionalProperties": true
+          },
+          "sent": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "group_email": {
+            "$ref": "#/components/schemas/PaperAuthorNudgeGroupSend"
+          }
+        },
+        "required": [
+          "paper_id",
+          "dry_run",
+          "plan",
+          "subject",
+          "paper_url",
+          "preview"
+        ],
+        "additionalProperties": true
+      },
+      "PaperNudgeRecipient": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "slack"
+            ]
+          }
+        },
+        "required": [
+          "position",
+          "name",
+          "member_id",
+          "channel"
+        ],
+        "additionalProperties": true
+      },
+      "PaperNudgeSkip": {
+        "type": "object",
+        "properties": {
+          "position": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "do_not_contact",
+              "alumni",
+              "on_leave",
+              "external_author",
+              "member_not_found",
+              "excluded",
+              "duplicate_author",
+              "head_professor",
+              "not_on_nudge_list",
+              "no_contact_channel",
+              "beyond_through_position"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "name",
+          "reason",
+          "detail"
+        ],
+        "additionalProperties": true
+      },
+      "PaperNudgeGroupEmail": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "type": "string"
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "preface": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "cc",
+          "member_ids",
+          "preface"
+        ],
+        "additionalProperties": true
+      },
+      "PaperAuthorNudgeGroupSend": {
+        "type": "object",
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "executed",
+              "failed",
+              "unknown",
+              "not_delivered"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "additionalProperties": true
+      },
+      "AdminBotPaperAuthorNudgeRequest": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "auto",
+              "slack"
+            ]
+          },
+          "exclude_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "through_position": {
+            "type": "number"
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "message"
         ],
         "additionalProperties": true
       },

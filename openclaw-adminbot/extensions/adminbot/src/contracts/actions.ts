@@ -2806,6 +2806,29 @@ export type AdminBotAdminNudgeSendRequest = AdminBotMemberNudgeRequest & {
   admin_override?: boolean;
 };
 
+/**
+ * The body of POST /papers/{paper_id}/nudge: a nudge about one paper, routed by author order
+ * (workflows/papers/paper-author-routing.ts) rather than by a recipient list the admin picked.
+ *
+ * `dry_run` defaults to true: the reply is the plan (who, on which channel, who was skipped and
+ * why, and whether the group email applies) and nothing is sent. The CLI sends `dry_run: false`
+ * only with `--live`.
+ */
+export type AdminBotPaperAuthorNudgeRequest = {
+  message: string;
+  /** Email subject. Defaults to "About your paper: <title>". */
+  subject?: string;
+  /** Heading on the portal notification. Defaults to the subject. */
+  title?: string;
+  /** "auto" (default): Slack where the member has a live Slack account, email otherwise. */
+  channel?: "auto" | AdminBotMemberNudgeChannel;
+  /** Members to leave out even if they are nudgeable, e.g. the author who already answered. */
+  exclude_member_ids?: string[];
+  /** Ask nudgeable authors up to this 1-based position as well as the first one. Default 3. */
+  through_position?: number;
+  dry_run?: boolean;
+};
+
 export type AdminBotMemberNudgeSkip = {
   member_id: string;
   reason: string;
@@ -3220,6 +3243,8 @@ export type AdminBotAuditEvent = {
     | "auth.location_updated"
     | "auth.location_update_failed"
     | "member_nudge.sent"
+    // POST /papers/{paper_id}/nudge fell back to one email to every off-list author.
+    | "paper_author_nudge.group_email_sent"
     // One recipient of a nudge campaign (workflows/nudges/campaign.ts), on top of member_nudge.sent.
     | "nudge_campaign.sent"
     | "member_nudge.escalated"
@@ -3295,10 +3320,12 @@ export type AdminBotAuditEvent = {
     | "meeting.recorded"
     | "meeting.updated"
     | "meeting.attendance_updated"
-    // The series' check-in link created or changed, and an admin saying who an unmatched name is.
+    // The series' check-in link created or changed, an admin saying who an unmatched name is, and
+    // AdminBot matching a typed name or email to the one member it names.
     // A check-in itself is not audited: it is a public write whose own row is the record.
     | "meeting_checkin.link_saved"
     | "meeting_checkin.mapped"
+    | "meeting_checkin.auto_matched"
     | "meeting_checkin.deleted"
     // One meeting moved or cancelled (by an admin, or applied from the lab calendar), and undone.
     | "meeting_checkin.exception_set"

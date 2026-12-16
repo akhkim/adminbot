@@ -41,6 +41,7 @@ import {
   memberOnly,
   principalActor,
   privilegedOnly,
+  requireMaintainer,
   requirePrivileged,
 } from "./guards.js";
 import { del, get, post, put, route, type Route } from "./router.js";
@@ -439,6 +440,17 @@ export const meetingsRoutes: readonly Route[] = [
       );
     }),
   ),
+  // Maintainers only: check a member in to a past meeting, as an on-time check-in like any other.
+  post(
+    "/meeting-checkins/manual",
+    adminSessionOnly(async ({ req, res, ctx, principal }) => {
+      if (!requireMaintainer(res, principal)) {
+        return;
+      }
+      const body = readRecord(await readJson(req, 16 * 1024));
+      sendServiceResult(res, ctx.service.meetingCheckins().addCheckin(body));
+    }),
+  ),
   put(
     /^\/meeting-checkins\/([^/]+)\/member$/u,
     adminSessionOnly(async ({ req, res, ctx, principal, params }) => {
@@ -510,7 +522,10 @@ export async function readGroupMeetingInvite(
 // was a new cache key on every call.
 const INVITE_FRESH_MS = 60_000;
 const INVITE_STALE_MS = 24 * 3_600_000;
-const inviteReads = new WeakMap<CalendarEventsReader, Map<string, CachedRead<AdminBotCalendarEvent[]>>>();
+const inviteReads = new WeakMap<
+  CalendarEventsReader,
+  Map<string, CachedRead<AdminBotCalendarEvent[]>>
+>();
 
 function groupMeetingInviteEvents(
   readCalendarEvents: CalendarEventsReader,

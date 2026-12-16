@@ -17,8 +17,12 @@
 export const ADMINBOT_CONTROL_UI_URL_ENV = "ADMINBOT_CONTROL_UI_URL";
 export const ADMINBOT_DASHBOARD_URL_ENV = "ADMINBOT_DASHBOARD_URL";
 
-/** The lab has exactly one Control UI deployment, and member links have to land on it. */
-export const DEFAULT_ADMINBOT_CONTROL_UI_URL = "https://jinesis-admin.vercel.app";
+/**
+ * The lab has exactly one Control UI deployment, and member links have to land on it. It is the
+ * address vercel.json builds the UI for (ADMINBOT_PUBLIC_URL); the old jinesis-admin.vercel.app
+ * address is not where members sign in any more.
+ */
+export const DEFAULT_ADMINBOT_CONTROL_UI_URL = "https://admin.safe.eu";
 
 const stripTrailingSlashes = (value: string): string => value.replace(/\/+$/, "");
 

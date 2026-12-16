@@ -29,6 +29,15 @@ squashed sync commits, never as merges.
 - **The Control UI access table is visibility, not security.** `ui/src/ui/adminbot/access.ts` hides
   tabs; the service re-checks every privileged route and the gateway enforces device scopes. A new
   privileged route needs a server-side check, not just a hidden tab.
+- **New tools are maintainer-only by default.** Every CLI-only capability (nudges, auto-nudges,
+  triggering jobs or sweeps, delivery logs and retries, new access or permissions) is guarded with
+  `requireMaintainer` / `isMaintainerAtKeyboard`, never `adminSessionOnly` or `privilegedOnly`.
+  Admins are a lower role: keep what they have and do not widen it. They get a CLI route only for an
+  action the website already gives them. When a maintainer asks for a feature, build it for
+  maintainers unless they say otherwise.
+- **Automate; never hand a person a job to run.** A new feature runs by itself (server-side, on
+  start or on the cron in `config/adminbot-cron.json`) and ships enabled. Do not leave steps such as
+  "run this script on Aurora" for a person to do; settings stay changeable for those who want to.
 - **No AI attribution in commits or PRs.** Do not add `Co-Authored-By: Claude …`, a
   `Claude-Session:` line, or a "Generated with Claude Code" footer. A co-author trailer puts the
   assistant on the repo's contributor list, and stripping one after the fact means rewriting merged
