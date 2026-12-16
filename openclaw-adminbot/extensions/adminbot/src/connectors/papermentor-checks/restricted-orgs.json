@@ -1,0 +1,2242 @@
+[
+ {
+  "name": "A.A. Kharkevich Institute for Information Transmission Problems, Russian Academy of Sciences",
+  "aliases": [
+   "IITP",
+   "IITP RAS",
+   "Institute for Information Transmission Problems",
+   "Kharkevich Institute"
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Academy of Military Medical Sciences",
+  "aliases": [
+   "AMMS"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Academy of Military Science",
+  "aliases": [
+   "AMS"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Aerospace Research Institute",
+  "aliases": [
+   "ARI"
+  ],
+  "country": "Iran",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Air Force Medical University",
+  "aliases": [
+   "Air Force Military Medical University",
+   "Fourth Military Medical University",
+   "Fourth Medical University"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Air Force Research Institute",
+  "aliases": [
+   "Air Force Equipment Academy",
+   "Key Laboratory of Complex Aviation System Simulation"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Air Force Xi'an Flight Academy",
+  "aliases": [
+   "PLA Air Force Xi'an Flight Academy",
+   "Xi'an Flying College of PLA Air Force"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Airforce Command College",
+  "aliases": [
+   "PLA Air Force Command College",
+   "Air Force Command College",
+   "AFCC",
+   "PLA Air Force Command Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Airforce Communication NCO Academy",
+  "aliases": [
+   "Dalian Communications NCO Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Airforce Early Warning Academy",
+  "aliases": [
+   "Wuhan Radar Institute"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Airforce Engineering University",
+  "aliases": [
+   "AFEU"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Airforce Flight Academy Shijiazhuang",
+  "aliases": [
+   "PLA Air Force Shijiazhuang Flight Academy",
+   "Shijiazhuang Flying College of the PLA Airforce",
+   "Shijiazhuang Flight College of Air Force"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Airforce Harbin Flight Academy",
+  "aliases": [
+   "Harbin Flight College of Air Force"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Airforce Logistics University",
+  "aliases": [],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Academy of Armored Forces",
+  "aliases": [
+   "Army Armored Forces Academy",
+   "Armored Forces Engineering Academy"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Academy of Artillery and Air Defense",
+  "aliases": [],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Academy of Border and Coastal Defense",
+  "aliases": [],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Aviation College",
+  "aliases": [
+   "Army Aviation School"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Engineering University",
+  "aliases": [
+   "Army Engineering University of the PLA"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Infantry Academy",
+  "aliases": [
+   "Army Infantry Academy of PLA",
+   "PLA Army Infantry Academy",
+   "Nachang Army Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Medical University",
+  "aliases": [
+   "Third Military Medical University"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Military Transportation Academy",
+  "aliases": [
+   "Academy of Military Transportation"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Research Institute",
+  "aliases": [],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "only with China/PLA context (not US Army Research Institute)"
+ },
+ {
+  "name": "Army Service Academy",
+  "aliases": [
+   "PLA Army Service Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Army Special Operations Academy",
+  "aliases": [
+   "Army Special Operations College"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Autonomous Noncommercial Organization Professional Association of Designers of Data Processing Systems",
+  "aliases": [
+   "ANO PO KSI"
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Aviation University of Air Force",
+  "aliases": [
+   "PLA Air Force Aviation University",
+   "Aviation University Air Force",
+   "Air Force Aviation University",
+   "AUAF",
+   "Aviation University of PLA Air Force"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Baghyatollah Medical Sciences University",
+  "aliases": [
+   "BMSU",
+   "Bagiatollah Medical Sciences University",
+   "Baghiatollah Medical Sciences University",
+   "Baqyatollah Medical Sciences University",
+   "Baqiyatallah Medical Sciences University",
+   "Baqiyatallah University of Medical Sciences",
+   "Baqiatollah Medical Sciences University"
+  ],
+  "country": "Iran",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Beihang University",
+  "aliases": [
+   "Beijing University of Aeronautics and Astronautics",
+   "BUAA",
+   "Beihang Univ."
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Beijing Computational Science Research Centre",
+  "aliases": [
+   "BCSRC",
+   "Beijing Computing Science Research Centre",
+   "CSRC"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Beijing Electronic Science and Technology Institute",
+  "aliases": [
+   "BESTI"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Beijing Institute of Technology",
+  "aliases": [
+   "BIT",
+   "Beijing Inst. of Technology",
+   "Beijing Institute of Technology (Zhuhai)"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Beijing University of Posts and Telecommunications",
+  "aliases": [
+   "BUPT",
+   "Beijing Univ. of Posts and Telecommunications"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Center for High Pressure Science and Technology Advanced Research",
+  "aliases": [
+   "HPSTAR",
+   "Beijing High Voltage Science Research Center"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Chengdu Fine Optical Engineering Research Center",
+  "aliases": [],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "China Academy of Electronics and Information Technology",
+  "aliases": [
+   "CAEIT",
+   "CETC CAEIT"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "China Academy of Science – Shenyang Institute of Automation",
+  "aliases": [],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "China Aerodynamics Research and Development Center",
+  "aliases": [
+   "CARDC",
+   "Unit 63820",
+   "29th Testing and Training Base",
+   "Academy of Military Science Aerodynamics Testing Base"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "China Coast Guard Academy",
+  "aliases": [
+   "China Maritime Police Academy",
+   "People's Armed Police China Coast Guard Academy",
+   "PAP China Coast Guard Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "China People's Police University",
+  "aliases": [
+   "CPPU",
+   "Ministry of Public Security China People's Police University",
+   "MPS China People's Police University"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Chinese Academy of Engineering Physics",
+  "aliases": [
+   "China Academy of Engineering Physics",
+   "CAEP",
+   "Beijing Computational Science Research Center",
+   "Ninth Academy",
+   "Southwest Computing Center",
+   "Southwest Institute of Applied Electronics",
+   "Southwest Institute of Chemical Materials",
+   "Southwest Institute of Electronic Engineering",
+   "Southwest Institute of Environmental Testing",
+   "Southwest Institute of Explosives and Chemical Engineering",
+   "Southwest Institute of Fluid Physics",
+   "Southwest Institute of General Designing and Assembly",
+   "Southwest Institute of Machining Technology",
+   "Southwest Institute of Materials",
+   "Southwest Institute of Nuclear Physics and Chemistry",
+   "Southwest Institute of Research and Applications of Special Materials Factory",
+   "Southwest Institute of Structural Mechanics",
+   "The High Power Laser Laboratory",
+   "The Institute of Applied Physics and Computational Mathematics",
+   "901 Institute",
+   "Center for High Pressure Science & Technology Advanced Research",
+   "HPSTAR",
+   "China Jiuyuan Trading Corporation",
+   "Peac Institute of Multiscale Science",
+   "Sichuan Dingcheng Material Trade Co. Ltd.",
+   "Sichuan Haitian New Technology Group Co. Ltd.",
+   "Sichuan Zhonghe Import and Export Trade Co. Ltd.",
+   "Skyeye Laser Technology Limited",
+   "Chengdu Fine Optical Engineering Research Center",
+   "Beijing Jincheng Huanyu Electronics Co. Ltd."
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Chinese Academy of Sciences Institute of Computing Technology",
+  "aliases": [
+   "Institute of Computing Technology Chinese Academy of Sciences",
+   "Institute of Computing Technology",
+   "CAS ICT",
+   "ICT CAS"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "alias 'Institute of Computing Technology' only with CAS/China context; other CAS institutes are NOT listed (except Shenyang Institute of Automation)"
+ },
+ {
+  "name": "Criminal Investigation Police University of China",
+  "aliases": [
+   "CIPUC"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Dalian Naval Academy",
+  "aliases": [
+   "PLA Dalian Naval Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Defence Industries Organization Training and Research Institute",
+  "aliases": [
+   "Defence Industry's Training and Research Institute",
+   "Defence Industry's Training and Education Institute",
+   "Defence Industries Training and Research Institute",
+   "Defensive Research Training Institute",
+   "DRTI",
+   "Defence Ministry's Institute for Defence Education and Research",
+   "Institution for Research and Training of the Defence Industries",
+   "Organization for Defence Education and Research"
+  ],
+  "country": "Iran",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Engineering University of the CAPF",
+  "aliases": [
+   "PAP Engineering University"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Explosion and Impact Technology Research Centre",
+  "aliases": [
+   "Research Centre for Explosion and Impact",
+   "METFAZ"
+  ],
+  "country": "Iran",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Harbin Engineering University",
+  "aliases": [
+   "HEU",
+   "Harbin Engineering Univ."
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Harbin Institute of Technology",
+  "aliases": [
+   "HIT",
+   "Harbin Institute of Technology (Shenzhen)",
+   "HIT Shenzhen",
+   "HITSZ",
+   "Harbin Institute of Technology at Weihai",
+   "Harbin Inst. of Technology"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Hefei National Laboratory for Physical Sciences at Microscale",
+  "aliases": [
+   "National Research Center for Microscale",
+   "Microscale National Research Center"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Hunan University",
+  "aliases": [
+   "HNU",
+   "Hunan Univ."
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "exact match only: do not match Hunan Normal University / Hunan University of Science and Technology etc."
+ },
+ {
+  "name": "Imam Hossein University",
+  "aliases": [
+   "Imam Hussein University",
+   "IHU",
+   "Imam Hossein University of the Revolutionary Guards"
+  ],
+  "country": "Iran",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Information Engineering University",
+  "aliases": [
+   "PLAIEU",
+   "IEU",
+   "Luoyang Foreign Languages University",
+   "PLA Foreign Languages University",
+   "Luoyang Foreign Language Institute",
+   "Luoyang University",
+   "Zhengzhou Institute of Surveying and Mapping",
+   "Zhengzhou Information Science and Technology Institute",
+   "National Digital Switching System Engineering and Technology Research Center",
+   "State Key Laboratory of Mathematical Engineering and Advanced Computing"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "only with China/PLA/Zhengzhou context"
+ },
+ {
+  "name": "Institute of Applied Physics",
+  "aliases": [
+   "IAP",
+   "Applied Physics Institute",
+   "Institute for Applied Physics"
+  ],
+  "country": "Iran",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "only match when country is Iran (many unrelated 'Institute of Applied Physics' exist)"
+ },
+ {
+  "name": "Institute of NBC Defense",
+  "aliases": [],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Iranian Research Organization for Science and Technology",
+  "aliases": [
+   "IROST"
+  ],
+  "country": "Iran",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Jiangnan Social University",
+  "aliases": [
+   "Institute of Cadre Management",
+   "Institute of International Relations Suzhou Campus",
+   "Jiangnan Institute of Social Studies",
+   "Ministry of State Security Administrative Institute"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Key Laboratory of Information Systems Engineering",
+  "aliases": [
+   "KLISE"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Logistics University of the People's Armed Police Force",
+  "aliases": [
+   "PAP Logistics University"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Ministry of Public Security's Institute of Forensic Science of China",
+  "aliases": [
+   "Forensic Identification Center of the Ministry of Public Security of the People's Republic of China",
+   "Material Identification Center of the Ministry of Public Security of the People's Republic of China"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Nanjing Army Command College",
+  "aliases": [
+   "PLA Nanjing Army Command College"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Nanjing Institute of Information Technology",
+  "aliases": [
+   "Nanjing 841 Institute",
+   "Nanjing Research Institute of Information Technology",
+   "Nanjing Information Technology Institute"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Nanjing University of Aeronautics and Astronautics",
+  "aliases": [
+   "Nanhang University",
+   "NUAA",
+   "Nanjing Univ. of Aeronautics and Astronautics"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Nanjing University of Science and Technology",
+  "aliases": [
+   "NJUST",
+   "Nanjing Univ. of Science and Technology"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "National Defense University",
+  "aliases": [
+   "NDU"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "only with China/PLA context (US NDU, Pakistan NDU etc. are not listed)"
+ },
+ {
+  "name": "National University of Defense Technology",
+  "aliases": [
+   "NUDT",
+   "Changsha Institute of Technology",
+   "National Key Laboratory for Parallel and Distributed Processing",
+   "Hunan Guofang Kei University",
+   "National Univ. of Defense Technology",
+   "PLA National University of Defense Technology"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Naval Command College",
+  "aliases": [
+   "PLA Navy Command College",
+   "Navy Command College",
+   "Naval Command Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Naval Petty Officer Academy",
+  "aliases": [
+   "PLA Navy Bengbu Petty Officer Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Naval Research Academy",
+  "aliases": [
+   "PLA Navy Research Academy",
+   "PLA Navy Equipment Academy",
+   "Naval Equipment Academy",
+   "Naval Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "alias 'Naval Academy' only with PLA/China context (not US Naval Academy)"
+ },
+ {
+  "name": "Naval University of Engineering",
+  "aliases": [
+   "Naval Engineering University",
+   "NUE"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Navy Aviation University",
+  "aliases": [
+   "Naval Aviation University",
+   "Naval Aeronautics and Astronautics University"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Navy Logistics Academy",
+  "aliases": [],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Navy Medical University",
+  "aliases": [
+   "Second Military Medical University"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Navy Submarine Academy",
+  "aliases": [
+   "PLA Navy Submarine Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "North China Institute of Aerospace Engineering",
+  "aliases": [
+   "NCIAE"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "North University of China",
+  "aliases": [
+   "NUC"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "do not confuse with North China University of Technology / North China Electric Power University"
+ },
+ {
+  "name": "Northwest Institute of Nuclear Technology",
+  "aliases": [
+   "NINT",
+   "Institute of Northwest Nuclear Technology",
+   "Northwest Nuclear Technology"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Northwestern Polytechnical University",
+  "aliases": [
+   "NWPU",
+   "NPU",
+   "Northwest Polytechnic University",
+   "Northwest Polytechnical University",
+   "Northwestern Polytechnical Univ."
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Officers College of the PAP",
+  "aliases": [
+   "PAP Officers' College",
+   "People's Armed Police Officers' College"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "PAP NCO College",
+  "aliases": [
+   "People's Armed Police NCO College"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Pasteur Institute of Iran",
+  "aliases": [
+   "Iranian Pasteur Institute",
+   "Pasteur Institute",
+   "Institute Pasteur of Iran",
+   "Institute Pasteur",
+   "Institute de l'Iran"
+  ],
+  "country": "Iran",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "aliases 'Pasteur Institute'/'Institute Pasteur' must only match when country is Iran (not Institut Pasteur Paris)"
+ },
+ {
+  "name": "Peac Institute of Multiscale Science",
+  "aliases": [
+   "Peak Multiscale Science Institute",
+   "Peak Multi-Scale Scientific Research Institute"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "People's Armed Police Command College",
+  "aliases": [
+   "PAP Command College",
+   "The People's Armed Police College China",
+   "The Chinese People's Armed Police Forces Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "People's Public Security University of China",
+  "aliases": [
+   "Chinese People Public Security University",
+   "PPUSC"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Physics Research Center",
+  "aliases": [
+   "PHRC",
+   "Physics Research Centre",
+   "Physic Research Center"
+  ],
+  "country": "Iran",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "only with Iran context"
+ },
+ {
+  "name": "Railway Police College",
+  "aliases": [
+   "Ministry of Public Security Railway Police College",
+   "MPS Railway Police College"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Rocket Force Command College",
+  "aliases": [
+   "SMF Command College",
+   "Strategic Missile Force Command College"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Rocket Force Research Institute",
+  "aliases": [
+   "Second Artillery Equipment Academy",
+   "Rocket Force Equipment Academy"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Rocket Force Sergeant School",
+  "aliases": [
+   "PLA Rocket Force NCO College",
+   "Rocket Force Sergeancy School",
+   "Rocket Force Sergeant School of the PLA",
+   "PLA Rocket Force Academy",
+   "Rocket Force NCO College",
+   "Rocket Sergeant School"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Rocket Force University of Engineering",
+  "aliases": [
+   "Rocket Force Engineering University",
+   "RFUE",
+   "RFEU",
+   "Xi'an Research Institute of High Technology",
+   "Xi'an Research Institute of High-Tech"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Shahid Beheshti University",
+  "aliases": [
+   "SBU",
+   "Martyr Baheshti University",
+   "University of Shahid Beheshti",
+   "Shahid Behashti University",
+   "Shaheed Beheshti University",
+   "Beheshti University",
+   "Shahid Martyr Beheshti University",
+   "National (Shahid Beheshti) University"
+  ],
+  "country": "Iran",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Shahid Sattari Air Force University",
+  "aliases": [
+   "Shahid Sattari Air Academy",
+   "Shahid Sattari Academy for Air Sciences and Technology"
+  ],
+  "country": "Iran",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Sharif University of Technology",
+  "aliases": [
+   "Arya-Mehr University of Technology",
+   "SHFT",
+   "SUT",
+   "Sharif Technical University"
+  ],
+  "country": "Iran",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Sichuan University",
+  "aliases": [
+   "SCU",
+   "Sichuan Univ."
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "exact match only: do not match Sichuan Agricultural / Sichuan Normal / Southwest Jiaotong etc."
+ },
+ {
+  "name": "Space Engineering University",
+  "aliases": [
+   "PLA Equipment Academy",
+   "Aerospace Engineering University",
+   "A/SEU",
+   "PLA Equipment Command and Technology Academy"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Tianjin University",
+  "aliases": [
+   "TJU",
+   "Tianjin Univ."
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)",
+  "match_note": "exact match only: do not match Tianjin University of Technology / Tianjin Normal University etc."
+ },
+ {
+  "name": "University of Electronic Science and Technology of China",
+  "aliases": [
+   "UESTC",
+   "Univ. of Electronic Science and Technology of China",
+   "UESTC Shenzhen"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "University of International Relations",
+  "aliases": [
+   "UIR",
+   "Institute of International Politics"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Xi'an Technological University",
+  "aliases": [
+   "XATU"
+  ],
+  "country": "China",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "27th Scientific Center of the Russian Ministry of Defense",
+  "aliases": [
+   "27th NTs"
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "33rd Scientific Research and Testing Institute",
+  "aliases": [
+   "33rd TsNII"
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "46th TSNII Central Scientific Research Institute",
+  "aliases": [
+   "48 TsNII",
+   "46 TsNII MO RF"
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "48th Central Scientific Research Institute",
+  "aliases": [
+   "48th TsNII Sergiev Posad",
+   "Zargorsk Institute",
+   "Scientific Research Institute of Medicine",
+   "the Virology Center",
+   "48th TsNII Yekaterinburg",
+   "Military Technical Scientific Research Institute",
+   "Center for Military Technical Problems of Biological Defense",
+   "48th TsNII Kirov",
+   "Scientific Research Institute of Microbiology",
+   "Scientific Research Institute of Epidemiology and Hygiene"
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Canada STRAC Named Research Organization",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/sensitive-technology-research-and-affiliations-concern/named-research-organizations",
+  "source_date": "2024-04-18 (page date; checked 2026-12-16)"
+ },
+ {
+  "name": "Baidu, Inc.",
+  "aliases": [
+   "Baidu",
+   "Baidu Research",
+   "Baidu Inc.",
+   "Baidu USA",
+   "Baidu Research USA",
+   "Baidu AI Cloud",
+   "Baidu Netcom",
+   "ERNIE team, Baidu",
+   "PaddlePaddle"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list (added 2026-06-08) -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12",
+  "note": "Not on Canada NRO, not on US Entity List, not on EU lists. Not a ban on co-authorship."
+ },
+ {
+  "name": "Alibaba Group Holding Limited",
+  "aliases": [
+   "Alibaba",
+   "Alibaba Group",
+   "Alibaba Cloud",
+   "Aliyun",
+   "DAMO Academy",
+   "Alibaba DAMO Academy",
+   "Qwen Team",
+   "Tongyi Lab",
+   "Ant Group"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list (added 2026-06-08) -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12",
+  "note": "Ant Group alias included because it is an Alibaba affiliate; Ant itself is not named on the 1260H list in the sources checked."
+ },
+ {
+  "name": "Tencent Holdings Limited",
+  "aliases": [
+   "Tencent",
+   "Tencent AI Lab",
+   "Tencent Hunyuan",
+   "Tencent YouTu Lab",
+   "WeChat AI",
+   "Tencent ARC Lab"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list (on list since Jan 2025) -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "roster as of 2026-11-10"
+ },
+ {
+  "name": "Huawei Technologies Co., Ltd.",
+  "aliases": [
+   "Huawei",
+   "Huawei Noah's Ark Lab",
+   "Noah's Ark Lab",
+   "Huawei Technologies",
+   "Huawei Cloud",
+   "HiSilicon",
+   "Huawei Canada",
+   "Huawei Technologies Canada"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (since 2019-05-21) and US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.federalregister.gov/d/2019-10616",
+  "source_date": "2019-05-21",
+  "note": "Entity List = export-control restriction on exports to Huawei, not a publication ban (published research is not subject to the EAR, 15 CFR 734.7). Highest-risk company for Canadian grants: also treat Huawei funding as a funder hit."
+ },
+ {
+  "name": "SenseTime Group Inc.",
+  "aliases": [
+   "SenseTime",
+   "Beijing SenseTime Technology Development Co., Ltd.",
+   "Beijing Shangtang Technology Development Co., Ltd."
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (since 2019-10-09) and US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.federalregister.gov/d/2020-10868",
+  "source_date": "2020-06-05"
+ },
+ {
+  "name": "iFlytek Co., Ltd.",
+  "aliases": [
+   "iFlytek",
+   "IFLYTEK",
+   "iFLYTEK Research",
+   "Anhui USTC iFlytek"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (since 2019-10-09)",
+  "source_url": "https://www.federalregister.gov/d/2019-22210",
+  "source_date": "2019-10-09"
+ },
+ {
+  "name": "Megvii Technology Ltd.",
+  "aliases": [
+   "Megvii",
+   "Face++",
+   "Megvii Research",
+   "Beijing Kuangshi Technology"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (since 2019-10-09)",
+  "source_url": "https://www.federalregister.gov/d/2019-22210",
+  "source_date": "2019-10-09"
+ },
+ {
+  "name": "Yitu Technologies",
+  "aliases": [
+   "Yitu",
+   "Shanghai Yitu Network Technology"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (since 2019-10-09)",
+  "source_url": "https://www.federalregister.gov/d/2019-22210",
+  "source_date": "2019-10-09"
+ },
+ {
+  "name": "Hangzhou Hikvision Digital Technology Co., Ltd.",
+  "aliases": [
+   "Hikvision",
+   "Hikvision Research Institute"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) and US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.federalregister.gov/d/2019-22210",
+  "source_date": "2019-10-09"
+ },
+ {
+  "name": "Zhejiang Dahua Technology Co., Ltd.",
+  "aliases": [
+   "Dahua",
+   "Dahua Technology"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) and US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.federalregister.gov/d/2019-22210",
+  "source_date": "2019-10-09"
+ },
+ {
+  "name": "CloudWalk Technology",
+  "aliases": [
+   "CloudWalk"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (2020-06-05)",
+  "source_url": "https://www.federalregister.gov/d/2020-10868",
+  "source_date": "2020-06-05"
+ },
+ {
+  "name": "Zhipu AI",
+  "aliases": [
+   "Zhipu",
+   "Z.ai",
+   "Beijing Zhipu Huazhang Technology",
+   "Zhipu Huazhang",
+   "Zhipu Future Technology Co.",
+   "Zhipu Huanyu Technology Co.",
+   "ChatGLM team",
+   "GLM team (Zhipu)"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (2025-01-16, military AI modernization)",
+  "source_url": "https://www.federalregister.gov/d/2025-00704",
+  "source_date": "2025-01-16",
+  "note": "Highest-risk AI company for us: BIS cited military AI work. Strongly recommend PI/ROCO sign-off before any joint paper."
+ },
+ {
+  "name": "Beijing Academy of Artificial Intelligence",
+  "aliases": [
+   "BAAI",
+   "Zhiyuan Institute",
+   "Beijing Zhiyuan Artificial Intelligence Research Institute",
+   "FlagOpen",
+   "Beijing Zhiyuan"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (2025-03-28)",
+  "source_url": "https://www.federalregister.gov/d/2025-05427",
+  "source_date": "2025-03-28",
+  "note": "Not a Canada NRO, but on the US Entity List for AI work supporting military modernization; frequent co-author affiliation in LLM papers."
+ },
+ {
+  "name": "Inspur Group Co., Ltd.",
+  "aliases": [
+   "Inspur",
+   "Inspur Electronic Information Industry Co.",
+   "Inspur Information",
+   "Inspur Software",
+   "Inspur (Beijing) Electronic Information Industry Co.",
+   "IEIT Systems"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) (2023 and 2025-03-28) and US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.federalregister.gov/d/2025-05427",
+  "source_date": "2025-03-28"
+ },
+ {
+  "name": "Shenzhen DJI Technology Co., Ltd.",
+  "aliases": [
+   "DJI"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "roster as of 2026-11-10"
+ },
+ {
+  "name": "Hangzhou Yushu Technology Co., Ltd.",
+  "aliases": [
+   "Unitree",
+   "Unitree Robotics",
+   "Hangzhou Yushu Technology"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list (added 2026-06-08) -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12"
+ },
+ {
+  "name": "China Electronics Technology Group Corporation",
+  "aliases": [
+   "CETC",
+   "CETC 14th Research Institute",
+   "CETC 15th Research Institute",
+   "CETC 28th Research Institute",
+   "CETC Research Institute 32"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list (several CETC units); CAEIT is a Canada NRO -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12",
+  "note": "China Academy of Electronics and Information Technology (CAEIT/CETC CAEIT) is separately a Canada NRO -> block."
+ },
+ {
+  "name": "Aviation Industry Corporation of China",
+  "aliases": [
+   "AVIC"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "roster as of 2026-11-10"
+ },
+ {
+  "name": "China Mobile Communications Group",
+  "aliases": [
+   "China Mobile",
+   "China Mobile Research Institute",
+   "China Mobile Limited",
+   "Jiutian AI (China Mobile)"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12"
+ },
+ {
+  "name": "China Telecom Group",
+  "aliases": [
+   "China Telecom",
+   "China Telecom Corporation Limited",
+   "China Telecom AI (TeleAI)",
+   "TeleAI",
+   "Tianyi Cloud Technology Co., Ltd."
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12"
+ },
+ {
+  "name": "China Unicom",
+  "aliases": [
+   "China Unicom (Hong Kong) Limited",
+   "China United Network Communications"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12"
+ },
+ {
+  "name": "BOE Technology Group Company Limited",
+  "aliases": [
+   "BOE",
+   "BOE Technology"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "US DoD Section 1260H Chinese Military Companies list (added 2026-06-08) -> flag for Ontario-funded grants (Ontario screens against US DoD lists)",
+  "source_url": "https://www.wilmerhale.com/en/insights/client-alerts/20260611-pentagon-adds-65-new-entities-to-the-1260h-list-of-chinese-military-companies",
+  "source_date": "2026-06-12"
+ },
+ {
+  "name": "ByteDance Ltd.",
+  "aliases": [
+   "ByteDance",
+   "ByteDance Research",
+   "ByteDance Seed",
+   "Seed team (ByteDance)",
+   "TikTok",
+   "Douyin",
+   "Volcano Engine"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "DeepSeek",
+  "aliases": [
+   "DeepSeek-AI",
+   "Hangzhou DeepSeek Artificial Intelligence",
+   "High-Flyer"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "Moonshot AI",
+  "aliases": [
+   "Moonshot",
+   "Beijing Moonshot Technology",
+   "Kimi team"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "MiniMax",
+  "aliases": [
+   "MiniMax AI",
+   "Shanghai MiniMax"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "01.AI",
+  "aliases": [
+   "Lingyi Wanwu",
+   "01 AI"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "Kuaishou Technology",
+  "aliases": [
+   "Kuaishou",
+   "Kling team"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "Xiaomi Corporation",
+  "aliases": [
+   "Xiaomi",
+   "Xiaomi AI Lab",
+   "MiLM"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "Meituan",
+  "aliases": [
+   "Meituan LongCat team"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "JD.com",
+  "aliases": [
+   "JD",
+   "JD Explore Academy",
+   "JD AI Research"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "StepFun",
+  "aliases": [
+   "Shanghai Jieyue Xingchen",
+   "StepFun AI"
+  ],
+  "country": "China",
+  "kind": "company",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "Shanghai Artificial Intelligence Laboratory",
+  "aliases": [
+   "Shanghai AI Lab",
+   "Shanghai AI Laboratory",
+   "OpenGVLab",
+   "InternLM team"
+  ],
+  "country": "China",
+  "kind": "institute",
+  "severity": "review",
+  "rule": "No list names it (checked Canada NRO, US Entity List, DoD 1260H roster, EU lists) - PI caution flag for PRC tech/state-linked AI labs",
+  "source_url": "https://congressonchina.com/restrictions/1260h/",
+  "source_date": "checked 2026-12-16",
+  "note": "Risk flag only, no hard rule. DeepSeek: BIS reportedly considered but held off listing (June 2026)."
+ },
+ {
+  "name": "National Natural Science Foundation of China",
+  "aliases": [
+   "NSFC",
+   "NNSFC",
+   "Natural Science Foundation of China",
+   "National Science Foundation of China"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "Funder flag: PI lab rule + Ontario foreign-funding assessment + MPG China recommendations",
+  "source_url": "https://www.mpg.de/21535920/mpg-china-handlungsempfehlung.pdf",
+  "source_date": "2023-11",
+  "note": "No Canadian or German rule bans acknowledging this funder. Flag because: PI lab rule (no China/Russia funding in acknowledgements); Ontario assesses foreign funding; MPG refrains from Chinese funding of MPI projects."
+ },
+ {
+  "name": "National Key R&D Program of China",
+  "aliases": [
+   "National Key Research and Development Program of China",
+   "MOST",
+   "Ministry of Science and Technology of China",
+   "973 Program",
+   "863 Program"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "Funder flag: PI lab rule + Ontario foreign-funding assessment + MPG China recommendations",
+  "source_url": "https://www.mpg.de/21535920/mpg-china-handlungsempfehlung.pdf",
+  "source_date": "2023-11",
+  "note": "No Canadian or German rule bans acknowledging this funder. Flag because: PI lab rule (no China/Russia funding in acknowledgements); Ontario assesses foreign funding; MPG refrains from Chinese funding of MPI projects."
+ },
+ {
+  "name": "Chinese Academy of Sciences (funding programs)",
+  "aliases": [
+   "Strategic Priority Research Program of the Chinese Academy of Sciences",
+   "CAS Strategic Priority Research Program",
+   "CAS Pioneer Hundred Talents Program",
+   "Youth Innovation Promotion Association CAS",
+   "Key Research Program of Frontier Sciences, CAS"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "Funder flag: PI lab rule + Ontario foreign-funding assessment + MPG China recommendations",
+  "source_url": "https://www.mpg.de/21535920/mpg-china-handlungsempfehlung.pdf",
+  "source_date": "2023-11",
+  "note": "No Canadian or German rule bans acknowledging this funder. Flag because: PI lab rule (no China/Russia funding in acknowledgements); Ontario assesses foreign funding; MPG refrains from Chinese funding of MPI projects."
+ },
+ {
+  "name": "China Scholarship Council",
+  "aliases": [
+   "CSC scholarship",
+   "China Scholarship Council (CSC)"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "Funder flag: PI lab rule + Ontario foreign-funding assessment + MPG China recommendations",
+  "source_url": "https://www.mpg.de/21535920/mpg-china-handlungsempfehlung.pdf",
+  "source_date": "2023-11",
+  "note": "No Canadian or German rule bans acknowledging this funder. Flag because: PI lab rule (no China/Russia funding in acknowledgements); Ontario assesses foreign funding; MPG refrains from Chinese funding of MPI projects."
+ },
+ {
+  "name": "Provincial/municipal natural science foundations of China",
+  "aliases": [
+   "Natural Science Foundation of Beijing",
+   "Beijing Natural Science Foundation",
+   "Shanghai Municipal Science and Technology",
+   "Guangdong Basic and Applied Basic Research Foundation",
+   "Zhejiang Provincial Natural Science Foundation",
+   "Shenzhen Science and Technology Program",
+   "Natural Science Foundation of Jiangsu Province"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "Funder flag: PI lab rule + Ontario foreign-funding assessment + MPG China recommendations",
+  "source_url": "https://www.mpg.de/21535920/mpg-china-handlungsempfehlung.pdf",
+  "source_date": "2023-11",
+  "note": "No Canadian or German rule bans acknowledging this funder. Flag because: PI lab rule (no China/Russia funding in acknowledgements); Ontario assesses foreign funding; MPG refrains from Chinese funding of MPI projects."
+ },
+ {
+  "name": "Fundamental Research Funds for the Central Universities",
+  "aliases": [
+   "Fundamental Research Funds for Central Universities"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "Funder flag: PI lab rule + Ontario foreign-funding assessment + MPG China recommendations",
+  "source_url": "https://www.mpg.de/21535920/mpg-china-handlungsempfehlung.pdf",
+  "source_date": "2023-11",
+  "note": "No Canadian or German rule bans acknowledging this funder. Flag because: PI lab rule (no China/Russia funding in acknowledgements); Ontario assesses foreign funding; MPG refrains from Chinese funding of MPI projects."
+ },
+ {
+  "name": "Chinese talent recruitment programs",
+  "aliases": [
+   "Thousand Talents Program",
+   "Qiming Program",
+   "Changjiang Scholars Program",
+   "Young Thousand Talents",
+   "Overseas High-Level Talents"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "Funder flag: PI lab rule + Ontario foreign-funding assessment + MPG China recommendations",
+  "source_url": "https://www.mpg.de/21535920/mpg-china-handlungsempfehlung.pdf",
+  "source_date": "2023-11",
+  "note": "No Canadian or German rule bans acknowledging this funder. Flag because: PI lab rule (no China/Russia funding in acknowledgements); Ontario assesses foreign funding; MPG refrains from Chinese funding of MPI projects. Talent programs: MPG staff need prior approval as an ancillary activity."
+ },
+ {
+  "name": "Huawei (as funder)",
+  "aliases": [
+   "Huawei Technologies Co., Ltd. funding",
+   "Huawei-funded",
+   "Huawei Innovation Research Program",
+   "Huawei HIRP"
+  ],
+  "country": "China",
+  "kind": "funder",
+  "severity": "review",
+  "rule": "US BIS Entity List (15 CFR 744 Supp. 4) entity as funder; Canadian national-security guidance targets partners that are state-influenced or sanctioned",
+  "source_url": "https://science.gc.ca/site/science/en/safeguarding-your-research/guidelines-and-tools-implement-research-security/national-security-guidelines-research-partnerships",
+  "source_date": "2026-10-06"
+ },
+ {
+  "name": "Russian Science Foundation",
+  "aliases": [
+   "RSF",
+   "RScF",
+   "Russian Science Foundation grant"
+  ],
+  "country": "Russia",
+  "kind": "funder",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Russian Foundation for Basic Research",
+  "aliases": [
+   "RFBR",
+   "RFFI"
+  ],
+  "country": "Russia",
+  "kind": "funder",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Ministry of Science and Higher Education of the Russian Federation",
+  "aliases": [
+   "Minobrnauki",
+   "Russian Ministry of Science and Higher Education"
+  ],
+  "country": "Russia",
+  "kind": "funder",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Russian Academy of Sciences",
+  "aliases": [
+   "RAS",
+   "Russian Acad. Sci."
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Lomonosov Moscow State University",
+  "aliases": [
+   "Moscow State University",
+   "MSU"
+  ],
+  "country": "Russia",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Moscow Institute of Physics and Technology",
+  "aliases": [
+   "MIPT",
+   "Phystech"
+  ],
+  "country": "Russia",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "HSE University",
+  "aliases": [
+   "Higher School of Economics",
+   "National Research University Higher School of Economics"
+  ],
+  "country": "Russia",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Skolkovo Institute of Science and Technology",
+  "aliases": [
+   "Skoltech"
+  ],
+  "country": "Russia",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "ITMO University",
+  "aliases": [
+   "ITMO"
+  ],
+  "country": "Russia",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Innopolis University",
+  "aliases": [
+   "Innopolis"
+  ],
+  "country": "Russia",
+  "kind": "university",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "AIRI",
+  "aliases": [
+   "Artificial Intelligence Research Institute (Moscow)",
+   "AIRI Moscow"
+  ],
+  "country": "Russia",
+  "kind": "institute",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Sber",
+  "aliases": [
+   "Sberbank",
+   "SberAI",
+   "SberDevices",
+   "Sber AI Lab"
+  ],
+  "country": "Russia",
+  "kind": "company",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Yandex (Russian entities)",
+  "aliases": [
+   "Yandex",
+   "Yandex Research"
+  ],
+  "country": "Russia",
+  "kind": "company",
+  "severity": "block",
+  "rule": "Alliance of Science Organisations in Germany freeze of cooperation with Russian state institutions and companies (25 Feb 2022, still 'until further notice'); DFG suspended German-Russian projects (2 Mar 2022)",
+  "source_url": "https://www.dfg.de/en/service/press/press-releases/2022/press-release-no-01/",
+  "source_date": "2022-03-02",
+  "note": "Strictest reading for an MPG-affiliated PI: no new institutional cooperation/funding with Russian state bodies or companies. This is a science-organisation policy, not a statute; individual Russian scientists at non-state or exile institutions are not covered. Russian banks such as Sber are also targeted by EU sanctions measures; verify on the EU Sanctions Map (sanctionsmap.eu)."
+ },
+ {
+  "name": "Iran National Science Foundation",
+  "aliases": [
+   "INSF"
+  ],
+  "country": "Iran",
+  "kind": "funder",
+  "severity": "block",
+  "rule": "Iran is under broad Canadian and EU sanctions; strictest reading: no Iranian state funding in acknowledgements",
+  "source_url": "https://www.sanctionsmap.eu/",
+  "source_date": "checked 2026-12-16",
+  "note": "Sanctions concern dealings with listed persons/financial flows, not co-authorship per se; confirm with compliance."
+ }
+]
