@@ -467,6 +467,7 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `post-openreview-integrity-checks-run`                                    | POST `/openreview/integrity-checks/run`                                   |
 | `post-papers-author-links-backfill`                                       | POST `/papers/author-links/backfill` (dry-run)                            |
 | `post-papers-by-papers-id-duplicate-check`                                | POST `/papers/{papers_id}/duplicate-check`                                |
+| `post-papers-by-papers-id-nudge`                                          | POST `/papers/{papers_id}/nudge` (dry-run)                                |
 | `post-papers-by-papers-id-social-drafts`                                  | POST `/papers/{papers_id}/social-drafts`                                  |
 | `post-papers-conference-rosters-by-conference-rosters-id-channel-invites` | POST `/papers/conference-rosters/{conference_rosters_id}/channel-invites` |
 | `post-papers-conference-rosters-by-conference-rosters-id-intros`          | POST `/papers/conference-rosters/{conference_rosters_id}/intros`          |

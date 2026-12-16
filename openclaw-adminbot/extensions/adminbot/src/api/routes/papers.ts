@@ -1,9 +1,19 @@
-import type { AdminBotPaperRecordInput } from "../../contracts/actions.js";
+import type {
+  AdminBotPaperAuthorNudgeRequest,
+  AdminBotPaperRecordInput,
+} from "../../contracts/actions.js";
 import type { AdminBotPaperSlotInput } from "../../contracts/paper-slots.js";
 import { resolvePaperPdfSource } from "../../workflows/papers/paper-pdf-source.js";
 import { paperForResponse } from "../../workflows/papers/paper-response.js";
 import { readXAnnouncement, readXCredits } from "../../workflows/papers/x-draft.js";
-import { asString, readJson, readRecord, sendJson, sendServiceResult } from "../server.http.js";
+import {
+  asString,
+  readJson,
+  readJsonOrEmpty,
+  readRecord,
+  sendJson,
+  sendServiceResult,
+} from "../server.http.js";
 import { handlePaperProgress } from "../server.paper-progress.js";
 import {
   adminSessionOnly,
@@ -217,6 +227,25 @@ export const papersRoutes: readonly Route[] = [
           duplicateId: asString(body.duplicate_id),
           memberId: asString(body.member_id),
         }),
+      );
+    }),
+  ),
+  // Nudge a paper's authors in print order, skipping the ones AdminBot may not nudge, or, when
+  // every linked author is off the nudge list, one group email to all of them
+  // (service.paper-author-nudge.ts). A preview unless the body says `dry_run: false`, which the
+  // CLI sends only with --live. Admin sessions only, the same audience as POST /nudges/send.
+  post(
+    /^\/papers\/([^/]+)\/nudge$/u,
+    adminSessionOnly(async ({ req, res, principal, ctx, params }) => {
+      const { service } = ctx;
+      const body = readRecord(await readJsonOrEmpty(req)) as AdminBotPaperAuthorNudgeRequest;
+      sendServiceResult(
+        res,
+        await service.nudgePaperAuthors(
+          decodeURIComponent(params[1]),
+          body,
+          principalActor(principal),
+        ),
       );
     }),
   ),

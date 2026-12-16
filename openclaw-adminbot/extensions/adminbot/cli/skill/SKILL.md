@@ -120,6 +120,9 @@ ID) it affects, only before these:
   those not already asked this week. Report its `deliveries`: `unknown` means it may have
   sent, so don't rerun. For a custom message to chosen people,
   use `post-nudges-send` instead.
+- "Nudge the authors of paper X": run `post-papers-by-papers-id-nudge PAPER_ID --message "..."`
+  and show the plan (who gets it, who is skipped and why, the text). Only
+  after a yes, rerun it with `--live`. Don't sign the message: AdminBot signs every nudge.
 - Some checklist tasks are artifacts, not ticks (e.g. `slides`): `tasks update ... --link URL`
   completes them; there's no separate `--done`.
 - The server is `https://admin.safe.eu`. Ignore older URLs in docs.

@@ -9,6 +9,7 @@ import type { AdminBotReminderReplyReading } from "../contracts/email-review.js"
 import { AdminBotMemoryStore } from "../persistence/memory.js";
 import { AdminBotService } from "./service.js";
 import {
+  matchReminderSend,
   normalizeReminderSubject,
   parseEmailReviewResolution,
   reminderReplyResolution,
@@ -153,6 +154,40 @@ describe("matchReminderReply", () => {
         sender: "stranger@example.org",
         subject: `Re: Camera ready: ${PAPER_TITLE}`,
       }),
+    ).toBeUndefined();
+  });
+});
+
+describe("matchReminderSend on a group email", () => {
+  // The paper nudge's group email goes To one author and CC the rest; any of them may answer.
+  const send = {
+    action_id: "a1",
+    type: "member_nudge.send",
+    subject: "About your paper: X",
+    body: "",
+    sent_at: "2026-12-01T00:00:00.000Z",
+    member_id: "first",
+    member_ids: ["first", "second"],
+    paper_id: "p1",
+    thread_id: "t1",
+  };
+  const addressesOf = (id: string) => [`${id}@lab.test`];
+
+  it("matches a reply from a CC'd coauthor and files it under them", () => {
+    const match = matchReminderSend(
+      [send],
+      { sender: "second@lab.test", threadId: "t1" },
+      addressesOf,
+    );
+    expect(match).toMatchObject({
+      matched_by: "thread",
+      send: { member_id: "second", paper_id: "p1" },
+    });
+  });
+
+  it("still ignores somebody who was not on the email", () => {
+    expect(
+      matchReminderSend([send], { sender: "third@lab.test", threadId: "t1" }, addressesOf),
     ).toBeUndefined();
   });
 });
