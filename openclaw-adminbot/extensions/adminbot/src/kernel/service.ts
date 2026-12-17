@@ -240,6 +240,7 @@ import {
   adminBotCalendarShareEmail,
   adminBotAlumniOutreachEmail,
   adminBotOutreachEmail,
+  adminBotSlackInviteEmail,
 } from "../contracts/member-outreach-email.js";
 import {
   ANNOTATION_LANGUAGE_OPTIONS,
@@ -4410,7 +4411,7 @@ export class AdminBotService {
     const member = this.store
       .listLabMembers()
       .find((entry) => entry.slack_user_id?.trim() === block.user_id);
-    const email = member ? adminBotOutreachEmail(member) : "";
+    const email = member ? adminBotSlackInviteEmail(member) : "";
     return email || undefined;
   }
 
@@ -5038,6 +5039,20 @@ export class AdminBotService {
           "Use an institutional or company email for correspondence, rather than a personal email address.",
         );
       }
+    }
+    for (const field of ["slack_email", "safe_eu_email"] as const) {
+      const value = member[field];
+      if (value === undefined) continue;
+      const error = validateEmailFormat(
+        value,
+        field === "slack_email" ? "Slack email" : "Safe.eu email",
+      );
+      if (error) return serviceError(400, error);
+      const address = value.trim();
+      if (field === "safe_eu_email" && address && !/@safe\.eu$/iu.test(address)) {
+        return serviceError(400, "Use an @safe.eu address for the Safe.eu email.");
+      }
+      member = { ...member, [field]: address };
     }
     const validation = validateLabMember(
       { ...member, name: member.name ?? existing?.name ?? "" },
@@ -18815,6 +18830,8 @@ export class AdminBotService {
         }
       }
       for (const row of swept.mail) {
+        const recipient = row.member_id ? this.store.getLabMember(row.member_id) : undefined;
+        const slackEmail = recipient && adminBotSlackInviteEmail(recipient);
         const created_ = this.createProposal({
           type: "onboarding.send_guide",
           summary: `Onboarding guide (${row.template_id}) to ${row.name} <${row.email}> -- ${row.reason}`,
@@ -18823,6 +18840,7 @@ export class AdminBotService {
             template_id: row.template_id,
             name: row.name,
             email: row.email,
+            ...(slackEmail && slackEmail !== row.email ? { slack_email: slackEmail } : {}),
             ...(row.member_id ? { member_id: row.member_id } : {}),
           },
           undo_plan:
@@ -18995,6 +19013,7 @@ export class AdminBotService {
       );
     }
     const resend = params.resend === true && (alreadySent || executed);
+    const slackEmail = adminBotSlackInviteEmail(member);
     const proposal = this.createProposal({
       type: "onboarding.send_guide",
       summary: resend
@@ -19006,6 +19025,7 @@ export class AdminBotService {
         name: member.name,
         email,
         member_id: member.id,
+        ...(slackEmail && slackEmail !== email ? { slack_email: slackEmail } : {}),
         ...(params.subjectOverride ? { subject_override: params.subjectOverride } : {}),
         ...(params.bodyOverride ? { body_override: params.bodyOverride } : {}),
         // The first send already filed this person's DCS roster row; a second row would ask DCS
@@ -21616,6 +21636,8 @@ const SELF_PROFILE_EDITABLE_FIELDS = [
   "birthday",
   "whatsapp",
   "correspondence_email",
+  "slack_email",
+  "safe_eu_email",
   "gmail_forwarding_address",
   // What the member wants from the next merch order. Theirs to state and theirs to change, right
   // up until somebody places it.

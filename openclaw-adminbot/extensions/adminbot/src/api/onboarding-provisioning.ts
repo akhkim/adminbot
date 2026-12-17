@@ -155,6 +155,7 @@ export function executorWithOnboardingGuide(
           : {}),
         // The project channels an admin picked on the Members tab. Dropping them here is how
         // every approved guide used to go out with no #proj-xxx invite at all.
+        ...(typeof payload.slack_email === "string" ? { slack_email: payload.slack_email } : {}),
         ...(Array.isArray(payload.slack_project_channels)
           ? {
               slack_project_channels: payload.slack_project_channels.filter(

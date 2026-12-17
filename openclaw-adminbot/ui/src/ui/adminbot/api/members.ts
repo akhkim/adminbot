@@ -31,6 +31,8 @@ export type MemberProfileUpdate = {
   financial_support_needs?: MemberFinancialSupportNeed[];
   name?: string;
   calendar_email?: string;
+  slack_email?: string;
+  safe_eu_email?: string;
   slack_user_id?: string;
   role?: string;
   annotation_languages?: string;

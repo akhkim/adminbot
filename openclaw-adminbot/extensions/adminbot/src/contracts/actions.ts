@@ -1039,6 +1039,8 @@ export function adminBotSlackActivityOf(member: {
  * The service keeps the full record for its own work; this is a boundary rule, not storage.
  */
 export const adminBotConfidentialMemberFields = [
+  "slack_email",
+  "safe_eu_email",
   "personal_circumstances",
   // Where someone wants to move next, and when. Written for the person who can help with it, not
   // for a roster their current collaborators read: "applying for PhDs in December" is a fact about
@@ -1898,6 +1900,8 @@ export type AdminBotLabMemberInput = {
   // `calendar_email` (the Google account invites go to). The roster spreadsheet has one for every
   // member, and it is frequently neither of the other two.
   correspondence_email?: string;
+  slack_email?: string;
+  safe_eu_email?: string;
   /** Gmail destination only when this member opts to forward their DCS mailbox. */
   gmail_forwarding_address?: string;
   /**
