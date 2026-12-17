@@ -24,7 +24,6 @@ import {
 } from "../connectors/social-draft.js";
 import type { AdminBotStoredProposal } from "../contracts/actions.js";
 import { resolveAdminBotControlUiUrl } from "../contracts/control-ui.js";
-import { maintenancePhase } from "../contracts/maintenance.js";
 import { missingMandatoryProfileFields } from "../contracts/profile-completion.js";
 import { createDeliveryVerifier } from "../kernel/deliveries.js";
 import { createLlmLoadRouter, parseLlmNodes } from "../kernel/llm-router.js";
@@ -124,6 +123,7 @@ import {
   resolvePrincipal,
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
+import { attachCliAnnouncement } from "./server.announcement.js";
 import { previewCallSheetPush } from "./server.call-sheet.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
 import { createMeetingCheckinLimiter, serveMeetingCheckin } from "./server.meeting-checkin.js";
@@ -1185,18 +1185,7 @@ async function handleAuthenticatedRoute(
       });
       return;
     }
-    // The same window as the signed-in website. Keep command payloads and non-CLI traffic unchanged.
-    if (!principal.impersonator && req.headers["user-agent"]?.startsWith("adminbot-cli/")) {
-      const notice = ctx.store.getSettings()?.maintenance_notice;
-      const phase = notice && maintenancePhase(notice, Date.now());
-      if (notice && phase) {
-        const value = { phase, message: notice.message, show_at: notice.show_at };
-        res.setHeader(
-          "X-AdminBot-Announcement",
-          Buffer.from(JSON.stringify(value)).toString("base64url"),
-        );
-      }
-    }
+    if (!principal.impersonator) attachCliAnnouncement(req, res, ctx);
   }
   // Practice mode: a practising account's writes stop here, before any handler, and are logged as
   // "practice — not sent". What does run (reads, the passthrough list) runs under its practice

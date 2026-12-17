@@ -13,6 +13,7 @@ import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 import { allowedGatewayScopesForPrivilege } from "../../workflows/identity/device-pairing-scopes.js";
 import { MEETING_CHECKIN_PREFIX } from "../meeting-checkin-page.js";
 import { isCheckinSecret } from "../meeting-checkin-signin.js";
+import { attachCliAnnouncement } from "../server.announcement.js";
 import { sendJson, readRecord, readJson, asString } from "../server.http.js";
 import { enrollNewMember, queueNewMemberGuide } from "../server.member-onboarding.js";
 import { handleApiTokenRoute, refuseApiToken } from "./api-tokens.js";
@@ -106,6 +107,7 @@ export async function handleAuthRoute(
       sendJson(res, 401, { error: { message: "authentication required" } });
       return;
     }
+    if (!principal.impersonator) attachCliAnnouncement(req, res, ctx);
     const view = !principal.apiToken
       ? ctx.auth.sessionView(principal)
       : !principal.apiToken.role

@@ -280,6 +280,10 @@ describe("/notifications", () => {
     expect(await web.json()).toEqual({ notifications: [], maintenance_notice: notice });
     expect(web.headers.has("x-adminbot-announcement")).toBe(false);
     const header = (await cli()).headers.get("x-adminbot-announcement");
+    const session = await fetch(lab.baseUrl + "/auth/session", {
+      headers: asMember(lab, "ada", { "User-Agent": "adminbot-cli/test" }),
+    });
+    expect(session.headers.get("x-adminbot-announcement")).toBe(header);
     expect(JSON.parse(Buffer.from(header!, "base64url").toString())).toMatchObject({
       phase: "planned",
       message: notice.message,
