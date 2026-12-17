@@ -19,6 +19,7 @@ import { type AdminBotAuditEvent, type AdminBotLabMember } from "../contracts/ac
 import {
   adminBotCalendarEmail,
   adminBotCalendarShareEmail,
+  adminBotSlackInviteEmail,
 } from "../contracts/member-outreach-email.js";
 import type { AdminBotService } from "../kernel/service.js";
 import {
@@ -227,7 +228,7 @@ export async function applyMemberTypeChange(
   const gainsFriendsChannel = delta.slack_channels_to_add.some((channel) =>
     ADMINBOT_FRIENDS_CHANNELS.includes(channel),
   );
-  const connectAddress = calendarAddress(after);
+  const connectAddress = adminBotSlackInviteEmail(after) || calendarAddress(after);
   const guideSendsSlackConnect =
     deps.guideSendsSlackConnect || (guideDue && memberGuideProvidesSlackConnect(after.member_type));
   if (!slackUserId && gainsFriendsChannel && !guideSendsSlackConnect) {

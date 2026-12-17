@@ -52,6 +52,14 @@ function firstAddress(value: string | undefined): string {
 export function adminBotOutreachEmail(member: AdminBotAddressableMember): string {
   return firstAddress(member.correspondence_email) || firstAddress(member.email);
 }
+
+/** A Slack identity can be different from the mailbox receiving the guide. */
+export function adminBotSlackInviteEmail(
+  member: AdminBotAddressableMember & { slack_email?: string },
+): string {
+  return member.slack_email?.trim() || adminBotOutreachEmail(member);
+}
+
 type CalendarAddressable = AdminBotAddressableMember & { calendar_email?: string };
 
 /**

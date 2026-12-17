@@ -203,6 +203,8 @@ export type LabMember = {
   // Self-editable and any domain -- whatever address the member actually uses for Google
   // Calendar, which very often is not their cs.toronto.edu address.
   calendar_email?: string | null;
+  slack_email?: string | null;
+  safe_eu_email?: string | null;
   slack_user_id?: string | null;
   privilege_level?: string | null;
   status?: string | null;

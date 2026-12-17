@@ -98,6 +98,7 @@ describe("addMemberSheetRow", () => {
       rows: [["Ada Lovelace", "full", "PhD", "ada@cs.toronto.edu", "ada@gmail.com"]],
     });
     expect(executed[2]?.proposed_payload).toMatchObject({
+      slack_email: "ada@gmail.com",
       email: "ada@cs.toronto.edu",
       member_id: "ada-lovelace",
     });
