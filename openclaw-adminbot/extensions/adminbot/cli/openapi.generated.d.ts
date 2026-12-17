@@ -6877,6 +6877,8 @@ export interface components {
       hint: string;
       /** @constant */
       token_role?: "power_user";
+      /** @constant */
+      read_only?: true;
       created_at: string;
       expires_at: string;
       created_ip?: string;
@@ -13453,6 +13455,7 @@ export interface operations {
         "application/json": {
           name?: unknown;
           expires_in_days?: unknown;
+          read_only?: unknown;
         } & {
           [key: string]: unknown;
         };
@@ -14713,6 +14716,10 @@ export interface operations {
           "application/json":
             | components["schemas"]["AdminBotAuthSessionView"]
             | ({
+                scope: string;
+                operations: string[];
+                /** @constant */
+                read_only?: true;
                 member: {
                   id: string;
                   name: string;
@@ -14727,8 +14734,6 @@ export interface operations {
                   [key: string]: unknown;
                 };
                 expires_at: string;
-                scope: string;
-                operations: string[];
                 token_role?: unknown;
                 limits?: unknown;
               } & {

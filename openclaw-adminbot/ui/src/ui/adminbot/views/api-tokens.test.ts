@@ -233,3 +233,38 @@ it("offers a way to type a terminal code from a bare /profile", async () => {
   // Opening the box calls nothing: only a typed code is ever sent to the service.
   expect(calls).toHaveLength(1);
 });
+
+it("creates a read-only token when the box is ticked and labels it in the list", async () => {
+  saveStoredMemberSession({ sessionToken: "synthetic-session", expiresAt: "2099-01-01T00:00:00Z" });
+  const readOnlyRow = { ...row, name: "Developer script", read_only: true as const };
+  let tokens: unknown[] = [];
+  const calls = stubService((path, init) => {
+    if (path === "/auth/api-tokens" && init?.method === "POST") {
+      tokens = [readOnlyRow];
+      return { token: SECRET, api_token: readOnlyRow };
+    }
+    return { allowed: true, tokens };
+  });
+  const element = document.createElement("adminbot-api-tokens") as ApiTokensSection;
+  document.body.append(element);
+  const root = element.shadowRoot!;
+  await vi.waitFor(() => expect(root.textContent).toContain("No active tokens"));
+
+  [...root.querySelectorAll("button")].find((b) => b.textContent?.includes("New token"))!.click();
+  await element.updateComplete;
+  (root.querySelector('[name="name"]') as HTMLInputElement).value = "Developer script";
+  (root.querySelector('[data-testid="api-token-read-only-input"]') as HTMLInputElement).checked =
+    true;
+  root
+    .querySelector("form")!
+    .dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+
+  await vi.waitFor(() =>
+    expect(root.querySelector('[data-testid="api-token-read-only"]')).not.toBeNull(),
+  );
+  const minted = calls.find((c) => c.init?.method === "POST")!;
+  expect(JSON.parse(minted.init!.body as string)).toEqual({
+    name: "Developer script",
+    read_only: true,
+  });
+});

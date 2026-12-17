@@ -115,6 +115,8 @@ export type AdminBotApiTokenView = {
   name: string;
   hint: string;
   token_role?: "power_user";
+  /** GET and HEAD only; see AdminBotApiToken.scopes. */
+  read_only?: true;
   created_at: string;
   expires_at: string;
   created_ip?: string;
@@ -160,8 +162,21 @@ export type AdminBotDeviceLoginPoll =
 export function adminBotIsRestrictedToken(principal: AdminBotMemberPrincipal): boolean {
   const token = principal.apiToken;
   return Boolean(
-    token && (token.role || !adminBotIsMaintainer(principal.member.privilege_level)),
+    token &&
+    (token.role || token.readOnly || !adminBotIsMaintainer(principal.member.privilege_level)),
   );
+}
+
+/** The one scope a read-only token carries. */
+export const API_TOKEN_READ_ONLY_SCOPE = "read_only";
+
+/**
+ * The methods a read-only token may send. GET and HEAD only: a few routes that merely read are
+ * POSTs (the guidebook question, the `*-preview` dry runs), and letting POST through by route
+ * would make "read-only" a list someone has to keep right, not a property of the method.
+ */
+export function apiTokenMethodAllowed(principal: AdminBotMemberPrincipal, method: string): boolean {
+  return !principal.apiToken?.readOnly || method === "GET" || method === "HEAD";
 }
 
 export class AdminBotApiTokenService {
@@ -250,10 +265,11 @@ export class AdminBotApiTokenService {
     const member = await this.store.getLabMember(token.member_id);
     const powerUser = token.scopes.length === 1 && token.scopes[0] === "power_user";
     const wildcard = token.scopes.length === 1 && token.scopes[0] === "*";
+    const readOnly = token.scopes.length === 1 && token.scopes[0] === API_TOKEN_READ_ONLY_SCOPE;
     if (
       !member ||
       powerUser !== isPowerUserToken(raw) ||
-      !(powerUser || wildcard) ||
+      !(powerUser || wildcard || readOnly) ||
       !this.eligible(member)
     ) {
       return { ok: false, status: 401 };
@@ -283,7 +299,9 @@ export class AdminBotApiTokenService {
           id: token.id,
           name: token.name,
           // No role: every token, of either format, does what its owner's browser session does.
-          // The routes' own checks for the owner's level apply exactly as on the website.
+          // The routes' own checks for the owner's level apply exactly as on the website. A
+          // read-only token additionally sends nothing but GET and HEAD.
+          ...(readOnly ? { readOnly: true as const } : {}),
         },
       },
     };
@@ -383,10 +401,14 @@ export class AdminBotApiTokenService {
   /**
    * A token made directly from My Profile or by `adminbot auth tokens create`, for a CI job or a
    * machine without a browser. Being signed in is enough, as with gh and Modal: no password.
+   *
+   * `read_only: true` makes a token that can read everything its owner can and change nothing,
+   * for a script or a developer's tool that only needs data. It is never the pilot format: that
+   * one exists to fence writes, which a read-only token cannot make at all.
    */
   async create(
     principal: AdminBotMemberPrincipal,
-    input: { name: unknown; expires_in_days?: unknown; remoteIp?: string },
+    input: { name: unknown; expires_in_days?: unknown; read_only?: unknown; remoteIp?: string },
   ): Promise<AdminBotAuthResponse<{ token: string; api_token: AdminBotApiTokenView }>> {
     const refused = this.refuseMinting(principal);
     if (refused) {
@@ -396,9 +418,13 @@ export class AdminBotApiTokenService {
     if (!name) {
       return fail(400, "a token needs a name, e.g. the machine or agent that will use it");
     }
+    if (input.read_only !== undefined && typeof input.read_only !== "boolean") {
+      return fail(400, "read_only must be true or false");
+    }
     const { secret, token } = await this.mint(principal.member, name, input.expires_in_days, {
       ...(input.remoteIp ? { ip: input.remoteIp } : {}),
       via: principal.apiToken ? "api_token" : "profile",
+      ...(input.read_only ? { readOnly: true } : {}),
     });
     return { ok: true, status: 201, payload: { token: secret, api_token: toView(token) } };
   }
@@ -708,11 +734,16 @@ export class AdminBotApiTokenService {
     member: AdminBotMemberPrincipal["member"],
     name: string,
     days: unknown,
-    origin: { ip?: string; via: "profile" | "api_token" | "cli_login"; pilot?: boolean },
+    origin: {
+      ip?: string;
+      via: "profile" | "api_token" | "cli_login";
+      pilot?: boolean;
+      readOnly?: boolean;
+    },
   ): Promise<{ secret: string; token: AdminBotApiToken }> {
     const created = this.now();
     const memberId = member.id;
-    const powerUser = origin.pilot ?? this.prefersPilotFormat(member);
+    const powerUser = !origin.readOnly && (origin.pilot ?? this.prefersPilotFormat(member));
     const secret = mintApiTokenSecret(powerUser);
     const requestedDays = clampApiTokenDays(days);
     const fixedDays = powerUser ? Math.min(requestedDays ?? 30, 30) : requestedDays;
@@ -722,7 +753,7 @@ export class AdminBotApiTokenService {
       member_id: memberId,
       name,
       hint: apiTokenHint(secret),
-      scopes: [powerUser ? "power_user" : "*"],
+      scopes: [powerUser ? "power_user" : origin.readOnly ? API_TOKEN_READ_ONLY_SCOPE : "*"],
       created_at: created.toISOString(),
       expires_at: fixedDays
         ? new Date(created.getTime() + fixedDays * 24 * 60 * 60 * 1000).toISOString()
@@ -793,6 +824,7 @@ function toView(token: AdminBotApiToken, currentId?: string): AdminBotApiTokenVi
     name: token.name,
     hint: token.hint,
     ...(token.scopes[0] === "power_user" ? { token_role: "power_user" as const } : {}),
+    ...(token.scopes[0] === API_TOKEN_READ_ONLY_SCOPE ? { read_only: true as const } : {}),
     created_at: token.created_at,
     expires_at: token.expires_at,
     ...(token.created_ip ? { created_ip: token.created_ip } : {}),

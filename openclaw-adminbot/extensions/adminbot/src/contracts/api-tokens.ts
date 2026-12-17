@@ -13,9 +13,10 @@ export type AdminBotApiToken = {
   /** Last four characters of the secret, so two tokens in a list can be told apart. */
   hint: string;
   /**
-   * Exactly one scope: "*" (default format, no fixed expiry) or "power_user" (abt_p1_, 30 days).
-   * Both are limited by the owner's website role and the pilot route rules; only the lifetime
-   * and rate limit differ.
+   * Exactly one scope: "*" (default format, no fixed expiry), "power_user" (abt_p1_, 30 days) or
+   * "read_only" (default format, GET and HEAD only). All are limited by the owner's website role
+   * and the pilot route rules. A read-only token can read whatever its owner can read on the
+   * website, and change nothing.
    */
   scopes: string[];
   created_at: string;

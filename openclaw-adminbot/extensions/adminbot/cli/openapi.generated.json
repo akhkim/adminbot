@@ -497,7 +497,8 @@
                 "type": "object",
                 "properties": {
                   "name": {},
-                  "expires_in_days": {}
+                  "expires_in_days": {},
+                  "read_only": {}
                 },
                 "additionalProperties": true,
                 "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
@@ -2353,6 +2354,19 @@
                     {
                       "type": "object",
                       "properties": {
+                        "scope": {
+                          "type": "string"
+                        },
+                        "operations": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "read_only": {
+                          "type": "boolean",
+                          "const": true
+                        },
                         "member": {
                           "type": "object",
                           "properties": {
@@ -2383,23 +2397,14 @@
                         "expires_at": {
                           "type": "string"
                         },
-                        "scope": {
-                          "type": "string"
-                        },
-                        "operations": {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
                         "token_role": {},
                         "limits": {}
                       },
                       "required": [
-                        "member",
-                        "expires_at",
                         "scope",
-                        "operations"
+                        "operations",
+                        "member",
+                        "expires_at"
                       ],
                       "additionalProperties": true
                     },
@@ -42036,6 +42041,10 @@
           "token_role": {
             "type": "string",
             "const": "power_user"
+          },
+          "read_only": {
+            "type": "boolean",
+            "const": true
           },
           "created_at": {
             "type": "string"

@@ -155,7 +155,11 @@ export type AdminBotMemberPrincipal = {
    * not care; routes that must refuse a token (minting tokens, password or email changes,
    * impersonation) check this field. See docs/adminbot/api-tokens.md.
    */
-  apiToken?: { id: string; name: string; role?: "power_user" };
+  /**
+   * `readOnly`: the token may only send GET and HEAD, enforced once for every route where the
+   * bearer is resolved (`findPrincipal` in api/routes/session.ts).
+   */
+  apiToken?: { id: string; name: string; role?: "power_user"; readOnly?: true };
 };
 
 // `pending_approval` lets the login route render its distinct 403 body while every other

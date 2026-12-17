@@ -594,3 +594,96 @@ describe("personal API tokens over HTTP", () => {
     expect(JSON.stringify(session2.body)).toContain("admin-a");
   });
 });
+
+describe("read-only API tokens", () => {
+  async function mintReadOnly(baseUrl: string, session: string): Promise<string> {
+    const created = await call(baseUrl, "POST", "/auth/api-tokens", {
+      bearer: session,
+      body: { name: "developer script", read_only: true },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.api_token.read_only).toBe(true);
+    return created.body.token as string;
+  }
+
+  it.each([
+    ["plain-c", 403],
+    ["admin-a", 200],
+  ] as const)(
+    "reads exactly what %s's ordinary token reads (%s on the roster)",
+    async (id, rosterStatus) => {
+      const { baseUrl } = await start();
+      const session = await signIn(baseUrl, id);
+      const ordinary = await mint(baseUrl, session);
+      const token = await mintReadOnly(baseUrl, session);
+      // The first token request stamps the owner's last_cli_at, which the roster then shows; read
+      // once to settle it, then compare.
+      await call(baseUrl, "GET", "/lab/members", { bearer: ordinary });
+      for (const path of ["/lab/members", "/papers"]) {
+        const viaOrdinary = await call(baseUrl, "GET", path, { bearer: ordinary });
+        const viaToken = await call(baseUrl, "GET", path, { bearer: token });
+        expect(viaToken.status, path).toBe(viaOrdinary.status);
+        expect(viaToken.body, path).toEqual(viaOrdinary.body);
+      }
+      expect((await call(baseUrl, "GET", "/lab/members", { bearer: token })).status).toBe(
+        rosterStatus,
+      );
+      const whoami = await call(baseUrl, "GET", "/auth/session", { bearer: token });
+      expect(whoami.body.read_only).toBe(true);
+      const listed = await call(baseUrl, "GET", "/auth/api-tokens", { bearer: session });
+      expect(
+        listed.body.tokens.map((row: { read_only?: boolean }) => row.read_only ?? false).toSorted(),
+      ).toEqual([false, true]);
+    },
+  );
+
+  it("refuses every write, the token routes included, and changes nothing", async () => {
+    const { baseUrl, mock } = await start();
+    const session = await signIn(baseUrl, "admin-a");
+    const token = await mintReadOnly(baseUrl, session);
+    const before = mock.store.getLabMember("plain-c");
+    const tokenId = (await call(baseUrl, "GET", "/auth/api-tokens", { bearer: session })).body
+      .tokens[0].id as string;
+    const attempts = [
+      ["PUT", "/lab/members/plain-c", { cli_role: "power_user" }],
+      ["PATCH", "/lab/members/plain-c", { name: "Renamed" }],
+      ["POST", "/auth/api-tokens", { name: "escalate" }],
+      ["DELETE", `/auth/api-tokens/${tokenId}`, undefined],
+      ["POST", "/auth/api-tokens/revoke-all", undefined],
+      ["POST", "/auth/password", { current_password: PASSWORD, new_password: "x".repeat(20) }],
+    ] as const;
+    for (const [method, path, body] of attempts) {
+      const refused = await call(baseUrl, method, path, {
+        bearer: token,
+        ...(body ? { body } : {}),
+      });
+      expect(refused.status, `${method} ${path}`).toBe(403);
+      expect(refused.body.error.message).toContain("read-only");
+    }
+    expect(mock.store.getLabMember("plain-c")).toEqual(before);
+    // Still alive: none of the refused calls revoked it.
+    expect((await call(baseUrl, "GET", "/lab/members", { bearer: token })).status).toBe(200);
+  });
+
+  it("holds a maintainer's read-only token to reads as well", async () => {
+    const { baseUrl } = await start();
+    const session = await signIn(baseUrl, "maint-m");
+    const token = await mintReadOnly(baseUrl, session);
+    const minted = await call(baseUrl, "POST", "/auth/api-tokens", {
+      bearer: token,
+      body: { name: "from a read-only token" },
+    });
+    expect(minted.status).toBe(403);
+    expect((await call(baseUrl, "GET", "/lab/members", { bearer: token })).status).toBe(200);
+  });
+
+  it("refuses a read_only flag that is not a boolean", async () => {
+    const { baseUrl } = await start();
+    const session = await signIn(baseUrl, "admin-a");
+    const created = await call(baseUrl, "POST", "/auth/api-tokens", {
+      bearer: session,
+      body: { name: "ambiguous", read_only: "yes" },
+    });
+    expect(created.status).toBe(400);
+  });
+});

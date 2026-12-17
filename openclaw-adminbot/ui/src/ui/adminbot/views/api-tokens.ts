@@ -15,6 +15,8 @@ export type ApiTokenRow = {
   id: string;
   name: string;
   hint: string;
+  /** GET and HEAD only: it reads what you can read and changes nothing. */
+  read_only?: true;
   created_at: string;
   expires_at: string;
   last_used_at?: string;
@@ -232,11 +234,16 @@ export class ApiTokensSection extends LitElement {
     const data = new FormData(form);
     const name = String(data.get("name") ?? "").trim();
     const days = Number(data.get("days"));
+    const readOnly = data.get("read_only") === "on";
     void this.run(async () => {
       const result = await tokenRequest<{ token: string; api_token: ApiTokenRow }>(
         "/auth/api-tokens",
         "POST",
-        { name, ...(days > 0 ? { expires_in_days: days } : {}) },
+        {
+          name,
+          ...(days > 0 ? { expires_in_days: days } : {}),
+          ...(readOnly ? { read_only: true } : {}),
+        },
       );
       this.issued = { name: result.api_token.name, token: result.token };
       this.creating = false;
@@ -300,6 +307,15 @@ export class ApiTokensSection extends LitElement {
       .issued .row {
         margin-top: var(--space-2);
       }
+      label.check {
+        display: flex;
+        gap: var(--space-2);
+        align-items: flex-start;
+      }
+      label.check small {
+        display: block;
+        color: var(--muted);
+      }
       .issued input {
         width: 100%;
         box-sizing: border-box;
@@ -357,7 +373,11 @@ export class ApiTokensSection extends LitElement {
               ${this.tokens.map(
                 (token) =>
                   html`<tr data-testid="api-token-row">
-                    <td>${token.name} <code>…${token.hint}</code></td>
+                    <td>
+                      ${token.name} <code>…${token.hint}</code>${token.read_only
+                        ? html`<br /><small data-testid="api-token-read-only">Read-only</small>`
+                        : nothing}
+                    </td>
                     <td class="wide">${day(token.created_at)}</td>
                     <td>
                       ${day(token.last_used_at)}${token.last_used_place
@@ -400,6 +420,16 @@ export class ApiTokensSection extends LitElement {
                       <option value="365">After a year</option>
                     `}
               </select></label
+            >
+            <label class="check"
+              ><input type="checkbox" name="read_only" data-testid="api-token-read-only-input" />
+              <span
+                >Read-only
+                <small
+                  >Can read everything you can see on the website, and change nothing. Use it for
+                  scripts and tools that only need data.</small
+                ></span
+              ></label
             >
             <div class="row">
               <button type="submit" class="primary" ?disabled=${this.busy}>

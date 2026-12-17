@@ -8,7 +8,12 @@ import {
   hashApiToken,
   isApiTokenShaped,
 } from "./api-token-format.js";
-import { AdminBotApiTokenService, DEVICE_STARTS_PER_IP } from "./api-tokens.js";
+import {
+  AdminBotApiTokenService,
+  DEVICE_STARTS_PER_IP,
+  adminBotIsRestrictedToken,
+  apiTokenMethodAllowed,
+} from "./api-tokens.js";
 import { hashPassword, type AdminBotMemberPrincipal } from "./auth.js";
 
 // Synthetic people only. One scrypt hash for the whole file: it is deliberately slow.
@@ -566,5 +571,66 @@ describe("AdminBotApiTokenService: adminbot login", () => {
     expect(await tokens.describeDeviceLogin(principal("admin-a"), "BCDF-GHJK")).toMatchObject({
       status: 429,
     });
+  });
+});
+
+describe("AdminBotApiTokenService: read-only tokens", () => {
+  it("stores the read_only scope and resolves it as a restricted, read-only principal", async () => {
+    const { store, tokens, principal } = setup();
+    const created = await tokens.create(principal("admin-a"), { name: "reader", read_only: true });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    expect(created.payload.api_token.read_only).toBe(true);
+    expect(store.getApiToken(created.payload.api_token.id)?.scopes).toEqual(["read_only"]);
+    const resolved = await tokens.resolve(created.payload.token, "203.0.113.5");
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) {
+      return;
+    }
+    expect(resolved.principal.apiToken?.readOnly).toBe(true);
+    expect(adminBotIsRestrictedToken(resolved.principal)).toBe(true);
+    expect(apiTokenMethodAllowed(resolved.principal, "GET")).toBe(true);
+    expect(apiTokenMethodAllowed(resolved.principal, "HEAD")).toBe(true);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"]) {
+      expect(apiTokenMethodAllowed(resolved.principal, method), method).toBe(false);
+    }
+  });
+
+  it("leaves an ordinary token free to write", async () => {
+    const { tokens, principal } = setup();
+    const created = await tokens.create(principal("admin-a"), { name: "writer" });
+    if (!created.ok) {
+      throw new Error("mint failed");
+    }
+    expect(created.payload.api_token.read_only).toBeUndefined();
+    const resolved = await tokens.resolve(created.payload.token, undefined);
+    if (!resolved.ok) {
+      throw new Error("resolve failed");
+    }
+    expect(apiTokenMethodAllowed(resolved.principal, "POST")).toBe(true);
+  });
+
+  it("never mints a read-only token in the pilot format", async () => {
+    const { store, tokens, principal } = setup();
+    store.saveLabMember({ ...store.getLabMember("admin-a")!, cli_role: "power_user" });
+    const created = await tokens.create(principal("admin-a"), { name: "reader", read_only: true });
+    if (!created.ok) {
+      throw new Error("mint failed");
+    }
+    expect(created.payload.api_token.token_role).toBeUndefined();
+    expect(store.getApiToken(created.payload.api_token.id)?.scopes).toEqual(["read_only"]);
+    expect((await tokens.resolve(created.payload.token, undefined)).ok).toBe(true);
+  });
+
+  it("refuses a non-boolean read_only", async () => {
+    const { tokens, principal } = setup();
+    const created = await tokens.create(principal("admin-a"), { name: "x", read_only: "true" });
+    expect(created.ok).toBe(false);
+    if (created.ok) {
+      return;
+    }
+    expect(created.status).toBe(400);
   });
 });
