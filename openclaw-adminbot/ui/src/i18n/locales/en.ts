@@ -3,6 +3,7 @@ import type { TranslationMap } from "../lib/types.ts";
 
 export const en: TranslationMap = {
   maintenance: {
+    announcement: "Lab announcement",
     planned: "Planned maintenance",
     soon: "Maintenance within 24 hours",
     window: "Scheduled maintenance window",

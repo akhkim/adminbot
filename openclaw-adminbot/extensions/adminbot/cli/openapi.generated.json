@@ -271,6 +271,117 @@
         }
       }
     },
+    "/announcements": {
+      "get": {
+        "operationId": "get-announcements",
+        "summary": "GET /announcements",
+        "tags": [
+          "announcements"
+        ],
+        "x-source": "src/api/routes/workspace.ts",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementState"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post-announcements",
+        "summary": "POST /announcements",
+        "tags": [
+          "announcements"
+        ],
+        "x-source": "src/api/routes/workspace.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "phase": {
+                    "type": "string",
+                    "enum": [
+                      "announcement",
+                      "planned",
+                      "ongoing",
+                      "restored"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "show_at": {
+                    "type": "string"
+                  },
+                  "expires_at": {
+                    "type": "string"
+                  },
+                  "starts_at": {
+                    "type": "string"
+                  },
+                  "clear": {
+                    "type": "boolean"
+                  },
+                  "expected_revision": {
+                    "type": "string"
+                  },
+                  "dry_run": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/approvals/{approvals_id}/approve": {
       "post": {
         "operationId": "post-approvals-by-approvals-id-approve",
@@ -19903,8 +20014,8 @@
                           "action": {
                             "type": "string",
                             "enum": [
-                              "moved",
-                              "restored"
+                              "restored",
+                              "moved"
                             ]
                           },
                           "date": {
@@ -38156,16 +38267,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "maintenance_notice": {
-                    "anyOf": [
-                      {
-                        "type": "null"
-                      },
-                      {
-                        "$ref": "#/components/schemas/MaintenanceNotice"
-                      }
-                    ]
-                  },
                   "paper_escalation_business_days": {
                     "type": "number"
                   },
@@ -41535,6 +41636,158 @@
           "actor_member_id",
           "slot_id"
         ],
+        "additionalProperties": true
+      },
+      "AnnouncementState": {
+        "type": "object",
+        "properties": {
+          "notice": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenanceNotice"
+              }
+            ]
+          },
+          "revision": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "notice",
+          "revision"
+        ],
+        "additionalProperties": true
+      },
+      "MaintenanceNotice": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "announcement",
+              "planned",
+              "ongoing",
+              "restored"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "show_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "message",
+          "show_at",
+          "expires_at"
+        ],
+        "additionalProperties": true
+      },
+      "AnnouncementResult": {
+        "type": "object",
+        "properties": {
+          "notice": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenanceNotice"
+              }
+            ]
+          },
+          "revision": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "website_updated": {
+            "type": "boolean"
+          },
+          "slack_handoff": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "sent": {
+                    "type": "boolean",
+                    "const": false
+                  }
+                },
+                "required": [
+                  "channel",
+                  "text",
+                  "sent"
+                ],
+                "additionalProperties": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "notice",
+          "revision",
+          "dry_run",
+          "website_updated",
+          "slack_handoff"
+        ],
+        "additionalProperties": true
+      },
+      "AnnouncementInput": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "announcement",
+              "planned",
+              "ongoing",
+              "restored"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "show_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          },
+          "clear": {
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "type": "string"
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
         "additionalProperties": true
       },
       "AdminBotStoredProposal": {
@@ -52580,38 +52833,6 @@
         ],
         "additionalProperties": true
       },
-      "MaintenanceNotice": {
-        "type": "object",
-        "properties": {
-          "phase": {
-            "type": "string",
-            "enum": [
-              "planned",
-              "restored",
-              "ongoing"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "show_at": {
-            "type": "string"
-          },
-          "expires_at": {
-            "type": "string"
-          },
-          "starts_at": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "phase",
-          "message",
-          "show_at",
-          "expires_at"
-        ],
-        "additionalProperties": true
-      },
       "AdminBotNotificationFeedItem": {
         "type": "object",
         "properties": {
@@ -58967,16 +59188,6 @@
       "AdminBotSettingsInput": {
         "type": "object",
         "properties": {
-          "maintenance_notice": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/MaintenanceNotice"
-              }
-            ]
-          },
           "paper_escalation_business_days": {
             "type": "number"
           },

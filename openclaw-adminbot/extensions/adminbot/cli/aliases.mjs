@@ -1,6 +1,8 @@
 // Human conveniences only. These point at generated operation IDs, contain no
 // URLs or schemas, and never implement server business rules.
 export const aliases = {
+  "announcements show": { operation: "get-announcements" },
+  "announcements publish": { operation: "post-announcements" },
   "auth login": { operation: "post-auth-login" },
   "auth whoami": { operation: "get-auth-session" },
   permissions: { operation: "get-auth-session" },

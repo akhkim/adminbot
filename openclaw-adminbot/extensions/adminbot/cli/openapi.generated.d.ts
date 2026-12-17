@@ -86,6 +86,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/announcements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /announcements */
+    get: operations["get-announcements"];
+    put?: never;
+    /** POST /announcements */
+    post: operations["post-announcements"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/approvals/{approvals_id}/approve": {
     parameters: {
       query?: never;
@@ -6501,6 +6519,53 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AnnouncementState: {
+      notice: null | components["schemas"]["MaintenanceNotice"];
+      revision: string;
+    } & {
+      [key: string]: unknown;
+    };
+    MaintenanceNotice: {
+      /** @enum {string} */
+      phase: "announcement" | "planned" | "ongoing" | "restored";
+      message: string;
+      show_at: string;
+      expires_at: string;
+      starts_at?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AnnouncementResult: {
+      notice: null | components["schemas"]["MaintenanceNotice"];
+      revision: string;
+      dry_run: boolean;
+      website_updated: boolean;
+      slack_handoff:
+        | null
+        | ({
+            channel: string;
+            text: string;
+            /** @constant */
+            sent: false;
+          } & {
+            [key: string]: unknown;
+          });
+    } & {
+      [key: string]: unknown;
+    };
+    AnnouncementInput: {
+      /** @enum {string} */
+      phase?: "announcement" | "planned" | "ongoing" | "restored";
+      message?: string;
+      show_at?: string;
+      expires_at?: string;
+      starts_at?: string;
+      clear?: boolean;
+      expected_revision?: string;
+      dry_run?: boolean;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotStoredProposal: {
       /** @enum {string} */
       type:
@@ -10157,16 +10222,6 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
-    MaintenanceNotice: {
-      /** @enum {string} */
-      phase: "planned" | "restored" | "ongoing";
-      message: string;
-      show_at: string;
-      expires_at: string;
-      starts_at?: string;
-    } & {
-      [key: string]: unknown;
-    };
     AdminBotNotificationFeedItem: {
       id: string;
       /** @enum {string} */
@@ -12431,7 +12486,6 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotSettingsInput: {
-      maintenance_notice?: null | components["schemas"]["MaintenanceNotice"];
       paper_escalation_business_days?: number;
       cv_recency_window_months?: number;
       head_professor_member_id?: string;
@@ -13304,6 +13358,84 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-announcements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnnouncementState"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-announcements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** @enum {string} */
+          phase?: "announcement" | "planned" | "ongoing" | "restored";
+          message?: string;
+          show_at?: string;
+          expires_at?: string;
+          starts_at?: string;
+          clear?: boolean;
+          expected_revision?: string;
+          dry_run?: boolean;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnnouncementResult"];
+        };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
       default: {
@@ -24753,7 +24885,7 @@ export interface operations {
               topic: string;
               occurrence_date: string;
               /** @enum {string} */
-              action: "moved" | "restored";
+              action: "restored" | "moved";
               date: string;
               time: string;
             } & {
@@ -35651,7 +35783,6 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
-          maintenance_notice?: null | components["schemas"]["MaintenanceNotice"];
           paper_escalation_business_days?: number;
           cv_recency_window_months?: number;
           head_professor_member_id?: string;

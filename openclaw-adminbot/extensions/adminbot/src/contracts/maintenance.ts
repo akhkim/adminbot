@@ -1,6 +1,6 @@
 /** A single member-facing status line. Missing starts_at means the date is tentative. */
 export type MaintenanceNotice = {
-  phase: "planned" | "ongoing" | "restored";
+  phase: "announcement" | "planned" | "ongoing" | "restored";
   message: string;
   show_at: string;
   expires_at: string;
@@ -26,7 +26,10 @@ export function validMaintenanceNotice(value: unknown): value is MaintenanceNoti
     Object.keys(row).every((key) =>
       ["phase", "message", "show_at", "expires_at", "starts_at"].includes(key),
     ) &&
-    (row.phase === "planned" || row.phase === "ongoing" || row.phase === "restored") &&
+    (row.phase === "announcement" ||
+      row.phase === "planned" ||
+      row.phase === "ongoing" ||
+      row.phase === "restored") &&
     typeof row.message === "string" &&
     row.message.trim().length > 0 &&
     row.message.length <= 320 &&
@@ -43,3 +46,25 @@ export function maintenancePhase(notice: MaintenanceNotice, now: number) {
   const remaining = Date.parse(notice.starts_at) - now;
   return remaining <= 0 ? "window" : remaining <= day ? "soon" : "planned";
 }
+
+export type AnnouncementInput = {
+  phase?: MaintenanceNotice["phase"];
+  message?: string;
+  show_at?: string;
+  expires_at?: string;
+  starts_at?: string;
+  clear?: boolean;
+  expected_revision?: string;
+  dry_run?: boolean;
+};
+
+export type AnnouncementState = {
+  notice: MaintenanceNotice | null;
+  revision: string;
+};
+
+export type AnnouncementResult = AnnouncementState & {
+  dry_run: boolean;
+  website_updated: boolean;
+  slack_handoff: { channel: string; text: string; sent: false } | null;
+};

@@ -5,6 +5,15 @@ Run any row with `adminbot call OPERATION_ID [flags]`; see its flags with `admin
 "(dry-run)" = the operation takes `dry_run`; the CLI previews unless you add `--live`.
 GET = read. POST/PUT/PATCH/DELETE = change something (except `post-guidebook-ask` and `*-preview`, which only read). Paths ending in `/run` start a job that may message people.
 
+## Website and CLI announcements
+
+Website: `Signed-in pages` · Who: maintainer
+
+| Operation ID         | Route                           |
+| -------------------- | ------------------------------- |
+| `get-announcements`  | GET `/announcements`            |
+| `post-announcements` | POST `/announcements` (dry-run) |
+
 ## API tokens and CLI sign-in (My Profile)
 
 Website: `/profile` · Who: you

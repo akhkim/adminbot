@@ -2161,7 +2161,6 @@ export type AdminBotLabMember = Omit<AdminBotLabMemberInput, "privilege_level"> 
 };
 
 export type AdminBotSettingsInput = {
-  maintenance_notice?: MaintenanceNotice | null;
   paper_escalation_business_days?: number;
   // How many months back a CV entry's start date may sit and still count as news. Configurable
   // because the right answer depends on how often a lab's members actually refresh their CVs:

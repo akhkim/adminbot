@@ -3,6 +3,7 @@
 // Cut from server.ts's handleAuthenticatedRoute. Each route states its audience with a guard
 // decorator from guards.ts; the order below is the order the old if-chain tried them in.
 import type { AdminBotSettingsInput } from "../../contracts/actions.js";
+import type { AnnouncementInput } from "../../contracts/maintenance.js";
 import { readLlmGatewayStatus } from "../../kernel/llm-gateway-client.js";
 import { notificationFeed } from "../../workflows/members/notification-feed.js";
 import {
@@ -19,11 +20,21 @@ import {
   memberOnly,
   principalActor,
   privilegedOnly,
+  requireMaintainer,
 } from "./guards.js";
 import { asDays, limitParam } from "./query-params.js";
 import { get, post, put, route, type Route } from "./router.js";
 
 export const workspaceRoutes: readonly Route[] = [
+  get("/announcements", ({ res, ctx, principal }) => {
+    if (!requireMaintainer(res, principal)) return;
+    sendJson(res, 200, ctx.service.currentAnnouncement());
+  }),
+  post("/announcements", async ({ req, res, ctx, principal }) => {
+    if (!requireMaintainer(res, principal) || principal.kind !== "member") return;
+    const body = (await readJson(req)) as AnnouncementInput;
+    sendServiceResult(res, ctx.service.publishAnnouncement(body, principal.member.id));
+  }),
   get("/ops/llm-load", async ({ res, ctx }) => {
     if (!process.env.LLM_GATEWAY_URL) {
       sendJson(res, 200, ctx.llmRouter.status());
