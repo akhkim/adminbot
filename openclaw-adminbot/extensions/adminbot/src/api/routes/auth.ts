@@ -116,9 +116,12 @@ export async function handleAuthRoute(
               privilege_level: principal.member.privilege_level,
             },
             expires_at: principal.session.expires_at,
-            scope: adminBotIsMaintainer(principal.member.privilege_level)
-              ? "Everything your website session can do, including passwords, sign-in emails, view-as and tokens."
-              : "Everything your website session can do for your role, except passwords, sign-in emails, view-as and minting tokens: use the website for those.",
+            ...(principal.apiToken.readOnly ? { read_only: true as const } : {}),
+            scope: principal.apiToken.readOnly
+              ? "Read-only: everything your website session can read for your role (GET and HEAD requests). It cannot change anything."
+              : adminBotIsMaintainer(principal.member.privilege_level)
+                ? "Everything your website session can do, including passwords, sign-in emails, view-as and tokens."
+                : "Everything your website session can do for your role, except passwords, sign-in emails, view-as and minting tokens: use the website for those.",
             operations: allOperations(adminBotIsMaintainer(principal.member.privilege_level)),
           }
         : {

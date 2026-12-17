@@ -6,8 +6,11 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
-import { adminBotIsRestrictedToken } from "../../workflows/identity/api-tokens.js";
 import { isApiTokenShaped } from "../../workflows/identity/api-token-format.js";
+import {
+  adminBotIsRestrictedToken,
+  apiTokenMethodAllowed,
+} from "../../workflows/identity/api-tokens.js";
 import type {
   AdminBotAuthResponse,
   AdminBotMemberPrincipal,
@@ -186,6 +189,11 @@ async function findPrincipal(
       if (cached) return cached;
       const resolved = await ctx.apiTokens.resolve(bearer, remoteIp(req, ctx.trustProxyHeaders));
       if (resolved.ok) {
+        // Here and not in each route: every authenticated request resolves its bearer through this
+        // function, so a read-only token cannot reach a write that forgot to check.
+        if (!apiTokenMethodAllowed(resolved.principal, req.method ?? "GET")) {
+          throw new ApiTokenReadOnlyError();
+        }
         tokenPrincipals.set(req, resolved.principal);
         return resolved.principal;
       }
@@ -213,6 +221,17 @@ async function findPrincipal(
     }
   }
   return undefined;
+}
+
+/**
+ * Thrown by resolvePrincipal when a read-only API token sends anything but GET or HEAD. The server
+ * answers it with 403 wherever principal resolution happened, like ApiTokenRateLimitedError.
+ */
+export class ApiTokenReadOnlyError extends Error {
+  constructor() {
+    super("this API token is read-only: it can send GET and HEAD requests only");
+    this.name = "ApiTokenReadOnlyError";
+  }
 }
 
 /**

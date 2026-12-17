@@ -136,6 +136,27 @@ The format sets lifetime and rate limit only, not scope.
 The pilot route allowlist in `src/api/routes/pilot-access.ts` (`memberPaths`, `pilotOperation`)
 now applies only to a token stored with an explicit scope; the server no longer issues one.
 
+## Read-only tokens
+
+For a script or a developer's tool that only needs data, tick **Read-only** when creating a token
+on My Profile. The same request without the website: `POST /auth/api-tokens` with
+`{"name": "...", "read_only": true}`. It is stored with the scope `read_only`, always in the
+wildcard format, and listed with `read_only: true`.
+
+- It reads whatever its owner can read on the website, through the same routes and role checks
+  as an ordinary token. An admin's read-only token sees every member's full record, as the admin
+  does.
+- It sends GET and HEAD only. Any other method is refused with 403 and changes nothing. The check
+  is in `findPrincipal` (`src/api/routes/session.ts`), which resolves the bearer for every
+  authenticated route, so a new write route is covered without doing anything.
+- Read-only means by method, not by route. The few POSTs that only read, such as the guidebook
+  question and the `*-preview` dry runs, are refused as well. Keeping a list of "safe" POSTs would
+  be one more thing that can drift.
+- Even a maintainer's read-only token is restricted: it cannot mint tokens, revoke them, change
+  passwords or emails, or view as someone. Revoke it from My Profile.
+- Lifetime, rate limit, idle revocation, new-IP flags and audit lines are those of an ordinary
+  wildcard token.
+
 ## Wildcard token lifetime
 
 | Rule           | Value                                                                                         |

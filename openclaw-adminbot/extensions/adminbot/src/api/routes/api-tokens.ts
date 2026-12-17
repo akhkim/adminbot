@@ -3,9 +3,9 @@
 //
 // See docs/adminbot/api-tokens.md.
 
-import { adminBotIsRestrictedToken } from "../../workflows/identity/api-tokens.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { runWithApiToken } from "../../workflows/identity/api-token-context.js";
+import { adminBotIsRestrictedToken } from "../../workflows/identity/api-tokens.js";
 import type { AdminBotMemberPrincipal } from "../../workflows/identity/auth.js";
 import { sendJson, readRecord, readJson } from "../server.http.js";
 import type { AdminBotRouteContext } from "./context.js";
@@ -91,6 +91,7 @@ async function handleMemberRoute(
       await ctx.apiTokens.create(principal, {
         name: body.name,
         expires_in_days: body.expires_in_days,
+        read_only: body.read_only,
         ...(ip ? { remoteIp: ip } : {}),
       }),
       secure,

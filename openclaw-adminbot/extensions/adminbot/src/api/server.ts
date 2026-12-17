@@ -117,6 +117,7 @@ import { createOpenReviewCitationWatch, createIclrIntegrityWatch } from "./route
 import { dispatchRoute } from "./routes/router.js";
 import {
   ApiTokenRateLimitedError,
+  ApiTokenReadOnlyError,
   authorizePersonalTokenRequest,
   cookieToken,
   requestIsSecure,
@@ -944,6 +945,10 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
         sendJson(res, 413, { error: { message: error.message } });
         return;
       }
+      if (error instanceof ApiTokenReadOnlyError) {
+        sendJson(res, 403, { error: { message: error.message } });
+        return;
+      }
       if (error instanceof ApiTokenRateLimitedError) {
         res.setHeader("Retry-After", String(error.retryAfterSeconds));
         sendJson(res, 429, {
@@ -1217,9 +1222,14 @@ async function handleAuthenticatedRoute(
     handled = await (practiceActor ? runWithPractice(practiceActor, dispatch) : dispatch());
   } catch (error) {
     // A handler that threw is about to become a 500 in createServer's catch. Note it in the error
-    // log on the way past, where the member is still known, and let it carry on unchanged. The two
-    // errors that are the caller's doing (too large, too fast) are answered 413 and 429, not 500.
-    if (!(error instanceof PayloadTooLargeError) && !(error instanceof ApiTokenRateLimitedError)) {
+    // log on the way past, where the member is still known, and let it carry on unchanged. The
+    // errors that are the caller's doing (too large, too fast, a write with a read-only token) are
+    // answered 413, 429 and 403, not 500.
+    if (
+      !(error instanceof PayloadTooLargeError) &&
+      !(error instanceof ApiTokenRateLimitedError) &&
+      !(error instanceof ApiTokenReadOnlyError)
+    ) {
       recordServerRouteError(ctx, { error, method: req.method, pathname: url.pathname }, principal);
     }
     throw error;
