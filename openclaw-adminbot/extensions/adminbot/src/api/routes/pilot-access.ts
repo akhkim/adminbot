@@ -151,6 +151,7 @@ function admits(op: Operation, admin: boolean): boolean {
   if (op.member) return true;
   if (
     !admin ||
+    op.path === "/announcements" ||
     op.path.startsWith("/internal/") ||
     op.path === "/lab/members/{members_id}/email" ||
     adminBrowserOnly.has(`${op.method} ${op.path}`)
@@ -195,7 +196,11 @@ export function allOperations(maintainer: boolean): string[] {
       .filter(
         (op) =>
           maintainer ||
-          !(credentialPaths.has(op.path) || (op.path === "/auth/api-tokens" && op.method === "POST")),
+          !(
+            op.path === "/announcements" ||
+            credentialPaths.has(op.path) ||
+            (op.path === "/auth/api-tokens" && op.method === "POST")
+          ),
       )
       .map((op) => op.id),
   );

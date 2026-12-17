@@ -222,6 +222,12 @@ import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
 import { LAST_MAINTAINER_REFUSAL, leavesNoMaintainer } from "../contracts/maintainers.js";
+import {
+  type AnnouncementInput,
+  type AnnouncementState,
+  type AnnouncementResult,
+  validMaintenanceNotice,
+} from "../contracts/maintenance.js";
 import type {
   AdminBotMeetingCheckin,
   AdminBotMeetingCheckinCalendarReport,
@@ -4614,6 +4620,78 @@ export class AdminBotService {
 
   getProposal(actionId: string): AdminBotStoredProposal | undefined {
     return this.store.getProposal(actionId);
+  }
+
+  currentAnnouncement(): AnnouncementState {
+    const notice = this.resolveSettings().maintenance_notice ?? null;
+    return { notice, revision: createHash("sha256").update(JSON.stringify(notice)).digest("hex") };
+  }
+
+  /** The caller must pass the maintainer guard. Never dispatch Slack as a side effect. */
+  publishAnnouncement(
+    input: AnnouncementInput,
+    actor: string,
+  ): AdminBotServiceResponse<AnnouncementResult> {
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return serviceError(400, "An announcement object is required.");
+    }
+    const { clear = false, expected_revision, dry_run = true, ...fields } = input;
+    if (
+      typeof clear !== "boolean" ||
+      typeof dry_run !== "boolean" ||
+      (clear && Object.keys(fields).length)
+    ) {
+      return serviceError(400, "Clear the notice separately from publishing a new one.");
+    }
+    const current = this.currentAnnouncement();
+    const now = Date.now();
+    const notice = clear ? null : { phase: "announcement", ...fields };
+    if (notice && (!validMaintenanceNotice(notice) || Date.parse(notice.expires_at) <= now)) {
+      return serviceError(
+        400,
+        "Provide a message (1–320 characters), show_at and future expires_at with time zones, up to 60 days apart. Only planned notices accept starts_at.",
+      );
+    }
+    if (expected_revision !== undefined && expected_revision !== current.revision) {
+      return serviceError(
+        409,
+        "Announcement changed. Check the current revision before trying again.",
+      );
+    }
+    if (
+      !dry_run &&
+      !expected_revision &&
+      (clear || (current.notice && Date.parse(current.notice.expires_at) > now))
+    ) {
+      return serviceError(409, "Use the current --expected-revision to replace or clear a notice.");
+    }
+    if (!dry_run) {
+      const next = { ...this.resolveSettings(), updated_at: new Date(now).toISOString() };
+      if (notice) next.maintenance_notice = notice;
+      else delete next.maintenance_notice;
+      this.store.saveSettings(next);
+      this.recordAudit({
+        type: "settings.updated",
+        actor,
+        details: {
+          maintenance_phase: notice?.phase ?? "cleared",
+          previous_revision: current.revision,
+        },
+      });
+    }
+    return {
+      ok: true,
+      status: 200,
+      payload: {
+        notice,
+        revision: dry_run ? current.revision : this.currentAnnouncement().revision,
+        dry_run,
+        website_updated: !dry_run,
+        slack_handoff: notice
+          ? { channel: "#jinesis-active", text: notice.message, sent: false }
+          : null,
+      },
+    };
   }
 
   getSettings(): AdminBotServiceResponse<AdminBotSettings> {
@@ -23017,6 +23095,9 @@ function normalizeVenueSources(sources: AdminBotVenueSource[]): AdminBotVenueSou
 }
 
 function validateSettings(settings: AdminBotSettingsInput): string | undefined {
+  if (Object.hasOwn(settings, "maintenance_notice")) {
+    return "Use the maintainer announcements route to change the website notice.";
+  }
   if (
     settings.activeness_enabled !== undefined &&
     typeof settings.activeness_enabled !== "boolean"

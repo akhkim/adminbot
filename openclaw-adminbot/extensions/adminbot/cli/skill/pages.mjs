@@ -4,6 +4,7 @@
 
 // [page title, website path, who sees it, path pattern]. First match wins, so specific first.
 const PAGES = [
+  ["Website and CLI announcements", "Signed-in pages", "maintainer", /^\/announcements$/u],
   [
     "API tokens and CLI sign-in (My Profile)",
     "/profile",

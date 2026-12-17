@@ -387,6 +387,7 @@ export async function callOperation(
     body,
     timeout = 30000,
     fetchImpl = globalThis.fetch,
+    onAnnouncement,
   } = {},
 ) {
   const operation = operations[operationId];
@@ -426,6 +427,8 @@ export async function callOperation(
   if (!response.ok) {
     throw serviceError(operation, response, result.error);
   }
+  const announcement = response.headers.get("x-adminbot-announcement");
+  if (announcement && onAnnouncement) onAnnouncement(announcement);
   if (response.status === 204 || result.data === undefined) {
     return null;
   }

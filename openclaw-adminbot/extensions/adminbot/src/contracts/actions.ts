@@ -1,4 +1,5 @@
 import type { AdminBotEngagementPolicyOverrides, AdminBotMemberEngagement } from "./engagement.js";
+import type { MaintenanceNotice } from "./maintenance.js";
 import { adminBotOwnerOnlyMemberFields } from "./member-owner-fields.js";
 
 export const adminBotRiskTiers = ["T0", "T1", "T2", "T3", "T4"] as const;
@@ -2290,6 +2291,7 @@ export type AdminBotPracticeAccount = {
 };
 
 export type AdminBotSettings = {
+  maintenance_notice?: MaintenanceNotice;
   paper_escalation_business_days: number;
   cv_recency_window_months: number;
   head_professor_member_id?: string;
