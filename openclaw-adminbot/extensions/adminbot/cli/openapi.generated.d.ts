@@ -10157,6 +10157,16 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    MaintenanceNotice: {
+      /** @enum {string} */
+      phase: "planned" | "restored" | "ongoing";
+      message: string;
+      show_at: string;
+      expires_at: string;
+      starts_at?: string;
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotNotificationFeedItem: {
       id: string;
       /** @enum {string} */
@@ -12360,6 +12370,7 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotSettings: {
+      maintenance_notice?: components["schemas"]["MaintenanceNotice"];
       paper_escalation_business_days: number;
       cv_recency_window_months: number;
       head_professor_member_id?: string;
@@ -12420,6 +12431,7 @@ export interface components {
       [key: string]: unknown;
     };
     AdminBotSettingsInput: {
+      maintenance_notice?: null | components["schemas"]["MaintenanceNotice"];
       paper_escalation_business_days?: number;
       cv_recency_window_months?: number;
       head_professor_member_id?: string;
@@ -27477,6 +27489,7 @@ export interface operations {
         };
         content: {
           "application/json": {
+            maintenance_notice?: components["schemas"]["MaintenanceNotice"];
             notifications: components["schemas"]["AdminBotNotificationFeedItem"][];
           } & {
             [key: string]: unknown;
@@ -35638,6 +35651,7 @@ export interface operations {
     requestBody: {
       content: {
         "application/json": {
+          maintenance_notice?: null | components["schemas"]["MaintenanceNotice"];
           paper_escalation_business_days?: number;
           cv_recency_window_months?: number;
           head_professor_member_id?: string;

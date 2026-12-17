@@ -218,6 +218,50 @@ describe("GET/POST /meetings/attendance-nudges", () => {
 });
 
 describe("/notifications", () => {
+  it("lets only admins schedule or clear a banner without exposing other settings", async () => {
+    const lab = await startLab();
+    const put = (body: unknown, id = "zhijing") =>
+      fetch(lab.baseUrl + "/settings", {
+        method: "PUT",
+        headers: asMember(lab, id, { "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+      });
+    const read = async () =>
+      (await fetch(lab.baseUrl + "/notifications", { headers: asMember(lab, "ada") })).json();
+    const notice = {
+      phase: "planned",
+      message: "Compute maintenance",
+      show_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+    };
+    expect((await put({ maintenance_notice: notice }, "ada")).status).toBe(403);
+    for (const invalid of [
+      { ...notice, expires_at: notice.show_at },
+      { ...notice, message: " " },
+      { ...notice, starts_at: "tomorrow" },
+      { ...notice, internal: "private" },
+    ]) {
+      expect((await put({ maintenance_notice: invalid })).status).toBe(400);
+    }
+    expect((await put({ maintenance_notice: notice })).status).toBe(200);
+    expect((await put({ cv_recency_window_months: 6 })).status).toBe(200);
+    expect(await read()).toEqual({ notifications: [], maintenance_notice: notice });
+    expect((await put({ maintenance_notice: null })).status).toBe(200);
+    expect(await read()).toEqual({ notifications: [] });
+    expect(
+      (
+        await put({
+          maintenance_notice: {
+            ...notice,
+            show_at: "2024-03-01T00:00:00Z",
+            expires_at: "2024-03-02T00:00:00Z",
+          },
+        })
+      ).status,
+    ).toBe(200);
+    expect(await read()).toEqual({ notifications: [] });
+  });
+
   it("is the caller's own, with no way to name somebody else", async () => {
     const lab = await startLab();
     const res = await fetch(`${lab.baseUrl}/notifications?member_id=grace`, {

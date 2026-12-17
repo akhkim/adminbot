@@ -2,6 +2,13 @@
 import type { TranslationMap } from "../lib/types.ts";
 
 export const en: TranslationMap = {
+  maintenance: {
+    planned: "Planned maintenance",
+    soon: "Maintenance within 24 hours",
+    window: "Scheduled maintenance window",
+    ongoing: "Maintenance in progress",
+    restored: "Service restored",
+  },
   paperFeedback: {
     title: "Request paper feedback",
     blurb: "Queue a draft for PI feedback. Publication approval is a separate decision.",

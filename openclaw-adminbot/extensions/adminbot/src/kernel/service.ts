@@ -222,6 +222,7 @@ import type { LabDirectorStatus } from "../contracts/lab-sharing-status.js";
 import type { LabHelpRequest } from "../contracts/lab-sharing.js";
 import type { AdminBotLocationShareRecord } from "../contracts/lab-travel.js";
 import { LAST_MAINTAINER_REFUSAL, leavesNoMaintainer } from "../contracts/maintainers.js";
+import { validMaintenanceNotice } from "../contracts/maintenance.js";
 import type {
   AdminBotMeetingCheckin,
   AdminBotMeetingCheckinCalendarReport,
@@ -4879,6 +4880,11 @@ export class AdminBotService {
         : {}),
       updated_at: new Date().toISOString(),
     };
+    if (settings.maintenance_notice === null) {
+      delete next.maintenance_notice;
+    } else if (settings.maintenance_notice !== undefined) {
+      next.maintenance_notice = { ...settings.maintenance_notice };
+    }
     if (activenessExemptIds?.length === 0) {
       delete next.activeness_exempt_member_ids;
     }
@@ -4912,6 +4918,9 @@ export class AdminBotService {
         // Which groups the lab has moved off the defaults: a change to who gets chased is the one
         // part of this row a member would ask about later.
         engagement_policy_groups: Object.keys(next.engagement_policy ?? {}),
+        ...(settings.maintenance_notice !== undefined
+          ? { maintenance_phase: next.maintenance_notice?.phase ?? "cleared" }
+          : {}),
         activeness_enabled: next.activeness_enabled === true,
         one_on_one_folder_check_enabled: next.one_on_one_folder_check_enabled === true,
         activeness_exempt_member_ids: next.activeness_exempt_member_ids ?? [],
@@ -23017,6 +23026,9 @@ function normalizeVenueSources(sources: AdminBotVenueSource[]): AdminBotVenueSou
 }
 
 function validateSettings(settings: AdminBotSettingsInput): string | undefined {
+  if (settings.maintenance_notice != null && !validMaintenanceNotice(settings.maintenance_notice)) {
+    return "Invalid maintenance notice. Use a phase, a short message and ordered timestamps with time zones (up to 60 days).";
+  }
   if (
     settings.activeness_enabled !== undefined &&
     typeof settings.activeness_enabled !== "boolean"

@@ -24593,6 +24593,9 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "maintenance_notice": {
+                      "$ref": "#/components/schemas/MaintenanceNotice"
+                    },
                     "notifications": {
                       "type": "array",
                       "items": {
@@ -38153,6 +38156,16 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "maintenance_notice": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MaintenanceNotice"
+                      }
+                    ]
+                  },
                   "paper_escalation_business_days": {
                     "type": "number"
                   },
@@ -52567,6 +52580,38 @@
         ],
         "additionalProperties": true
       },
+      "MaintenanceNotice": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "restored",
+              "ongoing"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "show_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "starts_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "message",
+          "show_at",
+          "expires_at"
+        ],
+        "additionalProperties": true
+      },
       "AdminBotNotificationFeedItem": {
         "type": "object",
         "properties": {
@@ -58732,6 +58777,9 @@
       "AdminBotSettings": {
         "type": "object",
         "properties": {
+          "maintenance_notice": {
+            "$ref": "#/components/schemas/MaintenanceNotice"
+          },
           "paper_escalation_business_days": {
             "type": "number"
           },
@@ -58919,6 +58967,16 @@
       "AdminBotSettingsInput": {
         "type": "object",
         "properties": {
+          "maintenance_notice": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MaintenanceNotice"
+              }
+            ]
+          },
           "paper_escalation_business_days": {
             "type": "number"
           },

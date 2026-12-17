@@ -142,6 +142,8 @@ export const workspaceRoutes: readonly Route[] = [
       const { service } = ctx;
       if (req.method === "GET") {
         const listed = service.listMemberNotifications(principal.member.id);
+        // Only this member-facing field may travel with the feed. Settings themselves are privileged.
+        const notice = ctx.store.getSettings()?.maintenance_notice;
         // Each kind's card and every unread one: the read siblings a card stands for are never
         // drawn, so they stay on the server. See notificationFeed.
         sendServiceResult(
@@ -149,7 +151,12 @@ export const workspaceRoutes: readonly Route[] = [
           listed.ok
             ? {
                 ...listed,
-                payload: { notifications: notificationFeed(listed.payload.notifications) },
+                payload: {
+                  notifications: notificationFeed(listed.payload.notifications),
+                  ...(notice && Date.parse(notice.expires_at) > Date.now()
+                    ? { maintenance_notice: notice }
+                    : {}),
+                },
               }
             : listed,
         );

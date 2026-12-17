@@ -1,4 +1,5 @@
 import "./adminbot/offline/offline-access.ts";
+import "./adminbot/maintenance-banner.ts";
 // oxlint-disable max-lines -- grandfathered at 3976 lines; see docs/adr/0006-deferred-monster-splits.md
 // Control UI module implements app render behavior.
 import { html, nothing } from "lit";
@@ -60,6 +61,7 @@ import {
 } from "./adminbot/controllers/mailing-list.ts";
 import { loadAdminBotMemberRequests } from "./adminbot/controllers/member-requests.ts";
 import { saveAdminBotOwnSchedule } from "./adminbot/controllers/members.ts";
+import { refreshMaintenance } from "./adminbot/controllers/notifications.ts";
 import {
   EMPTY_OUTREACH_STATE,
   loadAdminBotOutreach,
@@ -3324,6 +3326,12 @@ export function renderApp(state: AppViewState) {
       >
         <!-- Offline access is a status, so it sits in the page header's meta slot below; only the
              pages without a header draw it here. -->
+        ${hasMemberSession && state.adminBotData.maintenance
+          ? html`<adminbot-maintenance-banner
+              .notice=${state.adminBotData.maintenance}
+              .refresh=${() => refreshMaintenance(state)}
+            ></adminbot-maintenance-banner>`
+          : nothing}
         ${hasPageHeader ? nothing : offlineAccess}
         <!-- Settings only. The text is git and install plumbing -- "Update skipped:
              not-git-install. Not a git checkout. Run openclaw update from the CLI" -- and it was

@@ -68,6 +68,9 @@ export async function loadAdminBotNotifications(
     return;
   }
   host.adminBotNotificationsError = null;
+  if (result.maintenance || host.adminBotData?.maintenance) {
+    host.adminBotData = { ...host.adminBotData, maintenance: result.maintenance ?? null };
+  }
   const notifications = withAcknowledged(result.value);
   host.adminBotNotifications = notifications;
   // An admin viewing as the member sees the cards, not the popups: the popups are the member's
@@ -78,6 +81,24 @@ export async function loadAdminBotNotifications(
   for (const notification of notifications) {
     popNotification(host, notification, options.onOpen);
   }
+}
+
+/** Refresh only the line already on screen. This must never pop unrelated messages. */
+export async function refreshMaintenance(host: Pick<AdminBotHost, "adminBotData" | "settings">) {
+  const stored = loadStoredMemberSession();
+  const previous = host.adminBotData.maintenance;
+  if (!stored || !previous) return;
+  const result = await fetchNotifications(
+    stored.sessionToken,
+    resolveAdminBotBaseUrl(host.settings),
+  );
+  if (
+    !result.ok ||
+    loadStoredMemberSession()?.sessionToken !== stored.sessionToken ||
+    host.adminBotData.maintenance !== previous
+  )
+    return;
+  host.adminBotData = { ...host.adminBotData, maintenance: result.maintenance ?? null };
 }
 
 /** How long a notification popup stays before it leaves on its own (unread; the card remains). */
