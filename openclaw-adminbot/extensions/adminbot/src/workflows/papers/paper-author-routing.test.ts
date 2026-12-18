@@ -60,6 +60,24 @@ describe("resolvePaperNudgeRouting", () => {
     );
   });
 
+  it("includes eligible authors past position ten once, respecting exclusions and opt-outs", () => {
+    const authors = [
+      member("first"),
+      ...Array.from({ length: 9 }, (_, i) => member(String(i), { receives_nudges: false })),
+      member("last"),
+      member("last"),
+      member("skip"),
+      member("former", { status: "alumni" }),
+      member("private", { do_not_contact: true }),
+    ];
+    const result = plan(authors, { allEligible: true, excludeMemberIds: ["skip"] });
+    expect(result.mode === "authors" && result.recipients.map((r) => r.member_id)).toEqual([
+      "first",
+      "last",
+    ]);
+    expect(plan(authors.slice(1, 10), { allEligible: true }).mode).toBe("none");
+  });
+
   it("prefers Slack when the member has a live account, else email", () => {
     const result = plan([member("a", { slack_user_id: "U1" }), member("b")]);
     expect(result.mode === "authors" && result.recipients.map((r) => r.channel)).toEqual([
