@@ -130,6 +130,8 @@ export type PaperNudgeRoutingInput = {
   headProfessorMemberId?: string;
   excludeMemberIds?: readonly string[];
   throughPosition?: number;
+  /** Ignore author position, but never contact anyone off the nudge list. */
+  allEligible?: boolean;
   /** "auto" (default): Slack when the member has a live Slack account, else email. */
   channel?: "auto" | AdminBotMemberNudgeChannel;
 };
@@ -181,7 +183,9 @@ export function clampThroughPosition(value: unknown): number {
 }
 
 export function resolvePaperNudgeRouting(input: PaperNudgeRoutingInput): PaperNudgePlan {
-  const throughPosition = clampThroughPosition(input.throughPosition);
+  const throughPosition = input.allEligible
+    ? input.authorLinks.length
+    : clampThroughPosition(input.throughPosition);
   const excluded = new Set((input.excludeMemberIds ?? []).map((id) => id.trim()).filter(Boolean));
   const headProfessor = input.headProfessorMemberId?.trim() || undefined;
   const skipped: PaperNudgeSkip[] = [];
@@ -246,6 +250,13 @@ export function resolvePaperNudgeRouting(input: PaperNudgeRoutingInput): PaperNu
 
   if (recipients.length > 0) {
     return { mode: "authors", recipients, skipped };
+  }
+  if (input.allEligible && offList.length > 0) {
+    return {
+      mode: "none",
+      error: "No eligible authors. Check the skipped authors before retrying.",
+      skipped,
+    };
   }
   if (offList.length > 0) {
     const addressed = offList.flatMap(({ member }) => {

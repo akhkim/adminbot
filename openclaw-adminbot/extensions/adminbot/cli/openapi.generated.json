@@ -29869,6 +29869,9 @@
                   "through_position": {
                     "type": "number"
                   },
+                  "all_eligible": {
+                    "type": "boolean"
+                  },
                   "dry_run": {
                     "type": "boolean"
                   }
@@ -55011,6 +55014,9 @@
           },
           "through_position": {
             "type": "number"
+          },
+          "all_eligible": {
+            "type": "boolean"
           },
           "dry_run": {
             "type": "boolean"
