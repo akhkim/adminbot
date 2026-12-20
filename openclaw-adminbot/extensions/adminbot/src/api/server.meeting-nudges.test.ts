@@ -74,6 +74,7 @@ async function startLab(): Promise<Lab> {
     ["ada", "member"],
     ["grace", "member"],
     ["zhijing", "admin"],
+    ["root", "maintainer"],
   ] as const) {
     const seeded = mock.service.upsertLabMember(
       withCompleteProfile({
@@ -218,6 +219,95 @@ describe("GET/POST /meetings/attendance-nudges", () => {
 });
 
 describe("/notifications", () => {
+  it("allows only maintainers to schedule and replace the shared website and CLI announcement", async () => {
+    const lab = await startLab();
+    const post = (body: unknown, id = "root") =>
+      fetch(lab.baseUrl + "/announcements", {
+        method: "POST",
+        headers: asMember(lab, id, { "Content-Type": "application/json" }),
+        body: JSON.stringify(body),
+      });
+    const read = () => fetch(lab.baseUrl + "/notifications", { headers: asMember(lab, "ada") });
+    const cli = () =>
+      fetch(lab.baseUrl + "/notifications", {
+        headers: asMember(lab, "ada", { "User-Agent": "adminbot-cli/test" }),
+      });
+    const notice = {
+      phase: "planned",
+      message: "Compute maintenance",
+      show_at: new Date(Date.now() - 1000).toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+    };
+    for (const id of ["ada", "zhijing"]) {
+      expect((await post({ ...notice, dry_run: false }, id)).status).toBe(403);
+      expect(
+        (await fetch(lab.baseUrl + "/announcements", { headers: asMember(lab, id) })).status,
+      ).toBe(403);
+    }
+    expect(
+      (
+        await fetch(lab.baseUrl + "/announcements", {
+          headers: { Authorization: "Bearer " + SERVICE_TOKEN },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await fetch(lab.baseUrl + "/settings", {
+          method: "PUT",
+          headers: asMember(lab, "zhijing", { "Content-Type": "application/json" }),
+          body: JSON.stringify({ maintenance_notice: notice }),
+        })
+      ).status,
+    ).toBe(400);
+    for (const invalid of [
+      { ...notice, expires_at: notice.show_at },
+      { ...notice, message: " " },
+      { ...notice, starts_at: "tomorrow" },
+      { ...notice, internal: "private" },
+    ]) {
+      expect((await post(invalid)).status).toBe(400);
+    }
+    expect(await (await post(notice)).json()).toMatchObject({
+      dry_run: true,
+      website_updated: false,
+      slack_handoff: { channel: "#jinesis-active", sent: false },
+    });
+    expect(await (await read()).json()).toEqual({ notifications: [] });
+    const published = await (await post({ ...notice, dry_run: false })).json();
+    expect(published).toMatchObject({ website_updated: true, notice });
+    const web = await read();
+    expect(await web.json()).toEqual({ notifications: [], maintenance_notice: notice });
+    expect(web.headers.has("x-adminbot-announcement")).toBe(false);
+    const header = (await cli()).headers.get("x-adminbot-announcement");
+    const session = await fetch(lab.baseUrl + "/auth/session", {
+      headers: asMember(lab, "ada", { "User-Agent": "adminbot-cli/test" }),
+    });
+    expect(session.headers.get("x-adminbot-announcement")).toBe(header);
+    expect(JSON.parse(Buffer.from(header!, "base64url").toString())).toMatchObject({
+      phase: "planned",
+      message: notice.message,
+    });
+    expect((await post({ clear: true, dry_run: false })).status).toBe(409);
+    const future = {
+      message: "Lab news",
+      show_at: new Date(Date.now() + 3600000).toISOString(),
+      expires_at: notice.expires_at,
+    };
+    const changed = await (
+      await post({ ...future, dry_run: false, expected_revision: published.revision })
+    ).json();
+    expect(changed.notice.phase).toBe("announcement");
+    expect((await cli()).headers.has("x-adminbot-announcement")).toBe(false);
+    expect(
+      (await post({ clear: true, dry_run: false, expected_revision: published.revision })).status,
+    ).toBe(409);
+    expect(
+      (await post({ clear: true, dry_run: false, expected_revision: changed.revision })).status,
+    ).toBe(200);
+    expect(await (await read()).json()).toEqual({ notifications: [] });
+  });
+
   it("is the caller's own, with no way to name somebody else", async () => {
     const lab = await startLab();
     const res = await fetch(`${lab.baseUrl}/notifications?member_id=grace`, {

@@ -345,3 +345,30 @@ adminbot papers nudge create PAPER_ID --all-eligible --message "Please fill in a
 Review recipients and skipped reasons before adding `--live`. This mode respects exclusions,
 deduplicates member IDs and never falls back to emailing off-list authors. Omit
 `--through-position` when using it. Ordinary paper nudges keep their existing defaults.
+
+### Scheduled website and terminal announcements
+
+Only a maintainer using their own account can manage the shared notice. Run
+`adminbot announcements show` to inspect it and get its revision. Preview a notice with
+the command below, using your own dates and an explicit UTC offset. Repeat with
+`--live` to schedule it. To replace an existing notice add `--expected-revision REVISION`.
+
+```sh
+adminbot announcements publish --phase planned \
+  --message "Compute maintenance on March 12 at 9 am Toronto time. Save your work." \
+  --show-at 2030-03-08T09:00:00-05:00 --starts-at 2030-03-12T09:00:00-04:00 \
+  --expires-at 2030-03-13T09:00:00-04:00
+adminbot announcements publish --clear --expected-revision REVISION
+```
+
+Omit the phase for general lab news. For planned maintenance omit `--starts-at` until
+the time is known. A confirmed start changes the heading 24 hours beforehand and
+again when the scheduled window opens. Publish `ongoing` or `restored` explicitly
+after verification, omitting `--starts-at`. Expiry hides the notice. Clearing also
+previews unless you add `--live`.
+
+Members see an inline notice on signed-in pages and one line per change on their next
+successful authenticated terminal command. Updated CLI required. The CLI writes to
+interactive stderr, leaves stdout unchanged and supports `ADMINBOT_NO_ANNOUNCEMENTS=1`.
+The response includes text for a separate manual Slack post in `#jinesis-active`.
+Neither preview nor publication sends or schedules a Slack message.

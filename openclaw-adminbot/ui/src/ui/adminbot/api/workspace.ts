@@ -2,6 +2,7 @@
 //
 // Mirrors the service's api/routes/workspace.ts. Cut from auth/session.ts, which keeps the session
 // lifecycle and the request plumbing every zone shares.
+import type { MaintenanceNotice } from "../../../../../extensions/adminbot/src/contracts/maintenance.js";
 import { authedJson, type AuthResult, calendarFailure, mapErrorResponse } from "../auth/session.ts";
 
 /**
@@ -83,7 +84,7 @@ export type MemberNotification = {
 export async function fetchNotifications(
   sessionToken: string,
   baseUrl: string,
-): Promise<AuthResult<MemberNotification[]>> {
+): Promise<AuthResult<MemberNotification[]> & { maintenance?: MaintenanceNotice }> {
   const result = await authedJson(baseUrl, "/notifications", "GET", sessionToken);
   if ("unreachable" in result) {
     return { ok: false, kind: "unreachable" };
@@ -91,8 +92,15 @@ export async function fetchNotifications(
   if (!result.response.ok) {
     return { ok: false, ...calendarFailure(result.response, result.body) };
   }
-  const body = result.body as { notifications?: MemberNotification[] } | null;
-  return { ok: true, value: body?.notifications ?? [] };
+  const body = result.body as {
+    notifications?: MemberNotification[];
+    maintenance_notice?: MaintenanceNotice;
+  } | null;
+  return {
+    ok: true,
+    value: body?.notifications ?? [],
+    ...(body?.maintenance_notice ? { maintenance: body.maintenance_notice } : {}),
+  };
 }
 
 /** No ids marks every unread one read, which is what "dismiss all" on the popup stack means. */

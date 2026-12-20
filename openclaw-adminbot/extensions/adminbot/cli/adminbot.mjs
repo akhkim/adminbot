@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto";
 import { realpath, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -52,6 +53,10 @@ function reportedCommand(operation) {
 const help = `AdminBot CLI — commands derived from OpenAPI (${Object.keys(operations).length} operations)
 
 adminbot permissions                         Show your role, scope and commands
+adminbot announcements show                  Current website notice and revision (maintainer)
+adminbot announcements publish               Preview website and #jinesis-active copy (maintainer)
+                                             --live publishes to website and CLI, --clear removes it
+                                             Slack text is for manual posting only
 adminbot operations                          List API operations and generated commands
 adminbot schema [OPERATION_ID]                Show OpenAPI, or one operation's contract
 adminbot call OPERATION_ID [flags]            Call any documented operation
@@ -325,6 +330,33 @@ function unexpected(error) {
   );
 }
 
+// Keep stdout machine-readable, even when the command is piped. Persist only a digest.
+async function displayAnnouncement(encoded, baseUrl, credentials, stderr) {
+  const labels = {
+    announcement: "Lab announcement",
+    planned: "Planned maintenance",
+    soon: "Maintenance within 24 hours",
+    window: "Scheduled maintenance window",
+    ongoing: "Maintenance in progress",
+    restored: "Service restored",
+  };
+  try {
+    const { phase, message } = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    if (!Object.hasOwn(labels, phase) || typeof message !== "string" || message.length > 320)
+      return;
+    const text = message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").trim();
+    if (!text) return;
+    const file = credentials + ".announcement";
+    const digest = createHash("sha256").update(baseUrl).update(encoded).digest("hex");
+    const last = await readFile(file, "utf8").catch(() => "");
+    if (last === JSON.stringify({ digest })) return;
+    stderr.write(`AdminBot · ${labels[phase]} · ${text}\n`);
+    await saveSession(file, { digest });
+  } catch {
+    // Broken metadata or a read-only config directory cannot turn a successful write into a retry.
+  }
+}
+
 export async function run(
   rawArgv,
   {
@@ -506,6 +538,13 @@ export async function run(
     operationId = operation.operationId;
     if (args.includes("--help") || args.includes("-h")) {
       stdout.write(operationHelp(operation, alias));
+      if (operationId === "post-announcements") {
+        stdout.write(
+          "Maintainers only. Preview by default. Add --live to apply. Slack copy is returned unsent.\n" +
+            "Provide --message, --show-at and --expires-at with time zones. For planned maintenance, add --phase planned and optionally --starts-at.\n" +
+            "Replace or --clear using --expected-revision from adminbot announcements show.\n",
+        );
+      }
       return 0;
     }
     const parsed = parseOperationArgs(operation, alias, args);
@@ -590,7 +629,11 @@ export async function run(
         401,
       );
     }
+    let announcement;
     let result = await callOperation(operation.operationId, {
+      onAnnouncement: (value) => {
+        announcement = value;
+      },
       baseUrl,
       token,
       path: parsed.path,
@@ -600,6 +643,14 @@ export async function run(
       timeout,
       fetchImpl,
     });
+    if (
+      announcement &&
+      stderr.isTTY &&
+      env.ADMINBOT_NO_ANNOUNCEMENTS !== "1" &&
+      operation.path !== "/announcements"
+    ) {
+      await displayAnnouncement(announcement, baseUrl, credentials, stderr);
+    }
     if (argv[0] === "permissions") {
       if (!Array.isArray(result?.operations)) {
         throw new ApiError(

@@ -15,9 +15,11 @@ vi.mock("../auth/session.ts", () => ({
   }),
   resolveAdminBotBaseUrl: () => "http://127.0.0.1:8765",
 }));
+let maintenance: { phase: string; message: string } | undefined;
 vi.mock("../api/workspace.ts", () => ({
   fetchNotifications: async () => ({
     ok: true,
+    maintenance,
     value: [
       {
         id: "n-1",
@@ -36,9 +38,11 @@ const {
   loadAdminBotNotifications,
   markAdminBotNotificationsRead,
   resetNotificationPopups,
+  refreshMaintenance,
 } = await import("./notifications.ts");
 
 afterEach(() => {
+  maintenance = undefined;
   impersonator = undefined;
   resetNotificationPopups();
   vi.clearAllMocks();
@@ -112,4 +116,22 @@ it("shows an admin viewing as the member their notifications without popping or 
   await markAdminBotNotificationsRead(host);
   expect(markNotificationsRead).not.toHaveBeenCalled();
   expect(host.adminBotNotifications?.[0]?.read_at).toBeFalsy();
+});
+
+it("refreshes and clears a maintenance notice without popping the feed again", async () => {
+  const host = { settings: {}, adminBotData: {} } as unknown as Parameters<
+    typeof loadAdminBotNotifications
+  >[0];
+  maintenance = { phase: "planned", message: "Compute move" };
+  await loadAdminBotNotifications(host);
+  expect(host.adminBotData.maintenance).toEqual(maintenance);
+  resetNotificationPopups();
+  showToast.mockClear();
+  maintenance = { phase: "restored", message: "Compute is back" };
+  await refreshMaintenance(host);
+  expect(host.adminBotData.maintenance).toEqual(maintenance);
+  maintenance = undefined;
+  await refreshMaintenance(host);
+  expect(host.adminBotData.maintenance).toBeNull();
+  expect(showToast).not.toHaveBeenCalled();
 });

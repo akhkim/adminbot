@@ -711,6 +711,9 @@ export type AdminBotDashboardData = {
    * not render rather than reporting a failure the reader can do nothing about.
    */
   conferenceRosters?: ConferenceRoster[];
+  maintenance?:
+    | import("../../../../../extensions/adminbot/src/contracts/maintenance.js").MaintenanceNotice
+    | null;
   settings: AdminBotSettings | null;
   /** The dashboard's attention-card numbers; undefined until that page has read them. */
   queueCounts?: AdminQueueCounts;

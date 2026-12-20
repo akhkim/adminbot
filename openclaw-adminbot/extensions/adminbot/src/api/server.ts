@@ -123,6 +123,7 @@ import {
   resolvePrincipal,
 } from "./routes/session.js";
 import { trackApiUsage } from "./routes/usage.js";
+import { attachCliAnnouncement } from "./server.announcement.js";
 import { previewCallSheetPush } from "./server.call-sheet.js";
 import { PayloadTooLargeError, sendJson } from "./server.http.js";
 import { createMeetingCheckinLimiter, serveMeetingCheckin } from "./server.meeting-checkin.js";
@@ -1184,6 +1185,7 @@ async function handleAuthenticatedRoute(
       });
       return;
     }
+    if (!principal.impersonator) attachCliAnnouncement(req, res, ctx);
   }
   // Practice mode: a practising account's writes stop here, before any handler, and are logged as
   // "practice — not sent". What does run (reads, the passthrough list) runs under its practice

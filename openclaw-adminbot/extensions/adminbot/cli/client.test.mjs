@@ -895,3 +895,74 @@ await test("an SDK caller's headers reach the server as openapi-fetch merges the
   // No headers at all is fine too.
   assert.equal((await sent(undefined)).get("user-agent"), userAgent);
 });
+
+await test("announcements preview by default, schedule with --live and guard replacements", async (t) => {
+  const calls = [];
+  const url = await service(t, (req, res, body) => {
+    calls.push([req.method, req.url, body]);
+    res.end("{}");
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const args = [
+    "announcements",
+    "publish",
+    "--message",
+    "Save your work",
+    "--show-at",
+    "2030-01-10T12:00:00Z",
+    "--expires-at",
+    "2030-01-11T12:00:00Z",
+  ];
+  for (const command of [
+    ["announcements", "show"],
+    args,
+    [...args, "--live"],
+    ["announcements", "publish", "--clear", "--expected-revision", "abc", "--live"],
+  ]) {
+    const result = await invoke(command, { env });
+    assert.equal(result.code, 0, result.err);
+  }
+  assert.deepEqual(calls[0].slice(0, 2), ["GET", "/announcements"]);
+  assert.deepEqual(calls[1], [
+    "POST",
+    "/announcements",
+    { message: "Save your work", show_at: args[5], expires_at: args[7], dry_run: true },
+  ]);
+  assert.equal(calls[2][2].dry_run, false);
+  assert.deepEqual(calls[3][2], { clear: true, expected_revision: "abc", dry_run: false });
+});
+
+await test("shows one sanitized terminal announcement per phase without changing stdout", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "notice-test-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  let phase = "soon";
+  const url = await service(t, (_req, res) => {
+    res.setHeader(
+      "X-AdminBot-Announcement",
+      Buffer.from(JSON.stringify({ phase, message: "Save checkpoints\n\u001b[31m" })).toString(
+        "base64url",
+      ),
+    );
+    res.end('{"projects":[]}');
+  });
+  const env = {
+    ADMINBOT_URL: url,
+    ADMINBOT_TOKEN: "test",
+    ADMINBOT_CREDENTIALS_FILE: join(dir, "session"),
+  };
+  const lines = [];
+  const stderr = { isTTY: true, write: (line) => lines.push(line) };
+  const read = () => invoke(["my", "projects"], { env, stderr });
+  const silent = await invoke(["my", "projects"], { env });
+  assert.equal(silent.err, "");
+  assert.deepEqual(JSON.parse((await read()).out), { projects: [] });
+  await read();
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /within 24 hours/u);
+  assert.equal(lines[0].includes("\u001b"), false);
+  assert.equal(lines[0].trim().includes("\n"), false);
+  phase = "restored";
+  await read();
+  assert.equal(lines.length, 2);
+  assert.match(lines[1], /Service restored/u);
+});
