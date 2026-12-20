@@ -10964,6 +10964,7 @@ export interface components {
       channel?: "email" | "auto" | "slack";
       exclude_member_ids?: string[];
       through_position?: number;
+      all_eligible?: boolean;
       dry_run?: boolean;
     } & {
       [key: string]: unknown;
@@ -30586,6 +30587,7 @@ export interface operations {
           channel?: "email" | "auto" | "slack";
           exclude_member_ids?: string[];
           through_position?: number;
+          all_eligible?: boolean;
           dry_run?: boolean;
         } & {
           [key: string]: unknown;

@@ -115,12 +115,19 @@ export async function nudgePaperAuthors(
   ) {
     return failure(400, "exclude_member_ids must be a list of member ids");
   }
+  if (request.all_eligible !== undefined && typeof request.all_eligible !== "boolean") {
+    return failure(400, "all_eligible must be a boolean");
+  }
+  if (request.all_eligible && request.through_position !== undefined) {
+    return failure(400, "Choose all_eligible or through_position, not both");
+  }
   const paper = deps.getPaper(paperId);
   if (!paper) {
     return failure(404, "paper not found");
   }
   const plan = resolvePaperNudgeRouting({
     authorLinks: authorLinksOf(paper),
+    allEligible: request.all_eligible === true,
     members: new Map(deps.listLabMembers().map((member) => [member.id, member])),
     ...(deps.headProfessorMemberId ? { headProfessorMemberId: deps.headProfessorMemberId } : {}),
     ...(request.exclude_member_ids ? { excludeMemberIds: request.exclude_member_ids } : {}),

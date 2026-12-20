@@ -87,6 +87,20 @@ async function signIn(mock: Mock, baseUrl: string, memberId: (typeof MEMBERS)[nu
 }
 
 describe("POST /papers/{paper_id}/nudge", () => {
+  it("validates all_eligible and previews without a send", async () => {
+    const { mock, baseUrl } = await startLab();
+    const call = await signIn(mock, baseUrl, "maint");
+    const path = "/papers/paper-1/nudge";
+    for (const options of [
+      { all_eligible: "false" },
+      { all_eligible: true, through_position: 3 },
+    ]) {
+      expect((await call("POST", path, { message: "x", ...options })).status).toBe(400);
+    }
+    const response = await call("POST", path, { message: "x", all_eligible: true });
+    expect(await response.json()).toMatchObject({ dry_run: true });
+  });
+
   it("previews for a maintainer and sends nothing", async () => {
     const { mock, baseUrl } = await startLab();
     const call = await signIn(mock, baseUrl, "maint");
@@ -104,9 +118,13 @@ describe("POST /papers/{paper_id}/nudge", () => {
 
   it("is refused to admins and members: only maintainers hold the CLI's messaging tools", async () => {
     const { mock, baseUrl } = await startLab();
-    for (const who of ["admin", "member"]) {
+    for (const who of ["admin", "member"] as const) {
       const call = await signIn(mock, baseUrl, who);
-      const response = await call("POST", "/papers/paper-1/nudge", { message: "x" });
+      const response = await call("POST", "/papers/paper-1/nudge", {
+        message: "x",
+        all_eligible: true,
+        dry_run: false,
+      });
       expect(response.status).toBe(403);
     }
   });

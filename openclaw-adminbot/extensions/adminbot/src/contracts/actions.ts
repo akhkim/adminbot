@@ -2826,6 +2826,8 @@ export type AdminBotPaperAuthorNudgeRequest = {
   exclude_member_ids?: string[];
   /** Ask nudgeable authors up to this 1-based position as well as the first one. Default 3. */
   through_position?: number;
+  /** Include every eligible linked author, with no off-list email fallback. */
+  all_eligible?: boolean;
   dry_run?: boolean;
 };
 
