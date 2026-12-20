@@ -89,7 +89,7 @@ import {
   takePendingFieldFocus,
   valueOf,
 } from "./profile-fields.ts";
-import { renderOpenReviewReports } from "./profile-openreview.ts";
+import { renderOpenReviewMemberConnection, renderOpenReviewReports } from "./profile-openreview.ts";
 import { renderRecentEdits } from "./recent-edits.ts";
 
 export type ProfileProps = {
@@ -2096,7 +2096,7 @@ export function renderProfile(state: AppViewState, props: ProfileProps) {
       ${renderBadgesSection(state, member)} ${renderBasics(state, member, props)}
       ${adminBotIsAdminOrAbove(state.memberPrivilegeLevel)
         ? renderOpenReviewReports(state)
-        : nothing}
+        : renderOpenReviewMemberConnection(state)}
       ${renderPhotoCompliance(state, member, props)}
       <adminbot-practice-switch></adminbot-practice-switch>
       ${props.badgesDisabled

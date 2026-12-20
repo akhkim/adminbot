@@ -49,7 +49,12 @@ function eligible(member: AdminBotLabMember): boolean {
 }
 
 function newRoleKey(entry: OpenReviewAffiliation): string {
-  return JSON.stringify([entry.start_year, entry.start_month, entry.affiliation, entry.position]);
+  return JSON.stringify([
+    entry.start_year,
+    entry.start_month,
+    entry.affiliation.trim().toLowerCase(),
+    entry.position.trim().toLowerCase(),
+  ]);
 }
 
 function needsVenueRefresh(scan: OpenReviewScan | undefined): boolean {
@@ -58,15 +63,15 @@ function needsVenueRefresh(scan: OpenReviewScan | undefined): boolean {
 
 export class OpenReviewAlumni {
   private readonly owner = randomUUID();
-  private readonly configuredReader?: OpenReviewAlumniReader;
+  private configuredReader?: OpenReviewAlumniReader;
   private readonly fetchOpenReview: typeof fetch;
   private connectedReader?: OpenReviewAlumniReader;
+  private memberConnectedReader?: OpenReviewAlumniReader;
   private readonly verifications = new Map<string, OpenReviewVerification>();
   private readonly signingIn = new Set<string>();
   private firstCheck?: NodeJS.Timeout;
   private timer?: NodeJS.Timeout;
   private closed = false;
-  private readonly requested = new Set<string>();
 
   constructor(
     private readonly db: OpenReviewAlumniStore,
@@ -114,23 +119,31 @@ export class OpenReviewAlumni {
   private readonly now: () => number;
 
   private get reader() {
-    return this.connectedReader ?? this.configuredReader;
+    return this.connectedReader ?? this.configuredReader ?? this.memberConnectedReader;
   }
 
   get configured(): boolean {
     return this.reader !== undefined;
   }
 
-  private useToken(token: string): OpenReviewConnectResult {
+  private useToken(token: string, scope: "admin" | "member" = "admin"): OpenReviewConnectResult {
     if (this.closed) {
       return "unavailable";
     }
-    this.connectedReader = createOpenReviewAlumniReader({ token, fetchImpl: this.fetchOpenReview });
+    const reader = createOpenReviewAlumniReader({ token, fetchImpl: this.fetchOpenReview });
+    if (scope === "member") {
+      this.memberConnectedReader = reader;
+    } else {
+      this.connectedReader = reader;
+    }
     this.start();
     return "connected";
   }
 
-  async connect(token: string): Promise<OpenReviewConnectResult> {
+  async connect(
+    token: string,
+    scope: "admin" | "member" = "admin",
+  ): Promise<OpenReviewConnectResult> {
     if (this.closed) {
       return "unavailable";
     }
@@ -146,12 +159,13 @@ export class OpenReviewAlumni {
       }
       return !this.closed && !this.ready() ? "rate_limited" : "unavailable";
     }
-    return this.useToken(token);
+    return this.useToken(token, scope);
   }
 
   async signIn(
     sessionId: string,
     input: { email: string; password: string } | { verificationId: string; code: string },
+    scope: "admin" | "member" = "admin",
   ): Promise<OpenReviewConnectResult> {
     if (this.closed) {
       return "unavailable";
@@ -194,7 +208,7 @@ export class OpenReviewAlumni {
           return await this.beginVerification(sessionId, body);
         }
         return typeof body?.token === "string" && body.token
-          ? this.useToken(body.token)
+          ? this.useToken(body.token, scope)
           : "unavailable";
       }
       const state = this.verifications.get(sessionId);
@@ -221,7 +235,7 @@ export class OpenReviewAlumni {
         return "unavailable";
       }
       this.verifications.delete(sessionId);
-      return this.useToken(body.token);
+      return this.useToken(body.token, scope);
     } catch {
       return !this.closed && !this.ready() ? "rate_limited" : "unavailable";
     } finally {
@@ -305,6 +319,7 @@ export class OpenReviewAlumni {
   close() {
     this.closed = true;
     this.connectedReader = undefined;
+    this.memberConnectedReader = undefined;
     this.verifications.clear();
     clearTimeout(this.firstCheck);
     clearInterval(this.timer);
@@ -361,12 +376,20 @@ export class OpenReviewAlumni {
           authorIndex: 0,
           authorIds: profile?.aliases ?? [profileId],
           affiliations: profile?.history ?? [],
-          papers: scan.papers,
+          publicHistory: profile?.publicHistory,
+          papers: [],
+          retiredPaperIds: [],
         };
-        this.db.saveScan(member.id, scan);
+        this.db.saveCheckpoint(member.id, scan);
       }
 
       const pending = scan.pending;
+      const savedPapers = new Map(scan.papers.map((paper) => [paper.id, paper]));
+      const additions = new Map(pending.papers.map((paper) => [paper.id, paper]));
+      // Older in-flight scans persisted a full snapshot rather than a delta.
+      const retired = new Set(
+        pending.retiredPaperIds ?? [...savedPapers.keys()].filter((id) => !additions.has(id)),
+      );
       while (pending.authorIndex < pending.authorIds.length && this.ready()) {
         const page = await reader.papers(
           pending.authorIds[pending.authorIndex],
@@ -376,20 +399,33 @@ export class OpenReviewAlumni {
         if (this.closed) {
           return;
         }
-        const seen = new Set(page.seenIds);
-        pending.papers = [...pending.papers.filter(({ id }) => !seen.has(id)), ...page.papers];
+        for (const id of page.seenIds) {
+          if (additions.delete(id) || savedPapers.has(id)) {
+            retired.add(id);
+          }
+        }
+        for (const paper of page.papers) {
+          additions.set(paper.id, paper);
+          retired.delete(paper.id);
+        }
+        pending.papers = [...additions.values()];
+        pending.retiredPaperIds = [...retired];
         pending.after = page.next;
         if (!page.next) {
           pending.authorIndex++;
         }
-        this.db.saveScan(member.id, scan);
+        this.db.saveCheckpoint(member.id, scan);
       }
       if (pending.authorIndex < pending.authorIds.length || this.closed) {
         return;
       }
 
+      const unchanged = scan.papers.filter(
+        (paper) => !retired.has(paper.id) && !additions.has(paper.id),
+      );
+      const publications = [...unchanged, ...additions.values()];
       const coauthors = [
-        ...new Set(pending.papers.flatMap((publication) => publication.authorIds)),
+        ...new Set(publications.flatMap((publication) => publication.authorIds)),
       ].filter((id) => (this.db.profile(id)?.checkedAt ?? -Infinity) <= cutoff);
       for (let index = 0; index < coauthors.length; index += PROFILE_BATCH) {
         if (!this.ready()) {
@@ -403,45 +439,61 @@ export class OpenReviewAlumni {
 
       const previousRoles = new Set(scan.affiliations.map(newRoleKey));
       scan.affiliationUpdates = (scan.affiliationUpdates ?? []).filter(({ at }) => at >= cutoff);
+      const observedRoles = new Map(
+        pending.affiliations.map((entry) => [newRoleKey(entry), entry]),
+      );
       if (scan.refreshedAt) {
         scan.affiliationUpdates.push(
-          ...pending.affiliations
-            .filter((entry) => !previousRoles.has(newRoleKey(entry)))
-            .map((entry) => ({ entry, at: this.now() })),
+          ...Array.from(observedRoles, ([key, entry]) => ({ key, entry }))
+            .filter(({ key }) => !previousRoles.has(key))
+            .map(({ entry }) => ({ entry, at: this.now() })),
         );
       }
       scan.refreshedAt = pending.startedAt;
-      scan.affiliations = pending.affiliations;
-      // A completed historical pass accounts for removed or inaccessible upstream notes as well.
-      scan.papers = pending.refreshVenues
-        ? pending.papers.map((paper) =>
-            paper.venue === undefined ? { ...paper, venue: null } : paper,
-          )
-        : pending.papers;
+      scan.affiliations =
+        pending.publicHistory === false
+          ? []
+          : [
+              ...new Map([
+                ...scan.affiliations.map((entry) => [newRoleKey(entry), entry] as const),
+                ...observedRoles,
+              ]).values(),
+            ];
+      if (pending.publicHistory === false) {
+        scan.affiliationUpdates = [];
+      }
+      // Mark venues that were still unavailable after the one-time historical pass.
+      if (pending.refreshVenues) {
+        for (const paper of unchanged) {
+          if (paper.venue === undefined) {
+            additions.set(paper.id, { ...paper, venue: null });
+          }
+        }
+      }
       delete scan.pending;
       delete scan.retryAt;
-      this.db.saveScan(member.id, scan);
-      this.requested.delete(member.id);
+      this.db.saveScan(member.id, scan, [...additions.values()], [...retired]);
     } catch (error) {
-      this.handleError(error, reader);
-      if (this.ready()) {
+      if (!this.handleError(error, reader) && this.ready()) {
         scan.retryAt = this.now() + RETRY_MS;
-        this.db.saveScan(member.id, scan);
+        this.db.saveCheckpoint(member.id, scan);
       }
     }
   }
 
   private handleError(error: unknown, reader: OpenReviewAlumniReader) {
-    if (
-      reader === this.connectedReader &&
-      error instanceof OpenReviewLoginError &&
-      error.credentialsRejected
-    ) {
-      this.connectedReader = undefined;
-      return;
+    if (error instanceof OpenReviewLoginError && error.credentialsRejected) {
+      if (reader === this.connectedReader) {
+        this.connectedReader = undefined;
+      } else if (reader === this.memberConnectedReader) {
+        this.memberConnectedReader = undefined;
+      } else if (reader === this.configuredReader) {
+        this.configuredReader = undefined;
+      }
+      return true;
     }
     if (this.closed || !this.ready()) {
-      return;
+      return false;
     }
     if (error instanceof OpenReviewLoginError) {
       this.db.deferRequests(this.now() + RETRY_MS);
@@ -450,12 +502,14 @@ export class OpenReviewAlumni {
       "adminbot: OpenReview alumni sync deferred",
       error instanceof Error ? error.message : "",
     );
+    return false;
   }
 
   private refreshDue(scan: OpenReviewScan | undefined) {
     return (
       (scan?.retryAt ?? 0) <= this.now() &&
-      (needsVenueRefresh(scan) ||
+      (Boolean(scan?.pending) ||
+        needsVenueRefresh(scan) ||
         (scan?.refreshedAt ?? -Infinity) <= this.now() - OPENREVIEW_REFRESH_MS)
     );
   }
@@ -475,7 +529,6 @@ export class OpenReviewAlumni {
         .filter(({ scan }) => this.refreshDue(scan))
         .toSorted(
           (a, b) =>
-            Number(this.requested.has(b.member.id)) - Number(this.requested.has(a.member.id)) ||
             Number(Boolean(b.scan?.pending)) - Number(Boolean(a.scan?.pending)) ||
             (a.scan?.refreshedAt ?? 0) - (b.scan?.refreshedAt ?? 0),
         );
@@ -493,14 +546,13 @@ export class OpenReviewAlumni {
       await this.cacheProfiles(reader, staleProfiles.slice(0, PROFILE_BATCH));
       const deadline = this.now() + 2 * 60_000;
       for (const { member, id } of due) {
-        if (!this.ready() || this.now() >= deadline) {
+        if (reader !== this.reader || !this.ready() || this.now() >= deadline) {
           break;
         }
         await this.syncMember(reader, member, id);
       }
     } catch (error) {
-      this.handleError(error, reader);
-      if (this.ready()) {
+      if (!this.handleError(error, reader) && this.ready()) {
         this.db.deferRequests(this.now() + CHECK_MS);
       }
     } finally {
@@ -513,7 +565,6 @@ export class OpenReviewAlumni {
   async export(member: AdminBotLabMember) {
     const scan = this.scan(member);
     if (this.configured && this.refreshDue(scan)) {
-      this.requested.add(member.id);
       if (scan?.refreshedAt) {
         return { status: "ready" as const, data: exportOpenReview(this.db, scan) };
       }

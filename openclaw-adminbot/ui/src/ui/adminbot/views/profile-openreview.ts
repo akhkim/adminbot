@@ -82,7 +82,7 @@ export function renderOpenReviewReports(state: AppViewState) {
   const reportPath = "/lab/openreview/report";
   return html`<section class="profile__section">
     <h2 class="profile__section-title">OpenReview reports</h2>
-    ${renderOpenReviewConnect(state)}
+    ${renderOpenReviewConnect(state, "/lab/openreview/connect")}
     ${reportDownloadButton(state, "Export OpenReview roster data", {
       path: "/lab/openreview/exports",
       onSuccess(body) {
@@ -142,7 +142,16 @@ function setOpenReviewConnectStep(form: HTMLFormElement, step: OpenReviewConnect
   }
 }
 
-function renderOpenReviewConnect(state: AppViewState) {
+export function renderOpenReviewMemberConnection(state: AppViewState) {
+  return html`<section class="profile__section">
+    ${renderOpenReviewConnect(state, "/profile/openreview/connect")}
+  </section>`;
+}
+
+function renderOpenReviewConnect(
+  state: AppViewState,
+  path: "/lab/openreview/connect" | "/profile/openreview/connect",
+) {
   return html`<div>
     <button
       type="button"
@@ -213,7 +222,7 @@ function renderOpenReviewConnect(state: AppViewState) {
           try {
             const result = await authedJson(
               resolveAdminBotBaseUrl(state.settings),
-              "/lab/openreview/connect",
+              path,
               "POST",
               session.sessionToken,
               body,

@@ -642,6 +642,7 @@ Website: `/profile` · Who: you
 | `post-profile-device-location`          | POST `/profile/device-location`            |
 | `post-profile-location-permission`      | POST `/profile/location-permission`        |
 | `post-profile-location-prompt`          | POST `/profile/location-prompt`            |
+| `post-profile-openreview-connect`       | POST `/profile/openreview/connect`         |
 | `post-profile-openreview-export`        | POST `/profile/openreview/export`          |
 | `post-profile-photo-apply`              | POST `/profile-photo/apply`                |
 | `post-profile-photo-polish`             | POST `/profile-photo/polish`               |

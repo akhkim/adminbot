@@ -3185,7 +3185,7 @@ export const en: TranslationMap = {
     openreviewConnect: {
       title: "Connect OpenReview API",
       instructions:
-        "Sign in with the OpenReview account for this server. AdminBot sends your password to OpenReview to verify the sign-in and keeps only the temporary API token.",
+        "Connect OpenReview to sync public records for the lab roster. AdminBot sends your password to OpenReview to verify the sign-in and keeps only the temporary API token.",
       email: "OpenReview email",
       password: "OpenReview password",
       code: "OpenReview verification code",

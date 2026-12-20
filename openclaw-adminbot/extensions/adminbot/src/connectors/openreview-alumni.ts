@@ -92,6 +92,9 @@ function paper(note: Record<string, unknown>): CachedOpenReviewPaper | undefined
     title,
     venue: text(publicField(content, "venue")) || venueId || null,
     acceptedAt,
+    ...(typeof note.tmdate === "number" && Number.isFinite(note.tmdate)
+      ? { modifiedAt: note.tmdate }
+      : {}),
     authorIds: [
       ...new Set(
         [
@@ -167,7 +170,7 @@ export function createOpenReviewAlumniReader(options: OpenReviewSessionOptions) 
               .filter(isOpenReviewProfileId),
           ]),
         ];
-        const cached = { id, found: true, aliases, history, checkedAt };
+        const cached = { id, found: true, aliases, history, checkedAt, publicHistory: visible };
         for (const alias of aliases) {
           profiles.set(alias, cached);
         }

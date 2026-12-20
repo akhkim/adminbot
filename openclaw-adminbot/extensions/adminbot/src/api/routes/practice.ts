@@ -69,6 +69,7 @@ export async function refusePracticeWrite(params: {
   // The OpenReview connection contains an API credential, which must never enter a practice log.
   if (
     url.pathname !== "/lab/openreview/connect" &&
+    url.pathname !== "/profile/openreview/connect" &&
     (contentType.includes("json") || !contentType)
   ) {
     try {

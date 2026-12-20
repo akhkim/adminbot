@@ -72,7 +72,10 @@ it("imports an alumni fixture, exports public rows, then updates only changed pa
             history:
               id === ALUMNI
                 ? [
-                    affiliation(2021, 2025, "Fixture old university", "Student"),
+                    ...(now === PHASE_ONE
+                      ? [affiliation(2021, 2025, "Fixture old university", "Student")]
+                      : []),
+                    affiliation("2026-06", null, "Fixture new university", "Researcher"),
                     affiliation("2026-06", null, "Fixture new university", "Researcher"),
                     ...(now > PHASE_ONE
                       ? [affiliation("2026-09", null, "Fixture institute", "Fellow")]
@@ -122,6 +125,13 @@ it("imports an alumni fixture, exports public rows, then updates only changed pa
     now: () => now,
   });
   await worker.sweep();
+  expect(
+    database.prepare("SELECT COUNT(*) AS count FROM adminbot_openreview_publications").get()?.count,
+  ).toBe(1);
+  expect(
+    database.prepare("SELECT COUNT(*) AS count FROM adminbot_openreview_member_publications").get()
+      ?.count,
+  ).toBe(2);
   const calls = fetchImpl.mock.calls.length;
   const result = await worker.export(roster[0]);
   expect(fetchImpl).toHaveBeenCalledTimes(calls);
@@ -171,10 +181,67 @@ it("imports an alumni fixture, exports public rows, then updates only changed pa
     refreshed.status === "ready" &&
       refreshed.data.publications.map((paper) => paper.publication_title),
   ).toEqual(["Fixture accepted paper", "Fixture new result"]);
+  expect(
+    refreshed.status === "ready" && refreshed.data.affiliations.map((entry) => entry.affiliation),
+  ).toEqual(["Fixture old university", "Fixture new university", "Fixture institute"]);
+  expect(
+    database.prepare("SELECT COUNT(*) AS count FROM adminbot_openreview_publications").get()?.count,
+  ).toBe(2);
   expect(worker.report().newsletter).toContain("Fixture institute");
   expect(worker.report().newsletter).toContain("Fixture new result");
   expect(worker.report().newsletter).not.toContain("Fixture accepted paper");
   worker.close();
+});
+
+it("migrates old OpenReview snapshots to shared paper rows while preserving a pending cursor", () => {
+  using database = new DatabaseSync(":memory:");
+  database.exec(
+    "CREATE TABLE adminbot_openreview_scans (member_id TEXT PRIMARY KEY, scan_json TEXT NOT NULL)",
+  );
+  const insert = database.prepare("INSERT INTO adminbot_openreview_scans VALUES (?, ?)");
+  const paper = {
+    id: "shared",
+    year: 2026,
+    title: "Fixture paper",
+    acceptedAt: PHASE_ONE,
+    authorIds: [ALUMNI, CURRENT],
+    keywords: [],
+  };
+  for (const member of roster) {
+    insert.run(
+      member.id,
+      JSON.stringify({
+        profileId: member.openreview_id,
+        refreshedAt: PHASE_ONE,
+        affiliations: [],
+        papers: [paper],
+        pending: {
+          startedAt: PHASE_ONE,
+          after: "saved-cursor",
+          authorIndex: 0,
+          authorIds: [member.openreview_id],
+          affiliations: [],
+          papers: [paper],
+        },
+      }),
+    );
+  }
+  const store = createOpenReviewAlumniStore(database);
+  expect(
+    database.prepare("SELECT COUNT(*) AS count FROM adminbot_openreview_publications").get()?.count,
+  ).toBe(1);
+  for (const member of roster) {
+    expect(store.scan(member.id)).toMatchObject({
+      papers: [paper],
+      pending: { after: "saved-cursor" },
+    });
+    const saved = String(
+      database
+        .prepare("SELECT scan_json FROM adminbot_openreview_scans WHERE member_id = ?")
+        .get(member.id)?.scan_json,
+    );
+    expect(JSON.parse(saved)).not.toHaveProperty("papers");
+  }
 });
 
 it("fills in venues for existing cache rows once without exposing restricted venue fields", async () => {

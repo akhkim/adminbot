@@ -99,7 +99,9 @@ it("keeps OpenReview ID help and reserves OpenReview reports for admins", () => 
   );
   expect(container.textContent).not.toContain("Export OpenReview data");
   expect(container.textContent).not.toContain("OpenReview reports");
-  expect(container.querySelector('[data-testid="openreview-connect-open"]')).toBeNull();
+  expect(container.querySelector('[data-testid="openreview-connect-open"]')?.textContent).toContain(
+    "Connect OpenReview API",
+  );
 
   const admin = renderPage(createState(member, { memberPrivilegeLevel: "admin" }), vi.fn());
   expect(admin.textContent).not.toContain("Export OpenReview data");
@@ -428,7 +430,11 @@ describe("renderProfile autosave", () => {
     expect(onSave).toHaveBeenCalledWith("pat", expect.objectContaining({ name: "Pat Updated" }));
 
     // No explicit "Save" submit button remains in the form.
-    expect(container.querySelector('button[type="submit"]')).toBeNull();
+    expect(
+      [...container.querySelectorAll('button[type="submit"]')].filter(
+        (button) => !button.closest("dialog"),
+      ),
+    ).toHaveLength(0);
   });
 
   // The record keeps one phone string; the form offers a country picker plus the local number, so
@@ -1372,7 +1378,11 @@ describe("renderProfile field types", () => {
 
     expect(container.querySelector('input[name="calendar_email"]')).not.toBeNull();
     // The directory email itself has no input -- it is locked, not part of this form.
-    expect(container.querySelector('input[name="email"]')).toBeNull();
+    expect(
+      [...container.querySelectorAll('input[name="email"]')].filter(
+        (input) => !input.closest("dialog"),
+      ),
+    ).toHaveLength(0);
   });
 
   it("does not show status or privilege level to the member", () => {

@@ -50,23 +50,22 @@ it.each([true, false])(
         case "/profiles":
           return Response.json({ profiles: [] });
         case "/profiles/search":
-          expect(JSON.parse(String(init?.body)).ids).toContain(FIXTURE_MEMBER_PROFILE);
+          const { ids } = JSON.parse(String(init?.body)) as { ids: string[] };
+          expect(ids).toEqual(expect.arrayContaining([expect.stringMatching(/^~Fixture_/u)]));
           return Response.json({
-            profiles: [
-              {
-                id: FIXTURE_MEMBER_PROFILE,
-                readers: ["everyone"],
-                content: {
-                  history: [
-                    {
-                      institution: { name: "Fixture University" },
-                      position: "Student",
-                      start: 2024,
-                    },
-                  ],
-                },
+            profiles: ids.map((id) => ({
+              id,
+              readers: ["everyone"],
+              content: {
+                history: [
+                  {
+                    institution: { name: "Fixture University" },
+                    position: "Student",
+                    start: 2024,
+                  },
+                ],
               },
-            ],
+            })),
           });
         default:
           expect(url.pathname).toBe("/notes");
@@ -129,13 +128,10 @@ it.each([true, false])(
         const adminResponse = await fetch(exportUrl, { method: "POST", headers: admin });
         expect(adminResponse.status).toBe(503);
         expect(await adminResponse.json()).toMatchObject({
-          error: { message: expect.stringContaining("Connect OpenReview API") },
+          error: { message: expect.stringContaining("Connect OpenReview") },
         });
         const memberResponse = await fetch(exportUrl, { method: "POST", headers: member });
-        expect(memberResponse.status).toBe(503);
-        expect(await memberResponse.json()).toMatchObject({
-          error: { message: expect.stringContaining("Ask your AdminBot administrator") },
-        });
+        expect(memberResponse.status).toBe(403);
         expect(fetchImpl).not.toHaveBeenCalled();
 
         const connect = (headers: Record<string, string>, body: Record<string, string>) =>
@@ -160,6 +156,28 @@ it.each([true, false])(
         expect(fetchImpl).not.toHaveBeenCalled();
         expect((await connect(admin, { token: "rejected-token" })).status).toBe(400);
         expect((await fetch(exportUrl, { method: "POST", headers: admin })).status).toBe(503);
+        const memberContribution = await fetch(base + "/profile/openreview/connect", {
+          method: "POST",
+          headers: { ...member, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: "fixture-openreview@example.test",
+            password: "fixture-openreview-password",
+          }),
+        });
+        expect(await memberContribution.json()).toEqual({ connected: true });
+        await vi.waitFor(async () => {
+          const exported = await fetch(base + "/lab/openreview/exports", { headers: admin });
+          expect(exported.status).toBe(200);
+          expect(await exported.json()).toMatchObject({
+            members: expect.arrayContaining([
+              expect.objectContaining({ openreview_id: FIXTURE_MEMBER_PROFILE }),
+              expect.objectContaining({ openreview_id: "~Fixture_Admin1" }),
+            ]),
+          });
+        });
+        expect((await fetch(base + "/lab/openreview/exports", { headers: member })).status).toBe(
+          403,
+        );
         const verification = await connect(admin, {
           email: "fixture-mfa@example.test",
           password: "fixture-openreview-password",
@@ -188,20 +206,20 @@ it.each([true, false])(
         expect(accepted.status).toBe(200);
         expect(await accepted.json()).toEqual({ connected: true });
         await vi.waitFor(async () => {
-          const downloaded = await fetch(exportUrl, { method: "POST", headers: member });
+          const downloaded = await fetch(exportUrl, { method: "POST", headers: admin });
           expect(downloaded.status).toBe(200);
-          expect(await downloaded.json()).toMatchObject({ openreview_id: FIXTURE_MEMBER_PROFILE });
+          expect(await downloaded.json()).toMatchObject({ openreview_id: "~Fixture_Admin1" });
         });
         return;
       }
       const result = await fetch(exportUrl, {
         method: "POST",
-        headers: { ...member, "Content-Type": "application/json" },
-        body: JSON.stringify({ openreview_id: "~Fixture_Admin1" }),
+        headers: { ...admin, "Content-Type": "application/json" },
+        body: JSON.stringify({ openreview_id: FIXTURE_MEMBER_PROFILE }),
       });
       expect(result.status).toBe(200);
       expect(await result.json()).toMatchObject({
-        openreview_id: FIXTURE_MEMBER_PROFILE,
+        openreview_id: "~Fixture_Admin1",
         affiliations: [{ affiliation: "Fixture University", start_month: null, start_year: 2024 }],
         publications: [],
       });
@@ -223,7 +241,7 @@ it.each([true, false])(
       expect(rosterExport.status).toBe(200);
       expect(await rosterExport.json()).toMatchObject({
         members_with_openreview_id: 2,
-        members: [{ member_id: "fixture-member", openreview_id: FIXTURE_MEMBER_PROFILE }],
+        members: [{ member_id: "fixture-admin", openreview_id: "~Fixture_Admin1" }],
       });
       expect(fetchImpl).toHaveBeenCalledTimes(2);
     } finally {
