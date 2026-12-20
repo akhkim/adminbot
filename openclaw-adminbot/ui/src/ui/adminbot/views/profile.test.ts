@@ -32,6 +32,30 @@ function createMember(overrides: Partial<LabMember> = {}): LabMember {
   };
 }
 
+it("lets a member fill and clear optional contact addresses", () => {
+  const save = vi.fn();
+  const member = createMember();
+  const container = renderPage(createState(member), save);
+  const submit = container.querySelector<HTMLButtonElement>('[data-testid="profile-basics-save"]')!;
+  const contacts = { slack_email: "pat@example.org", safe_eu_email: "pat@safe.eu" };
+  for (const [key, value] of Object.entries(contacts)) {
+    expect(blankFields(member).some((field) => field.key === key)).toBe(false);
+    const input = container.querySelector<HTMLInputElement>(`[name="${key}"]`)!;
+    expect(input.disabled || input.required).toBe(false);
+    input.value = value;
+  }
+  submit.click();
+  expect(save.mock.calls.at(-1)?.[1]).toMatchObject(contacts);
+  const filled = renderPage(createState(createMember(contacts)), save);
+  for (const [key, value] of Object.entries(contacts)) {
+    const input = filled.querySelector<HTMLInputElement>(`[name="${key}"]`)!;
+    expect(input.value).toBe(value);
+    input.value = "";
+  }
+  filled.querySelector<HTMLButtonElement>('[data-testid="profile-basics-save"]')!.click();
+  expect(save.mock.calls.at(-1)?.[1]).toMatchObject({ slack_email: "", safe_eu_email: "" });
+});
+
 it("saves self-reported ARR eligibility and links to the official criteria", () => {
   const save = vi.fn();
   const container = renderPage(createState(createMember({ arr_reviewer_qualified: true })), save);

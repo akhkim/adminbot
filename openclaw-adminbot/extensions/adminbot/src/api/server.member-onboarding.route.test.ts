@@ -472,6 +472,7 @@ describe("the guide action", () => {
       withCompleteProfile({
         id: "full-joiner",
         name: "Full Joiner",
+        slack_email: "slack@lab.test",
         email: "joiner@lab.test",
         member_type: "full",
       } as AdminBotLabMemberInput),
@@ -493,6 +494,7 @@ describe("the guide action", () => {
     expect(guides).toHaveLength(1);
     expect(guides[0]).toMatchObject({
       template_id: "member",
+      slack_email: "slack@lab.test",
       slack_project_channels: ["#proj-example"],
     });
     const proposal = mock.service.getProposal(result.proposal_id);

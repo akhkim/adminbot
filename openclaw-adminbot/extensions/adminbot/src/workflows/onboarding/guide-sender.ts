@@ -133,6 +133,8 @@ export type AdminBotOnboardingSendRequest = {
    * that never arrives is the case this ordering exists to prevent.
    */
   slack_project_channels?: readonly string[];
+  /** Approved recipient for Slack Connect only. */
+  slack_email?: string;
   /**
    * Who else goes on the thread, and where a reply should land.
    *
@@ -452,6 +454,7 @@ export function createAdminBotOnboardingSender(
     }
     const name = request.name?.trim() ?? "";
     const email = request.email?.trim() ?? "";
+    const slackEmail = request.slack_email?.trim() || email;
     if (!name) {
       return { ok: false, error: { status: 400, message: "name is required" } };
     }
@@ -628,7 +631,7 @@ export function createAdminBotOnboardingSender(
       // inside the reuse window. Minting one per send filled the recipient's inbox with a fresh
       // Slack invitation every time a mail was corrected and re-sent, and left several live
       // invitations to the same channel pointing at the same person.
-      const cached = options.slackConnectInviteCache?.get(email, channelId);
+      const cached = options.slackConnectInviteCache?.get(slackEmail, channelId);
       if (cached?.url && adminBotSlackConnectInviteIsFresh(cached, options.now?.() ?? new Date())) {
         slackLink = cached.url;
         values.slack_connect_link = cached.url;
@@ -639,13 +642,13 @@ export function createAdminBotOnboardingSender(
         // that one send and moving on.
         let invite: { url: string };
         try {
-          invite = await options.inviteToSlackConnect({ email, channelId });
+          invite = await options.inviteToSlackConnect({ email: slackEmail, channelId });
         } catch (error) {
           return {
             ok: false,
             error: {
               status: 502,
-              message: `could not invite ${email} to the onboarding channel (${channelId}): ${error instanceof Error ? error.message : String(error)}`,
+              message: `could not invite ${slackEmail} to the onboarding channel (${channelId}): ${error instanceof Error ? error.message : String(error)}`,
             },
           };
         }
@@ -657,7 +660,7 @@ export function createAdminBotOnboardingSender(
         if (invite.url) {
           // Only a real link is worth remembering; the fallback sentence is not one.
           options.slackConnectInviteCache?.save({
-            email,
+            email: slackEmail,
             channel_id: channelId,
             url: invite.url,
             created_at: (options.now?.() ?? new Date()).toISOString(),
@@ -688,7 +691,7 @@ export function createAdminBotOnboardingSender(
       for (const channel of projectChannels) {
         try {
           const invite = await options.inviteToSlackConnect({
-            email,
+            email: slackEmail,
             channelId: channel,
           });
           projectInvites.push({ channel, url: invite.url });
@@ -697,7 +700,7 @@ export function createAdminBotOnboardingSender(
             ok: false,
             error: {
               status: 502,
-              message: `could not invite ${email} to ${channel}: ${error instanceof Error ? error.message : String(error)}`,
+              message: `could not invite ${slackEmail} to ${channel}: ${error instanceof Error ? error.message : String(error)}`,
             },
           };
         }
@@ -742,7 +745,7 @@ export function createAdminBotOnboardingSender(
         for (const channel of channels) {
           try {
             const invite = await options.inviteToSlackConnect({
-              email,
+              email: slackEmail,
               channelId: channel,
             });
             invited.push({ channel, url: invite.url });
@@ -751,7 +754,7 @@ export function createAdminBotOnboardingSender(
               ok: false,
               error: {
                 status: 502,
-                message: `could not invite ${email} to ${channel}: ${error instanceof Error ? error.message : String(error)}`,
+                message: `could not invite ${slackEmail} to ${channel}: ${error instanceof Error ? error.message : String(error)}`,
               },
             };
           }

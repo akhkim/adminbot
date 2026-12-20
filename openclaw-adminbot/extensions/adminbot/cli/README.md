@@ -334,6 +334,18 @@ Tests cover automatic route/type discovery, input serialization, auth storage,
 redirect refusal, error propagation, and real local-service login/progress updates.
 No live external mutation is performed by the test suite.
 
+## Preview a project information request for all eligible coauthors
+
+Maintainers can preview recipients in paper order, including authors past position ten.
+
+```sh
+adminbot papers nudge create PAPER_ID --all-eligible --message "Please fill in any missing project details."
+```
+
+Review recipients and skipped reasons before adding `--live`. This mode respects exclusions,
+deduplicates member IDs and never falls back to emailing off-list authors. Omit
+`--through-position` when using it. Ordinary paper nudges keep their existing defaults.
+
 ### Scheduled website and terminal announcements
 
 Only a maintainer using their own account can manage the shared notice. Run

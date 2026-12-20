@@ -138,6 +138,8 @@ export type AdminBotLabMember = {
   cv_url?: string;
   calendar_email?: string;
   correspondence_email?: string;
+  slack_email?: string;
+  safe_eu_email?: string;
   // What the lab calls this person: "full", "alumni", "coauthor-major", and combinations of them
   // as a comma-separated list. Free text on the record, and the axis the Lab Overview filters and
   // the Vector roster select on -- `privilege_level` cannot stand in for it, because almost every

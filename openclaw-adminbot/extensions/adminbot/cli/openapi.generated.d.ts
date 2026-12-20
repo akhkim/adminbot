@@ -7075,6 +7075,8 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      slack_email?: string;
+      safe_eu_email?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -8075,6 +8077,8 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      slack_email?: string;
+      safe_eu_email?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -8225,6 +8229,8 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      slack_email?: string;
+      safe_eu_email?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -8377,6 +8383,8 @@ export interface components {
       birthday?: string;
       whatsapp?: string;
       correspondence_email?: string;
+      slack_email?: string;
+      safe_eu_email?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -10360,6 +10368,7 @@ export interface components {
       subject_override?: string;
       body_override?: string;
       slack_project_channels?: string[];
+      slack_email?: string;
       cc?: string[];
       reply_to?: string;
     } & {
@@ -11029,6 +11038,7 @@ export interface components {
       channel?: "email" | "auto" | "slack";
       exclude_member_ids?: string[];
       through_position?: number;
+      all_eligible?: boolean;
       dry_run?: boolean;
     } & {
       [key: string]: unknown;
@@ -20364,6 +20374,8 @@ export interface operations {
           birthday?: string;
           whatsapp?: string;
           correspondence_email?: string;
+          slack_email?: string;
+          safe_eu_email?: string;
           gmail_forwarding_address?: string;
           dcs_username?: string;
           former_member_ids?: string[];
@@ -21953,6 +21965,8 @@ export interface operations {
               birthday?: string;
               whatsapp?: string;
               correspondence_email?: string;
+              slack_email?: string;
+              safe_eu_email?: string;
               gmail_forwarding_address?: string;
               dcs_username?: string;
               former_member_ids?: string[];
@@ -28357,6 +28371,7 @@ export interface operations {
           subject_override?: string;
           body_override?: string;
           slack_project_channels?: string[];
+          slack_email?: string;
           cc?: string[];
           reply_to?: string;
         } & {
@@ -30731,6 +30746,7 @@ export interface operations {
           channel?: "email" | "auto" | "slack";
           exclude_member_ids?: string[];
           through_position?: number;
+          all_eligible?: boolean;
           dry_run?: boolean;
         } & {
           [key: string]: unknown;
