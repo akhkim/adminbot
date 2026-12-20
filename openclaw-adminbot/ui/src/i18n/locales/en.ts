@@ -3254,8 +3254,10 @@ export const en: TranslationMap = {
       personalWebsite: "Website",
       hoursPerWeek: "Hours per week on Jinesis projects",
       avatarUrl: "Profile picture",
+      slackEmail: "Slack email",
+      safeEuEmail: "@safe.eu email",
       correspondenceEmail: "Correspondence email",
-      gmailForwardingAddress: "CS email forwarding to Gmail (optional)",
+      gmailForwardingAddress: "CS email forwarding to Gmail",
       whatsapp: "WhatsApp",
       merchRequests: "Merch requests",
       nextPosition: "Next position you're looking for",
@@ -3333,6 +3335,10 @@ export const en: TranslationMap = {
         "Your Gmail (or other Google account). The lab calendar is shared with this address; without it AdminBot uses any Gmail on your profile.",
       correspondenceEmail:
         "This is your official organizational email. Imagine we contact government sectors or external collaborators. Usually you need to be cc’ed via your institutional email.",
+      slackEmail:
+        "Use this address for Slack Connect invitations. Leave it blank to use your correspondence email.",
+      safeEuEmail:
+        "Add your @safe.eu address here if you have one. Your sign-in and primary email stay the same.",
       gmailForwardingAddress:
         "Fill this only if you want your @cs.toronto.edu mail forwarded to this Gmail address. DCS needs it to prevent forwarded messages from bouncing. Existing account holders should also contact Eugenia directly.",
       github: "A username, link, or note about your GitHub account.",

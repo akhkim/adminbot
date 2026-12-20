@@ -814,6 +814,7 @@ export async function addMemberSheetRow(
     name,
     email,
     member_type: memberType,
+    ...(slackEmail ? { slack_email: slackEmail } : {}),
     ...(adminBotIsGmailAddress(slackEmail) ? { calendar_email: slackEmail } : {}),
   });
   if (!onboarded.ok) {

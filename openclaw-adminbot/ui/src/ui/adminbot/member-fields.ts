@@ -185,6 +185,22 @@ const PROFILE_FIELD_DEFINITIONS: ProfileField[] = [
     group: "identity",
   },
   {
+    key: "slack_email",
+    labelKey: "profile.fields.slackEmail",
+    example: "name@example.org",
+    type: "short_text",
+    hintKey: "profile.hints.slackEmail",
+    group: "identity",
+  },
+  {
+    key: "safe_eu_email",
+    labelKey: "profile.fields.safeEuEmail",
+    example: "name@safe.eu",
+    type: "short_text",
+    hintKey: "profile.hints.safeEuEmail",
+    group: "identity",
+  },
+  {
     key: "gmail_forwarding_address",
     labelKey: "profile.fields.gmailForwardingAddress",
     example: "name@gmail.com",

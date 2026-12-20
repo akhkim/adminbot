@@ -12385,6 +12385,12 @@
                   "correspondence_email": {
                     "type": "string"
                   },
+                  "slack_email": {
+                    "type": "string"
+                  },
+                  "safe_eu_email": {
+                    "type": "string"
+                  },
                   "gmail_forwarding_address": {
                     "type": "string"
                   },
@@ -15132,6 +15138,12 @@
                             "type": "string"
                           },
                           "correspondence_email": {
+                            "type": "string"
+                          },
+                          "slack_email": {
+                            "type": "string"
+                          },
+                          "safe_eu_email": {
                             "type": "string"
                           },
                           "gmail_forwarding_address": {
@@ -25802,6 +25814,9 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "slack_email": {
+                    "type": "string"
                   },
                   "cc": {
                     "type": "array",
@@ -42436,6 +42451,12 @@
           "correspondence_email": {
             "type": "string"
           },
+          "slack_email": {
+            "type": "string"
+          },
+          "safe_eu_email": {
+            "type": "string"
+          },
           "gmail_forwarding_address": {
             "type": "string"
           },
@@ -45614,6 +45635,12 @@
           "correspondence_email": {
             "type": "string"
           },
+          "slack_email": {
+            "type": "string"
+          },
+          "safe_eu_email": {
+            "type": "string"
+          },
           "gmail_forwarding_address": {
             "type": "string"
           },
@@ -46121,6 +46148,12 @@
           "correspondence_email": {
             "type": "string"
           },
+          "slack_email": {
+            "type": "string"
+          },
+          "safe_eu_email": {
+            "type": "string"
+          },
           "gmail_forwarding_address": {
             "type": "string"
           },
@@ -46622,6 +46655,12 @@
             "type": "string"
           },
           "correspondence_email": {
+            "type": "string"
+          },
+          "slack_email": {
+            "type": "string"
+          },
+          "safe_eu_email": {
             "type": "string"
           },
           "gmail_forwarding_address": {
@@ -52930,6 +52969,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "slack_email": {
+            "type": "string"
           },
           "cc": {
             "type": "array",
