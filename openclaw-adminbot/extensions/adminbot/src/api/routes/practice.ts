@@ -66,7 +66,11 @@ export async function refusePracticeWrite(params: {
   }
   let body: Record<string, unknown> = {};
   const contentType = String(req.headers["content-type"] ?? "");
-  if (contentType.includes("json") || !contentType) {
+  // The OpenReview connection contains an API credential, which must never enter a practice log.
+  if (
+    url.pathname !== "/lab/openreview/connect" &&
+    (contentType.includes("json") || !contentType)
+  ) {
     try {
       body = readRecord(await readJsonOrEmpty(req));
     } catch {

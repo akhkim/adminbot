@@ -113,6 +113,16 @@ Website: `/members (requests)` · Who: admin
 | `post-lab-members-requests-by-requests-id-reject`  | POST `/lab/members/requests/{requests_id}/reject`  |
 | `post-lab-members-requests`                        | POST `/lab/members/requests`                       |
 
+## OpenReview reports (My Profile)
+
+Website: `/profile` · Who: admin
+
+| Operation ID                  | Route                          |
+| ----------------------------- | ------------------------------ |
+| `get-lab-openreview-exports`  | GET `/lab/openreview/exports`  |
+| `get-lab-openreview-report`   | GET `/lab/openreview/report`   |
+| `post-lab-openreview-connect` | POST `/lab/openreview/connect` |
+
 ## Profile overview (completeness)
 
 Website: `/profile-overview` · Who: admin
@@ -632,6 +642,7 @@ Website: `/profile` · Who: you
 | `post-profile-device-location`          | POST `/profile/device-location`            |
 | `post-profile-location-permission`      | POST `/profile/location-permission`        |
 | `post-profile-location-prompt`          | POST `/profile/location-prompt`            |
+| `post-profile-openreview-export`        | POST `/profile/openreview/export`          |
 | `post-profile-photo-apply`              | POST `/profile-photo/apply`                |
 | `post-profile-photo-polish`             | POST `/profile-photo/polish`               |
 | `post-profile-photo-review-run`         | POST `/profile-photo/review/run` (dry-run) |

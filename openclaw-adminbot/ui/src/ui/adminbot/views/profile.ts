@@ -3,6 +3,7 @@ import { ifDefined } from "lit/directives/if-defined.js";
 import { live } from "lit/directives/live.js";
 import { ref } from "lit/directives/ref.js";
 import {
+  adminBotIsAdminOrAbove,
   adminBotMemberFieldVisibility,
   adminBotSlackActivityOf,
   adminBotSlackActivityThreshold,
@@ -88,6 +89,7 @@ import {
   takePendingFieldFocus,
   valueOf,
 } from "./profile-fields.ts";
+import { renderOpenReviewReports } from "./profile-openreview.ts";
 import { renderRecentEdits } from "./recent-edits.ts";
 
 export type ProfileProps = {
@@ -329,6 +331,7 @@ const FIELD_HELP: Record<string, string> = {
   personal_circumstances: "profile.help.personalCircumstances",
   current_city: "profile.help.currentCity",
   linkedin_urn: "profile.help.linkedinUrn",
+  openreview_id: "profile.help.openreviewId",
   intake_form_url: "profile.help.intakeFormUrl",
   cv_url: "profile.help.cvUrl",
   one_on_one_folder_url: "profile.help.oneOnOneFolderUrl",
@@ -394,11 +397,6 @@ function renderWhatsappHint(member: LabMember, field: EditableField) {
   `;
 }
 
-// The one field nobody can fill in from what they already know: LinkedIn publishes no mapping from
-// a vanity URL to a URN, so the value only exists once the member reads it off the collector. That
-// hand-off belongs against the input it feeds, not in a card elsewhere on the page.
-const LINKEDIN_URN_COLLECTOR_URL = "https://linkedin-urn-collector.vercel.app";
-
 function renderFieldAction(field: EditableField) {
   if (field.key !== "linkedin_urn") {
     return nothing;
@@ -406,7 +404,7 @@ function renderFieldAction(field: EditableField) {
   return html`
     <a
       class="profile__field-action"
-      href=${LINKEDIN_URN_COLLECTOR_URL}
+      href="https://linkedin-urn-collector.vercel.app"
       target=${EXTERNAL_LINK_TARGET}
       rel=${buildExternalLinkRel()}
       data-testid="profile-urn-collector"
@@ -2096,6 +2094,9 @@ export function renderProfile(state: AppViewState, props: ProfileProps) {
         ${renderCompletionLedger(member, state)}
       </header>
       ${renderBadgesSection(state, member)} ${renderBasics(state, member, props)}
+      ${adminBotIsAdminOrAbove(state.memberPrivilegeLevel)
+        ? renderOpenReviewReports(state)
+        : nothing}
       ${renderPhotoCompliance(state, member, props)}
       <adminbot-practice-switch></adminbot-practice-switch>
       ${props.badgesDisabled

@@ -29,7 +29,8 @@ const TRANSPORT_HEADERS =
 export const OPENAPI_OUTPUT = join(extensionRoot, "cli/openapi.generated.json");
 
 export function buildOpenApi(root = extensionRoot) {
-  const apiRoot = join(root, "src/api");
+  // TypeScript uses forward slashes for source file paths on Windows too.
+  const apiRoot = join(root, "src/api").replaceAll("\\", "/");
   const routeDir = join(apiRoot, "routes");
   const files = [
     ...readdirSync(apiRoot)
@@ -95,7 +96,7 @@ export function buildOpenApi(root = extensionRoot) {
           if (
             ts.isFunctionDeclaration(declaration) &&
             declaration.body &&
-            declaration.getSourceFile().fileName.startsWith(join(root, "src/api")) &&
+            declaration.getSourceFile().fileName.startsWith(apiRoot) &&
             !["readJson", "readJsonOrEmpty"].includes(declaration.name?.text ?? "")
           ) {
             collect(declaration.body);
@@ -450,7 +451,7 @@ export function buildOpenApi(root = extensionRoot) {
       operationId,
       summary: `${route.method} ${route.path}`,
       tags: [route.path.split("/")[1] || "service"],
-      "x-source": relative(root, route.source.fileName),
+      "x-source": relative(root, route.source.fileName).replaceAll("\\", "/"),
       ...(parameters.length ? { parameters } : {}),
       ...(hasBody || readsZip
         ? {

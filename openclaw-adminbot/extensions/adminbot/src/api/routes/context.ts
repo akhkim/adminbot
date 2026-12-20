@@ -53,6 +53,7 @@ import type { AcceptanceSheet } from "../acceptance-sheet.js";
 import type { CallSheetSource } from "../call-sheet-config.js";
 import type { MeetingCheckinSignin } from "../meeting-checkin-signin.js";
 import type { createNotificationDraftHandler } from "../notification-drafts.js";
+import type { OpenReviewAlumni } from "../openreview-alumni.js";
 import { createPdfReferenceCheckHandler } from "../pdf-reference-check.js";
 import type { MeetingCheckinLimiter } from "../server.meeting-checkin.js";
 import type { MemberSheetSource } from "../server.member-sheet.js";
@@ -69,6 +70,7 @@ export type AdminBotRouteContext = {
   // A restart invalidates outstanding packages: regenerate and review against the current rules.
   reimbursementSigningKey: Buffer;
   memberDrafts: MemberDraftStore;
+  openReviewAlumni?: OpenReviewAlumni;
   collaboratorChats: ReturnType<typeof createCollaboratorChatRequestStore>;
   service: AdminBotService;
   // The raw store, for the CV change ledger. Everything else goes through the service; this is
@@ -306,6 +308,7 @@ export type AdminBotMockServiceOptions = {
   // Automatic citation checks of the OpenReview account's own submissions. Injecting a reader
   // enables them; otherwise they need ADMINBOT_OPENREVIEW_CITATION_CHECKS=1 plus credentials.
   openReviewSubmissionReader?: OpenReviewSubmissionReader;
+  openReviewAlumniFetch?: typeof fetch;
   citationWatchChecker?: PdfReferenceChecker;
   citationWatchNotifyEmail?: string;
   // The ICLR pre-deadline integrity check. Injecting a scorer enables it (with the reader above);

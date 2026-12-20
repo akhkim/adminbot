@@ -62,6 +62,21 @@ function session(fake: ReturnType<typeof fakeOpenReview>) {
 }
 
 describe("OpenReview session", () => {
+  it("does not try a password login when a configured access token is rejected", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 401 }));
+    const openreview = createOpenReviewSession({
+      token: "fixture-access-token",
+      fetchImpl,
+      baseUrl: BASE,
+    });
+    await expect(openreview.get(BASE + "/notes", 1000)).rejects.toMatchObject({
+      credentialsRejected: true,
+      status: 401,
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][0]).toBe(BASE + "/notes");
+  });
+
   it("logs in once and reuses the token", async () => {
     const fake = fakeOpenReview();
     const openreview = session(fake);

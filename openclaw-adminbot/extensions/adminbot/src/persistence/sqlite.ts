@@ -196,6 +196,7 @@ import {
   escalatedMemberNotificationsSql,
 } from "./sqlite.member-notifications.js";
 import { SqliteMemberRetirements } from "./sqlite.member-retirements.js";
+import { createOpenReviewAlumniStore } from "./sqlite.openreview-alumni.js";
 import { migratePaperSlotColumns } from "./sqlite.paper-slot-migration.js";
 import { SqliteRecLetterAttestations } from "./sqlite.rec-letter-attestations.js";
 import { SqliteRecLetterFreezeIncidents } from "./sqlite.rec-letter-freezes.js";
@@ -348,6 +349,10 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
 
   memberDraftStore() {
     return createMemberDraftStore(this.db);
+  }
+
+  openReviewAlumniStore() {
+    return createOpenReviewAlumniStore(this.db);
   }
 
   private readonly db: DatabaseSync;

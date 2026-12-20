@@ -21,6 +21,7 @@ export function isBlockedByProfile(
   // profile-completion lock does not apply to it.
   if (isImpersonating || !requiresProfileCompletion(member)) return false;
   if (method === "GET" && pathname === "/lab/members/self") return false;
+  if (method === "POST" && pathname === "/profile/openreview/export") return false;
   if (method === "POST" && pathname === "/drive/check-edit-access") return false;
   // Somebody stuck on the profile form is exactly who an error report should still reach us from.
   if (method === "POST" && pathname === "/ui/errors") return false;

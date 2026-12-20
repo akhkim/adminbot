@@ -4284,6 +4284,52 @@
   gap: 6px;
 }
 
+.profile__openreview-action {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.profile__openreview-action .btn {
+  align-self: flex-start;
+}
+
+.profile__openreview-dialog {
+  width: min(30rem, calc(100vw - 2rem));
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg);
+  color: inherit;
+}
+
+.profile__openreview-dialog::backdrop {
+  background: rgb(0 0 0 / 35%);
+}
+
+.profile__openreview-dialog form {
+  margin-top: var(--space-4);
+}
+
+.profile__openreview-dialog fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.profile__openreview-dialog [hidden] {
+  display: none;
+}
+
+.profile__openreview-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
 /* An unanswered field looks unanswered. Twenty-four identical boxes made "what is left" a question
    only the ledger and the dashboard card could answer, which is why both had to exist; a recessed
    fill says it at the field itself. Scoped to this page's own rows, and to the controls that can

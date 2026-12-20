@@ -84,6 +84,96 @@ function createState(member: LabMember, overrides: Partial<AppViewState> = {}): 
   } as unknown as AppViewState;
 }
 
+it("keeps OpenReview ID help and reserves OpenReview reports for admins", () => {
+  const member = createMember({ openreview_id: "~Fixture_Member1" });
+  const container = renderPage(createState(member), vi.fn());
+  const row = container.querySelector('[name="openreview_id"]')?.closest("label");
+  const help = row?.querySelector('[data-testid="profile-help-openreview_id"]');
+  const explanation = container.querySelector('[id="profile-help-openreview_id"]');
+  expect(help?.getAttribute("aria-describedby")).toBe(explanation?.id);
+  expect(explanation?.textContent).toContain("Copy the value after id=");
+  expect(explanation?.textContent).toContain("~First_Last1");
+  expect(row?.querySelector("a[href='https://openreview.net/login']")).toBeNull();
+  expect(row?.querySelector('[data-testid="profile-hint-openreview_id"]')?.textContent).toContain(
+    "Copy the ID from your OpenReview profile URL",
+  );
+  expect(container.textContent).not.toContain("Export OpenReview data");
+  expect(container.textContent).not.toContain("OpenReview reports");
+  expect(container.querySelector('[data-testid="openreview-connect-open"]')).toBeNull();
+
+  const admin = renderPage(createState(member, { memberPrivilegeLevel: "admin" }), vi.fn());
+  expect(admin.textContent).not.toContain("Export OpenReview data");
+  expect(admin.textContent).toContain("Download newsletter draft");
+  expect(admin.textContent).toContain("Export alumni matches");
+  const connection = admin.querySelector<HTMLDialogElement>(".profile__openreview-dialog");
+  expect(connection?.querySelector('[name="password"]')?.getAttribute("type")).toBe("password");
+  expect(admin.querySelector('[data-testid="openreview-connect-open"]')?.textContent).toContain(
+    "Connect OpenReview API",
+  );
+});
+
+it("completes OpenReview sign-in and verification in the admin dialog", async () => {
+  saveStoredMemberSession({ sessionToken: "fixture-admin", expiresAt: "" });
+  const fetchImpl = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ verification_id: "fixture-challenge", method: "emailOtp" }, { status: 202 }),
+    )
+    .mockResolvedValueOnce(Response.json({ connected: true }));
+  vi.stubGlobal("fetch", fetchImpl);
+  const profile = renderPage(
+    createState(createMember(), { memberPrivilegeLevel: "admin" }),
+    vi.fn(),
+  );
+  try {
+    const dialog = profile.querySelector<HTMLDialogElement>(".profile__openreview-dialog")!;
+    dialog.open = true;
+    const form = dialog.querySelector("form")!;
+    const email = form.querySelector<HTMLInputElement>('[name="email"]')!;
+    const password = form.querySelector<HTMLInputElement>('[name="password"]')!;
+    email.value = "fixture@example.test";
+    password.value = "fixture-openreview-password";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(password.value).toBe("");
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("/lab/openreview/connect"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          email: "fixture@example.test",
+          password: "fixture-openreview-password",
+        }),
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(form.querySelector("fieldset[data-step=verification]")?.hasAttribute("hidden")).toBe(
+        false,
+      );
+    });
+    const code = form.querySelector<HTMLInputElement>('[name="code"]')!;
+    code.value = "123456";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(code.value).toBe("");
+    await vi.waitFor(() => {
+      expect(form.querySelector('[role="status"]')?.textContent).toBe(
+        "Connected to OpenReview. You can close this window.",
+      );
+    });
+    expect(fetchImpl).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining("/lab/openreview/connect"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ code: "123456", verification_id: "fixture-challenge" }),
+      }),
+    );
+  } finally {
+    clearStoredMemberSession();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("requires an integer ARR capacity only for qualified reviewers", () => {
   const save = vi.fn();
   const member = createMember();
@@ -837,7 +927,7 @@ describe("renderProfile LinkedIn URN and intake form", () => {
     );
     expect(hint("github_url")).toContain("A username, link, or note");
     expect(hint("linkedin_url")).toContain("linkedin.com/in/username");
-    expect(hint("openreview_id")).toContain("~Zhijing_Jin1");
+    expect(hint("openreview_id")).toContain("~First_Last1");
     // The obvious ones stay quiet -- a hint on every row is a page nobody reads.
     expect(container.querySelector('[data-testid="profile-hint-name"]')).toBeNull();
   });

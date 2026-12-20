@@ -89,6 +89,7 @@ import {
   type DcsRosterSheetWriter,
   executorWithOnboardingGuide,
 } from "./onboarding-provisioning.js";
+import { OpenReviewAlumni } from "./openreview-alumni.js";
 import {
   createPaperMentorReferenceCheck,
   createPdfReferenceCheckHandler,
@@ -296,6 +297,15 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     });
   const memberDrafts =
     store instanceof AdminBotSqliteStore ? store.memberDraftStore() : createMemberDraftStore();
+  const openReviewAlumni =
+    store instanceof AdminBotSqliteStore
+      ? new OpenReviewAlumni(store.openReviewAlumniStore(), () => store.listLabMembers(), {
+          token: process.env.ADMINBOT_OPENREVIEW_ALUMNI_TOKEN?.trim(),
+          username: process.env.OPENREVIEW_USERNAME?.trim(),
+          password: process.env.OPENREVIEW_PASSWORD,
+          fetchImpl: options.openReviewAlumniFetch,
+        })
+      : undefined;
   const failedRequestLedger =
     options.failedRequestLedger ??
     (store instanceof AdminBotSqliteStore
@@ -613,6 +623,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     service,
     store,
     memberDrafts,
+    openReviewAlumni,
     collaboratorChats:
       store.collaboratorChatRequestStore?.() ?? createCollaboratorChatRequestStore(),
     auth,
@@ -919,6 +930,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     runLocationSheetSync: (now?: Date) => runLocationSheetSync(ctx, now),
     async listen(port = 8765, host = "127.0.0.1") {
       await listen(server, port, host);
+      openReviewAlumni?.start();
       // Parse the audit log once now, off any request. The first read after a restart parsed ~10k
       // events (a quarter of a second on Aurora) inside whichever admin request came first:
       // automation health, the audit read, profile and nudge reads all walk it. Later reads reuse
@@ -933,6 +945,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
       return `http://${host}:${port}`;
     },
     close() {
+      openReviewAlumni?.close();
       if (slackChannelNamingSweepTimer) {
         clearInterval(slackChannelNamingSweepTimer);
       }

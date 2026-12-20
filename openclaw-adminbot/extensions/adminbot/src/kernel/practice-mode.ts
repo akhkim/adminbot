@@ -46,6 +46,7 @@ export function currentPracticeActor(): string | undefined {
 // Each of these changes nothing anybody else can see and sends nothing. Kept short on purpose:
 // everything else is blocked.
 const PRACTICE_PASSTHROUGH: ReadonlyArray<{ method: string; path: string }> = [
+  { method: "POST", path: "/profile/openreview/export" },
   // Switching practice itself, and signing out.
   { method: "PUT", path: "/me/practice" },
   { method: "POST", path: "/auth/logout" },

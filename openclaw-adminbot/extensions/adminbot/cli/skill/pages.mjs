@@ -31,6 +31,12 @@ const PAGES = [
   ],
   ["Member requests", "/members (requests)", "admin", /^\/lab\/members\/requests/u],
   [
+    "OpenReview reports (My Profile)",
+    "/profile",
+    "admin",
+    /^\/lab\/openreview\/(connect|exports|report)$/u,
+  ],
+  [
     "Profile overview (completeness)",
     "/profile-overview",
     "admin",

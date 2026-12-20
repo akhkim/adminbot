@@ -1168,17 +1168,15 @@ export async function runProcess(
 }
 
 async function formatGeneratedTypeScript(filePath: string, source: string): Promise<string> {
-  const directFormatterPath = path.join(ROOT, "node_modules", ".bin", "oxfmt");
-  const formatterCommand =
-    process.platform !== "win32" && existsSync(directFormatterPath) ? directFormatterPath : "pnpm";
-  const formatterArgs =
-    formatterCommand === directFormatterPath
-      ? ["--stdin-filepath", path.relative(ROOT, filePath)]
-      : ["exec", "oxfmt", "--stdin-filepath", path.relative(ROOT, filePath)];
-  const result = await runProcess(formatterCommand, formatterArgs, {
-    input: source,
-    rejectOnFailure: true,
-  });
+  const formatterPath = path.join(ROOT, "node_modules", "oxfmt", "bin", "oxfmt");
+  const result = await runProcess(
+    process.execPath,
+    [formatterPath, "--stdin-filepath", path.relative(ROOT, filePath)],
+    {
+      input: source,
+      rejectOnFailure: true,
+    },
+  );
   return restoreReplacementCorruptedStringLiterals(source, result.stdout);
 }
 

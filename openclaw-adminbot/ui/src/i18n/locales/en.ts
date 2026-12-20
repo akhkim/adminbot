@@ -3182,8 +3182,29 @@ export const en: TranslationMap = {
     whatsapp: {
       needsCountryCode: "Add a country code (e.g. +1) so the number is dialable from abroad.",
     },
+    openreviewConnect: {
+      title: "Connect OpenReview API",
+      instructions:
+        "Sign in with the OpenReview account for this server. AdminBot sends your password to OpenReview to verify the sign-in and keeps only the temporary API token.",
+      email: "OpenReview email",
+      password: "OpenReview password",
+      code: "OpenReview verification code",
+      token: "OpenReview API token",
+      useToken: "Use an API token",
+      usePassword: "Use email and password",
+      startOver: "Start over",
+      emailCode: "Enter the verification code OpenReview emailed to you.",
+      authenticatorCode: "Enter the code from your authenticator app.",
+      connect: "Connect",
+      close: "Close",
+      connecting: "Verifying OpenReview API access…",
+      requestFailed: "AdminBot could not connect. Try again shortly.",
+      connected: "Connected to OpenReview. You can close this window.",
+    },
     help: {
       trigger: "What is {field}?",
+      openreviewId:
+        "Sign in to OpenReview and open your profile from the account menu. Copy the value after id= in the address, including the tilde (~) and the number at the end. For example, ~First_Last1.",
       nextPosition:
         "What is the next position/thing in life you are looking for? And when is your ideal move? How can Zhijing help you?",
       personalCircumstances:
@@ -3227,7 +3248,7 @@ export const en: TranslationMap = {
       intakeFormUnavailable: "I can't find it",
       oneOnOneFolderUrl:
         "The Google Drive folder your 1:1 notes live in — a folder link, not a document.",
-      openreviewId: "The id in your OpenReview profile address, like ~Zhijing_Jin1",
+      openreviewId: "Copy the ID from your OpenReview profile URL, such as ~First_Last1.",
       hoursPerWeek:
         "How many hours a week you can give Jinesis in total, across every project. The Time Availability chart measures your commitments against this.",
       month: "Year and month, like 2026-03.",

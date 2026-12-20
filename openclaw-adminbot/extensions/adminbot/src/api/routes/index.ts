@@ -22,6 +22,7 @@ import { notificationDraftsRoutes } from "./notification-drafts.js";
 import { nudgesRoutes } from "./nudges.js";
 import { onboardingRoutes } from "./onboarding.js";
 import { openapiRoutes } from "./openapi.js";
+import { openReviewAlumniRoutes } from "./openreview-alumni.js";
 import { paperAdminRoutes } from "./paper-admin.js";
 import { paperMentorRoutes } from "./papermentor.js";
 import { papersRoutes } from "./papers.js";
@@ -42,6 +43,7 @@ import { workspaceRoutes } from "./workspace.js";
 export const AUTHENTICATED_ROUTES: readonly Route[] = [
   ...practiceRoutes,
   ...profileRoutes,
+  ...openReviewAlumniRoutes,
   ...notificationDraftsRoutes,
   ...reviewsRoutes,
   ...paperMentorRoutes,

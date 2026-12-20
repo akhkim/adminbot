@@ -2243,6 +2243,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/lab/openreview/connect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /lab/openreview/connect */
+    post: operations["post-lab-openreview-connect"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lab/openreview/exports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lab/openreview/exports */
+    get: operations["get-lab-openreview-exports"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/lab/openreview/report": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /lab/openreview/report */
+    get: operations["get-lab-openreview-report"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/lab/practice-accounts": {
     parameters: {
       query?: never;
@@ -5209,6 +5260,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/profile/openreview/export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /profile/openreview/export */
+    post: operations["post-profile-openreview-export"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/proposals": {
     parameters: {
       query?: never;
@@ -8085,6 +8153,55 @@ export interface components {
     MemberRosterOptions: {
       [key: string]: unknown;
     };
+    OpenReviewRosterExport: {
+      members_with_openreview_id: number;
+      members: ({
+        openreview_id: string;
+        refreshed_at: null | string;
+        affiliations: components["schemas"]["OpenReviewAffiliation"][];
+        publications: components["schemas"]["OpenReviewPublication"][];
+        member_id: string;
+        name: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
+    OpenReviewAffiliation: {
+      start_month: null | string;
+      end_month: null | string;
+      start_year: null | number;
+      end_year: null | number;
+      affiliation: string;
+      position: string;
+    } & {
+      [key: string]: unknown;
+    };
+    OpenReviewPublication: {
+      year: number;
+      publication_title: string;
+      venue: null | string;
+      collaborators_affiliations: string[];
+      url: string;
+    } & {
+      [key: string]: unknown;
+    };
+    OpenReviewAlumniReport: {
+      since: string;
+      members_with_data: number;
+      members_with_openreview_id: number;
+      newsletter: string;
+      groups: ({
+        alumnus: string;
+        members: string[];
+        shared_topics: string[];
+      } & {
+        [key: string]: unknown;
+      })[];
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotLabProject: {
       paper_id: string;
       title: string;
@@ -8827,7 +8944,7 @@ export interface components {
     AdminBotMeetingCheckinCalendarReport: {
       checked_at: string;
       /** @enum {string} */
-      calendar: "read" | "unavailable";
+      calendar: "unavailable" | "read";
       created: number;
       updated: number;
       invites: {
@@ -9911,7 +10028,7 @@ export interface components {
     };
     FlaggedCitationFinding: {
       /** @enum {string} */
-      status: "not_found" | "unavailable" | "matched" | "review";
+      status: "unavailable" | "not_found" | "matched" | "review";
       citation: string;
       explanation: string;
     } & {
@@ -9956,7 +10073,7 @@ export interface components {
     CitationCheckFinding: {
       citation: string;
       /** @enum {string} */
-      status: "not_found" | "unavailable" | "matched" | "review";
+      status: "unavailable" | "not_found" | "matched" | "review";
       explanation: string;
       source?: string;
       title?: string;
@@ -11117,6 +11234,14 @@ export interface components {
       member_id: string;
       name: string;
       message: string;
+    } & {
+      [key: string]: unknown;
+    };
+    OpenReviewExport: {
+      openreview_id: string;
+      refreshed_at: null | string;
+      affiliations: components["schemas"]["OpenReviewAffiliation"][];
+      publications: components["schemas"]["OpenReviewPublication"][];
     } & {
       [key: string]: unknown;
     };
@@ -21159,6 +21284,311 @@ export interface operations {
       };
     };
   };
+  "post-lab-openreview-connect": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            connected: boolean;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Success */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            verification_id: string;
+            /** @enum {string} */
+            method: "totp" | "emailOtp";
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      415: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-lab-openreview-exports": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenReviewRosterExport"];
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-lab-openreview-report": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenReviewAlumniReport"];
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "get-lab-practice-accounts": {
     parameters: {
       query?: never;
@@ -23761,7 +24191,7 @@ export interface operations {
           "application/json": {
             followed?: components["schemas"]["AdminBotMeetingCheckinCalendarReport"];
             /** @enum {string} */
-            calendar: "read" | "unavailable";
+            calendar: "unavailable" | "read";
             applied: ({
               link_id: string;
               topic: string;
@@ -32501,6 +32931,121 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["AdminBotLabMember"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-profile-openreview-export": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["OpenReviewExport"];
+        };
+      };
+      /** @description Success */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** @constant */
+            status: "pending";
+            retry_at: string;
+            data?: unknown;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
