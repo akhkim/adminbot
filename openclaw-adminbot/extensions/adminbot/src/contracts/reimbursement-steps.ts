@@ -60,6 +60,7 @@ export const REIMBURSEMENT_CLAIM_FIELDS = [
   "director_cap_amount",
   /** DCS internal claimants only: the Concur report reference they email to the finance office. */
   "concur_report_reference",
+  "dcs_region",
 ] as const;
 export type ReimbursementClaimField = (typeof REIMBURSEMENT_CLAIM_FIELDS)[number];
 
@@ -86,7 +87,7 @@ export type ReimbursementAnswerFlag = Exclude<
   | "uses_missing_receipt_form"
 >;
 
-/** DCS only: internal claimants (UofT payroll) file in Concur; external claimants use the forms. */
+/** DCS only: claimant status is independent of the requested currency. */
 export type ReimbursementClaimantRoute = "internal" | "external";
 
 /**
@@ -361,6 +362,39 @@ export type ReimbursementLibrary = {
  * them to check payroll or ask the lab admin.
  */
 export const CLAIMANT_ROUTE_RULE =
-  "Internal means the university hires you: you are paid through University of Toronto payroll, whatever your role (master's, PhD or undergraduate student, research assistant, postdoc or staff). Everyone else is external.";
+  "Internal means the university hires you: you are paid through University of Toronto payroll, whatever your role (master's, PhD or undergraduate student, research assistant, postdoc or staff). If your affiliation or payroll status is unclear, check with DCS Finance before choosing.";
 export const CLAIMANT_ROUTE_HINT =
   "Having a cs.toronto account does not tell you which you are. Check whether you are on UofT payroll, or ask the lab admin.";
+
+/** Requested payout currency, never the currency of an individual receipt. */
+export function dcsRoute(status?: ReimbursementClaimantRoute, currency?: string, region?: string) {
+  const code = currency?.trim().toUpperCase();
+  if (!code || (!/^[A-Z]{3}$/u.test(code) && code !== "OTHER")) {
+    return "ask";
+  }
+  if (status === "internal") {
+    return code === "CAD" ? "concur" : code === "USD" ? "cheque" : "ask";
+  }
+  if (status === "external") {
+    if (region === "outside") {
+      return code === "CAD" || code === "USD" ? "wire-or-cheque" : "wire";
+    }
+    if (region === "ca-us" && code === "USD") {
+      return "cheque";
+    }
+  }
+  return "ask";
+}
+
+export function claimRoute(claim: ReimbursementClaim) {
+  return claim.funder === "DCS"
+    ? dcsRoute(claim.claimant_route, claim.fields.currency, claim.fields.dcs_region)
+    : "standard";
+}
+
+export const CONCUR_STEPS = [
+  "In Concur, add your DCS Finance reviewer as a report preparation delegate with all required access.",
+  "Complete the header with a title, short description and research purpose. Upload original itemized receipts showing payment and method.",
+  "Before submitting, email Finance the report reference and purpose for delegate review. Reply in the same thread with corrections.",
+  "Wait for the ready notification. Then sign in and submit the report yourself. The Chair’s office reviews it before supervisor approval and payment processing.",
+] as const;

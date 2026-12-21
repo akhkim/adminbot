@@ -1,3 +1,4 @@
+import "./reimbursement-guide.ts";
 import { html, nothing } from "lit";
 import {
   ADMINBOT_FUNDER_LABELS,
@@ -25,18 +26,22 @@ export type AdminBotReimbursementProps = {
    * Hand the package to AdminBot: queued for an admin to approve before it is mailed. A DCS claim
    * passes whether the claimant is internal (Concur) or external (email package).
    */
-  onSubmit: (route?: AdminBotReimbursementClaimantRoute) => void;
+  onSubmit?: (route?: AdminBotReimbursementClaimantRoute) => void;
 };
 
 function submitMessage(event: Event, props: AdminBotReimbursementProps): void {
   event.preventDefault();
   const form = event.currentTarget;
-  if (!(form instanceof HTMLFormElement)) return;
+  if (!(form instanceof HTMLFormElement)) {
+    return;
+  }
   const data = new FormData(form);
   const message = String(data.get("message") ?? "").trim();
   const input = form.elements.namedItem("receipts");
   const receipts = input instanceof HTMLInputElement ? [...(input.files ?? [])] : [];
-  if (!message) return;
+  if (!message) {
+    return;
+  }
   props.onMessage(message, receipts);
   form.reset();
 }
@@ -198,48 +203,19 @@ function renderComplianceWarning(funder: AdminBotReimbursementFunder | undefined
   if (!funder) {
     return nothing;
   }
+  if (funder === "DCS") {
+    return html`<adminbot-reimbursement-guide></adminbot-reimbursement-guide>`;
+  }
   // The one line every claimant must read stays visible as the fold's summary; the office's own
   // list sits behind it, one click away, instead of a tinted block above the assistant.
   return html`
     <details class="adminbot-fold adminbot-reimbursement-warning" role="note">
       <summary>Forms are drafts: check every line against your receipts</summary>
-      ${funder !== "DCS"
-        ? html`<p class="adminbot-reimbursement-warning__lede">
-            The assistant prepares the MPI IS travel reimbursement form and a signable copy. Check
-            every amount, date and description, and review the MPI IS pre-submission report before
-            sending the package to the MPI IS secretariat.
-          </p>`
-        : html`<p class="adminbot-reimbursement-warning__lede">
-              The assistant can misread an amount, a date or a category. These steps are yours:
-            </p>
-            <ol class="adminbot-reimbursement-warning__list">
-              <li>
-                Fill the highlighted section of the <strong>DCS Expense Form</strong> and every
-                section of the <strong>Trip Summary Form</strong>, itemized by category, with a
-                clear business purpose and the amount for each expense.
-              </li>
-              <li>Give pick-up and drop-off locations for taxi, rideshare and transit trips.</li>
-              <li>
-                For hospitality, list every attendee's full name. The most senior person present
-                pays &mdash; if Zhijing is at a group lunch, Zhijing pays.
-              </li>
-              <li>
-                If personal travel is combined with business travel, include airfare comparisons
-                from when you booked, priced for the business leg only. Ask Gizelda for compliant
-                documentation.
-                <strong
-                  >Without audit-compliant documentation the expenses may not be reimbursed.</strong
-                >
-              </li>
-              <li>
-                Internal claimants (on UofT payroll) file in Concur and email
-                <a href="mailto:gizelda.pereira@utoronto.ca">gizelda.pereira@utoronto.ca</a>
-                the report reference. External claimants email her both completed forms and the
-                receipts.
-              </li>
-              <li>Personal card or bank statements are not routinely needed.</li>
-            </ol>
-            <p class="adminbot-reimbursement-warning__lede">${NOT_FINANCE_APPROVAL}</p>`}
+      <p class="adminbot-reimbursement-warning__lede">
+        The assistant prepares the MPI IS travel reimbursement form and a signable copy. Check every
+        amount, date and description, and review the MPI IS pre-submission report before sending the
+        package to the MPI IS secretariat.
+      </p>
     </details>
   `;
 }
@@ -260,9 +236,17 @@ function renderSubmit(props: AdminBotReimbursementProps) {
   if (!state.artifacts.length || !state.funder) {
     return nothing;
   }
+  if (!props.onSubmit) {
+    return html`<p role="status">
+      Download and check the forms. Nothing has been sent.
+      ${state.funder === "DCS"
+        ? "Use the DCS guide above to choose how to file."
+        : "Follow the MPI IS filing instructions."}
+    </p>`;
+  }
   if (state.submission?.status === "use_concur") {
     return html`<div class="adminbot-reimbursement-sent" data-testid="reimbursement-concur">
-      <p>File this claim in Concur; AdminBot has not emailed anything.</p>
+      <p>Check your payout currency. AdminBot has not emailed anything.</p>
       <pre class="adminbot-reimbursement-sent__steps">${state.submission.instructions}</pre>
     </div>`;
   }
@@ -278,7 +262,7 @@ function renderSubmit(props: AdminBotReimbursementProps) {
     type="button"
     ?disabled=${state.busy}
     data-testid=${route ? `reimbursement-submit-${route}` : "reimbursement-submit"}
-    @click=${() => props.onSubmit(route)}
+    @click=${() => props.onSubmit?.(route)}
   >
     ${state.busy ? "Sending…" : label}
   </button>`;
@@ -286,10 +270,10 @@ function renderSubmit(props: AdminBotReimbursementProps) {
     return html`
       <div class="adminbot-reimbursement-submit">
         <p class="adminbot-reimbursement-submit__ask">
-          Are you claiming as a UofT internal or external claimant?
+          Check the DCS guide first. Only request a send for a complete email package.
         </p>
-        ${button("I'm internal: show the Concur steps", "internal")}
-        ${button(`I'm external: send to ${office}`, "external")}
+        ${button("Internal · Check Concur or cheque steps", "internal")}
+        ${button(`External · Request review for ${office}`, "external")}
         <small class="muted">
           Internal means on UofT payroll; your email domain alone does not decide it. If unsure, ask
           the DCS finance contact. External packages wait for an admin to approve before they are
@@ -380,7 +364,11 @@ function renderCheck(check: AdminBotReimbursementCheck | null) {
       data-testid="reimbursement-check"
     >
       <div class="card-title">
-        ${blocked ? "Do not submit" : "Ready to submit"}
+        ${blocked
+          ? "Do not submit"
+          : check.funder === "DCS"
+            ? "Ready for review"
+            : "Ready to submit"}
         <span class="adminbot-reimbursement-check__funder"
           >${check.funder === "DCS" ? "UofT DCS" : "MPI IS"}</span
         >
@@ -449,7 +437,9 @@ export function renderAdminBotReimbursements(props: AdminBotReimbursementProps) 
         {
           role: "assistant" as const,
           content:
-            "Upload your receipt PDFs and describe the trip. I’ll extract the expenses and ask for anything your institute's forms still require.",
+            props.state.funder === "DCS"
+              ? "Describe the research purpose and requested payout currency. Attach itemized receipts with payment proof. Redact unrelated details first."
+              : "Upload your receipt PDFs and describe the trip. I’ll extract the expenses and ask for anything your institute's forms still require.",
         },
       ];
   if (!props.state.funder) {

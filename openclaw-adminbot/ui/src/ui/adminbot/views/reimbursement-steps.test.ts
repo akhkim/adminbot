@@ -395,6 +395,7 @@ it("sends DCS internal claimants to Concur and lets them email the reference", a
   const internal = claimView({
     funder: "DCS",
     claimant_route: "internal",
+    fields: { currency: "CAD" },
     current_step: "review",
     finished_at: NOW.toISOString(),
   });
@@ -421,9 +422,9 @@ it("sends DCS internal claimants to Concur and lets them email the reference", a
   );
   expect(root.querySelector("[data-testid=reimbursement-submit]")).toBeNull();
   expect(root.querySelector("[data-testid=reimbursement-concur]")?.textContent).toContain(
-    "Gizelda",
+    "delegate review",
   );
-  expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).not.toBeNull();
+  expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).toBeNull();
   const reference = root.querySelector(
     "[data-testid=reimbursement-concur-reference]",
   ) as HTMLInputElement;
@@ -536,5 +537,12 @@ it("asks the wire question of DCS claims only, and gates the email on approval",
       submission: { status: "approved", submitted_at: NOW.toISOString() },
     }),
   ).toBe(true);
-  expect(canSendDraft({ ...finished, funder: "DCS", claimant_route: "internal" })).toBe(true);
+  expect(
+    canSendDraft({
+      ...finished,
+      funder: "DCS",
+      claimant_route: "internal",
+      fields: { currency: "CAD", concur_report_reference: "ABC" },
+    }),
+  ).toBe(true);
 });

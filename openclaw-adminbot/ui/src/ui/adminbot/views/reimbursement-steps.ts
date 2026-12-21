@@ -8,7 +8,7 @@
 //
 // Nothing here writes to the finance office. A finished claim goes to a lab admin, who approves it
 // or sends it back with a reason; once approved, the member opens the email in their own Gmail or
-// mail app. DCS internal claimants file in Concur instead and email the report reference.
+// mail app. DCS internal CAD claimants request delegate review in Concur.
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
@@ -19,6 +19,9 @@ import {
 } from "../../../../../extensions/adminbot/src/contracts/reimbursement-rules.js";
 import {
   CLAIMANT_ROUTE_HINT,
+  CONCUR_STEPS,
+  claimRoute,
+  dcsRoute,
   REIMBURSEMENT_STEP_IDS,
   type ReimbursementAnswerFlag,
   type ReimbursementClaim,
@@ -48,6 +51,7 @@ import {
   type StepsClient,
 } from "../api/reimbursement-steps.ts";
 import { peekAuthedRead } from "../auth/session.ts";
+import { regionPicker, routeAdvice } from "./reimbursement-guide.ts";
 
 const STEP_COUNT = REIMBURSEMENT_STEP_IDS.length;
 
@@ -101,12 +105,6 @@ const LOCKED_FIELDS: ReadonlySet<ReimbursementClaimField> = new Set([
   "claimant_email",
 ]);
 
-/** DCS internal claimants file in Concur; everyone else sends the prepared email. */
-export function filesInConcur(claim: Pick<ReimbursementClaim, "funder" | "claimant_route">) {
-  return claim.funder === "DCS" && claim.claimant_route === "internal";
-}
-
-/** Every check on the claim, step by step, for the checklist beside the step. */
 export function checklist(evaluations: readonly ReimbursementStepEvaluation[]) {
   const steps = evaluations.filter((entry) => entry.items.length > 0);
   const items = steps.flatMap((entry) => entry.items);
@@ -123,19 +121,15 @@ const SUBMISSION_LABELS = {
   returned: "Sent back by the lab admin",
 } as const;
 
-/** What an internal DCS claimant does instead of sending the email package. */
-const CONCUR_STEPS = [
-  "Create an expense report in Concur and attach the forms and every receipt.",
-  "Submit the report in Concur.",
-  "Email the report reference to the DCS finance office (Gizelda) with the email below.",
-] as const;
-
-/** Whether the member may open the email to finance: approved by an admin, or filed in Concur. */
 export function canSendDraft(claim: ReimbursementClaim): boolean {
   if (!claim.finished_at) {
     return false;
   }
-  return filesInConcur(claim) || claim.submission?.status === "approved";
+  const route = claimRoute(claim);
+  if (route === "concur") {
+    return Boolean(claim.fields.concur_report_reference?.trim());
+  }
+  return route !== "ask" && claim.submission?.status === "approved";
 }
 
 function checkMark(item: ReimbursementStepItem): string {
@@ -676,9 +670,12 @@ export class ReimbursementStepsView extends LitElement {
         this.notice = "";
         this.show(result.body.view, true);
         if (step === "review") {
-          this.notice = filesInConcur(result.body.view.claim)
-            ? "Claim finished. File it in Concur, then email the report reference."
-            : "Claim finished. Send it to the lab admin below.";
+          this.notice =
+            claimRoute(result.body.view.claim) === "ask"
+              ? "Prepared. Ask DCS Finance how to file."
+              : claimRoute(result.body.view.claim) === "concur"
+                ? "Prepared. Request delegate review before submitting."
+                : "Claim finished. Send it to the lab admin below.";
           this.shown = "review";
         }
       } else {
@@ -801,6 +798,7 @@ export class ReimbursementStepsView extends LitElement {
             Start a claim
           </button>
         </div>
+        <adminbot-reimbursement-guide></adminbot-reimbursement-guide>
         ${overview.claims.length === 0
           ? html`<p class="muted" data-testid="reimbursement-empty">
               No claims yet. Start one and AdminBot walks you through it step by step.
@@ -978,6 +976,9 @@ export class ReimbursementStepsView extends LitElement {
           <p class="muted">${step.intro}</p>
         </div>
         ${this.shown === "funder" ? this.renderFunder(claim.funder) : nothing}
+        ${claim.funder === "DCS"
+          ? html`<adminbot-reimbursement-guide></adminbot-reimbursement-guide>`
+          : nothing}
         ${this.shown === "claimant" && claim.funder === "DCS" ? this.renderRoute(claim) : nothing}
         ${step.fields.length ? this.renderFields(view) : nothing} ${this.renderQuestions(view)}
         ${step.category ? this.renderExpenses(view, step.category) : nothing}
@@ -1012,9 +1013,8 @@ export class ReimbursementStepsView extends LitElement {
   private renderRoute(claim: ReimbursementClaim) {
     return html`<div class="question">
       <span
-        >Does the university hire you (are you paid through University of Toronto payroll, as a
-        master's, PhD or undergraduate student, RA, postdoc or staff member)? If so you are an
-        internal claimant; everyone else is external.</span
+        >Are you on University of Toronto payroll? If your affiliation is unclear, ask DCS Finance
+        before choosing.</span
       >
       <span class="muted" data-testid="reimbursement-route-hint">${CLAIMANT_ROUTE_HINT}</span>
       <span class="segmented" role="group" aria-label="Internal or external claimant">
@@ -1034,6 +1034,20 @@ export class ReimbursementStepsView extends LitElement {
           </button>`,
         )}
       </span>
+      ${claim.claimant_route === "external"
+        ? regionPicker(
+            claim.fields.dcs_region ?? "",
+            (value) => void this.save({ fields: { dcs_region: value } }),
+          )
+        : nothing}
+      ${claim.claimant_route
+        ? html`<div role="status">
+            ${routeAdvice(
+              dcsRoute(claim.claimant_route, claim.fields.currency, claim.fields.dcs_region),
+              false,
+            )}
+          </div>`
+        : nothing}
     </div>`;
   }
 
@@ -1079,7 +1093,14 @@ export class ReimbursementStepsView extends LitElement {
   }
 
   private renderQuestions(view: ReimbursementClaimView) {
-    const questions = visibleQuestions(this.shown, view.claim.expenses, view.claim.funder);
+    const route = claimRoute(view.claim);
+    const questions = visibleQuestions(this.shown, view.claim.expenses, view.claim.funder).filter(
+      (q) =>
+        q.flag !== "payment_by_wire" ||
+        route === "wire-or-cheque" ||
+        route === "ask" ||
+        view.claim.answers.payment_by_wire === undefined,
+    );
     if (questions.length === 0) {
       return nothing;
     }
@@ -1365,7 +1386,14 @@ export class ReimbursementStepsView extends LitElement {
 
   private renderReview(view: ReimbursementClaimView) {
     const claim = view.claim;
-    const concur = filesInConcur(claim);
+    const route = claimRoute(claim);
+    if (route === "ask") {
+      return html`<p>
+        ${routeAdvice(route)} Check Trip details for currency and About you for location. Nothing
+        has been sent.
+      </p>`;
+    }
+    const concur = route === "concur";
     return html`<div>
         <h3>Notes going to finance</h3>
         ${view.justifications.length === 0
@@ -1383,6 +1411,7 @@ export class ReimbursementStepsView extends LitElement {
           claim.
         </p>
       </div>
+      ${route !== "standard" && !concur ? html`<div>${routeAdvice(route)}</div>` : nothing}
       ${claim.finished_at
         ? concur
           ? this.renderConcur(view)
@@ -1390,7 +1419,7 @@ export class ReimbursementStepsView extends LitElement {
         : html`<p class="muted">
             When everything above is right, press "Everything is correct".
             ${concur
-              ? "You then file the claim in Concur."
+              ? "Then request delegate review before you submit in Concur."
               : "You can then send it to the lab admin, who checks it before it goes to finance."}
           </p>`}
       ${this.renderEmail(view)}`;
@@ -1446,10 +1475,7 @@ export class ReimbursementStepsView extends LitElement {
 
   private renderConcur(view: ReimbursementClaimView) {
     return html`<div data-testid="reimbursement-concur">
-      <h3>File it in Concur</h3>
-      <p class="muted">
-        The university hires you (UofT payroll), so this claim goes through Concur, not by email.
-      </p>
+      <h3>Prepare for Concur review</h3>
       <ol class="plain">
         ${CONCUR_STEPS.map((line) => html`<li>${line}</li>`)}
       </ol>
@@ -1471,7 +1497,9 @@ export class ReimbursementStepsView extends LitElement {
     const draft = view.draft;
     const ready = canSendDraft(view.claim);
     return html`<div>
-      <h3>Email to finance</h3>
+      <h3>
+        ${claimRoute(view.claim) === "concur" ? "Request delegate review" : "Email to finance"}
+      </h3>
       ${draft.to
         ? html`<p class="muted">To ${draft.to} · ${draft.subject}</p>`
         : html`<p class="error">
@@ -1509,11 +1537,14 @@ export class ReimbursementStepsView extends LitElement {
                 : nothing}
             </div>
             <p class="muted">
-              AdminBot does not send anything. Check the email, attach your receipts, then send it
-              yourself.
+              ${claimRoute(view.claim) === "concur"
+                ? "Check the reference and purpose, then send the review request yourself. Wait for Finance before submitting."
+                : "Check the email, attach the signed forms and receipts, then send it yourself."}
             </p>`
         : html`<p class="muted" data-testid="reimbursement-draft-locked">
-            The email opens here once the lab admin approves the claim.
+            ${claimRoute(view.claim) === "concur"
+              ? "Enter your report reference to open the review email."
+              : "The email opens here once the lab admin approves the claim."}
           </p>`}
     </div>`;
   }

@@ -34,6 +34,7 @@ function setup(change: Partial<ReimbursementClaim> = {}) {
     ...newReimbursementClaim({ id: "rc_1", memberId: MEMBER.memberId, now: NOW }),
     funder: "DCS",
     claimant_route: "external",
+    fields: { currency: "USD", dcs_region: "ca-us" },
     current_step: "review",
     finished_at: NOW.toISOString(),
     ...change,
@@ -89,10 +90,35 @@ describe("reimbursement claim queue", () => {
 
   it("refuses unfinished claims and DCS internal claimants, who file in Concur", () => {
     expect(setup({ finished_at: undefined }).service.submitClaim("rc_1", MEMBER).status).toBe(409);
-    expect(setup({ claimant_route: "internal" }).service.submitClaim("rc_1", MEMBER).status).toBe(
-      409,
-    );
+    expect(
+      setup({ claimant_route: "internal", fields: { currency: "CAD" } }).service.submitClaim(
+        "rc_1",
+        MEMBER,
+      ).status,
+    ).toBe(409);
+    expect(
+      setup({ fields: { currency: "CAD", dcs_region: "ca-us" } }).service.submitClaim(
+        "rc_1",
+        MEMBER,
+      ).status,
+    ).toBe(409);
     expect(setup().service.submitClaim("rc_1", OTHER).status).toBe(404);
+  });
+
+  it("queues internal USD for admin review and reserves CAD for delegate review", () => {
+    const usd = setup({ claimant_route: "internal", fields: { currency: "USD" } });
+    expect(payload(usd.service.submitClaim("rc_1", MEMBER)).claim.submission?.status).toBe(
+      "pending",
+    );
+    const cad = setup({
+      claimant_route: "internal",
+      fields: { currency: "CAD", concur_report_reference: "SAMPLE", purpose: "Conference" },
+    });
+    expect(cad.service.submitClaim("rc_1", MEMBER).status).toBe(409);
+    const draft = payload(cad.service.updateClaim("rc_1", {}, MEMBER)).draft;
+    expect(draft.body).toContain("before I submit");
+    expect(draft.body).toContain("SAMPLE");
+    expect(draft.attachments).toEqual([]);
   });
 
   it("takes a claim back out of the queue when the member edits a step", () => {

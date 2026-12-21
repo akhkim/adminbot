@@ -7,6 +7,7 @@ import type {
   ReimbursementStepId,
 } from "../../contracts/reimbursement-steps.js";
 import { REIMBURSEMENT_STEP_IDS } from "../../contracts/reimbursement-steps.js";
+import { dcsRoute } from "../../contracts/reimbursement-steps.js";
 import { checkReimbursementPackage } from "./check.js";
 import {
   applyClaimPatch,
@@ -584,4 +585,37 @@ describe("applyClaimPatch input handling", () => {
     expect(claim.fields.claimant_name).toBe("Priya Raman");
     expect(claim.fields.claimant_email).toBe("priya.raman@utoronto.ca");
   });
+});
+
+it("routes only documented payout combinations", () => {
+  expect(dcsRoute("internal", "cad")).toBe("concur");
+  expect(dcsRoute("internal", "USD")).toBe("cheque");
+  expect(dcsRoute("internal", "EUR")).toBe("ask");
+  expect(dcsRoute("external", "USD", "ca-us")).toBe("cheque");
+  expect(dcsRoute("external", "CAD", "ca-us")).toBe("ask");
+  expect(dcsRoute("external", "USD")).toBe("ask");
+  expect(dcsRoute("external", "CAD", "outside")).toBe("wire-or-cheque");
+  expect(dcsRoute("external", "EUR", "outside")).toBe("wire");
+});
+it("reopens review and clears obsolete wire answers on a route change", () => {
+  const abroad = applyClaimPatch(
+    readyDcsClaim(),
+    { fields: { dcs_region: "outside", currency: "EUR" } },
+    CONTEXT,
+  );
+  expect(abroad.answers.payment_by_wire).toBe(true);
+  const changed = applyClaimPatch(
+    {
+      ...abroad,
+      confirmed: ["claimant", "review"],
+      finished_at: NOW.toISOString(),
+      submission: { status: "approved", submitted_at: NOW.toISOString() },
+    },
+    { claimant_route: "internal", fields: { currency: "CAD" } },
+    CONTEXT,
+  );
+  expect(changed.fields.dcs_region).toBeUndefined();
+  expect(changed.answers.payment_by_wire).toBe(false);
+  expect(changed.finished_at).toBeUndefined();
+  expect(changed.submission).toBeUndefined();
 });

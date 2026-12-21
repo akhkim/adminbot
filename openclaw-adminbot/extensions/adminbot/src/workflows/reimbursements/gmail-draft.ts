@@ -5,6 +5,7 @@
 // entirely, needs no OAuth, and leaves the member responsible for what goes out under their name.
 //
 // The body is built from the claim alone, so the same claim always gives the same email.
+import { claimRoute } from "../../contracts/reimbursement-steps.js";
 import type {
   ReimbursementClaim,
   ReimbursementStepEvaluation,
@@ -63,10 +64,11 @@ export function buildClaimSummary(
     `Mailing address: ${field("claimant_address")}`,
     `Funder: ${claim.funder ?? "-"}`,
     ...(claim.claimant_route ? [`Claimant: ${claim.claimant_route} to UofT`] : []),
-    ...(claim.fields.concur_report_reference
+    ...(claimRoute(claim) === "concur" && claim.fields.concur_report_reference
       ? [`Concur report: ${claim.fields.concur_report_reference}`]
       : []),
     `Trip: ${field("trip_title")}, ${field("trip_location")}, ${field("trip_dates")}`,
+    ...(claim.funder === "DCS" ? [`Requested currency: ${field("currency")}`] : []),
     `Business purpose: ${field("purpose")}`,
     "",
     `Expenses (${claim.expenses.length}), total ${total(claim)}:`,
@@ -110,14 +112,22 @@ export function buildReimbursementEmailDraft(params: {
   const to = params.financeEmail.trim();
   const subjectLine = subject(claim);
   const summary = buildClaimSummary(claim, evaluations);
-  const attachments = claim.expenses.map((expense) => expense.receipt_name).filter(Boolean);
-  // DCS internal claimants have already filed in Concur; the email only tells finance where to look.
-  const greeting =
-    claim.funder === "DCS" && claim.claimant_route === "internal"
-      ? "Hello,\n\nI have filed my reimbursement in Concur. The report reference and a summary are below."
-      : "Hello,\n\nPlease find my reimbursement claim below. The signed form and receipts are attached.";
+  const review = claimRoute(claim) === "concur";
+  const attachments = review
+    ? []
+    : claim.expenses.map((expense) => expense.receipt_name).filter(Boolean);
+  const greeting = review
+    ? "Hello,\n\nPlease review my prepared Concur report before I submit it."
+    : "Hello,\n\nPlease find my reimbursement claim below. The signed form and receipts are attached.";
   const signoff = `Thank you,\n${claim.fields.claimant_name ?? ""}`.trim();
-  const fullBody = composeBody([greeting, summary, attachmentBlock(attachments), signoff]);
+  const fullBody = review
+    ? composeBody([
+        greeting,
+        `Report reference: ${claim.fields.concur_report_reference ?? ""}`,
+        `Purpose: ${claim.fields.purpose ?? ""}`,
+        signoff,
+      ])
+    : composeBody([greeting, summary, attachmentBlock(attachments), signoff]);
 
   const fits = (body: string) =>
     gmailUrl(to, subjectLine, body).length <= GMAIL_URL_LIMIT &&
@@ -129,6 +139,7 @@ export function buildReimbursementEmailDraft(params: {
     shortened = true;
     const short = composeBody([
       greeting,
+      ...(review ? [`Report reference: ${claim.fields.concur_report_reference ?? ""}`] : []),
       `Claimant: ${claim.fields.claimant_name ?? "-"}. Trip: ${claim.fields.trip_title ?? "-"}. ` +
         `${claim.expenses.length} expense(s), total ${total(claim)}.`,
       "The full summary, including notes on items that do not fully meet the guidelines, is attached as reimbursement-summary.txt.",

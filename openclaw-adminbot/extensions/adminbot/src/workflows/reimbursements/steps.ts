@@ -18,6 +18,7 @@ import {
 } from "../../contracts/reimbursement-rules.js";
 import {
   CLAIMANT_ROUTE_HINT,
+  claimRoute,
   CLAIMANT_ROUTE_RULE,
   REIMBURSEMENT_CLAIM_FIELDS,
   REIMBURSEMENT_STEP_IDS,
@@ -648,9 +649,9 @@ export function evaluateClaim(
           title: "Internal or external claimant",
           detail:
             claim.claimant_route === "internal"
-              ? "Internal (the university hires you, on UofT payroll): you file this claim in Concur yourself."
+              ? "Internal (UofT payroll). Check the requested payout currency."
               : claim.claimant_route === "external"
-                ? "External: AdminBot prepares the email to the finance office."
+                ? "External. Check your location and payout currency."
                 : "Not answered yet.",
           remedy: `${CLAIMANT_ROUTE_RULE} ${CLAIMANT_ROUTE_HINT}`,
           field: "claimant_route",
@@ -848,6 +849,9 @@ function stepFingerprint(
       entry.justification ?? "",
       entry.detail,
     ]),
+    step.id === "claimant" && claim.funder === "DCS"
+      ? [claim.claimant_route, claim.fields.dcs_region]
+      : null,
     step.category ? claim.expenses.filter((expense) => expense.category === step.category) : [],
   ]);
 }
@@ -896,6 +900,22 @@ export function applyClaimPatch(
       }
     }
   }
+  if (
+    next.funder !== "DCS" ||
+    next.claimant_route !== "external" ||
+    (next.fields.dcs_region !== "ca-us" && next.fields.dcs_region !== "outside")
+  ) {
+    delete next.fields.dcs_region;
+  }
+  if (claimRoute(next) !== "concur") {
+    delete next.fields.concur_report_reference;
+  }
+  // Only the overseas CAD/USD route has a choice. Never carry a wire election across routes.
+  const route = claimRoute(next);
+  if (route !== claimRoute(claim)) {
+    delete next.answers.payment_by_wire;
+    delete next.answers.wire_form_payee_bank_only;
+  }
   for (const [key, value] of Object.entries(patch.answers ?? {})) {
     if (!ANSWER_FLAGS.has(key)) {
       continue;
@@ -905,6 +925,9 @@ export function applyClaimPatch(
     } else if (typeof value === "boolean") {
       next.answers[key as ReimbursementAnswerFlag] = value;
     }
+  }
+  if (route === "wire" || route === "cheque" || route === "concur") {
+    next.answers.payment_by_wire = route === "wire";
   }
   if (Array.isArray(patch.expenses)) {
     const seen = new Set<string>();

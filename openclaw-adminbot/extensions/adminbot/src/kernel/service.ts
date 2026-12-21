@@ -329,6 +329,7 @@ import type { RecLetterAttestationStore } from "../contracts/rec-letter-attestat
 import type { RecLetterFreezeIncidentStore } from "../contracts/rec-letter-freezes.js";
 import type { ReferenceScanStore } from "../contracts/reference-scans.js";
 import type { AdminBotReimbursementFunder } from "../contracts/reimbursement-rules.js";
+import { CONCUR_STEPS } from "../contracts/reimbursement-steps.js";
 import type { ScheduledMemberChangeStore } from "../contracts/scheduled-member-changes.js";
 import { paperTargetsVenue } from "../contracts/venue-targets.js";
 import type { createCollaboratorChatRequestStore } from "../persistence/collaborator-chat-requests.js";
@@ -11105,7 +11106,7 @@ export class AdminBotService {
       if (!params.claimantRoute) {
         return serviceError(
           400,
-          "Say whether you are an internal (UofT payroll, files in Concur) or external claimant.",
+          "Say whether you are an internal (UofT payroll) or external claimant.",
         );
       }
       if (params.claimantRoute === "internal") {
@@ -23478,10 +23479,8 @@ export type AdminBotReimbursementSubmitResult =
  * reference so it can be found.
  */
 const DCS_INTERNAL_CONCUR_STEPS = [
-  "Internal claimants (UofT employees and students on UofT payroll) file in Concur, not by email.",
-  "1. Create an expense report in Concur and attach the generated forms and every receipt.",
-  "2. Submit the report in Concur.",
-  "3. Email the DCS finance contact the Concur report reference so they can find it.",
+  "For CAD direct deposit only. For USD, email the signed DCS form to Finance for a cheque. Ask Finance about other currencies.",
+  ...CONCUR_STEPS,
   "If you are unsure whether you are internal or external, ask the DCS finance contact before filing.",
   "AdminBot's check is not finance approval.",
 ].join("\n");
