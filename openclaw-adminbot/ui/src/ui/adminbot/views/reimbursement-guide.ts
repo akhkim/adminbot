@@ -58,7 +58,7 @@ export function regionPicker(region: string, change: (value: string) => void) {
 
 // The explainer is local to the page. Trying a route never edits a claim.
 class ReimbursementGuide extends LitElement {
-  static styles = css`
+  static override styles = css`
     :host {
       display: block;
       font-size: var(--control-ui-text-sm, 14px);
@@ -140,7 +140,7 @@ class ReimbursementGuide extends LitElement {
     }
     return routeAdvice(dcsRoute(status, this.currency, this.region));
   }
-  render() {
+  override render() {
     return html`<details>
       <summary>UofT DCS guide · Find your filing route</summary>
       <p>Get supervisor approval before spending. Confirm the fund, limit and deadline.</p>
