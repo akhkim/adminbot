@@ -1,7 +1,7 @@
 /* @vitest-environment jsdom */
 
 import { render } from "lit";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { adminBotMemberTypes } from "../../../../../extensions/adminbot/src/contracts/actions.js";
 import {
   type AdminBotLabMember,
@@ -1869,6 +1869,15 @@ describe("Next step per paper — reads the slot overview", () => {
 });
 
 describe("pre-registration venue table", () => {
+  // Both fixture venues are still awaiting decisions on this date.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-05T12:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   const papers = [
     {
       id: "a",

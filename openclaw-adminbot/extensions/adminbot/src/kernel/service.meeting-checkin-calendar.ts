@@ -32,7 +32,12 @@ import {
   type CheckinCalendarEvent,
   type CheckinCalendarSeries,
 } from "../workflows/meetings/checkin-calendar.js";
-import { planCheckinNote, zoomRoomKey, zoomUrl } from "../workflows/meetings/checkin-note.js";
+import {
+  planCheckinNote,
+  zoomRoomKey,
+  zoomRoomsIn,
+  zoomUrl,
+} from "../workflows/meetings/checkin-note.js";
 import { zonedClock } from "../workflows/meetings/checkin-window.js";
 import { meetingSeriesKey } from "../workflows/meetings/records.js";
 import type { AdminBotService, AdminBotServiceStore } from "./service.js";
@@ -122,6 +127,57 @@ export function checkinNoteWriteError(
 type Linked = { link: AdminBotMeetingCheckinLink; series: CheckinCalendarSeries };
 type Problem = AdminBotMeetingCheckinCalendarReport["problems"][number];
 
+// An organizer can move the Zoom backup to the meeting notes. Only reuse the saved room
+// when the lab owns this series and the first line identifies its own stored link.
+function readSeries(deps: CheckinCalendarDeps, events: readonly CheckinCalendarEvent[]) {
+  const { publicUrl } = resolveCheckinInvites(deps.env);
+  const links = deps.store.listMeetingCheckinLinks();
+  const resolved = events.map((event) => {
+    if (
+      !publicUrl ||
+      !event.organized_here ||
+      !event.recurrence?.length ||
+      zoomRoomsIn(event).length
+    ) {
+      return event;
+    }
+    const id = checkinSeriesId(event.id);
+    const owner = links.find((entry) => entry.calendar?.series_id === id);
+    const key = meetingSeriesKey(event.summary ?? "");
+    const link = owner ?? links.find((entry) => entry.series_key === key);
+    if (
+      !link?.calendar ||
+      planCheckinNote(event.description ?? "", {
+        checkin_url: checkinUrl(publicUrl, link),
+      }).state !== "current"
+    ) {
+      return event;
+    }
+    const withRoom = { ...event, conference_urls: [link.zoom_join_url] };
+    if (owner) {
+      return withRoom;
+    }
+    // Google can replace a series. Only recover an orphan with an identical title, slot
+    // and check-in URL, after the previous series has disappeared. Never guess between copies.
+    if (
+      link.calendar.following ||
+      event.summary !== link.calendar.title ||
+      events.some(
+        (other) =>
+          other.recurrence?.length &&
+          other.status !== "cancelled" &&
+          (checkinSeriesId(other.id) === link.calendar?.series_id ||
+            (checkinSeriesId(other.id) !== id && meetingSeriesKey(other.summary ?? "") === key)),
+      )
+    ) {
+      return event;
+    }
+    const slot = checkinCalendarSeries([withRoom], deps.now()).series[0]?.segments[0];
+    return slot && checkinSameSchedule(link, slot) ? withRoom : event;
+  });
+  return checkinCalendarSeries(resolved, deps.now());
+}
+
 /** Makes the stored links agree with the calendar. Synchronous, so nothing can change under it. */
 function reconcileLinks(
   deps: CheckinCalendarDeps,
@@ -129,7 +185,7 @@ function reconcileLinks(
 ): { linked: Linked[]; problems: Problem[]; created: number; updated: number } {
   const { store } = deps;
   const now = deps.now();
-  const parsed = checkinCalendarSeries(events, now);
+  const parsed = readSeries(deps, events);
   const problems: Problem[] = parsed.problems.map((entry) => ({
     topic: entry.title,
     message: `${entry.title} ${entry.reason}. Its check-in is not kept up to date from the calendar.`,
@@ -390,7 +446,7 @@ export async function syncCheckinCalendar(
       return { event, note, plan: planCheckinNote(event.description ?? "", note) };
     });
   const refresh = async () => {
-    const latest = checkinCalendarSeries(await deps.read(deps.calendarId), deps.now()).series;
+    const latest = readSeries(deps, await deps.read(deps.calendarId)).series;
     for (const entry of allowed) {
       const found = latest.find((series) => series.id === entry.series.id);
       // Gone between two reads: nothing left to write, and the next pass reports it.

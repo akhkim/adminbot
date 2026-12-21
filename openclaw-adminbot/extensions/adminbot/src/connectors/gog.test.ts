@@ -188,6 +188,31 @@ describe("createGogAdminBotExecutor", () => {
     );
   });
 
+  it("patches only invite text without resending guests, times or recurrence", async () => {
+    const run = vi.fn(async (_args: string[]) => {});
+    const executor = createGogAdminBotExecutor({ run });
+    await executor.execute(
+      proposal("calendar.reschedule", {
+        text_only: true,
+        calendar_id: "lab",
+        event_id: "series",
+        description: "Agenda",
+        location: "",
+      }),
+    );
+    const args = run.mock.calls[0]?.[0] ?? [];
+    expect(args).toContain("calendar.events.patch");
+    expect(JSON.parse(args[args.indexOf("--params") + 1] ?? "")).toEqual({
+      calendarId: "lab",
+      eventId: "series",
+      sendUpdates: "none",
+    });
+    expect(JSON.parse(args[args.indexOf("--body") + 1] ?? "")).toEqual({
+      description: "Agenda",
+      location: "",
+    });
+  });
+
   it("uses update-specific timezone flags without changing guests or sending mail", async () => {
     const run = vi.fn(async (_args: string[]) => {});
     const executor = createGogAdminBotExecutor({ run });
