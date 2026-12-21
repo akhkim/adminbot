@@ -2161,7 +2161,7 @@ export type AdminBotLabMember = Omit<AdminBotLabMemberInput, "privilege_level"> 
    * as "unknown provenance", not as "imported".
    */
   field_provenance?: Record<string, AdminBotFieldProvenance>;
-  /** Prior membership periods, archived by the service when an alumnus returns. */
+  /** @internal Prior membership periods, archived by the service when an alumnus returns. */
   membership_history?: Array<{
     joined_month?: string;
     graduated_month?: string;
