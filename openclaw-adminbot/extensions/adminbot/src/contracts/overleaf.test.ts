@@ -11,6 +11,12 @@ import {
 } from "./overleaf.js";
 
 describe("adminBotOverleafShareRef", () => {
+  it("keeps the complete project share link, including its access fragment", () => {
+    const url = `https://www.overleaf.com/project/${"a".repeat(24)}/share#${"b".repeat(48)}`;
+    expect(adminBotOverleafShareRef(url, {})).toMatchObject({ url, lab: false });
+    expect(adminBotOverleafShareRef(url.split("#")[0]!, {})).toBeUndefined();
+  });
+
   it("reads the edit share link on the lab's Overleaf as one PaperMentor can resolve", () => {
     expect(
       adminBotOverleafShareRef(`https://${ADMINBOT_LAB_OVERLEAF_HOST}/1234567890abcdefghijkl`, {}),

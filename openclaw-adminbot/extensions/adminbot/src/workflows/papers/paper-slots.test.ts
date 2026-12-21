@@ -248,9 +248,27 @@ describe("value validation", () => {
     ).toEqual({ ok: true });
   });
 
-  it("will not let the three Overleaf shapes stand in for one another", () => {
-    // The share slot takes one path segment; the other two shapes have two. That is what stops a
-    // token being stored where PaperMentor expects an id it can address, and vice versa.
+  it("requires the complete access fragment for project-based Overleaf share links", () => {
+    const base = `https://www.overleaf.com/project/${"a".repeat(24)}/share`;
+    const token = "b".repeat(48);
+    const link = `${base}#${token}`;
+    expect(validateAdminBotPaperSlotUrl("overleaf_share", link)).toEqual({ ok: true });
+    expect(validateAdminBotPaperSlotUrl("overleaf_view", link).ok).toBe(false);
+    for (const wrong of [
+      base,
+      `${base}#short`,
+      `${base}#${token}a`,
+      `${base}?token=${token}`,
+      link.replace("https:", "http:"),
+      link.replace("www.overleaf.com", "example.org"),
+      link.replace("a".repeat(24), "invalid"),
+      link.replace("/share", "/share/other"),
+    ]) {
+      expect(validateAdminBotPaperSlotUrl("overleaf_share", wrong).ok).toBe(false);
+    }
+  });
+
+  it("rejects plain project addresses and read-only links in the edit field", () => {
     for (const wrong of [
       "https://www.overleaf.com/project/6a03485faf2be710dce38b2f",
       "https://www.overleaf.com/read/xzqvbnmklpqr",
