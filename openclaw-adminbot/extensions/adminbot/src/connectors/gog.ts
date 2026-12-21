@@ -9,6 +9,7 @@ import type { AdminBotDriveProbe } from "../contracts/drive-links.js";
 import type { AdminBotActionExecutor } from "../kernel/service.js";
 import { checkinCalendarReader, setCheckinNote } from "./calendar-checkin.js";
 import {
+  calendarApiArgs,
   calendarMembershipReader,
   removeFilteredCalendarAttendees,
   calendarAccessReader,
@@ -1029,6 +1030,22 @@ function buildCalendarCreateArgs(proposal: AdminBotStoredProposal): string[] {
 
 function buildCalendarUpdateArgs(proposal: AdminBotStoredProposal): string[] {
   const payload = requirePayload(proposal);
+  if (payload.text_only === true) {
+    const calendarId = requireString(payload, "calendar_id");
+    const eventId = requireString(payload, "event_id");
+    const description = requireString(payload, "description");
+    const location = payload.location;
+    if (location !== undefined && typeof location !== "string") {
+      throw new Error("Expected a text location");
+    }
+    return [
+      ...calendarApiArgs("patch", { calendarId, eventId, sendUpdates: "none" }),
+      "--allow-write",
+      "--force",
+      "--body",
+      JSON.stringify({ description, ...(location !== undefined ? { location } : {}) }),
+    ];
+  }
   const args = rootArgs("calendar.update", optionalString(payload, "account"));
   args.push(
     "calendar",

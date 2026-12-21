@@ -143,6 +143,28 @@ export const calendarRoutes: readonly Route[] = [
       description?: string;
       rationale?: string;
     };
+    // A text edit must never round-trip a recurring event through calendar update.
+    if (
+      asString(body.description) &&
+      Object.keys(body).every((key) =>
+        ["calendar_id", "description", "location", "rationale"].includes(key),
+      ) &&
+      (body.location === undefined || typeof body.location === "string")
+    ) {
+      await runCalendarAction(res, service, principal, {
+        type: "calendar.reschedule",
+        summary: "Update calendar invite text",
+        payload: {
+          calendar_id: asString(body.calendar_id) || ctx.labCalendar.id,
+          event_id: eventId,
+          text_only: true,
+          description: body.description,
+          ...(body.location !== undefined ? { location: body.location } : {}),
+        },
+        rationale: asString(body.rationale) || "Edited invite text from Calendar.",
+      });
+      return;
+    }
     const summary = asString(body.summary);
     const timezone = normalizeCalendarTimezone(asString(body.timezone) || ctx.labCalendar.timezone);
     if (!timezone) {

@@ -1,11 +1,4 @@
-// The one line AdminBot keeps at the top of a meeting's calendar invite, and the Zoom rooms an
-// invite carries.
-//
-// The note is delimited by its own opening words and closing mark, so a later change replaces
-// exactly what AdminBot wrote and every other character of the description stays as the organizer
-// left it. The invite carries only the AdminBot link: the Zoom room stays where the organizer put
-// it (Google's conferencing or the location), and the check-in page itself forwards to it.
-
+// Older notes used opening and closing markers. Keep recognizing both formats during migration.
 const ZOOM_HOST = /(^|\.)(zoom\.us|zoom\.com|zoomgov\.com)$/iu;
 const NOTE_START = "Check in and join with AdminBot:";
 const NOTE_END = "(AdminBot keeps this line up to date.)";
@@ -129,11 +122,13 @@ export function planCheckinNote(
       reason: "AdminBot's lines in the invite were edited by hand. Delete them and they come back.",
     };
   }
-  // One line: the closing mark follows the link after a space, which ends the link for Calendar's
-  // own linkifier as well as for the Zoom scan above.
-  const line = `${NOTE_START} ${note.checkin_url} ${NOTE_END}`;
-  if (span && plainText(description.slice(span.start, span.end)) === plainText(line)) {
+  const line = `Check in: ${note.checkin_url}`;
+  const firstLine = description.split(/\r?\n|<br\s*\/?>/iu, 1)[0] ?? "";
+  if (!span && plainText(firstLine) === line) {
     return { state: "current" };
+  }
+  if (/^Check in: https:\/\/\S+\/m\//u.test(plainText(firstLine))) {
+    return { state: "refused", reason: "The invite already has a different check-in link." };
   }
   // Google shows a description as HTML as soon as it holds a tag, and as plain text otherwise.
   const html = /<\/?[a-z][^>]*>/iu.test(description);

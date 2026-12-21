@@ -119,6 +119,21 @@ async function lab(options: { refusal?: string } = {}) {
 }
 
 describe("calendar writes", () => {
+  it("lets only an admin patch text without a reschedule or guest changes", async () => {
+    const { admin, member, call, executed } = await lab();
+    const endpoint = "/calendar/events/test-event";
+    const text = { calendar_id: CALENDAR, description: "Updated notes" };
+    expect((await call(endpoint, member, text)).status).toBe(403);
+    expect((await call(endpoint, admin, { ...text, start: event.start })).status).toBe(400);
+    expect((await call(endpoint, admin, text)).status).toBe(200);
+    expect(executed).toHaveLength(1);
+    expect(executed[0]?.proposed_payload).toEqual({
+      ...text,
+      event_id: "test-event",
+      text_only: true,
+    });
+  });
+
   it("creates, edits, and explicitly cancels a single lab event under the admin's approval", async () => {
     const { admin, call, executed, mock } = await lab();
     expect((await call("/calendar/events", admin, event)).status).toBe(200);

@@ -3002,13 +3002,18 @@ address while letting members' browsers through, so when that challenge is the a
 asks its own listener for the same path, again signed out, and goes ahead only if the page is
 there.
 
-A switched-on invite gets one line at the top of its description: the AdminBot check-in link,
-ending in "(AdminBot keeps this line up to date.)". The invite carries no Zoom link of AdminBot's
-own: the room stays in Google's conferencing or the location, where the organizer put it, and
-the check-in page forwards to it. An invite that still has the older three-line note (check-in
-link, a "join on Zoom directly" fallback, and "(AdminBot keeps these three lines up to date.)")
-has that note replaced by the one line at the next pass, not a second note added. The rest of the
-description, the location, the guests and their replies are not sent, so they cannot be changed. Google is
+For a manual text edit, an admin can post only `description` and optionally `location`,
+`calendar_id` and `rationale` to `/calendar/events/{id}`. This uses a Calendar patch that
+omits guests, recurrence and times. Omit location to keep it. An empty location clears it.
+Do not supply a title or times for this operation. Re-read the event after editing.
+
+A switched-on invite gets a single line, `Check in: <check-in URL>`. The next sync shortens
+older marked notes and preserves the organizer's other text. If a lab-owned recurring invite
+starts with its own check-in line and no Zoom address, AdminBot continues following the
+schedule using the room already saved for that series. A room on the calendar takes precedence.
+If Google replaces a series, its saved link can follow a unique lab-owned replacement with
+the same title, check-in URL, time zone, time and cadence once the old series is gone.
+Automatic notes leave locations and guest replies alone. Google is
 asked for no emails (`sendUpdates=none`). A second pass finds the lines in place and writes
 nothing. Each write is a T3 `calendar.set_checkin_note` action, approved by
 `system:meeting-checkin-calendar-policy` with the hash of the exact description it was planned

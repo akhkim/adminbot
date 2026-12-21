@@ -422,11 +422,7 @@ describe("the check-in link in the invite", () => {
     expect(probe).toHaveBeenCalledWith(url);
     expect(events[0]).toEqual({
       ...before,
-      description: [
-        `Check in and join with AdminBot: ${url} (AdminBot keeps this line up to date.)`,
-        "",
-        before.description,
-      ].join("\n"),
+      description: [`Check in: ${url}`, "", before.description].join("\n"),
     });
     expect(events[0].description).not.toContain("Zoom directly");
     const args = run.mock.calls[0]?.[0] ?? [];
@@ -444,13 +440,68 @@ describe("the check-in link in the invite", () => {
     ]);
   });
 
+  it("follows a link-only series and rejects a link copied from another series", async () => {
+    const { sync, events, link, run } = lab([monday(), wednesday()]);
+    await sync();
+    events[0].description = `Check in: ${PUBLIC_URL}/m/${link("monmeet").id}`;
+    await sync();
+    expect(link("monmeet").calendar?.following).toBe(true);
+    expect(link("monmeet").zoom_join_url).toBe(MON_ZOOM);
+    events[0].description += "\n\nAgenda and directions";
+    await sync();
+    expect(link("monmeet").calendar?.following).toBe(true);
+    expect(events[0].description).toContain("Agenda and directions");
+    expect(run).toHaveBeenCalledTimes(2);
+    events[0].description = `Check in: ${PUBLIC_URL}/m/${link("wedmeet").id}`;
+    await sync();
+    expect(link("monmeet").calendar?.following).toBe(false);
+  });
+
+  it("reattaches an orphaned check-in only to a unique replacement at the same time", async () => {
+    const { sync, events, link, run } = lab([monday()]);
+    await sync();
+    const saved = link("monmeet");
+    events.length = 0;
+    await sync();
+    const copy = {
+      ...monday(),
+      id: "replacement_R20261207T143000",
+      description: `Check in: ${PUBLIC_URL}/m/${saved.id}\n\nAgenda`,
+    };
+    events.push(copy, { ...copy, id: "duplicate" });
+    await sync();
+    expect(link("monmeet").calendar?.following).toBe(false);
+    events.pop();
+    events[0] = {
+      ...copy,
+      start: { dateTime: "2026-11-02T11:30:00-05:00", timeZone: "America/Toronto" },
+    };
+    await sync();
+    expect(link("monmeet").calendar?.following).toBe(false);
+    events[0] = copy;
+    await sync();
+    expect(link("replacement").id).toBe(saved.id);
+    expect(link("replacement").calendar?.following).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it("shortens the previous one-line note without removing the agenda", async () => {
+    const { sync, events, link } = lab([monday()]);
+    const agenda = events[0].description;
+    await sync();
+    const url = `${PUBLIC_URL}/m/${link("monmeet").id}`;
+    events[0].description = `Check in and join with AdminBot: ${url} (AdminBot keeps this line up to date.)\n\n${agenda}`;
+    await sync();
+    expect(events[0].description).toBe(`Check in: ${url}\n\n${agenda}`);
+  });
+
   it("writes once: later passes and two at the same time add nothing", async () => {
     const { sync, run, store, events } = lab([monday(), wednesday()]);
     await Promise.all([sync(), sync()]);
     await sync();
     expect(run).toHaveBeenCalledTimes(2);
     expect(store.listProposalsByType("calendar.set_checkin_note")).toHaveLength(2);
-    expect(events[0].description?.match(/Check in and join/gu)).toHaveLength(1);
+    expect(events[0].description?.match(/Check in:/gu)).toHaveLength(1);
   });
 
   it("leaves its line alone when the room changes, and restores a deleted note", async () => {
@@ -466,7 +517,7 @@ describe("the check-in link in the invite", () => {
     events[0].description = original;
     await sync();
     expect(run).toHaveBeenCalledTimes(2);
-    expect(events[0].description).toContain("Check in and join with AdminBot:");
+    expect(events[0].description).toContain("Check in:");
   });
 
   it.each([
@@ -492,12 +543,10 @@ describe("the check-in link in the invite", () => {
         organizer,
       ].join(gap);
       expect(await sync()).toMatchObject({ invites: { state: "on", written: 1, failed: 0 } });
-      expect(events[0].description).toBe(
-        `Check in and join with AdminBot: ${url} (AdminBot keeps this line up to date.)${gap}${organizer}`,
-      );
+      expect(events[0].description).toBe(`Check in: ${url}${gap}${organizer}`);
       await sync();
       expect(run).toHaveBeenCalledTimes(2);
-      expect(events[0].description?.match(/Check in and join/gu)).toHaveLength(1);
+      expect(events[0].description?.match(/Check in:/gu)).toHaveLength(1);
     },
   );
 
@@ -514,7 +563,7 @@ describe("the check-in link in the invite", () => {
       },
     ]);
     expect(await sync()).toMatchObject({ invites: { written: 2 } });
-    expect(events[1].description).toContain("Check in and join with AdminBot:");
+    expect(events[1].description).toContain("Check in:");
   });
 
   it("only touches the series named in a pilot", async () => {
