@@ -7,7 +7,12 @@ import type { AdminBotLabMemberSummary } from "../../kernel/service.js";
  * 1000-member roster does not ship each member's onboarding copy and audit trail.
  */
 export function summarizeLabMember(member: AdminBotLabMember): AdminBotLabMemberSummary {
-  const { field_provenance: _provenance, access: _access, ...summary } = member;
+  const {
+    membership_history: _history,
+    field_provenance: _provenance,
+    access: _access,
+    ...summary
+  } = member;
   if (summary.onboarding && !Array.isArray(summary.onboarding)) {
     return {
       ...summary,

@@ -1,6 +1,11 @@
 // The sweep end to end: who is asked what, that nobody is asked twice, and that it never sets a
 // status itself.
 import { describe, expect, it } from "vitest";
+import {
+  adminBotNeverServedMemberFields,
+  type AdminBotLabMemberInput,
+} from "../contracts/actions.js";
+import { summarizeLabMember } from "../workflows/members/member-summary.js";
 import { AdminBotService } from "./service.js";
 
 function unwrap<T>(
@@ -102,7 +107,9 @@ describe("sweepGraduations", () => {
     const service = serviceWith();
     setMonth(service, "2026-04");
     unwrap(await service.sweepGraduations("cron", { nowIso: NOW }));
-    unwrap(service.upsertLabMember({ receives_nudges: true, id: "mei", status: "alumni" } as never));
+    unwrap(
+      service.upsertLabMember({ receives_nudges: true, id: "mei", status: "alumni" } as never),
+    );
     const after = unwrap(await service.sweepGraduations("cron", { nowIso: NOW }));
     expect(after.transitions).toEqual([]);
   });
@@ -170,5 +177,96 @@ describe("profile year-month validation", () => {
       expect(service.updateOwnProfile("mei", { [field]: "2026-01" } as never).ok).toBe(true);
       expect(service.updateOwnProfile("mei", { [field]: "" } as never).ok).toBe(true);
     }
+  });
+});
+
+describe("resumed membership", () => {
+  it("archives each gap once and keeps the outer dates on the roster", () => {
+    const service = serviceWith();
+    const save = (patch: Partial<AdminBotLabMemberInput>) =>
+      unwrap(service.upsertLabMember({ id: "mei", name: "Mei Chen", ...patch }));
+    save({ joined_month: "2020-10", graduated_month: "2021-03", member_type: "alumni" });
+    const back = save({ member_type: "full", joined_month: "2023-02" });
+    expect(back.joined_month).toBe("2020-10");
+    expect(back.graduated_month).toBe("");
+    const first = { joined_month: "2020-10", graduated_month: "2021-03", resumed_month: "2023-02" };
+    expect(back.membership_history).toEqual([first]);
+    expect(adminBotNeverServedMemberFields.has("membership_history")).toBe(true);
+    expect(summarizeLabMember(back)).not.toHaveProperty("membership_history");
+    expect(save({ member_type: "full" }).membership_history).toEqual([first]);
+    save({ status: "alumni", graduated_month: "2024-07" });
+    const again = save({ status: "active", joined_month: "2025-01", graduated_month: "" });
+    expect(again.membership_history).toEqual([
+      first,
+      {
+        joined_month: "2023-02",
+        graduated_month: "2024-07",
+        resumed_month: "2025-01",
+      },
+    ]);
+    save({ status: "alumni", graduated_month: "2025-08" });
+    expect(memberById(service, "mei")).toMatchObject({
+      joined_month: "2020-10",
+      graduated_month: "2025-08",
+      membership_history: again.membership_history,
+    });
+  });
+
+  it("keeps an unknown exit unknown and leaves planned dates and leave alone", () => {
+    const service = serviceWith();
+    const legacy = {
+      id: "legacy",
+      name: "Former member",
+      member_type: "alumni",
+      joined_month: "2021-01",
+    };
+    unwrap(service.upsertLabMember(legacy));
+    const returned = unwrap(
+      service.upsertLabMember({
+        ...legacy,
+        member_type: "full",
+        joined_month: "2025-04",
+        graduated_month: "2031-01",
+      }),
+    );
+    expect(returned.membership_history).toEqual([
+      { joined_month: "2021-01", resumed_month: "2025-04" },
+    ]);
+    expect(returned.graduated_month).toBe("2031-01");
+    const leave = unwrap(
+      service.upsertLabMember({ id: "mei", name: "Mei Chen", status: "on_leave" }),
+    );
+    expect(
+      unwrap(service.upsertLabMember({ ...leave, status: "active" })).membership_history,
+    ).toBeUndefined();
+  });
+
+  it("waits for both alumni markers to clear and ignores client supplied history", () => {
+    const service = serviceWith();
+    unwrap(
+      service.upsertLabMember({
+        id: "mei",
+        name: "Mei Chen",
+        status: "alumni",
+        member_type: "alumni",
+        joined_month: "2020-10",
+      }),
+    );
+    const partial = unwrap(
+      service.upsertLabMember({ id: "mei", name: "Mei Chen", member_type: "full" }),
+    );
+    expect(partial.membership_history).toBeUndefined();
+    const back = unwrap(service.upsertLabMember({ id: "mei", name: "Mei Chen", status: "active" }));
+    expect(back.membership_history).toEqual([
+      {
+        joined_month: "2020-10",
+        graduated_month: partial.updated_at.slice(0, 7),
+        resumed_month: back.updated_at.slice(0, 7),
+      },
+    ]);
+    const forged = { ...back, membership_history: [] };
+    expect(unwrap(service.upsertLabMember(forged)).membership_history).toEqual(
+      back.membership_history,
+    );
   });
 });

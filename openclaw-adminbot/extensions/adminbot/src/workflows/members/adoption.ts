@@ -88,6 +88,7 @@ const SKIP_FIELDS = new Set([
   "updated_at",
   "access",
   "onboarding",
+  "membership_history",
   "field_provenance",
   // Written by a merge, never filled in by anybody.
   "former_member_ids",
