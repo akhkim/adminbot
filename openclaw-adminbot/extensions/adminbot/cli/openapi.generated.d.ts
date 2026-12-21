@@ -12221,6 +12221,7 @@ export interface components {
         | "non_reimbursable_items"
         | "director_cap_amount"
         | "concur_report_reference"
+        | "dcs_region"
         | "claimant_route";
       expense_id?: string;
       justifiable: boolean;
