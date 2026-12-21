@@ -101,9 +101,60 @@ function hasDraftData(state: AdminBotReimbursementState): boolean {
   );
 }
 
+function payout(draft: Record<string, unknown>) {
+  return field(draft, draft.currency === "OTHER" ? "other_currency" : "currency");
+}
+
+/** Only the visible filing details belong in a guest's email. Never serialize the raw draft. */
+function guestPackage(state: AdminBotReimbursementState) {
+  const totals = new Map<string, number>();
+  const expenses = draftExpenses(state);
+  const complete =
+    expenses.length > 0 &&
+    expenses.every((expense) => {
+      if (
+        typeof expense.amount !== "number" ||
+        !Number.isFinite(expense.amount) ||
+        !filled(expense, "currency")
+      ) {
+        return false;
+      }
+      const code = field(expense, "currency").trim().toUpperCase();
+      totals.set(code, (totals.get(code) ?? 0) + expense.amount);
+      return true;
+    });
+  const amounts = complete
+    ? [...totals].map(([code, amount]) => `${amount.toFixed(2)} ${code}`).join(" + ")
+    : "[check original totals]";
+  const message = [
+    `Purpose: ${field(state.draft, "purpose")}`,
+    `Dates: ${field(state.draft, "trip_dates")}`,
+    `Original charges: ${amounts}`,
+    `Requested payout: ${payout(state.draft)}`,
+    `Attachments: ${[...state.artifacts.map((file) => file.filename), ...state.receiptNames].join(", ")}`,
+  ].join("\n");
+  return html`<details class="adminbot-fold">
+    <summary>Email package checklist and draft</summary>
+    <p>
+      For email claims, check the totals and file list before copying. Sign the current forms and
+      attach the receipts yourself. Send any wire form only as directed by Finance.
+    </p>
+    <label class="adminbot-form__field"
+      >Email details
+      <textarea
+        readonly
+        rows="7"
+        .value=${message}
+        @focus=${(event: Event) => (event.target as HTMLTextAreaElement).select()}
+      ></textarea>
+    </label>
+  </details>`;
+}
+
 function renderDraft(props: AdminBotReimbursementProps) {
   const state = props.state;
   const onGenerate = props.onGenerate;
+  const prepared = state.funder === "DCS" && state.artifacts.length > 0;
   const expenses = draftExpenses(state);
   const fields = DRAFT_FIELDS.filter(({ key }) => filled(state.draft, key));
   return html`
@@ -111,13 +162,15 @@ function renderDraft(props: AdminBotReimbursementProps) {
       <div class="adminbot-reimbursement-summary__header">
         <div class="card-title">Form preview</div>
         <span class="pill ${state.ready ? "adminbot-ready" : ""}">
-          ${state.ready
-            ? "Ready to generate"
-            : state.missingFields.length
-              ? `${state.missingFields.length} details needed`
-              : state.check
-                ? "Review required"
-                : "Awaiting trip details"}
+          ${prepared
+            ? "Prepared"
+            : state.ready
+              ? "Ready to generate"
+              : state.missingFields.length
+                ? `${state.missingFields.length} details needed`
+                : state.check
+                  ? "Review required"
+                  : "Awaiting trip details"}
         </span>
       </div>
       ${fields.length
@@ -130,6 +183,9 @@ function renderDraft(props: AdminBotReimbursementProps) {
                 </div>`,
             )}
           </dl>`
+        : nothing}
+      ${state.funder === "DCS"
+        ? html`<p>Requested payout · <strong>${payout(state.draft)}</strong></p>`
         : nothing}
       ${state.receiptNames.length
         ? html`<div class="adminbot-receipt-list">
@@ -160,20 +216,22 @@ function renderDraft(props: AdminBotReimbursementProps) {
             </table>
           </div>`
         : nothing}
-      <div class="adminbot-form__actions">
-        <button
-          class="btn btn--sm primary"
-          type="button"
-          ?disabled=${!state.ready || state.busy}
-          @click=${onGenerate}
-        >
-          ${state.busy
-            ? "Working..."
-            : state.funder === "MPI-IS"
-              ? "Generate MPI form and signable copy"
-              : "Generate both forms"}
-        </button>
-      </div>
+      ${prepared
+        ? nothing
+        : html`<div class="adminbot-form__actions">
+            <button
+              class="btn btn--sm primary"
+              type="button"
+              ?disabled=${!state.ready || state.busy}
+              @click=${onGenerate}
+            >
+              ${state.busy
+                ? "Working..."
+                : state.funder === "MPI-IS"
+                  ? "Generate MPI form and signable copy"
+                  : "Generate both forms"}
+            </button>
+          </div>`}
       ${state.artifacts.length
         ? html`<div class="adminbot-reimbursement-downloads">
             ${state.artifacts.map(
@@ -238,11 +296,12 @@ function renderSubmit(props: AdminBotReimbursementProps) {
   }
   if (!props.onSubmit) {
     return html`<p role="status">
-      Download and check the forms. Nothing has been sent.
-      ${state.funder === "DCS"
-        ? "Use the DCS guide above to choose how to file."
-        : "Follow the MPI IS filing instructions."}
-    </p>`;
+        Download and check the forms. Nothing has been sent.
+        ${state.funder === "DCS"
+          ? "Use the DCS guide above to choose how to file."
+          : "Follow the MPI IS filing instructions."}
+      </p>
+      ${state.funder === "DCS" ? guestPackage(state) : nothing}`;
   }
   if (state.submission?.status === "use_concur") {
     return html`<div class="adminbot-reimbursement-sent" data-testid="reimbursement-concur">

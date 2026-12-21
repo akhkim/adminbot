@@ -114,7 +114,7 @@ export function createAdminBotReimbursementWorkflow(
         options.pythonCommand ?? "python3",
       );
       const draft = await callLocalReimbursementModel(fetchImpl, env, request, extracted, signal);
-      applyDerivedTripDetails(draft);
+      applyDerivedTripDetails(draft, request.funder);
       const missingFields = reimbursementMissingFields(draft);
       const assistantMessage = readString(draft, "assistant_message");
       delete draft.assistant_message;
@@ -137,11 +137,16 @@ export function createAdminBotReimbursementWorkflow(
         // a claimant the opposite of what it just decided, so a blocking verdict outranks it.
         // A still-incomplete draft outranks both: asking for the missing fields is more useful
         // than reciting rules that cannot be evaluated until they arrive.
-        assistant_message: missingFields.length
-          ? (assistantMessage ?? `Please provide ${missingFields.map(friendlyField).join(", ")}.`)
-          : check.verdict === "ready_to_submit"
-            ? (assistantMessage ?? describeCheck(check))
-            : describeCheck(check),
+        assistant_message:
+          funder === "DCS" &&
+          (missingFields.includes("currency") || missingFields.includes("other_currency"))
+            ? "Which currency should you receive? Give the payout currency even if your receipts use another currency."
+            : missingFields.length
+              ? (assistantMessage ??
+                `Please provide ${missingFields.map(friendlyField).join(", ")}.`)
+              : check.verdict === "ready_to_submit"
+                ? (assistantMessage ?? describeCheck(check))
+                : describeCheck(check),
         draft,
         missing_fields: missingFields,
         ready,
@@ -153,7 +158,7 @@ export function createAdminBotReimbursementWorkflow(
       const draft = readRecord(request.draft);
       // Same derivation as converse, so generation never rejects a draft for a field the receipts
       // already answer -- the client may post back a draft assembled before this ran.
-      applyDerivedTripDetails(draft);
+      applyDerivedTripDetails(draft, request.funder);
       const missingFields = reimbursementMissingFields(draft);
       if (missingFields.length > 0) {
         throw new Error(`reimbursement details are incomplete: ${missingFields.join(", ")}`);
@@ -365,8 +370,8 @@ so plainly instead of restating the same explanation, and prefer a different, mo
 (e.g. ask for one concrete number instead of re-listing every missing field again). If receipt_text
 and receipt_images are both empty for a receipt the user already knows was uploaded, do not keep
 re-reporting that extraction failed after the first time; move on to asking for the values directly.
-Derive from the receipts instead of asking whenever they answer the question: currency from the
-receipt amounts, trip_dates from the earliest and latest receipt dates, trip_location from the city
+${request.funder === "DCS" ? "For DCS, use only the claimant’s requested payout currency for the top-level currency. Leave it null if unknown. Never infer it from receipt amounts. For questions about filing, direct the claimant to the DCS guide. Never request bank details." : "Derive the currency from receipt amounts."}
+Derive trip_dates from the earliest and latest receipt dates, trip_location from the city
 and country of the hotel, venue, or destination airport on the receipts, and trip_title from the
 purpose plus that location (for example "ICML 2026, Baltimore"). Fill these in silently and do not
 list them as things you need. Ask only for what the receipts genuinely cannot show -- typically the
@@ -637,12 +642,16 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/u;
 // Fields the receipts already answer. Deriving them here rather than leaving it to the model means
 // a claimant is never asked for something their own uploads establish, and the answer is the same
 // every turn instead of depending on what the model felt like restating.
-function applyDerivedTripDetails(draft: Record<string, unknown>): void {
+function applyDerivedTripDetails(
+  draft: Record<string, unknown>,
+  funder?: AdminBotReimbursementFunder,
+): void {
   const expenses = (Array.isArray(draft.expenses) ? draft.expenses : []).map(readRecord);
   if (expenses.length === 0) {
     return;
   }
-  if (!readString(draft, "currency")) {
+  // DCS payout currency determines the filing method. Receipts only establish the original charges.
+  if ((funder ?? draft.funder) !== "DCS" && !readString(draft, "currency")) {
     // Claim currency is the one carrying most of the claim's value: exact for the common
     // single-currency claim, and for a mixed one it picks the currency the form should be
     // denominated in rather than whichever receipt happened to be uploaded first.

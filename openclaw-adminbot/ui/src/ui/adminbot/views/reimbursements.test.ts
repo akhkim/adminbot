@@ -199,7 +199,33 @@ describe("sending the package", () => {
   it("offers downloads without a send action to guests", () => {
     const { container } = draw({ state: state({ funder: "DCS", artifacts }), onSubmit: undefined });
     expect(container.textContent).toContain("Nothing has been sent");
+    expect(container.textContent).not.toContain("Generate both forms");
     expect(container.querySelector('[data-testid^="reimbursement-submit"]')).toBeNull();
+  });
+  it("prepares guest email details without exposing unrelated draft data", () => {
+    const { container } = draw({
+      state: state({
+        funder: "DCS",
+        artifacts,
+        receiptNames: ["ride.pdf"],
+        draft: {
+          purpose: "Conference",
+          currency: "CAD",
+          claimant_address: "PRIVATE",
+          expenses: [
+            { currency: "USD", amount: 20 },
+            { currency: "CAD", amount: 10 },
+            { currency: "USD", amount: 5 },
+          ],
+        },
+      }),
+      onSubmit: undefined,
+    });
+    const text = container.querySelector<HTMLTextAreaElement>("textarea[readonly]")?.value;
+    expect(text).toContain("25.00 USD + 10.00 CAD");
+    expect(text).toContain("Requested payout: CAD");
+    expect(text).toContain("ride.pdf");
+    expect(text).not.toContain("PRIVATE");
   });
   it("resets location and currency when the payer changes", async () => {
     const { container } = draw({ state: state({ funder: "DCS" }) });

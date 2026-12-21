@@ -1,5 +1,5 @@
 import { css, html, LitElement, nothing } from "lit";
-import { state } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 import {
   CONCUR_STEPS,
   dcsRoute,
@@ -17,6 +17,16 @@ export function routeAdvice(route: ReturnType<typeof dcsRoute>, showSteps = true
             ${CONCUR_STEPS.map((line) => html`<li>${line}</li>`)}
           </ol>`
         : "Request delegate review before you submit."}`;
+  }
+  if (!showSteps) {
+    return html`<strong
+        >${route === "cheque"
+          ? "Cheque"
+          : route === "wire"
+            ? "Wire transfer"
+            : "Wire or mailed cheque"}</strong
+      >
+      · Email the signed DCS Expense Form and supporting documents after review.`;
   }
   return html`<strong
       >${route === "cheque"
@@ -115,6 +125,7 @@ class ReimbursementGuide extends LitElement {
       color: inherit;
     }
   `;
+  @property({ attribute: false }) route?: ReturnType<typeof dcsRoute>;
   @state() private status: ReimbursementClaimantRoute | "card" | "unknown" | "" = "";
   @state() private currency = "";
   @state() private region = "";
@@ -142,49 +153,53 @@ class ReimbursementGuide extends LitElement {
   }
   override render() {
     return html`<details>
-      <summary>UofT DCS guide · Find your filing route</summary>
+      <summary>
+        ${this.route ? "UofT DCS guide · Your claim" : "UofT DCS guide · Find your filing route"}
+      </summary>
       <p>Get supervisor approval before spending. Confirm the fund, limit and deadline.</p>
-      <div class="choices">
-        <label
-          >Who paid?
-          <select
-            .value=${this.status}
-            @change=${(event: Event) => {
-              this.status = (event.target as HTMLSelectElement).value as typeof this.status;
-              this.region = "";
-              this.currency = "";
-            }}
-          >
-            <option value="">Choose payer</option>
-            <option value="internal">Me, on UofT payroll</option>
-            <option value="external">Me, external</option>
-            <option value="card">Lab card</option>
-            <option value="unknown">Unsure or someone else</option>
-          </select></label
-        >
-        ${this.status === "external"
-          ? regionPicker(this.region, (value) => {
-              this.region = value;
-            })
-          : nothing}
-        ${this.status === "internal" || this.status === "external"
-          ? html`<label
-              >Requested payout
-              <select
-                .value=${this.currency}
-                @change=${(event: Event) => {
-                  this.currency = (event.target as HTMLSelectElement).value;
-                }}
+      ${this.route
+        ? routeAdvice(this.route)
+        : html`<div class="choices">
+              <label
+                >Who paid?
+                <select
+                  .value=${this.status}
+                  @change=${(event: Event) => {
+                    this.status = (event.target as HTMLSelectElement).value as typeof this.status;
+                    this.region = "";
+                    this.currency = "";
+                  }}
+                >
+                  <option value="">Choose payer</option>
+                  <option value="internal">Me, on UofT payroll</option>
+                  <option value="external">Me, external</option>
+                  <option value="card">Lab card</option>
+                  <option value="unknown">Unsure or someone else</option>
+                </select></label
               >
-                <option value="">Choose currency</option>
-                <option>CAD</option>
-                <option>USD</option>
-                <option value="other">Other currency</option>
-              </select></label
-            >`
-          : nothing}
-      </div>
-      <div role="status">${this.result()}</div>
+              ${this.status === "external"
+                ? regionPicker(this.region, (value) => {
+                    this.region = value;
+                  })
+                : nothing}
+              ${this.status === "internal" || this.status === "external"
+                ? html`<label
+                    >Requested payout
+                    <select
+                      .value=${this.currency}
+                      @change=${(event: Event) => {
+                        this.currency = (event.target as HTMLSelectElement).value;
+                      }}
+                    >
+                      <option value="">Choose currency</option>
+                      <option>CAD</option>
+                      <option>USD</option>
+                      <option value="other">Other currency</option>
+                    </select></label
+                  >`
+                : nothing}
+            </div>
+            <div role="status">${this.result()}</div>`}
       <details>
         <summary>Before booking travel</summary>
         <ul>
@@ -214,17 +229,18 @@ class ReimbursementGuide extends LitElement {
           </li>
           <li>
             Show travel dates, route, boarding passes and the final hotel folio. A reservation alone
-            cannot prove a stay. Check alternatives for missing passes.
+            cannot prove a stay. For a missing boarding pass, check the expense checklist below
+            before contacting Finance.
           </li>
           <li>
             Give pickup and drop-off points. For hospitality include meeting purpose, event approval
-            and every attendee’s full name, title and affiliation. Check who should pay before the
-            event.
+            and every attendee’s full name, title and affiliation. For group meals, the most senior
+            person present pays.
           </li>
           <li>
             Claim your own costs. Don’t book major purchases like flights for others. Explain shared
             costs and overlapping funding. For rare guest exceptions ask Finance and retain proof
-            you repaid the guest.
+            you repaid the guest. Keep that proof on file unless Finance requests it.
           </li>
         </ul>
       </details>
@@ -232,8 +248,8 @@ class ReimbursementGuide extends LitElement {
         <summary>Final check and follow-up</summary>
         <p>
           Check dates, descriptions, amounts, totals and conversions against receipts. Use current
-          DCS forms, complete all required tabs and signatures, clear unused sections and remove
-          duplicates.
+          DCS forms. Itemize the Trip Summary by category. Complete required tabs and signatures,
+          clear unused sections and remove duplicates.
         </p>
         <p>
           Prepared means ready to review. Submitting or emailing a claim doesn’t mean Finance

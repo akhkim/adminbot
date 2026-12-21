@@ -398,3 +398,12 @@ export const CONCUR_STEPS = [
   "Before submitting, email Finance the report reference and purpose for delegate review. Reply in the same thread with corrections.",
   "Wait for the ready notification. Then sign in and submit the report yourself. The Chair’s office reviews it before supervisor approval and payment processing.",
 ] as const;
+
+/** Resolve the choice only after the claimant selects a payment method. */
+export function filingMethod(claim: ReimbursementClaim) {
+  const route = claimRoute(claim);
+  if (route !== "wire-or-cheque" || claim.answers.payment_by_wire === undefined) {
+    return route;
+  }
+  return claim.answers.payment_by_wire ? "wire" : "cheque";
+}
