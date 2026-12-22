@@ -27,6 +27,7 @@
 import {
   ADMINBOT_LAB_OVERLEAF_HOST,
   adminBotOverleafHosts,
+  isOverleafProjectShareUrl,
   OVERLEAF_COM_HOST,
 } from "./overleaf.js";
 import type { OpenReviewIdentityReview } from "./paper-artifact-links.js";
@@ -228,15 +229,7 @@ export type AdminBotPaperSlotDefinition = {
   urlHosts?: readonly string[];
   /** `link` slots only: a path the URL must contain. Any one of them satisfies it. */
   urlPath?: readonly string[];
-  /**
-   * `link` slots only: a pattern the whole pathname must match.
-   *
-   * For the one link shape `urlPath` cannot describe. A substring rule works when the meaningful
-   * part of a URL sits behind a fixed prefix -- `/project/`, `/read/`, `/abs/` -- and an Overleaf
-   * share link has no prefix at all: the token *is* the path. The rule that matters there is
-   * "exactly one segment", which is also what keeps this from quietly accepting the other two
-   * Overleaf shapes, since both of those have two.
-   */
+  /** A pathname pattern for links without a fixed prefix, such as legacy share tokens. */
   urlPathPattern?: RegExp;
   /**
    * Render this slot inside another one's row rather than as a row of its own.
@@ -380,9 +373,7 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     required: true,
     deadlineBearing: true,
     urlHosts: OVERLEAF_HOSTS,
-    // One segment, which is the whole distinction: `/project/<id>` and `/read/<token>` both have
-    // two, so the shapes cannot collide. Length is bounded rather than pinned to the 22 characters
-    // Overleaf currently mints, since a fork is free to size its tokens differently.
+    // Legacy format. Project share links also require a fragment, checked with the full URL.
     urlPathPattern: /^\/[A-Za-z0-9]{12,64}\/?$/u,
     hint:
       "Overleaf's “Anyone with this link can edit” URL, from the Share menu with link sharing " +
@@ -869,6 +860,9 @@ export function validateAdminBotPaperSlotUrl(
       };
     }
   }
+  if (slot === "overleaf_share" && isOverleafProjectShareUrl(url)) {
+    return { ok: true };
+  }
   const paths = definition.urlPath;
   if (paths?.length && !paths.some((path) => url.pathname.includes(path))) {
     return { ok: false, reason: wrongPathReason(slot, url, paths, shape) };
@@ -919,6 +913,9 @@ function wrongPathReason(
   const want = shape ? ` Paste ${shape}.` : "";
   if (slot === "overleaf_share" && path.startsWith("/read/")) {
     return `that is Overleaf's read-only link, which nobody can edit with.${want}`;
+  }
+  if (slot === "overleaf_share" && path.startsWith("/project/") && path.includes("/share")) {
+    return "Copy the complete edit link from Overleaf’s Share menu, including the part after #.";
   }
   if (slot === "overleaf_share" && path.startsWith("/project/")) {
     return `that is the project's own address, which only people already invited can open.${want}`;

@@ -142,7 +142,21 @@ export function adminBotOverleafProjectRef(
   };
 }
 
-/** Overleaf's share tokens: one path segment, the same shape the `overleaf_share` slot accepts. */
+/** Hosted Overleaf also issues project share URLs. The fragment carries the access token.
+ * A matching shape cannot establish which permissions the owner granted. */
+export function isOverleafProjectShareUrl(url: URL): boolean {
+  return (
+    (url.hostname === OVERLEAF_COM_HOST || url.hostname === `www.${OVERLEAF_COM_HOST}`) &&
+    !url.username &&
+    !url.password &&
+    !url.port &&
+    !url.search &&
+    /^\/project\/[a-f0-9]{24}\/share\/?$/iu.test(url.pathname) &&
+    /^#[a-f0-9]{48}$/iu.test(url.hash)
+  );
+}
+
+/** Legacy share tokens occupy one path segment. */
 const SHARE_TOKEN = /^[A-Za-z0-9]{12,64}$/u;
 
 export type AdminBotOverleafShareRef = {
@@ -180,7 +194,10 @@ export function adminBotOverleafShareRef(
     return undefined;
   }
   const segments = url.pathname.split("/").filter(Boolean);
-  if (segments.length !== 1 || !SHARE_TOKEN.test(segments[0] ?? "")) {
+  if (
+    !isOverleafProjectShareUrl(url) &&
+    (segments.length !== 1 || !SHARE_TOKEN.test(segments[0] ?? ""))
+  ) {
     return undefined;
   }
   const labHost = resolveAdminBotLabOverleafHost(env);
