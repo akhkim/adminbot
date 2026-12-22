@@ -42604,6 +42604,9 @@
               "url"
             ],
             "additionalProperties": true
+          },
+          "papermentor_hidden": {
+            "type": "boolean"
           }
         },
         "required": [

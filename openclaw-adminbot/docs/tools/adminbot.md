@@ -1160,6 +1160,10 @@ separate from the paper-stage reviews below: it needs no lab Overleaf, touches n
 slot, and writes nothing back to Overleaf. It also holds what used to be the PDF Reference Checker
 tab; `/reference-checker` links land here.
 
+A deployment can limit the tab to one member (`ADMINBOT_PAPERMENTOR_MEMBER_ID`) and run its reviews on
+that member's own Google plan: [PaperMentor on one member's Google plan](papermentor-antigravity.md).
+The review step below still applies to every paper, so other authors then need another way to run it.
+
 **The flow.** A full member (or admin) uploads an Overleaf source zip (Menu → Download → Source, up
 to 40 MB), picks a venue, and agrees to the draft's text going to the model provider. Reviews run
 one at a time and take a few minutes; the tab polls and a notification says when one is ready. A
@@ -1207,7 +1211,7 @@ and cost nothing, so their file is kept even when the model review fails. "Must 
 - A code or GitHub link; Zhijing's affiliation as the Max Planck Institute for Intelligent Systems.
 - **Co-author affiliations and funders** in the front matter and the acknowledgments, against
   `restricted-orgs.json` (`{name, aliases, country, kind, severity, rule, source_url, source_date,
-  note?, match_note?}`): Canada's STRAC Named Research Organizations and Russian state bodies are
+note?, match_note?}`): Canada's STRAC Named Research Organizations and Russian state bodies are
   `block` (must fix), Chinese companies and funders on US lists or under the lab's funding rule are
   `review` (a suggestion asking for PI and research-security sign-off). Names match as whole words;
   `match_note` rules are honoured ("exact match only", "only with China/PLA context"), and a bare

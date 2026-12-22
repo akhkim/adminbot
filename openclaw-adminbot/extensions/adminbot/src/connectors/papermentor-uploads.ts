@@ -8,7 +8,8 @@
 // What leaves the process:
 // - the draft's text, to the model provider papermentor-pdf is configured for -- the lab's LLM
 //   gateway when LLM_GATEWAY_URL/LLM_GATEWAY_TOKEN are set (docs/tools/llm-gateway.md), otherwise
-//   OpenRouter or OpenAI directly. That is what a PaperMentor review is, and the member agrees to it
+//   OpenRouter or OpenAI directly, or Google through its owner's Antigravity
+//   (papermentor-antigravity.ts). That is what a PaperMentor review is, and the member agrees to it
 //   on every upload (the route refuses one without that consent).
 // - counts, to the caller (the job record): comment totals by severity. Never a comment, never the
 //   child's own output, which can quote the paper.
@@ -40,6 +41,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { citedBibReferences } from "./bib-references.js";
+import {
+  AntigravityReviewError,
+  antigravityConfig,
+  reviewWithAntigravity,
+} from "./papermentor-antigravity.js";
 import {
   labCheckMarkdown,
   labCheckSummary,
@@ -188,6 +194,8 @@ export type PaperMentorUploadReviewer = {
   ): { filename: string; media_type: string; path: string } | undefined;
   /** Venue keys papermentor-pdf has guidelines for, `arxiv` first. */
   venues(): string[];
+  /** The one member the tab is for, when the deployment names one. */
+  onlyMemberId?: string;
   /** Where the draft's text goes, for the consent line in the tab. */
   modelProvider: string;
   maxZipBytes: number;
@@ -246,6 +254,10 @@ export function createPaperMentorUploadReviewer(options: {
   const engine: BuildEngine =
     env.ADMINBOT_PAPERMENTOR_ENGINE?.trim() === "none" ? "none" : "tectonic";
   const model = reviewerModel(env);
+  const antigravity =
+    paperMentorProvider(env) === "antigravity"
+      ? antigravityConfig(env, env.HOME ?? os.homedir())
+      : undefined;
   const jobsDir = path.join(options.workRoot, "uploads");
   fs.mkdirSync(jobsDir, { recursive: true, mode: 0o700 });
 
@@ -470,12 +482,37 @@ export function createPaperMentorUploadReviewer(options: {
         { cwd: work, env: childEnv, timeoutMs: remaining(), logFile },
       );
 
-    let result = await call("review", engine);
+    let built = engine !== "none";
+    if (antigravity) {
+      try {
+        const { error } = await reviewWithAntigravity({
+          config: antigravity,
+          spawn,
+          node,
+          pdfDir: options.pdfDir,
+          work,
+          zipPath,
+          venue: upload.venue,
+          env: childEnv,
+          logFile,
+          remaining,
+          now,
+        });
+        if (error) {
+          return reviewFailure(error);
+        }
+      } catch (error) {
+        if (!(error instanceof AntigravityReviewError)) {
+          throw error;
+        }
+        return { status: "failed", message: error.message, files: [] };
+      }
+    }
+    let result = await call(antigravity ? "annotate" : "review", engine);
     let answer = lastJson(result.stdout);
     const error = asRecord(answer?.error);
-    let built = engine !== "none";
     if (result.code !== 0 && error) {
-      if (error.reviewSaved === true) {
+      if (error.reviewSaved === true || (antigravity && built)) {
         // The paid review is saved and only the build failed: finish it without a PDF. No model
         // call -- `annotate` re-places the saved review.
         result = await call("annotate", "none");
@@ -690,6 +727,7 @@ export function createPaperMentorUploadReviewer(options: {
       };
     },
     venues,
+    ...(paperMentorMemberId(env) ? { onlyMemberId: paperMentorMemberId(env) } : {}),
     modelProvider: modelProviderName(env),
     maxZipBytes: limits.maxZipBytes,
     checksReferences: Boolean(options.checkReferences),
@@ -714,6 +752,10 @@ export function paperMentorUploadReviewerFromEnv(
 ): PaperMentorUploadReviewer | undefined {
   const pdfDir = env[ADMINBOT_PAPERMENTOR_PDF_DIR_ENV]?.trim();
   if (!pdfDir || !fs.existsSync(path.join(pdfDir, "bin", "papermentor.mjs"))) {
+    return undefined;
+  }
+  // One person's Google plan: with nobody named, off rather than open to everyone.
+  if (paperMentorProvider(env) === "antigravity" && !paperMentorMemberId(env)) {
     return undefined;
   }
   const workRoot =
@@ -748,7 +790,9 @@ export function reviewerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const gateway = env.LLM_GATEWAY_URL?.trim();
   const gatewayToken = env.LLM_GATEWAY_TOKEN?.trim();
   const provider = paperMentorProvider(env);
-  if (provider === "gemini") {
+  if (provider === "antigravity") {
+    // `agy` uses its own sign-in, and nothing else in the review calls a model.
+  } else if (provider === "gemini") {
     // Gemini's OpenAI-compatible endpoint, reached through papermentor's OpenRouter client.
     out.OPENROUTER_API_KEY = env.GEMINI_API_KEY!.trim();
     out.OPENROUTER_BASE_URL = GEMINI_OPENAI_BASE_URL;
@@ -771,14 +815,25 @@ export const GEMINI_OPENAI_BASE_URL = "https://generativelanguage.googleapis.com
 /** The model a Gemini review uses when ADMINBOT_PAPERMENTOR_MODEL names none. */
 export const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
 
+/** ADMINBOT_PAPERMENTOR_MEMBER_ID: the one member the tab is for. Unset, every full member. */
+export function paperMentorMemberId(env: NodeJS.ProcessEnv): string | undefined {
+  return env.ADMINBOT_PAPERMENTOR_MEMBER_ID?.trim() || undefined;
+}
+
 /**
  * The provider ADMINBOT_PAPERMENTOR_PROVIDER picks, when it can be used. Unset (the default) keeps
  * the usual order -- gateway, OpenRouter, OpenAI. `gemini` needs GEMINI_API_KEY; `lab-gpu` needs
  * the gateway and a model the lab's GPUs serve (ADMINBOT_PAPERMENTOR_MODEL). A choice that cannot be
- * used falls back to the usual order rather than leaving reviews with no provider.
+ * used falls back to the usual order rather than leaving reviews with no provider -- except
+ * `antigravity`, one member's own Google plan, which never turns into a paid provider.
  */
-export function paperMentorProvider(env: NodeJS.ProcessEnv): "gemini" | "lab-gpu" | undefined {
+export function paperMentorProvider(
+  env: NodeJS.ProcessEnv,
+): "antigravity" | "gemini" | "lab-gpu" | undefined {
   const choice = env.ADMINBOT_PAPERMENTOR_PROVIDER?.trim().toLowerCase();
+  if (choice === "antigravity") {
+    return "antigravity";
+  }
   if (choice === "gemini" && env.GEMINI_API_KEY?.trim()) {
     return "gemini";
   }
@@ -804,6 +859,9 @@ export function reviewerModel(env: NodeJS.ProcessEnv): string | undefined {
 
 function modelProviderName(env: NodeJS.ProcessEnv): string {
   const provider = paperMentorProvider(env);
+  if (provider === "antigravity") {
+    return "Google, through your own Antigravity plan";
+  }
   if (provider === "gemini") {
     return "Google Gemini";
   }
