@@ -648,6 +648,7 @@ import {
   piReviewQueue,
   type PiReviewRow,
 } from "../workflows/papers/pi-review.js";
+import { posterPrintConferenceKey } from "../workflows/papers/poster-printing.js";
 import {
   type Publication,
   type PublicationExclusion,
@@ -11305,6 +11306,7 @@ export class AdminBotService {
     const now = nowIso ? new Date(nowIso) : new Date();
     const ledger = this.nudgeLedgerIndex();
     const visible = viewer ? this.listOwnedPapers(viewer) : this.store.listPapers();
+    const isConferenceAhead = this.conferenceAheadCheck(now);
     const papers = visible.map((paper) => {
       const stored = this.paperRows().listPaperSlots(paper.id);
       const drafts = this.paperRows().listSocialDrafts(paper.id);
@@ -11312,7 +11314,9 @@ export class AdminBotService {
       // rather than the number of half-filled rows -- see the note on the card read above.
       const attendees = this.conferenceRollCall(paper);
       const reimbursements = this.paperRows().listPaperReimbursements(paper.id);
-      const actionable = actionablePaperSlots(paper, stored, now, drafts);
+      const actionable = actionablePaperSlots(paper, stored, now, drafts, {
+        conferenceAhead: isConferenceAhead(paper),
+      });
       const progress = paperSlotProgress(paper.id, stored, drafts);
       const lastNudged = actionable
         .map((item) => ledger.get(`paper_slot|${item.subjectId}`)?.last_nudged_at)
@@ -11704,6 +11708,19 @@ export class AdminBotService {
     return this.withPaperTables(() => this.sweepPaperNudges(now));
   }
 
+  /**
+   * Accepted at a known edition of a conference that has not been held. This is what turns on the
+   * slides, poster and poster-location asks; a paper with no venue year stays on the normal order,
+   * because an old acceptance recorded without one must not start asking for a poster.
+   */
+  private conferenceAheadCheck(now: Date): (paper: AdminBotPaperRecord) => boolean {
+    // Read at most once per sweep, and only when some paper is accepted.
+    let dataset: unknown[] | undefined;
+    return (paper) =>
+      posterPrintConferenceKey(paper) !== undefined &&
+      !isPaperConferenceOver(paper, (dataset ??= this.deadlineReadModel(DEADLINE_VENUES)), now);
+  }
+
   private sweepPaperNudges(now: Date): {
     byRecipient: Map<string, Map<string, NudgeGroup>>;
     stamped: Array<{ item: NudgeItem; memberId: string }>;
@@ -11736,6 +11753,8 @@ export class AdminBotService {
     // costs nothing extra.
     const doneByPaper = new Map<string, NudgeDoneItem[]>();
     let paperDone: () => NudgeDoneItem[] = () => [];
+    const lastAskedByPaper = new Map<string, string>();
+    const isConferenceAhead = this.conferenceAheadCheck(now);
 
     const enqueue = (
       memberId: string,
@@ -11745,6 +11764,13 @@ export class AdminBotService {
     ) => {
       const key = `${item.domain}|${item.subjectId}|${memberId}`;
       const entry = ledger.get(key);
+      // Read from every open item, not only the ones due now: an item resting on its quiet interval
+      // still says this person heard about the paper.
+      const paperKey = `${memberId}|${paper.id}`;
+      const askedAt = entry?.last_nudged_at;
+      if (askedAt && askedAt > (lastAskedByPaper.get(paperKey) ?? "")) {
+        lastAskedByPaper.set(paperKey, askedAt);
+      }
       if (
         recentlyMessaged.has(memberId) ||
         !isNudgeDue(
@@ -11771,7 +11797,8 @@ export class AdminBotService {
         done: paperDone(),
         items: [],
       };
-      group.items.push((entry?.nudge_count ?? 0) > 0 ? { ...item, repeat: true } : item);
+      const timesAsked = entry?.nudge_count ?? 0;
+      group.items.push(timesAsked > 0 ? { ...item, repeat: true, timesAsked } : item);
       forMember.set(paper.title, group);
       byRecipient.set(memberId, forMember);
       stamped.push({ item, memberId });
@@ -11792,7 +11819,8 @@ export class AdminBotService {
         return done;
       };
 
-      for (const item of actionablePaperSlots(paper, stored, now, drafts)) {
+      const conferenceAhead = isConferenceAhead(paper);
+      for (const item of actionablePaperSlots(paper, stored, now, drafts, { conferenceAhead })) {
         for (const memberId of this.resolvePaperSlotOwner(paper, item.owner)) {
           // The slides chase names the recipient's own topic deck rather than a generic one.
           enqueue(
@@ -11956,6 +11984,12 @@ export class AdminBotService {
     // Keep each message short: the cap leaves cut items unstamped so they are still due next time.
     const said = new Set<string>();
     for (const [memberId, groups] of byRecipient) {
+      for (const group of groups.values()) {
+        const lastAskedAt = lastAskedByPaper.get(`${memberId}|${group.paperId}`);
+        if (lastAskedAt) {
+          group.lastAskedAt = lastAskedAt;
+        }
+      }
       const trimmed = trimNudgeBatch(groups, now);
       const kept = [...trimmed.groups.values()];
       for (const group of kept) {
@@ -12894,6 +12928,7 @@ export class AdminBotService {
 
   /** What one sent reminder asked about, each marked open or settled. */
   private reminderSendTargets(send: ReminderSend, now: Date): AdminBotReminderReplyTarget[] {
+    const isConferenceAhead = this.conferenceAheadCheck(now);
     return this.withPaperTables(() =>
       reminderTargets(send, {
         papers: this.store.listPapers(),
@@ -12908,6 +12943,7 @@ export class AdminBotService {
             stored,
             now,
             this.paperRows().listSocialDrafts(paper.id),
+            { conferenceAhead: isConferenceAhead(paper) },
           )
             .filter(
               (item) =>
@@ -22028,6 +22064,8 @@ type NudgeGroup = {
   heading?: string;
   /** The paper the group is about, for its link on the Control UI. Absent on a heading group. */
   paperId?: string;
+  /** When this person was last asked anything about this paper, so papers take turns. */
+  lastAskedAt?: string;
   /** What the paper already has, so the message says what was seen as well as what is missing. */
   done?: NudgeDoneItem[];
   moreItems?: number;

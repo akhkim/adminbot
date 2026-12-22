@@ -490,28 +490,25 @@ describe("actionablePaperSlots", () => {
     expect(open).not.toContain("overleaf_view");
   });
 
-  // The social drafts are the one pair whose "you may fill this in" and "the lab is asking for
-  // this" are different moments. Both halves are asserted, because either one alone is a bug:
-  // chasing early buries the submission work, and never chasing at all abandons the announcement.
-  it("does not chase a social draft before there is a link to announce", () => {
+  it("asks for both social drafts as soon as the PDF is ready, without waiting for arXiv", () => {
     const open = actionablePaperSlots(paper(), upTo("pdf_ready"), NOW).map((item) => item.slot);
-    expect(open).not.toContain("x_draft");
-    expect(open).not.toContain("linkedin_draft");
-  });
-
-  it("chases both social drafts once the arXiv page is on file", () => {
-    const open = actionablePaperSlots(paper(), upTo("arxiv"), NOW).map((item) => item.slot);
     expect(open).toContain("x_draft");
     expect(open).toContain("linkedin_draft");
   });
 
-  it("opens the social drafts on the card as soon as the PDF compiles", () => {
-    // The card reads `upstream` and the nudge reads both lists, which is the whole point of the
-    // split: the field is reachable here, and still nobody's next move.
-    for (const slot of ["x_draft", "linkedin_draft"] as const) {
-      expect(adminBotPaperSlotRegistry[slot].upstream).toEqual(["pdf_ready"]);
-      expect(adminBotPaperSlotRegistry[slot].chaseAfter).toEqual(["arxiv"]);
-    }
+  it("asks for them on a recorded submission even with 'PDF compiles' unticked", () => {
+    const open = actionablePaperSlots(paper(), [provided("submission")], NOW);
+    expect(open.map((item) => item.slot)).toContain("x_draft");
+  });
+
+  // A paper under double-blind review must not be announced, so a nudge must not suggest it.
+  it("does not ask anyone to publish the posts before the paper is public", () => {
+    const final = [...upTo("pdf_ready"), ...upTo("social_final")];
+    const slots = (rows: AdminBotPaperSlotRecord[]) =>
+      actionablePaperSlots(paper(), rows, NOW).map((item) => item.slot);
+    expect(slots(final)).not.toContain("x_post");
+    expect(slots(final)).not.toContain("linkedin_post");
+    expect(slots([...final, provided("arxiv")])).toContain("x_post");
   });
 
   // PaperMentor runs on an uploaded zip now, not inside the lab's Overleaf, so the chase points at
@@ -1048,6 +1045,43 @@ describe("talk slides after the PaperMentor review", () => {
     expect(item?.detail).toContain(ADMINBOT_QUICK_POINTERS_DOC_URL);
     const message = buildNudgeMessage({ groups: [{ title: "A paper", items: [item!] }], now: NOW });
     expect(message).toContain(`<${ADMINBOT_QUICK_POINTERS_DOC_URL}|Quick Pointers>`);
+  });
+});
+
+describe("a paper accepted at a conference still ahead", () => {
+  const open = (rows: AdminBotPaperSlotRecord[], conferenceAhead = true) =>
+    actionablePaperSlots(paper(), rows, NOW, [], { conferenceAhead });
+  const slots = (rows: AdminBotPaperSlotRecord[], conferenceAhead = true) =>
+    open(rows, conferenceAhead).map((item) => item.slot);
+
+  it("asks for the slides and the poster at once, whatever else is ticked", () => {
+    expect(slots([])).toEqual(expect.arrayContaining(["slides", "poster"]));
+    expect(slots([], false)).not.toContain("poster");
+  });
+
+  it("ranks them ahead of the social posts", () => {
+    const items = open([provided("pdf_ready")]);
+    const priority = (slot: string) => items.find((item) => item.slot === slot)!.priority;
+    expect(priority("poster")).toBeLessThan(priority("x_draft"));
+  });
+
+  it("asks where the poster is once there is one, and only then", () => {
+    expect(slots([])).not.toContain("poster_physical");
+    expect(slots([provided("poster")])).toContain("poster_physical");
+    expect(slots([provided("poster"), provided("poster_physical")])).not.toContain(
+      "poster_physical",
+    );
+    expect(slots([provided("poster")], false)).not.toContain("poster_physical");
+  });
+
+  it("does not ask where a waived poster is", () => {
+    const waived: AdminBotPaperSlotRecord = { paper_id: "p1", slot: "poster", status: "waived" };
+    expect(slots([waived])).not.toContain("poster_physical");
+    expect(slots([waived])).not.toContain("poster");
+  });
+
+  it("still asks for the slides when the poster came first", () => {
+    expect(slots([provided("poster")])).toContain("slides");
   });
 });
 
