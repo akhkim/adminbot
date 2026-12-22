@@ -34,7 +34,8 @@ const YEAR = /\b(20\d{2})\b/gu;
 const TRUNCATED_YEAR = /\s+2(?:0\d?)?$/u;
 const PARENTHETICAL = /\([^)]*\)/gu;
 const WORKSHOP = /\bworkshops?\b/iu;
-const FINDINGS = /\bfindings\b(?:\s+of(?:\s+the)?(?:\s+(?:association\s+for\s+computational\s+linguistics|acl)\b)?)?\s*:?/iu;
+const FINDINGS =
+  /\bfindings\b(?:\s+of(?:\s+the)?(?:\s+(?:association\s+for\s+computational\s+linguistics|acl)\b)?)?\s*:?/iu;
 const DEMO = /\b(?:system\s+)?demo(?:nstration)?s?(?:\s+track)?\b/iu;
 // Words that say "the main track" or describe the paper rather than the venue. An ARR commitment
 // is how a paper reaches an ACL-family main conference, not a separate venue.
@@ -104,6 +105,22 @@ export function venueGroupKey(venue: NormalizedVenue | undefined): string {
     return "";
   }
   return `${venue.family.toLocaleLowerCase()} ${venue.year}`.trim();
+}
+
+// The conferences that take papers through ACL Rolling Review.
+const ARR_VENUE = /\b(?:ACL|AACL|EACL|NAACL|EMNLP|ARR)\b/iu;
+
+/**
+ * Whether Main or Findings is a question for this venue. Only the ACL Rolling Review conferences
+ * have a Findings track; ICLR, NeurIPS and the rest accept a paper or do not, and a demo or
+ * workshop paper is in neither. A record that names no venue yet is still asked.
+ */
+export function venueHasPublicationTrack(raw: string | undefined): boolean {
+  const venue = normalizeVenue(raw);
+  return (
+    !venue ||
+    (ARR_VENUE.test(venue.family) && (venue.track === "main" || venue.track === "findings"))
+  );
 }
 
 /** How the picker names a venue group: `EMNLP 2026`. Its key reads back to itself. */

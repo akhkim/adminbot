@@ -24,6 +24,7 @@ import {
 } from "../../../../extensions/adminbot/src/contracts/paper-slots.js";
 import type { AdminBotPaperRecord, AdminBotPaperSaveInput } from "./controllers/admin.ts";
 import { renderDateControl } from "./date-control.ts";
+import { NOT_APPLICABLE } from "./paper-classification.ts";
 import {
   COLUMN_GROUPS,
   COLUMNS,
@@ -386,6 +387,28 @@ export function cellValue(
 }
 
 /**
+ * Whether a column's question applies to a paper, counting the venue typed but not yet saved.
+ *
+ * A pasted row usually carries the venue and the track together, so reading only the stored venue
+ * would refuse the track of the very paper whose venue makes it a question.
+ */
+export function cellApplies(
+  state: PaperGridState,
+  paper: AdminBotPaperRecord,
+  column: Column,
+): boolean {
+  if (!column.appliesTo) {
+    return true;
+  }
+  const edits = state.edits.get(paper.id);
+  return column.appliesTo({
+    ...paper,
+    venue: edits?.get("venue") ?? paper.venue,
+    accepted_venue: edits?.get("accepted_venue") ?? paper.accepted_venue,
+  });
+}
+
+/**
  * Why a cell is not acceptable, or undefined when it is.
  *
  * Shape only, never a liveness check — the same rule the service applies to member profile
@@ -480,6 +503,9 @@ export function fillDown(
     if (cellValue(state, paper, column).trim()) {
       continue; // already has something; leave it alone
     }
+    if (!cellApplies(state, paper, column)) {
+      continue; // the question is not asked of this paper
+    }
     setEdit(state, paper.id, String(column.key), source);
     filled += 1;
   }
@@ -509,15 +535,56 @@ export function applyPaste(
     if (!paper) {
       return; // pasted more rows than there are papers; the extra rows are dropped
     }
-    line.split("\t").forEach((cell, columnOffset) => {
+    const cells = line.split("\t").flatMap((cell, columnOffset) => {
       const column = columns[startColumn + columnOffset];
-      if (!column || !isWritable(column)) {
-        return; // past the last column, or one that is shown but not editable here
-      }
-      setEdit(state, paper.id, String(column.key), cell.trim());
-      filled += 1;
+      // Past the last column, or one that is shown but not editable here.
+      return column && isWritable(column) ? [{ column, value: cell.trim() }] : [];
     });
+    // Cells that depend on the venue go last, so a venue in the same row is already in place.
+    for (const conditional of [false, true]) {
+      for (const { column, value } of cells) {
+        if (Boolean(column.appliesTo) !== conditional || !cellApplies(state, paper, column)) {
+          continue;
+        }
+        setEdit(state, paper.id, String(column.key), value);
+        filled += 1;
+      }
+    }
   });
+  return filled;
+}
+
+/** Put an import plan's cells into the grid, leaving out any that do not apply to their paper. */
+export function applyImportFills(
+  state: PaperGridState,
+  papers: AdminBotPaperRecord[],
+  fills: ReadonlyMap<string, ReadonlyMap<string, string>>,
+): number {
+  const conditional = gridColumns().filter((column) => column.appliesTo);
+  let filled = 0;
+  for (const [paperId, cells] of fills) {
+    const row = state.edits.get(paperId) ?? new Map<string, string>();
+    const before = new Map(row);
+    for (const [key, value] of cells) {
+      row.set(key, value);
+    }
+    state.edits.set(paperId, row);
+    filled += cells.size;
+    const paper = papers.find((candidate) => candidate.id === paperId);
+    for (const column of conditional) {
+      const key = String(column.key);
+      if (!paper || !cells.has(key) || cellApplies(state, paper, column)) {
+        continue;
+      }
+      const previous = before.get(key);
+      if (previous === undefined) {
+        row.delete(key);
+      } else {
+        row.set(key, previous);
+      }
+      filled -= 1;
+    }
+  }
   return filled;
 }
 
@@ -1093,14 +1160,8 @@ function renderImportPanel(props: PaperGridProps): TemplateResult {
               ?disabled=${filledCells === 0}
               data-testid="paper-grid-import-fill"
               @click=${() => {
-                for (const [paperId, cells] of plan.fills) {
-                  const row = state.edits.get(paperId) ?? new Map<string, string>();
-                  for (const [key, value] of cells) {
-                    row.set(key, value);
-                  }
-                  state.edits.set(paperId, row);
-                }
-                state.notice = `Filled ${filledCells} cell(s) from the sheet. Nothing is saved until you press Update.`;
+                const filled = applyImportFills(state, papers, plan.fills);
+                state.notice = `Filled ${filled} cell(s) from the sheet. Nothing is saved until you press Update.`;
                 state.importPlan = undefined;
                 state.importSheet = undefined;
                 state.importText = "";
@@ -1507,6 +1568,7 @@ export function renderPaperGrid(props: PaperGridProps): TemplateResult {
                     // `pendingSlotWrites`.
                     const unloaded =
                       Boolean(column.slot) && !column.save && !state.cycles[paper.id];
+                    const applies = cellApplies(state, paper, column);
                     const cellClass = [
                       error ? "paper-grid__cell--bad" : "",
                       edited ? "paper-grid__cell--edited" : "",
@@ -1554,7 +1616,7 @@ export function renderPaperGrid(props: PaperGridProps): TemplateResult {
                           ${column.kind === "select"
                             ? html`<select
                                 .value=${value}
-                                ?disabled=${!isWritable(column) || unloaded}
+                                ?disabled=${!isWritable(column) || unloaded || !applies}
                                 title=${error ?? column.label}
                                 data-row=${rowIndex}
                                 data-col=${columnIndex}
@@ -1574,14 +1636,14 @@ export function renderPaperGrid(props: PaperGridProps): TemplateResult {
                                       value=${option.value}
                                       ?selected=${option.value === value}
                                     >
-                                      ${option.label}
+                                      ${applies || option.value ? option.label : NOT_APPLICABLE}
                                     </option>`,
                                 )}
                               </select>`
                             : column.kind === "date"
                               ? renderDateControl(input, value)
                               : input}
-                          ${isWritable(column) && !unloaded
+                          ${isWritable(column) && !unloaded && applies
                             ? html`<span
                                 class="paper-grid__fill"
                                 title="Drag down to copy into the empty cells below — click to fill the whole column"
