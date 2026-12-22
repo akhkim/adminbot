@@ -30,6 +30,66 @@ function unwrap<T>(
 }
 
 describe("AdminBotSqliteStore", () => {
+  it("seeds pre-directory papers, reuses public credits across restarts and keeps conflicting fields blank", () => {
+    const databasePath = tempDbPath();
+    const byline = { name: "Alex Example", email: "External@example.test" };
+    const paper = {
+      title: "Test",
+      authors: [byline.name],
+      current_step: "overleaf_writing" as const,
+    };
+    const first = createAdminBotSqliteService({ databasePath });
+    unwrap(
+      first.service.upsertPaper({
+        ...paper,
+        id: "old",
+        author_links: [
+          { ...byline, twitter: "@demo", linkedin_url: "https://www.linkedin.com/in/demo" },
+        ],
+      }),
+    );
+    first.close();
+    const db = new DatabaseSync(databasePath);
+    db.exec("DROP TABLE adminbot_external_socials");
+    db.close();
+    const next = createAdminBotSqliteService({ databasePath });
+    try {
+      const copy = unwrap(
+        next.service.upsertPaper({
+          ...paper,
+          id: "second",
+          author_links: [{ name: "Alex Example*", email: "external@example.test" }],
+        }),
+      );
+      expect(copy.author_links).toEqual([
+        {
+          name: "Alex Example*",
+          email: "external@example.test",
+          twitter: "demo",
+          linkedin_url: "https://www.linkedin.com/in/demo",
+        },
+      ]);
+      const conflict = unwrap(
+        next.service.upsertPaper({
+          ...paper,
+          id: "third",
+          author_links: [{ ...byline, twitter: "other" }],
+        }),
+      );
+      expect(conflict.author_links?.[0]?.twitter).toBe("other");
+      const fourth = unwrap(
+        next.service.upsertPaper({ ...paper, id: "fourth", author_links: [byline] }),
+      );
+      expect(fourth.author_links?.[0]).toEqual({
+        name: byline.name,
+        email: "external@example.test",
+        linkedin_url: "https://www.linkedin.com/in/demo",
+      });
+    } finally {
+      next.close();
+    }
+  });
+
   it("retains stage-specific X figures across reopen and supersedes only the same stage", () => {
     const databasePath = tempDbPath();
     const first = createAdminBotSqliteService({ databasePath });

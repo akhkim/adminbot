@@ -195,6 +195,10 @@ The token has exactly the user's website rights for their level (member, admin o
 | Approving a sign-up by name match   | List registrations, show the matching record(s), let the user confirm the ID  |
 | pages.md seems out of date          | Update the CLI, then `adminbot skill install` again                           |
 
+## External paper credits
+
+Use `adminbot papers add-external PAPER_ID --name "Example Author" --email author@example.test` only on a paper the caller can edit. Add confirmed public profiles with `--twitter`, `--linkedin-url`, `--github-url` or `--bluesky-url`. Check the returned `author_links`. Missing fields can be filled from prior papers matching both name and email. Never infer a handle from an email or a name alone. Leave unresolved profiles for author review.
+
 ## Newsletter and social inbox
 
 For authorized admins, use `adminbot mail outreach --member MEMBER_ID --fresh 1`

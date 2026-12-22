@@ -2562,6 +2562,18 @@ export type AdminBotPaperAuthorLink = {
    * the lab knew their address and their name and still had nothing to @ them by.
    */
   twitter?: string;
+  linkedin_url?: string;
+  github_url?: string;
+  bluesky_url?: string;
+};
+
+export type AdminBotExternalAuthorInput = {
+  name: string;
+  email: string;
+  twitter?: string;
+  linkedin_url?: string;
+  github_url?: string;
+  bluesky_url?: string;
 };
 
 /**

@@ -14,6 +14,7 @@ import {
   sendJson,
   sendServiceResult,
 } from "../server.http.js";
+import { handleExternalAuthor } from "../server.external-author.js";
 import { handlePaperProgress } from "../server.paper-progress.js";
 import {
   adminSessionOnly,
@@ -458,6 +459,7 @@ export const papersRoutes: readonly Route[] = [
   // `/papers/<name>` GET (here and in paper-admin.ts, which is mounted first), which it would
   // otherwise swallow.
   // Moves one paper's stage without a client-side read-modify-write of the whole record.
+  patch(/^\/papers\/([^/]+)\/external-author$/u, memberOnly(handleExternalAuthor)),
   patch(/^\/papers\/([^/]+)\/progress$/u, memberOnly(handlePaperProgress)),
   get(/^\/papers\/([^/]+)$/u, ({ res, params, ctx }) => {
     sendServiceResult(res, ctx.service.getPaper(decodeURIComponent(params[1])));

@@ -4509,6 +4509,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/papers/{papers_id}/external-author": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** PATCH /papers/{papers_id}/external-author */
+    patch: operations["patch-papers-by-papers-id-external-author"];
+    trace?: never;
+  };
   "/papers/{papers_id}/internal-peer-review": {
     parameters: {
       query?: never;
@@ -10916,6 +10933,9 @@ export interface components {
       member_id?: string;
       email?: string;
       twitter?: string;
+      linkedin_url?: string;
+      github_url?: string;
+      bluesky_url?: string;
     } & {
       [key: string]: unknown;
     };
@@ -11022,6 +11042,16 @@ export interface components {
       /** @enum {string} */
       attending: "unknown" | "yes" | "no";
       confirmed_at?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    AdminBotExternalAuthorInput: {
+      name: string;
+      email: string;
+      twitter?: string;
+      linkedin_url?: string;
+      github_url?: string;
+      bluesky_url?: string;
     } & {
       [key: string]: unknown;
     };
@@ -30677,6 +30707,86 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "patch-papers-by-papers-id-external-author": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        papers_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          name: string;
+          email: string;
+          twitter?: string;
+          linkedin_url?: string;
+          github_url?: string;
+          bluesky_url?: string;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AdminBotPaperRecord"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */

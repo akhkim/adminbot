@@ -80,6 +80,7 @@ Examples:
   adminbot my projects
   adminbot my notes PAPER_ID
   adminbot papers list
+  adminbot papers add-external PAPER_ID --name "Example Author" --email author@example.test
   adminbot papers plan --venue "Example 2027"
   adminbot papers authors PAPER_ID
   adminbot papers follow-ups --venue "Example 2027"

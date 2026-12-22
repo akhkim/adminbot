@@ -106,6 +106,19 @@ await test("task/work/progress flags serialize without handwritten endpoint impl
   });
   const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "member" };
   for (const args of [
+    [
+      "papers",
+      "add-external",
+      "paper/1",
+      "--name",
+      "Example Author",
+      "--email",
+      "author@example.test",
+      "--twitter",
+      "@example",
+      "--linkedin-url",
+      "https://www.linkedin.com/in/example",
+    ],
     ["tasks", "update", "paper/1", "fixes_merged", "--done"],
     ["tasks", "update", "paper/1", "fixes_merged", "--pending"],
     ["work", "update", "paper-1", "--note", "Finished experiments"],
@@ -114,6 +127,16 @@ await test("task/work/progress flags serialize without handwritten endpoint impl
     assert.equal((await invoke(args, { env })).code, 0, args.join(" "));
   }
   assert.deepEqual(received, [
+    {
+      path: "/papers/paper%2F1/external-author",
+      method: "PATCH",
+      body: {
+        name: "Example Author",
+        email: "author@example.test",
+        twitter: "@example",
+        linkedin_url: "https://www.linkedin.com/in/example",
+      },
+    },
     { path: "/papers/paper%2F1/slots/fixes_merged", method: "PUT", body: { done: true } },
     { path: "/papers/paper%2F1/slots/fixes_merged", method: "PUT", body: { done: false } },
     {
