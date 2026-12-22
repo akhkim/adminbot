@@ -519,6 +519,7 @@ export class OpenClawApp extends LitElement {
   @state() changePasswordNotice: string | null = null;
   @state() memberNotes = "";
   @state() memberPrivilegeLevel: string | null = null;
+  @state() paperMentorHidden = false;
   @state() memberId: string | null = null;
   @state() memberDisplayName: string | null = null;
   // Reactive: the whole app re-renders around these -- the banner appears, the Lab Members button

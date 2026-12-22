@@ -125,6 +125,8 @@ export type AdminBotAuthSessionPayload = {
   /** Present only on the reply that starts a "view as" session. */
   impersonated_by?: { id: string; name: string };
   gateway?: { url: string };
+  /** The PaperMentor tab is set up for one member, and this is not them. */
+  papermentor_hidden?: boolean;
 };
 
 // GET /auth/session view: same as the login payload minus the raw token, which is never echoed
@@ -135,6 +137,8 @@ export type AdminBotAuthSessionView = {
   /** Present only while an admin is viewing the lab as this member. */
   impersonated_by?: { id: string; name: string };
   gateway?: { url: string };
+  /** The PaperMentor tab is set up for one member, and this is not them. */
+  papermentor_hidden?: boolean;
 };
 
 export type AdminBotMemberPrincipal = {
@@ -283,6 +287,8 @@ export type AdminBotAuthServiceOptions = {
   /** Where a best-effort side effect reports its failure. Never given an address. Default console. */
   warn?: (message: string) => void;
   gatewayUrl?: string;
+  /** Whether this member has no PaperMentor tab. For drawing the sidebar; the routes decide. */
+  hidesPaperMentor?: (memberId: string) => boolean;
   sessionTtlMs?: number;
   now?: () => Date;
 };
@@ -385,6 +391,7 @@ export class AdminBotAuthService {
   private readonly afterLoginLocated?: (memberId: string) => void;
   private readonly warn: (message: string) => void;
   private readonly gatewayUrl?: string;
+  private readonly hidesPaperMentor?: (memberId: string) => boolean;
   private readonly sessionTtlMs: number;
   private readonly now: () => Date;
   // Fixed dummy hash so verify against an unknown email costs the same scrypt work as a real
@@ -416,6 +423,7 @@ export class AdminBotAuthService {
     this.afterLoginLocated = options.afterLoginLocated;
     this.warn = options.warn ?? ((message: string) => console.warn(message));
     this.gatewayUrl = options.gatewayUrl?.trim() || undefined;
+    this.hidesPaperMentor = options.hidesPaperMentor;
     this.sessionTtlMs = options.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
     this.now = options.now ?? (() => new Date());
   }
@@ -1704,6 +1712,7 @@ export class AdminBotAuthService {
           }
         : {}),
       ...(this.gatewayUrl ? { gateway: { url: this.gatewayUrl } } : {}),
+      ...(this.hidesPaperMentor?.(principal.member.id) ? { papermentor_hidden: true } : {}),
     };
   }
 
@@ -1744,6 +1753,7 @@ export class AdminBotAuthService {
         expires_at: expiresIso,
         member,
         ...(this.gatewayUrl ? { gateway: { url: this.gatewayUrl } } : {}),
+        ...(this.hidesPaperMentor?.(member.id) ? { papermentor_hidden: true } : {}),
       },
     };
   }

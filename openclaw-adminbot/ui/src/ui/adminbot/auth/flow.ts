@@ -142,6 +142,8 @@ export type MemberAuthHost = {
   memberPersonalWebsite: string;
   memberNotes: string;
   memberPrivilegeLevel: string | null;
+  /** The PaperMentor tab is set up for one member, and this is not them. */
+  paperMentorHidden?: boolean;
   memberId: string | null;
   // The signed-in member's name from the session, for pages that show who is signed in before the
   // roster loads (the /device page).
@@ -854,6 +856,7 @@ async function applyMemberSession(host: MemberAuthHost, session: MemberSession) 
   // Persist real privilege so the Gateway-RPC admin surfaces gate on it instead
   // of assuming admin for every signed-in member.
   host.memberPrivilegeLevel = session.member?.privilege_level ?? null;
+  host.paperMentorHidden = session.papermentor_hidden === true;
   host.memberId = session.member?.id ?? null;
   host.memberDisplayName = session.member?.name ?? null;
   host.memberImpersonatedBy = session.impersonated_by ?? null;
@@ -1051,6 +1054,7 @@ export async function resumeMemberSession(
       ...(stored.impersonator ? { impersonator: stored.impersonator } : {}),
     });
     host.memberPrivilegeLevel = result.value.member?.privilege_level ?? null;
+    host.paperMentorHidden = result.value.papermentor_hidden === true;
     host.memberId = result.value.member?.id ?? null;
     host.memberDisplayName = result.value.member?.name ?? null;
     host.memberImpersonatedBy = result.value.impersonated_by ?? null;
@@ -1208,6 +1212,7 @@ export async function loadMemberPrivilege(host: MemberAuthHost): Promise<void> {
   }
   if (result.ok) {
     host.memberPrivilegeLevel = result.value.member?.privilege_level ?? null;
+    host.paperMentorHidden = result.value.papermentor_hidden === true;
     host.memberId = result.value.member?.id ?? null;
     host.memberDisplayName = result.value.member?.name ?? null;
     host.memberImpersonatedBy = result.value.impersonated_by ?? null;
@@ -1242,6 +1247,7 @@ function clearLocalMemberSession(host: MemberAuthHost): void {
   host.memberPersonalWebsite = "";
   host.memberNotes = "";
   host.memberPrivilegeLevel = null;
+  host.paperMentorHidden = false;
   host.memberId = null;
   host.memberDisplayName = null;
   host.memberImpersonatedBy = null;

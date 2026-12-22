@@ -226,6 +226,7 @@ export type AppViewState = {
   // Gateway-RPC admin surfaces (Lab Members) can gate on real privilege rather
   // than assuming admin. Null until the member session is loaded.
   memberPrivilegeLevel: string | null;
+  paperMentorHidden?: boolean;
   // Signed-in member's own roster id, so the Lab Members table can offer a
   // self-edit row and sort it first. Null in break-glass gateway-token-only
   // access, where no row is "mine".

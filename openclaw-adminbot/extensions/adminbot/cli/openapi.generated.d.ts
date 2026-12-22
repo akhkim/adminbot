@@ -7010,6 +7010,7 @@ export interface components {
       } & {
         [key: string]: unknown;
       };
+      papermentor_hidden?: boolean;
     } & {
       [key: string]: unknown;
     };

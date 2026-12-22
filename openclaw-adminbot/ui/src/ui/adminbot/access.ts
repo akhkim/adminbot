@@ -243,10 +243,13 @@ export function visibleTabsForMember(
   role: AccessRole,
   onboardingSteps: readonly { status: string }[] | undefined | null,
   privilegeLevel: string | null = role,
+  paperMentorHidden = false,
 ): Tab[] {
   const finished = isOnboardingComplete(onboardingSteps);
   return visibleTabsForRole(tabs, role, privilegeLevel).filter(
-    (tab) => tab !== "gettingStarted" || !finished,
+    (tab) =>
+      (tab !== "gettingStarted" || !finished) &&
+      (tab !== "adminbotPaperMentor" || !paperMentorHidden),
   );
 }
 
@@ -262,8 +265,13 @@ export function resolveAccessibleTab(
   tab: Tab,
   role: AccessRole,
   privilegeLevel: string | null = role,
+  // One member's tab on some deployments; the service refuses everyone else regardless.
+  paperMentorHidden = false,
 ): Tab {
-  return canAccessTab(tab, role, privilegeLevel) ? tab : defaultTabForRole(role);
+  return canAccessTab(tab, role, privilegeLevel) &&
+    !(tab === "adminbotPaperMentor" && paperMentorHidden)
+    ? tab
+    : defaultTabForRole(role);
 }
 
 /**
