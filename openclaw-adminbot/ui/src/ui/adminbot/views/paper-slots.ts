@@ -44,7 +44,12 @@ import { icons } from "../../icons.ts";
 import { renderSkeleton } from "../../loading/skeleton.ts";
 import { pathForTab } from "../../navigation.ts";
 import "./internal-peer-review.ts";
-import type { PaperflowStageRow, PaperSlotRow, PaperTalkMaterials } from "../api/papers.ts";
+import type {
+  PaperflowStageRow,
+  PaperSlotRow,
+  PaperSocialDraft,
+  PaperTalkMaterials,
+} from "../api/papers.ts";
 import { loadStoredMemberSession } from "../auth/session.ts";
 import type { MemberOption } from "./member-select.ts";
 import { renderPaperCoauthors, type PaperAuthorLink } from "./paper-coauthors.ts";
@@ -79,6 +84,7 @@ export type PaperDetailsProps = {
 };
 
 export type PaperSlotsProps = {
+  drafts?: ReadonlyArray<Pick<PaperSocialDraft, "platform" | "status">>;
   paperId: string;
   paperTitle?: string;
   /**
@@ -192,7 +198,19 @@ function piReviewNotice(
     : "Ready for PI approval. It appears in the PI review queue on My Desk; this does not confirm a notification was delivered.";
 }
 
-function statusPill(row: PaperSlotRow | undefined) {
+// A saved draft still needs approval. Leave the underlying gate open for both states.
+function pendingDraft(props: PaperSlotsProps, slot: AdminBotPaperSlot, row?: PaperSlotRow) {
+  if (row && row.status !== "missing") return;
+  if (slot !== "x_draft" && slot !== "linkedin_draft") return;
+  const platform = slot === "x_draft" ? "x" : "linkedin";
+  const drafts = props.drafts?.filter((draft) => draft.platform === platform);
+  if (drafts?.some((draft) => draft.status === "circulated")) return "Awaiting approval";
+  if (drafts?.some((draft) => draft.status === "draft")) return "Draft saved";
+  return;
+}
+
+function statusPill(row: PaperSlotRow | undefined, pending?: string) {
+  if (pending) return html`<span class="paper-slot__pill">${pending}</span>`;
   const status = row?.status ?? "missing";
   switch (status) {
     case "provided":
@@ -241,7 +259,11 @@ function renderInput(
           data-testid=${`paper-slot-${props.paperId}-${slot}`}
           @click=${() => props.onOpenDraft?.(platform)}
         >
-          ${done ? "Approved draft on file — open" : "Write the draft"}
+          ${done
+            ? "Approved draft on file — open"
+            : pendingDraft(props, slot, row)
+              ? "Review draft"
+              : "Write the draft"}
         </button>
         ${platform === "x" && props.onOpenOpenReviewTweet
           ? html`<button
@@ -414,7 +436,7 @@ function renderChildSlot(props: PaperSlotsProps, slot: AdminBotPaperSlot) {
               </span>`
             : nothing}
         </span>
-        ${statusPill(row)}
+        ${statusPill(row, pendingDraft(props, slot, row))}
       </div>
       ${renderInput(props, slot, definition, row)}
       ${definition.hint ? html`<p class="paper-slot__note">${definition.hint}</p>` : nothing}
@@ -521,7 +543,7 @@ function renderSlot(props: PaperSlotsProps, slot: AdminBotPaperSlot) {
               </span>`
             : nothing}
         </span>
-        ${statusPill(row)}
+        ${statusPill(row, pendingDraft(props, slot, row))}
       </div>
       ${definition.groupLabel && definition.groupLabel !== definition.label
         ? html`<span class="paper-slot__sublabel">${definition.label}</span>`

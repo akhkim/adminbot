@@ -971,3 +971,34 @@ describe("the Overleaf ownership note", () => {
     );
   });
 });
+
+it("distinguishes private drafts from approvals without counting superseded copies", () => {
+  const root = document.createElement("div");
+  const draw = (status: "draft" | "circulated") =>
+    render(
+      renderPaperSlots({
+        paperId: "p1",
+        slots: [],
+        drafts: [
+          { platform: "x", status },
+          { platform: "linkedin", status: "superseded" },
+        ],
+        showAllSlots: true,
+        loading: false,
+        onSaveSlot: () => {},
+        onOpenDraft: () => {},
+      }),
+      root,
+    );
+  const row = (name: string) =>
+    root.querySelector(`[data-testid="paper-slot-row-p1-${name}_draft"]`)?.textContent;
+  draw("draft");
+  expect(row("x")).toContain("Draft saved");
+  expect(row("x")).toContain("Review draft");
+  expect(row("linkedin")).toContain("Write the draft");
+  draw("circulated");
+  expect(row("x")).toContain("Awaiting approval");
+  expect(
+    root.querySelector('[data-testid="paper-slot-row-p1-x_draft"] .paper-slot__pill')?.textContent,
+  ).toBe("Awaiting approval");
+});

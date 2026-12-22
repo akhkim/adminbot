@@ -380,6 +380,7 @@ function renderLaneTab(
           paperTitle: paper.title,
           paper,
           slots: cycle.slots,
+          drafts: cycle.drafts,
           stages: cycle.stages,
           loading: props.slotsBusyId === paper.id,
           onSaveSlot: (slot, input) => props.onSaveSlot(paper.id, slot, input),
