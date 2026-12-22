@@ -471,6 +471,7 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `get-papers-relevant`                                                     | GET `/papers/relevant`                                                    |
 | `get-papers-weekly-updates-pending`                                       | GET `/papers/weekly-updates/pending`                                      |
 | `get-papers`                                                              | GET `/papers`                                                             |
+| `patch-papers-by-papers-id-external-author`                               | PATCH `/papers/{papers_id}/external-author`                               |
 | `post-cv-blurb-by-blurb-id`                                               | POST `/cv/blurb/{blurb_id}`                                               |
 | `post-cv-publish-digest`                                                  | POST `/cv/publish-digest`                                                 |
 | `post-cv-scan`                                                            | POST `/cv/scan`                                                           |

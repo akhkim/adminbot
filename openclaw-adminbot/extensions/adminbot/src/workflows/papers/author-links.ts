@@ -10,12 +10,9 @@
 // So the link is recorded when somebody picks the author, and inferred only as a fallback for the
 // rows that predate the picker. Pure: this file turns names and a roster into links, and the
 // service decides what to store.
-import {
-  adminBotNormalizeXHandle,
-  type AdminBotLabMember,
-  type AdminBotPaperAuthorLink,
-} from "../../contracts/actions.js";
+import { type AdminBotLabMember, type AdminBotPaperAuthorLink } from "../../contracts/actions.js";
 import { isSamePerson, normalizePersonName } from "../../contracts/person-names.js";
+import { publicProfiles } from "./external-socials.js";
 
 /** The roster shape this file needs. Anything with an id, a name and maybe an address. */
 type RosterMember = Pick<AdminBotLabMember, "id" | "name"> & { email?: string };
@@ -75,8 +72,7 @@ function normalizeLink(
   const name = link.name.trim();
   const email = link.email?.trim().toLocaleLowerCase();
   const memberId = link.member_id?.trim();
-  const handle = adminBotNormalizeXHandle(link.twitter);
-  const twitter = handle ? { twitter: handle } : {};
+  const socials = publicProfiles(link);
   const member =
     (memberId ? roster.find((entry) => entry.id === memberId) : undefined) ??
     (email ? roster.find((entry) => (entry.email ?? "").toLocaleLowerCase() === email) : undefined);
@@ -86,9 +82,9 @@ function normalizeLink(
   if (email && isEmailLike(email)) {
     // An external with no name of their own is listed by address: better a row that says
     // who to ask than a blank the card cannot render.
-    return { name: name || email, email, ...twitter };
+    return { name: name || email, email, ...socials };
   }
-  return name ? { name, ...twitter } : undefined;
+  return name ? { name, ...socials } : undefined;
 }
 
 /**

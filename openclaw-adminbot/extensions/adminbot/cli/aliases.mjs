@@ -25,6 +25,7 @@ export const aliases = {
     flags: { link: "url", value: "value_text", note: "value_note" },
     negativeFlags: { pending: "done" },
   },
+  "papers add-external": { operation: "patch-papers-by-papers-id-external-author" },
   "papers progress": {
     operation: "patch-papers-by-papers-id-progress",
     flags: { step: "current_step" },

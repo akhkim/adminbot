@@ -103,6 +103,7 @@ import type {
 import type { DiscoveredHelpRequest } from "../persistence/lab-sharing-discovery.js";
 import { withApiTokenAttribution } from "../workflows/identity/api-token-context.js";
 import { meetingSeriesKey, meetsDurationFloor } from "../workflows/meetings/records.js";
+import { ExternalSocials } from "./external-socials.js";
 import { createCollaboratorChatRequestStore } from "./collaborator-chat-requests.js";
 import { discoverMemoryHelpRequests } from "./lab-sharing-discovery-memory.js";
 import { createPosterPrintStore } from "./poster-printing.js";
@@ -329,6 +330,7 @@ export class AdminBotMemoryStore implements AdminBotServiceStore {
   private readonly badgeSuggestions = new Map<string, AdminBotBadgeSuggestion>();
   private readonly opportunities = new Map<string, AdminBotOpportunity>();
   private readonly memberRequests = new Map<string, AdminBotMemberRequest>();
+  readonly externalSocials = new ExternalSocials();
   private readonly papers = new Map<string, AdminBotPaperRecord>();
   // Keyed `paperId\u0000slot`, matching the SQLite composite primary key so both stores collapse a
   // re-save onto the same row.

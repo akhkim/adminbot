@@ -537,6 +537,7 @@ import {
   likelyDuplicatePapers,
   type LikelyDuplicateReason,
 } from "../workflows/papers/duplicate-papers.js";
+import { fillNewExternalProfiles } from "../workflows/papers/external-socials.js";
 import {
   buildLabProjects,
   labProjectStatus,
@@ -1029,6 +1030,10 @@ export type AdminBotServiceStore = AdminBotCitationCheckStores & {
   ): void;
   listVenuePapers(venueId: string): readonly AdminBotVenuePaper[];
   listVenueIndexStatuses(): Omit<AdminBotVenueIndexStatus, "label">[];
+  readonly externalSocials: Pick<
+    import("../persistence/external-socials.js").ExternalSocials,
+    "lookup" | "remember"
+  >;
   savePaper(paper: AdminBotPaperRecord): void;
   getPaper(paperId: string): AdminBotPaperRecord | undefined;
   listPapers(page?: AdminBotListPage & { authorMemberId?: string }): AdminBotPaperRecord[];
@@ -8866,7 +8871,12 @@ export class AdminBotService {
           priorLinks: existing?.author_links,
           roster: this.store.listLabMembers(),
         });
-        return { author_links: links, authors: authorNamesFromLinks(links) };
+        return {
+          author_links: fillNewExternalProfiles(links, existing?.author_links, (key) =>
+            this.store.externalSocials.lookup(key),
+          ),
+          authors: authorNamesFromLinks(links),
+        };
       })(),
       // Stored in the shape the Slack channel name is read off directly, so `proj-<alias>` is
       // knowable from the record without transforming it at the point of use. validatePaper has
@@ -8934,6 +8944,7 @@ export class AdminBotService {
       updated_at: now,
     };
     this.store.savePaper(stored);
+    this.store.externalSocials.remember(stored.id, stored.author_links);
     this.recordAudit({
       type: "paper.upserted",
       // Automation and the importer still write papers with nobody to name; those keep an absent

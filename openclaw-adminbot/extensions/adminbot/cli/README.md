@@ -372,3 +372,16 @@ successful authenticated terminal command. Updated CLI required. The CLI writes 
 interactive stderr, leaves stdout unchanged and supports `ADMINBOT_NO_ANNOUNCEMENTS=1`.
 The response includes text for a separate manual Slack post in `#jinesis-active`.
 Neither preview nor publication sends or schedules a Slack message.
+
+## Reuse an external coauthor’s public profiles
+
+Add the author to a paper you can edit. Supply known profiles on first use.
+
+```sh
+adminbot papers add-external paper-1 --name "Alex Example" --email alex@example.test --twitter @alex_example --github-url https://github.com/alex-example
+adminbot papers add-external paper-2 --name "Alex Example" --email alex@example.test
+```
+
+The response includes the saved byline in `author_links`. The website uses the same lookup when it saves a new coauthor. AdminBot looks up prior paper credits by the full printed name and address, ignoring case and trailing contribution marks. It fills missing X, LinkedIn, GitHub and Bluesky fields independently. Explicit values take precedence. Conflicting fields stay blank until a human supplies the right profile. No account, invitation or post is created.
+
+Use `--linkedin-url`, `--github-url` and `--bluesky-url` for public profile URLs. A first-time author with no known profiles stays untagged. AdminBot does not send addresses to search engines. Repeating the command with the same address and name updates supplied fields in place. Use the member picker for existing members.

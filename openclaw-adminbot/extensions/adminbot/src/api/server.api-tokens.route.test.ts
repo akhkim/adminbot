@@ -96,6 +96,62 @@ async function mint(baseUrl: string, session: string, name = "agent"): Promise<s
 
 describe("personal API tokens over HTTP", () => {
   it.each(["plain-c", "admin-a"])(
+    "limits external profile writes to editable papers for %s",
+    async (id) => {
+      const { baseUrl, mock } = await start();
+      mock.store.saveLabMember(withCompleteProfile(mock.store.getLabMember(id)!));
+      const bearer = await mint(baseUrl, await signIn(baseUrl, id));
+      const isAdmin = id === "admin-a";
+      for (const [paper, owner] of [
+        ["mine", id],
+        ["theirs", "other"],
+      ]) {
+        expect(
+          mock.service.upsertPaper({
+            id: paper,
+            title: paper,
+            authors: ["first-author", owner],
+            current_step: "overleaf_writing",
+          }).ok,
+        ).toBe(true);
+      }
+      const external = (paper: string, fields: Record<string, string> = {}) =>
+        call(baseUrl, "PATCH", `/papers/${paper}/external-author`, {
+          bearer,
+          body: { name: "Synthetic External", email: "external@example.test", ...fields },
+        });
+      expect((await external("mine", { email: "admin-a@example.invalid" })).status).toBe(409);
+      expect((await external("unknown")).status).toBe(404);
+      expect((await external("mine", { twitter: "https://x.com/demo/status/12" })).status).toBe(
+        400,
+      );
+      expect(
+        (
+          await external("mine", {
+            twitter: "@synthetic_x",
+            github_url: "https://github.com/synthetic-x",
+          })
+        ).status,
+      ).toBe(200);
+      expect((await external("mine", { name: "Different Author" })).status).toBe(409);
+      expect((await external("mine")).body.authors).toEqual([
+        "first-author",
+        id,
+        "Synthetic External",
+      ]);
+      const another = await external("theirs");
+      expect(another.status).toBe(isAdmin ? 200 : 403);
+      if (isAdmin) {
+        expect(another.body.author_links.at(-1)).toMatchObject({
+          twitter: "synthetic_x",
+          github_url: "https://github.com/synthetic-x",
+        });
+      } else {
+        expect(mock.store.getPaper("theirs")?.authors).toEqual(["first-author", "other"]);
+      }
+    },
+  );
+  it.each(["plain-c", "admin-a"])(
     "uses the current website role and project ownership for %s",
     async (id) => {
       const { baseUrl, mock } = await start();

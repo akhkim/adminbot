@@ -78,6 +78,7 @@ Examples:
   adminbot my projects
   adminbot my notes PAPER_ID
   adminbot papers list
+  adminbot papers add-external PAPER_ID --name "Example Author" --email author@example.test
   adminbot work update PAPER_ID --note "Finished experiments"
   adminbot tasks update PAPER_ID fixes_merged --done
   adminbot papers progress PAPER_ID --step overleaf_writing

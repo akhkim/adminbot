@@ -112,6 +112,7 @@ import {
   mergeApiUsageMember,
   type ApiUsageLog,
 } from "./api-usage.js";
+import { ExternalSocials } from "./external-socials.js";
 import { createCollaboratorChatRequestStore } from "./collaborator-chat-requests.js";
 import {
   adminBotEmailReviewFromRow,
@@ -365,6 +366,8 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
   private readonly recLetterFreezes: SqliteRecLetterFreezeIncidents;
   private readonly scheduledMemberChanges: SqliteScheduledMemberChanges;
   private readonly recLetterAttestations: SqliteRecLetterAttestations;
+
+  readonly externalSocials: ExternalSocials;
 
   constructor(readonly databasePath: string) {
     ensureDatabaseDirectory(databasePath);
@@ -1053,6 +1056,7 @@ export class AdminBotSqliteStore implements AdminBotServiceStore {
         ON adminbot_failed_external_requests(updated_at DESC);
     `);
     this.memberRetirements = new SqliteMemberRetirements(this.db);
+    this.externalSocials = new ExternalSocials(this.db);
     ensureLabSharingSchema(this.db);
     ensureDirectorStatusSchema(this.db);
     ensureLocationShareSchema(this.db);
