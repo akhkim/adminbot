@@ -17,6 +17,7 @@
 // lab member), so rows move with explicit buttons rather than drag-and-drop, which is unusable on
 // touch and invisible to a keyboard.
 import { html, nothing } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 import { adminBotNormalizeXHandle } from "../../../../../extensions/adminbot/src/contracts/actions.js";
 import { icons } from "../../icons.ts";
 import { renderMemberSelect, type MemberOption } from "./member-select.ts";
@@ -69,6 +70,55 @@ function move(links: PaperAuthorLink[], index: number, delta: number): PaperAuth
   return next;
 }
 
+function renderHandleEditor(props: PaperCoauthorsProps, link: PaperAuthorLink, index: number) {
+  if (!props.onChange || link.member_id) {
+    return nothing;
+  }
+  const original = link.twitter ? `@${link.twitter}` : "";
+  // A reorder must never carry an unfinished edit over to a different author.
+  return keyed(
+    JSON.stringify([props.paperId, link.name, link.email, original]),
+    html`
+      <input
+        class="coauthor__handle"
+        type="text"
+        aria-label=${`X handle for ${link.name}`}
+        placeholder="@handle or X profile URL"
+        autocomplete="off"
+        spellcheck="false"
+        .value=${original}
+        @input=${(event: Event) => (event.target as HTMLInputElement).setCustomValidity("")}
+        @keydown=${(event: KeyboardEvent) => {
+          if (event.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+          event.preventDefault();
+          const input = event.target as HTMLInputElement;
+          if (event.key === "Escape") {
+            input.value = original;
+            input.setCustomValidity("");
+          }
+          input.blur();
+        }}
+        @change=${(event: Event) => {
+          const input = event.target as HTMLInputElement;
+          const handle = adminBotNormalizeXHandle(input.value);
+          if (input.value.trim() && !handle) {
+            input.setCustomValidity("Enter an @handle or a link to an X profile.");
+            input.reportValidity();
+            return;
+          }
+          input.setCustomValidity("");
+          input.value = handle ? `@${handle}` : "";
+          if ((handle ?? undefined) === link.twitter) return;
+          const updated = { ...link };
+          if (handle) updated.twitter = handle;
+          else delete updated.twitter;
+          props.onChange?.(props.links.map((row, at) => (at === index ? updated : row)));
+        }}
+      />
+    `,
+  );
+}
+
 function renderRow(props: PaperCoauthorsProps, link: PaperAuthorLink, index: number) {
   const commit = (links: PaperAuthorLink[]) => props.onChange?.(links);
   const kind = link.member_id ? "member" : link.email ? "external" : "unlinked";
@@ -101,6 +151,7 @@ function renderRow(props: PaperCoauthorsProps, link: PaperAuthorLink, index: num
               >@${link.twitter}</span
             >`
           : nothing}
+        ${renderHandleEditor(props, link, index)}
       </span>
       ${props.onChange
         ? html`
