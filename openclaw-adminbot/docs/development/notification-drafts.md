@@ -113,3 +113,7 @@ check that field rather than the process exit code. No database writes or postin
 The announcements UI performs this lookup automatically for linked papers during generation.
 
 Client setup follows the [official OpenReview instructions](https://docs.openreview.net/getting-started/using-the-api/installing-and-instantiating-the-python-client).
+
+### Acceptance image credits
+
+The PNG and its embedded description use ordered OpenReview author names. When names are unavailable, a single saved paper with the same OpenReview forum ID can supply a byline for review. Check warnings for conflicting lists or missing names before sharing. A title match alone cannot supply credits. The image uses a neutral acceptance label for general conference decisions and retains workshop names.
