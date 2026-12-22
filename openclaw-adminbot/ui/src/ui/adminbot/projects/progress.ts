@@ -22,6 +22,8 @@ import { isDormant, nextStepFor, nextTasksFor } from "../next-step.ts";
 import {
   PRESENTATION_FORMATS,
   PUBLICATION_TRACKS,
+  NOT_APPLICABLE,
+  hasPublicationTrack,
   presentationFormat,
   publicationTrack,
 } from "../paper-classification.ts";
@@ -297,10 +299,13 @@ export function renderAcceptance(paper: AdminBotPaperRecord, props: PaperWorkspa
               <select
                 class="input"
                 data-testid=${`paper-track-${paper.id}`}
+                ?disabled=${!hasPublicationTrack(paper)}
                 @change=${(event: Event) =>
                   save({ publicationTrack: (event.target as HTMLSelectElement).value })}
               >
-                <option value="" ?selected=${!publicationTrack(paper)}>Not said</option>
+                <option value="" ?selected=${!publicationTrack(paper)}>
+                  ${hasPublicationTrack(paper) ? "Not said" : NOT_APPLICABLE}
+                </option>
                 ${PUBLICATION_TRACKS.map(
                   (track) =>
                     html`<option value=${track} ?selected=${publicationTrack(paper) === track}>
