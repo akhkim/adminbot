@@ -3142,6 +3142,9 @@ export type AdminBotAuditEvent = {
     | "email_review.reminder_reply"
     | "paper_social_draft.saved"
     | "paper_social_draft.circulated"
+    // One pass that wrote announcement drafts by itself, with what became of each. Quiet runs (off,
+    // no model key, nothing due) are not recorded.
+    | "paper_social_draft.auto_swept"
     | "paper_social_consent.recorded"
     | "paper_attendee.updated"
     | "conference_trip.updated"

@@ -5260,6 +5260,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/papers/social-drafts/auto/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /papers/social-drafts/auto/run */
+    post: operations["post-papers-social-drafts-auto-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/papers/stages/run": {
     parameters: {
       query?: never;
@@ -6772,6 +6789,7 @@ export interface components {
         | "email_review.reminder_reply"
         | "paper_social_draft.saved"
         | "paper_social_draft.circulated"
+        | "paper_social_draft.auto_swept"
         | "paper_social_consent.recorded"
         | "paper_attendee.updated"
         | "conference_trip.updated"
@@ -11699,6 +11717,27 @@ export interface components {
         | "overleaf_edit"
       )[];
       escalating: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    AutoSocialSweepResult: {
+      /** @enum {string} */
+      outcome: "preview" | "disabled" | "nothing_due" | "ran" | "not_configured";
+      items: components["schemas"]["AutoSocialItem"][];
+      remaining_papers: number;
+    } & {
+      [key: string]: unknown;
+    };
+    AutoSocialItem: {
+      paper_id: string;
+      title: string;
+      /** @enum {string} */
+      platform: "x" | "linkedin";
+      /** @enum {string} */
+      outcome: "failed" | "skipped" | "circulated" | "would_draft" | "held";
+      draft_id?: string;
+      asked?: string[];
+      reasons?: string[];
     } & {
       [key: string]: unknown;
     };
@@ -24314,6 +24353,7 @@ export interface operations {
                 | "email_review.reminder_reply"
                 | "paper_social_draft.saved"
                 | "paper_social_draft.circulated"
+                | "paper_social_draft.auto_swept"
                 | "paper_social_consent.recorded"
                 | "paper_attendee.updated"
                 | "conference_trip.updated"
@@ -27875,6 +27915,7 @@ export interface operations {
                 | "profile_photo"
                 | "paperflow_stage"
                 | "social_consent"
+                | "auto_social_draft"
                 | "conference_attendance"
                 | "paper_reimbursement"
                 | "thesis_milestone"
@@ -33497,6 +33538,39 @@ export interface operations {
       };
     };
   };
+  "post-papers-social-drafts-auto-run": {
+    parameters: {
+      query?: {
+        dry_run?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AutoSocialSweepResult"];
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
   "post-papers-stages-run": {
     parameters: {
       query?: never;
@@ -34106,6 +34180,7 @@ export interface operations {
               | "profile_photo"
               | "paperflow_stage"
               | "social_consent"
+              | "auto_social_draft"
               | "conference_attendance"
               | "paper_reimbursement"
               | "thesis_milestone"

@@ -496,6 +496,7 @@ Website: `/papers, /announcements, /grant-report, /professor, /arr-eligible-revi
 | `post-papers-pre-registration-run`                                        | POST `/papers/pre-registration/run`                                       |
 | `post-papers-project-channels-run`                                        | POST `/papers/project-channels/run`                                       |
 | `post-papers-slots-backfill`                                              | POST `/papers/slots/backfill` (dry-run)                                   |
+| `post-papers-social-drafts-auto-run`                                      | POST `/papers/social-drafts/auto/run` (dry-run)                           |
 | `post-papers-social-drafts-by-social-drafts-id-circulate`                 | POST `/papers/social-drafts/{social_drafts_id}/circulate`                 |
 | `post-papers-social-drafts-by-social-drafts-id-consent`                   | POST `/papers/social-drafts/{social_drafts_id}/consent`                   |
 | `post-papers-stages-run`                                                  | POST `/papers/stages/run`                                                 |

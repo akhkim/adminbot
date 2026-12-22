@@ -523,6 +523,7 @@ import {
   authorNamesFromLinks,
   buildAuthorLinks,
 } from "../workflows/papers/author-links.js";
+import type { AutoSocialConfig } from "../workflows/papers/auto-social.js";
 import { withPaperCameraReadyDeadlines } from "../workflows/papers/camera-ready-deadlines.js";
 import {
   buildConferenceAttendance,
@@ -680,6 +681,11 @@ import {
   type ActiveChannelReader,
 } from "./service.active-channels.js";
 import { activenessInviteBlock } from "./service.activeness.js";
+import {
+  sweepAutoSocialDrafts,
+  type AutoSocialSweepResult,
+  type AutoSocialWriters,
+} from "./service.auto-social.js";
 import {
   automationHealthIssues,
   openReviewRejectedLogins,
@@ -10521,6 +10527,41 @@ export class AdminBotService {
       status: 200,
       payload: { draft: this.refreshDraftApproval(circulated), asked: audience },
     };
+  }
+
+  /** Write and circulate the announcement drafts papers are due; see service.auto-social.ts. */
+  async sweepAutoSocialDrafts(
+    writers: AutoSocialWriters,
+    actor: string,
+    config: AutoSocialConfig,
+    options: { nowIso?: string; dryRun?: boolean } = {},
+  ): Promise<AdminBotServiceResponse<AutoSocialSweepResult>> {
+    return await sweepAutoSocialDrafts(
+      {
+        store: this.store,
+        duePapers: (tasksFor) =>
+          this.withPaperTables(() =>
+            this.store
+              .listPapers()
+              .map((paper) => ({
+                paper,
+                tasks: tasksFor(
+                  paper,
+                  this.paperRows().listPaperSlots(paper.id),
+                  this.paperRows().listSocialDrafts(paper.id),
+                ),
+              }))
+              .filter(({ tasks }) => tasks.length > 0),
+          ),
+        saveSocialDraft: (params) => this.saveSocialDraft(params),
+        circulateSocialDraft: (params) => this.circulateSocialDraft(params),
+        recordAudit: (event) => this.recordAudit(event),
+      },
+      writers,
+      actor,
+      config,
+      options,
+    );
   }
 
   /** One author's answer on one draft. Only that author may give it. */
