@@ -669,124 +669,29 @@ export const en: TranslationMap = {
   },
 
   cliGuide: {
-    title: "AdminBot, for your AI assistant",
-    lede: "Ask your AI assistant to do AdminBot work for you. It signs in as you, can do only what you can, and every change shows up on this website.",
+    title: "Use AdminBot from your AI agent",
+    lede: "Paste this into Claude Code, Codex or any coding agent. It sets everything up, then asks what you want done.",
+    prompt: `Set up AdminBot on this computer for me. Do the steps yourself and only stop when you need me.
+
+1. Install it: {install}
+   It needs Node 22.19 or newer. If that is missing, help me install it first.
+2. Run "adminbot skill install" and read the SKILL.md it installs. If that fails, read "adminbot --help" instead.
+3. Run "adminbot login" in the background. Show me the link and the code it prints, and wait until I approve.
+4. Run "adminbot my projects", tell me what you see, and ask me what I want to do.`,
+    copyPrompt: "Copy prompt",
+    copy: "Copy",
+    copied: "Copied",
     status: {
-      notYet: "Not set up on any of your computers yet.",
       readyOne: "Signed in on {device}.",
       readyMany: "Signed in on {count} computers.",
       manage: "Manage",
       notAllowed: "The CLI is for lab members. Your account uses the website.",
     },
-    cta: { setup: "Set it up", again: "Set up another computer" },
-    copy: "Copy",
-    copied: "Copied",
-    demo: {
-      label: "Example: an AI assistant using AdminBot",
-      examples: "Examples",
-      you: "You",
-      weekly: {
-        name: "Weekly note",
-        ask: "Add my weekly note: ablations done, slides next.",
-        page: "My Projects & Papers",
-        land: "Weekly note: ablations done, slides next.",
-      },
-      profile: {
-        name: "Profile",
-        ask: "Fill in my AdminBot profile from my CV.",
-        question: "Your CV says you started in 2025. Which month?",
-        page: "My Profile",
-        land: "Education, links and start date filled in.",
-      },
-      deadlines: {
-        name: "Deadlines",
-        ask: "Which deadlines do I have this month?",
-        page: "Deadlines",
-        land: "ICML abstract in 12 days. Your paper is at Experiments.",
-      },
-    },
-    flow: {
-      ask: "You ask your AI assistant",
-      acts: "It uses AdminBot as you",
-      lands: "It shows up here",
-    },
-    rights: {
-      heading: "What it may do",
-      sub: "The server checks every request, as it does for this website.",
-      can: {
-        title: "Can",
-        items: {
-          "0": "Update your papers, tasks and weekly notes",
-          "1": "Fill in your profile, asking for what it does not know",
-          "2": "Read the deadlines, people and calendar you can see",
-          "3": "Anything else your account can do here",
-        },
-      },
-      asks: {
-        title: "Asks you first",
-        items: {
-          "0": "Sending a message to anyone",
-          "1": "Changing many records at once",
-          "2": "Deleting anything",
-        },
-      },
-      cannot: {
-        title: "Cannot",
-        items: {
-          "0": "See or do anything your account cannot",
-          "1": "Sign itself in. You approve each computer here",
-          "2": "Keep working after you sign it out",
-        },
-      },
-    },
-    lab: {
-      heading: "In the lab",
-      month: "used it in the last 30 days",
-      ever: "have used it",
-      signedIn: "are signed in now",
-      weekly: "People using it each week",
-      areas: "What it is used for",
-      more: "Every request, by person and page:",
-      area: {
-        weekly: "Weekly notes",
-        tasks: "Paper tasks",
-        papers: "Papers and projects",
-        deadlines: "Deadlines",
-        people: "Profiles and members",
-        calendar: "Calendar and events",
-        reimbursements: "Reimbursements",
-        nudges: "Nudges",
-      },
-    },
-    setup: {
-      heading: "Set it up",
-      mode: { assistant: "With your AI assistant", manual: "By hand" },
-      assistantLead:
-        "Paste this into your AI assistant, such as Claude or Codex, on your computer.",
-      assistantPrompt:
-        "Install the AdminBot CLI using the install command in the release notes at {url}. Then run `adminbot login` and wait while I approve it in my browser. Then run `adminbot skill install`.",
-      assistantAfter:
-        "A tab opens on AdminBot asking you to approve this computer. Click Approve once.",
-      manual: {
-        install: {
-          title: "Install",
-          body: "Copy the command from the latest release. Needs Node 22.19 or newer.",
-          link: "Latest release",
-        },
-        login: { title: "Sign in", body: "A tab opens here. Click Approve." },
-        skill: { title: "Teach your assistant", body: "So it knows every AdminBot command." },
-        check: { title: "Check", body: "Shows who you are signed in as." },
-      },
-      updates: "It keeps itself up to date.",
-    },
-    commands: {
-      heading: "Common commands",
-      workList: "Your papers and projects",
-      workUpdate: "Add a weekly note",
-      tasksList: "A paper's checklist",
-      operations: "Everything it can do",
-      update: "Get the newest version",
-      logout: "Sign this computer out",
+    manual: {
+      heading: "Or do it yourself in a terminal",
+      install: "Install. Needs Node 22.19 or newer.",
+      login: "Sign in. Open the link it shows and type the code.",
+      try: "See your projects.",
     },
   },
   apiUsage: {
@@ -2229,6 +2134,14 @@ export const en: TranslationMap = {
       failed: "The mailing list request failed.",
     },
     outreach: {
+      docTitle: "Conference announcement",
+      docPreview: "Preview Google Doc",
+      docCreate: "Create or update Doc and share",
+      docOpen: "Open Google Doc",
+      docIntro:
+        "First and second authors can edit the shared Doc and their own paper folder. Existing edits stay in place. No email is sent.",
+      docMissing: "Check the author record for {names} before sharing.",
+      docSetup: "A maintainer needs to connect a restricted Drive folder and Google account first.",
       title: "Research outreach",
       sub: "One draft per outlet for {venue}, where {count} papers are accepted. Which papers an outlet gets follows their authors.",
       chooseVenue:

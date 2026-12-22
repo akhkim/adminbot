@@ -236,3 +236,14 @@ describe("the small pieces", () => {
     expect(parseBib("@@@ not bib at all {}")).toEqual([]);
   });
 });
+
+it("keeps the full author list for validation even when the display is shortened", () => {
+  const names = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+  const entry = bibReference({
+    type: "article",
+    key: "team",
+    fields: { title: "Example", author: names.join(" and ") },
+  });
+  expect(entry?.citation).toContain("et al");
+  expect(entry?.authors).toContain("Nine");
+});

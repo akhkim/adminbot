@@ -4971,6 +4971,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/papers/outreach/announcement-doc": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /papers/outreach/announcement-doc */
+    post: operations["post-papers-outreach-announcement-doc"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/papers/outreach/send": {
     parameters: {
       query?: never;
@@ -6752,6 +6769,7 @@ export interface components {
         | "lab_member_request.rejected"
         | "lab_member_request.withdrawn"
         | "paper.upserted"
+        | "paper.accepted"
         | "paper.openreview_synced"
         | "paper_slot.updated"
         | "poster_print.request_saved"
@@ -6940,6 +6958,8 @@ export interface components {
         | "paper_outreach.failed"
         | "acceptance_sheet.rows_added"
         | "acceptance_sheet.failed"
+        | "announcement_doc.failed"
+        | "announcement_doc.ready"
         | "location_sheet.synced"
         | "location_sheet.sync_failed"
         | "outreach_ready.notified"
@@ -11542,6 +11562,16 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    AnnouncementPaper: {
+      id: string;
+      title: string;
+      summary: string;
+      authors: string[];
+      editors: string[];
+      missing: string[];
+    } & {
+      [key: string]: unknown;
+    };
     AdminBotPaperflowEvidenceRecord: {
       paper_id: string;
       /** @enum {string} */
@@ -12731,7 +12761,7 @@ export interface components {
       name: string;
       rect: components["schemas"]["Rect"];
       /** @enum {string} */
-      action: "keep" | "create";
+      action: "create" | "keep";
       sourceUrl?: string;
     } & {
       [key: string]: unknown;
@@ -24294,6 +24324,7 @@ export interface operations {
                 | "lab_member_request.rejected"
                 | "lab_member_request.withdrawn"
                 | "paper.upserted"
+                | "paper.accepted"
                 | "paper.openreview_synced"
                 | "paper_slot.updated"
                 | "poster_print.request_saved"
@@ -24482,6 +24513,8 @@ export interface operations {
                 | "paper_outreach.failed"
                 | "acceptance_sheet.rows_added"
                 | "acceptance_sheet.failed"
+                | "announcement_doc.failed"
+                | "announcement_doc.ready"
                 | "location_sheet.synced"
                 | "location_sheet.sync_failed"
                 | "outreach_ready.notified"
@@ -32546,6 +32579,149 @@ export interface operations {
             total: number;
             missing: components["schemas"]["AcceptanceRow"][];
             added: number;
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": unknown;
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-papers-outreach-announcement-doc": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          venue?: string;
+          create?: unknown;
+          revision?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            url: string;
+            revision: string;
+            configured: boolean;
+            venue: string;
+            papers: components["schemas"]["AnnouncementPaper"][];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
           } & {
             [key: string]: unknown;
           };

@@ -21,18 +21,23 @@ def arxiv_url(value):
     return "https://arxiv.org/abs/" + match[1] if match else None
 
 
+def matched_paper(paper, saved_papers):
+    key = forum_id(paper.get("url"))
+    matches = [p for p in saved_papers if key and forum_id(p.get("submission_url")) == key]
+    if not matches:
+        matches = [p for p in saved_papers
+                   if p["title"].strip().casefold() == paper["title"].strip().casefold()
+                   and not (key and forum_id(p.get("submission_url")))]
+    return matches[0] if len(matches) == 1 else None
+
+
 def add_arxiv_links(announcements, saved_papers):
     warnings = []
     for announcement in announcements:
         lines = announcement["text"].splitlines()
         for number, paper in enumerate(announcement["papers"], 1):
-            key = forum_id(paper.get("url"))
-            matches = [p for p in saved_papers if key and forum_id(p.get("submission_url")) == key]
-            if not matches:
-                matches = [p for p in saved_papers
-                           if p["title"].strip().casefold() == paper["title"].strip().casefold()
-                           and not (key and forum_id(p.get("submission_url")))]
-            link = arxiv_url(matches[0].get("arxiv_url")) if len(matches) == 1 else None
+            match = matched_paper(paper, saved_papers)
+            link = arxiv_url(match.get("arxiv_url")) if match else None
             if not link:
                 warnings.append(f"{paper['title']}: no unambiguous saved arXiv link; no link added.")
                 continue

@@ -251,6 +251,21 @@ describe("planning the change", () => {
     expect(plan.sync).toMatchObject({ status: "accepted", venue: "EMNLP 2026", applied_at: NOW });
   });
 
+  it("records no Main/Findings track at ICLR, and clears one an earlier sync wrote", () => {
+    const accepted = evidence({
+      status: "accepted",
+      venue_id: "ICLR.cc/2027/Conference",
+      track: "main",
+    });
+    const fresh = planOpenReviewSync(paper({ venue: "ICLR 2027" }), [], accepted, NOW);
+    expect(fresh.patch.venue_decision).toBe("accept");
+    expect(fresh.patch.artifacts).toBeUndefined();
+    const stale = paper({ venue: "ICLR 2027", artifacts: { publication_track: "main" } });
+    expect(planOpenReviewSync(stale, [], accepted, NOW).patch.artifacts).toEqual({
+      publication_track: "",
+    });
+  });
+
   it("marks a submission under review and closes the feedback request it answered", () => {
     const request = JSON.stringify({ reason: "Before ARR", url: "https://example.com/draft" });
     const plan = planOpenReviewSync(

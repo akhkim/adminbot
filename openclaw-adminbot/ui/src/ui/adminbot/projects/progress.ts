@@ -22,9 +22,9 @@ import { isDormant, nextStepFor, nextTasksFor } from "../next-step.ts";
 import {
   PRESENTATION_FORMATS,
   PUBLICATION_TRACKS,
+  hasPublicationTrack,
   presentationFormat,
   publicationTrack,
-  venueHasFindings,
 } from "../paper-classification.ts";
 import { completedOnLabel, completionReadiness, isPaperCompleted } from "../paper-completion.ts";
 import { openPaperFlowMap } from "../paperflow-map.ts";
@@ -293,7 +293,7 @@ export function renderAcceptance(paper: AdminBotPaperRecord, props: PaperWorkspa
                 <option value="false" ?selected=${paper.is_archival === false}>Non-archival</option>
               </select>
             </label>
-            ${publicationTrack(paper) || venueHasFindings(paper.accepted_venue ?? paper.venue)
+            ${hasPublicationTrack(paper)
               ? html`<label class="paper-acceptance__field">
                   <span class="register__label">Publication track</span>
                   <select

@@ -3,6 +3,7 @@
 // Cut from server.ts's handleAuthenticatedRoute. Each route states its audience with a guard
 // decorator from guards.ts; the order below is the order the old if-chain tried them in.
 
+import { announcementDoc } from "../announcement-doc.js";
 import { randomUUID } from "node:crypto";
 import { gatherOpenReviewPaperEvidence } from "../../workflows/papers/openreview-paper-sync-sources.js";
 import {
@@ -38,6 +39,7 @@ import {
 import { get, post, type Route } from "./router.js";
 
 export const paperAdminRoutes: readonly Route[] = [
+  post("/papers/outreach/announcement-doc", announcementDoc),
   post(
     "/papers/import/columns",
     memberOnly(async ({ req, res, ctx }) => {
@@ -424,13 +426,14 @@ export const paperAdminRoutes: readonly Route[] = [
       const result = service.syncPapersFromOpenReview({ evidence: sources.evidence, dryRun });
       // After a real pass only: the admins hear once per venue that its outreach drafts are ready.
       // A failed note is reported here and audited; it never fails the sync that already wrote.
-      const outreachReady =
-        result.ok && !dryRun && result.payload.newly_accepted.length
-          ? await service.notifyOutreachReady({
-              paperIds: result.payload.newly_accepted,
-              channelId: process.env.ADMINBOT_OUTREACH_READY_SLACK_CHANNEL?.trim() || undefined,
-            })
-          : undefined;
+      // Acceptances typed in by hand count too, so a demo decision that came by mail is announced.
+      const toAnnounce = result.ok && !dryRun ? service.acceptancesToAnnounce() : [];
+      const outreachReady = toAnnounce.length
+        ? await service.notifyOutreachReady({
+            paperIds: toAnnounce,
+            channelId: process.env.ADMINBOT_OUTREACH_READY_SLACK_CHANNEL?.trim() || undefined,
+          })
+        : undefined;
       sendServiceResult(
         res,
         result.ok

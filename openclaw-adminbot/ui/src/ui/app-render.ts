@@ -67,6 +67,7 @@ import {
   loadAdminBotOutreach,
   saveAdminBotOutreachSummary,
   sendAdminBotOutreach,
+  manageAnnouncementDoc,
   syncAdminBotAcceptanceSheet,
 } from "./adminbot/controllers/paper-outreach.ts";
 import { loadAdminBotPaperSlotOverview } from "./adminbot/controllers/paper-slots.ts";
@@ -3782,6 +3783,7 @@ export function renderApp(state: AppViewState) {
                   onSend: (outlet) => void sendAdminBotOutreach(state, outlet),
                   onSaveSummary: (paperId, summary) =>
                     void saveAdminBotOutreachSummary(state, paperId, summary),
+                  onAnnouncement: (create) => void manageAnnouncementDoc(state, create),
                   onCheckSheet: () => void syncAdminBotAcceptanceSheet(state, false),
                   onAddToSheet: () => void syncAdminBotAcceptanceSheet(state, true),
                 },

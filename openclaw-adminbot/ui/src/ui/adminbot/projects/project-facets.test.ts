@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { venueHasFindings } from "../paper-classification.ts";
 import {
   matchesProjectFilters,
   missingOf,
@@ -59,15 +58,5 @@ describe("project facets", () => {
       "slides",
       "poster",
     ]);
-  });
-
-  it("knows which venues have a Findings track", () => {
-    expect(["ARR October", "EMNLP 2026", "ACL2027", ""].map(venueHasFindings)).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
-    expect(["NeurIPS 2026", "ICLR", "AAAI"].some(venueHasFindings)).toBe(false);
   });
 });

@@ -3113,6 +3113,7 @@ export type AdminBotAuditEvent = {
     | "lab_member_request.rejected"
     | "lab_member_request.withdrawn"
     | "paper.upserted"
+    | "paper.accepted"
     // A paper record brought in line with the PI's OpenReview submissions, field by field.
     | "paper.openreview_synced"
     | "paper_slot.updated"
@@ -3384,6 +3385,8 @@ export type AdminBotAuditEvent = {
     | "paper_outreach.failed"
     | "acceptance_sheet.rows_added"
     | "acceptance_sheet.failed"
+    | "announcement_doc.failed"
+    | "announcement_doc.ready"
     | "location_sheet.synced"
     | "location_sheet.sync_failed"
     // The admins told that a venue's acceptances are in and its outreach drafts are waiting, or the

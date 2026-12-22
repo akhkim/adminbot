@@ -49,6 +49,11 @@ import {
 } from "./progress.ts";
 import { missingOf, outcomeOf, PAPER_LINK_LABEL, venueLabelOf } from "./project-facets.ts";
 import { renderOutcome, renderStepBar } from "./project-row.ts";
+import {
+  submissionProgress,
+  renderSubmissionProgress,
+  renderSubmissionTasks,
+} from "./submission-progress.ts";
 import { renderTarget, renderVenueTargets } from "./venues.ts";
 import type { PaperWorkspaceProps } from "./workspace.ts";
 
@@ -110,8 +115,18 @@ export function renderProjectPage(
       }}
       >‹ ${toLab ? "All projects" : "My projects"}</a
     >
-    ${renderHead(state, props, paper, own)} ${renderPaperBlockers(state, props, paper)}
-    ${renderBlockerForm(state, props, paper)}
+    ${renderHead(state, props, paper, own)}
+    ${renderSubmissionProgress(
+      state,
+      paperId,
+      submissionProgress(
+        paper,
+        summary,
+        props.overview.find((row) => row.paper_id === paperId),
+        cycle,
+      ),
+    )}
+    ${renderPaperBlockers(state, props, paper)} ${renderBlockerForm(state, props, paper)}
     <nav class="project__tabs" role="tablist">
       ${renderTabLink(state, paperId, "project", "Project", tab, undefined)}
       ${PROJECT_LANES.map((candidate) =>
@@ -279,40 +294,18 @@ function renderOpenTodos(
   summary: ProjectSummary | undefined,
 ) {
   const row = props.overview.find((candidate) => candidate.paper_id === paper.id);
-  const settled = Boolean(paper.artifacts?.completed_at) || paper.venue_decision === "reject";
-  if (summary?.todos.length && !settled && !row?.closed && !row?.dormant) {
-    const ready = summary.todos.filter((todo) => todo.ready);
-    const waiting = summary.todos.filter((todo) => !todo.ready);
-    const list = (todos: ProjectSummary["todos"]) =>
-      html`<ul class="project__todos">
-        ${todos.map((todo) => {
-          const lane = PROJECT_LANES.find((candidate) => candidate.branch === todo.lane);
-          const segment = lane?.segment ?? "project";
-          return html`<li class=${todo.ready ? "is-ready" : "is-waiting"}>
-            <a
-              href=${projectPath(paper.id, segment, state.basePath)}
-              @click=${(event: Event) => {
-                event.preventDefault();
-                navigateToProject(state, paper.id, segment);
-              }}
-              >${todo.label}</a
-            >
-            <small>${lane?.label ?? ""}</small>
-          </li>`;
-        })}
-      </ul>`;
-    return html`${ready.length ? list(ready) : html`<p>Nothing can be done yet.</p>`}
-    ${waiting.length
-      ? html`<details class="project__fold" data-testid="project-waiting">
-          <summary>${waiting.length} more, waiting on earlier steps</summary>
-          ${list(waiting)}
-        </details>`
-      : nothing}`;
+  const progress = submissionProgress(paper, summary, row, props.slots[paper.id]);
+  if (progress.ready.length || progress.review.length || progress.waiting.length) {
+    return renderSubmissionTasks(state, paper.id, progress);
   }
-  // Finished, rejected or dormant: nobody is chased for the rest, so say how it stands instead.
-  return row
-    ? html`<p>${renderOutstanding(row, Boolean(paper.artifacts?.completed_at))}</p>`
-    : html`<p>Nothing open.</p>`;
+  if (isPaperCompleted(paper)) return html`<p>Completed</p>`;
+  if (row?.closed || row?.dormant) return html`<p>${renderOutstanding(row)}</p>`;
+  if (progress.closed) return html`<p>Submission cycle closed.</p>`;
+  const { done, total } = progress;
+  if (total <= 0 || done < 0 || done > total) return html`<p>Checklist unavailable.</p>`;
+  return html`<p>
+    ${done === total ? "Required checklist complete" : "Waiting on earlier steps"}
+  </p>`;
 }
 
 function renderProjectTab(
@@ -465,6 +458,7 @@ function renderLaneTab(
         paperTitle: paper.title,
         paper,
         slots: cycle.slots,
+        drafts: cycle.drafts,
         stages: cycle.stages,
         loading: props.slotsBusyId === paper.id,
         onSaveSlot: (slot, input) => props.onSaveSlot(paper.id, slot, input),

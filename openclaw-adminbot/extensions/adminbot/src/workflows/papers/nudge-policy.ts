@@ -41,6 +41,8 @@ type TrimGroup = {
   items: NudgeItem[];
   deadline?: string;
   paperId?: string;
+  /** When this person was last asked anything about this paper. Absent means never. */
+  lastAskedAt?: string;
   heading?: string;
   moreItems?: number;
   morePapers?: number;
@@ -49,9 +51,12 @@ type TrimGroup = {
 /**
  * Cuts one person's batch down to what is worth a single message.
  *
- * Papers are ranked by nearest deadline (no deadline last) and only the first few kept. Within a
- * paper, deadline-bearing items come first, then the branch order, and only the first few are
- * kept. A profile-style group (heading, no paper) is a single line and is kept.
+ * Papers with a close deadline come first, then the ones this person has gone longest without
+ * hearing about, then the nearest deadline. Within a paper, deadline-bearing items come first,
+ * then the ones asked least often, then the branch order. Only the first few of each are kept, so
+ * the "longest without" and "least often" steps are what give every open item its turn: ranked by
+ * a fixed order alone, the same items win every week and the rest are never asked for.
+ * A profile-style group (heading, no paper) is a single line and is kept.
  *
  * Returns what was dropped so the caller can leave those items unstamped: they were not said, so
  * the ledger must not claim they were.
@@ -67,7 +72,19 @@ export function trimNudgeBatch<G extends TrimGroup>(
     const t = group.deadline ? Date.parse(group.deadline) : Number.NaN;
     return Number.isFinite(t) && t >= now.getTime() - 7 * DAY_MS ? t : Number.POSITIVE_INFINITY;
   };
-  papers.sort(([, a], [, b]) => rank(a) - rank(b));
+  const compare = (a: number, b: number) => (a === b ? 0 : a < b ? -1 : 1);
+  const urgentRank = (group: G) => {
+    const t = rank(group);
+    return t <= now.getTime() + NUDGE_URGENT_WINDOW_MS ? t : Number.POSITIVE_INFINITY;
+  };
+  const lastAsked = (group: G) =>
+    group.lastAskedAt ? Date.parse(group.lastAskedAt) : Number.NEGATIVE_INFINITY;
+  papers.sort(
+    ([, a], [, b]) =>
+      compare(urgentRank(a), urgentRank(b)) ||
+      compare(lastAsked(a), lastAsked(b)) ||
+      compare(rank(a), rank(b)),
+  );
 
   const out = new Map<string, G>();
   const omittedItems: NudgeItem[] = [];
@@ -77,7 +94,10 @@ export function trimNudgeBatch<G extends TrimGroup>(
       return;
     }
     const sorted = group.items.toSorted(
-      (a, b) => Number(b.deadlineBearing) - Number(a.deadlineBearing) || a.priority - b.priority,
+      (a, b) =>
+        Number(b.deadlineBearing) - Number(a.deadlineBearing) ||
+        (a.timesAsked ?? 0) - (b.timesAsked ?? 0) ||
+        a.priority - b.priority,
     );
     const kept = sorted.slice(0, NUDGE_MAX_ITEMS_PER_PAPER);
     omittedItems.push(...sorted.slice(NUDGE_MAX_ITEMS_PER_PAPER));

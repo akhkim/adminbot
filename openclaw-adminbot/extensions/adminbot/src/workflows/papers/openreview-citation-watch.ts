@@ -43,7 +43,8 @@ const ACTIVE_WINDOW_MS = 30 * 24 * 60 * 60_000;
 // Bump when extraction improves: a version it could not read before is read again once. 1 is the
 // first release, which could not split review-mode or ACL-style bibliographies at all.
 // 3 splits review-mode and team-report bibliographies and sizes merged chunks by entries.
-export const CITATION_EXTRACTOR_VERSION = 3;
+// 4 compares the indexed author list even on DOI matches. Do not backfill completed history.
+export const CITATION_EXTRACTOR_VERSION = 4;
 const DEFAULT_CHECK_TIMEOUT_MS = 60 * 60_000;
 // More unchecked references than this and the version is retried rather than reported.
 const MAX_UNCHECKED_SHARE = 0.2;
@@ -203,6 +204,9 @@ export class OpenReviewCitationWatch {
   private knownFindings(submissionId: string, pdfSha256: string): Map<string, ReferenceFinding> {
     const known = new Map<string, ReferenceFinding>();
     for (const check of this.deps.store.listOpenReviewCitationChecks()) {
+      if (check.extractor_version !== CITATION_EXTRACTOR_VERSION) {
+        continue;
+      }
       const sameBytes = check.submission_id === submissionId && check.pdf_sha256 === pdfSha256;
       for (const finding of check.findings ?? []) {
         if (isSettledFinding(finding) && (sameBytes || finding.status === "matched")) {
@@ -323,7 +327,10 @@ export class OpenReviewCitationWatch {
     const identical = store
       .listOpenReviewCitationChecks(submission.id)
       .find(
-        (check) => check.pdf_sha256 === pdfSha256 && check.status !== "failed" && !isStale(check),
+        (check) =>
+          check.pdf_sha256 === pdfSha256 &&
+          check.status !== "failed" &&
+          check.extractor_version === CITATION_EXTRACTOR_VERSION,
       );
     if (identical) {
       summary.reused++;

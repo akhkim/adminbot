@@ -176,6 +176,9 @@ describe("renderPaperSlots", () => {
 
   it("draws the two halves of a node in one row rather than two", async () => {
     const { container } = await draw([]);
+    expect(
+      container.querySelector('a[href$="/papermentor#references?arr"]')?.textContent,
+    ).toContain("Check ARR");
     // The submission page and its id are both node SB. Two rows made the card claim two steps.
     const parent = container.querySelector('[data-testid="paper-slot-row-p1-submission"]');
     expect(parent?.querySelector('[data-testid="paper-slot-child-p1-submission_id"]')).toBeTruthy();
@@ -966,4 +969,35 @@ describe("the Overleaf ownership note", () => {
       1,
     );
   });
+});
+
+it("distinguishes private drafts from approvals without counting superseded copies", () => {
+  const root = document.createElement("div");
+  const draw = (status: "draft" | "circulated") =>
+    render(
+      renderPaperSlots({
+        paperId: "p1",
+        slots: [],
+        drafts: [
+          { platform: "x", status },
+          { platform: "linkedin", status: "superseded" },
+        ],
+        showAllSlots: true,
+        loading: false,
+        onSaveSlot: () => {},
+        onOpenDraft: () => {},
+      }),
+      root,
+    );
+  const row = (name: string) =>
+    root.querySelector(`[data-testid="paper-slot-row-p1-${name}_draft"]`)?.textContent;
+  draw("draft");
+  expect(row("x")).toContain("Draft saved");
+  expect(row("x")).toContain("Review draft");
+  expect(row("linkedin")).toContain("Write the draft");
+  draw("circulated");
+  expect(row("x")).toContain("Awaiting approval");
+  expect(
+    root.querySelector('[data-testid="paper-slot-row-p1-x_draft"] .paper-slot__pill')?.textContent,
+  ).toBe("Awaiting approval");
 });

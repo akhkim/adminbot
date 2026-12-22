@@ -298,6 +298,7 @@ export function createPdfReferenceCheckHandler(
                   pdf,
                   controller.signal,
                   stream ? (progress) => sendEvent({ type: "progress", ...progress }) : undefined,
+                  params.get("preflight") === "arr" ? { arr: true } : undefined,
                 );
           } catch (error) {
             if (error instanceof ReferenceCheckError || error instanceof GptZeroScanError) {

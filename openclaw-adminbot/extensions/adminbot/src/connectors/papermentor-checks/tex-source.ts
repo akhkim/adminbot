@@ -69,6 +69,65 @@ export function stripComments(tex: string): string {
     .join("\n");
 }
 
+/** Text without \iffalse...\fi and comment environments, which LaTeX skips like a % line. */
+export function withoutDisabledBlocks(tex: string): string {
+  return tex
+    .replace(/\\iffalse\b[\s\S]*?\\fi\b/gu, "")
+    .replace(/\\begin\s*\{comment\}[\s\S]*?\\end\s*\{comment\}/gu, "");
+}
+
+/** The brace argument of every `\name{...}`, nested braces included, in order. */
+export function commandArguments(tex: string, name: string): string[] {
+  return commandSpans(tex, name).map(({ argument }) => argument);
+}
+
+/** `tex` with every use of these commands removed, arguments and all. */
+export function withoutCommands(tex: string, names: readonly string[]): string {
+  let result = tex;
+  for (const name of names) {
+    for (const { start, end } of commandSpans(result, name).toReversed()) {
+      result = result.slice(0, start) + result.slice(end);
+    }
+  }
+  return result;
+}
+
+/** Top-level uses of `\name`, with its optional [..] and its {..} when it has one. */
+function commandSpans(
+  tex: string,
+  name: string,
+): { start: number; end: number; argument: string }[] {
+  const spans: { start: number; end: number; argument: string }[] = [];
+  let from = 0;
+  for (const match of tex.matchAll(
+    new RegExp(`\\\\${name}(?![a-zA-Z@])\\s*(?:\\[[^\\]]*\\])?(\\s*\\{)?`, "gu"),
+  )) {
+    if (match.index < from) {
+      continue;
+    }
+    const open = match.index + match[0].length;
+    let end = open;
+    for (let depth = match[1] ? 1 : 0; depth > 0 && end < tex.length; end += 1) {
+      if (tex[end] === "\\") {
+        end += 1;
+      } else if (tex[end] === "{") {
+        depth += 1;
+      } else if (tex[end] === "}") {
+        depth -= 1;
+      }
+    }
+    spans.push({ start: match.index, end, argument: match[1] ? tex.slice(open, end - 1) : "" });
+    from = end;
+  }
+  return spans;
+}
+
+/** Everything before the first \section: the preamble, the title block and the abstract. */
+export function textBeforeFirstSection(tex: string): string {
+  const section = tex.search(/\\section\*?\s*[[{]/u);
+  return section >= 0 ? tex.slice(0, section) : "";
+}
+
 /** The root: main.tex when it has a \documentclass, else the shallowest file that does. */
 function rootFile(files: ReadonlyMap<string, string>): string | undefined {
   const candidates = [...files.keys()]
@@ -154,7 +213,11 @@ export function isAnonymousSubmission(text: string): boolean {
   if (/\\author\s*(?:\[[^\]]*\])?\s*\{\s*Anonymous\b/iu.test(text)) {
     return true;
   }
-  if (/\\usepackage\s*\{iclr\d+_conference\}/u.test(text) && !/\\iclrfinalcopy\b/u.test(text)) {
+  // The official line loads two packages at once: \usepackage{iclr2026_conference,times}.
+  if (
+    /\\usepackage\s*\{[^}]*\biclr\d+_conference\b[^}]*\}/u.test(text) &&
+    !/\\iclrfinalcopy\b/u.test(text)
+  ) {
     return true;
   }
   return ANONYMOUS_MODE.some((pattern) => pattern.test(text));

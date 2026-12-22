@@ -8,6 +8,8 @@ import {
 } from "../third-party/references-validation/pdf-extract-service.js";
 import { parseGeneric } from "../third-party/references-validation/plain-text-parser.js";
 import { checkWithFallback } from "../third-party/references-validation/search-service.js";
+import { inspectArrFormat, type ArrFormat } from "./arr-preflight.js";
+import { authorIssue, INCOMPLETE_AUTHORS } from "./reference-authors.js";
 import {
   BROAD_INDEX_SOURCES,
   lookupContext,
@@ -25,10 +27,12 @@ export type ReferenceFinding = {
   url?: string;
   /** Set on an unsplittable chunk: its length, from which the sweep estimates hidden entries. */
   oversized_chars?: number;
+  author_list_unverified?: boolean;
 };
-export type ReferenceReport = { findings: ReferenceFinding[] };
+export type ReferenceReport = { findings: ReferenceFinding[]; arr?: ArrFormat };
 export type ReferenceProgress = { completed: number; total: number; finding?: ReferenceFinding };
 export type PdfReferenceCheckOptions = {
+  arr?: boolean;
   /**
    * Findings already settled for exact citation strings, used instead of a lookup. The sweep passes
    * what an earlier, partial try of the same PDF resolved, so each retry only asks about what is
@@ -89,7 +93,11 @@ const INFORMATIONAL_ISSUE = /^Found in arXiv \(not indexed/;
 
 export async function extractPdfReferences(
   pdf: Uint8Array,
-  limits: { maxReferences?: number; allowOversized?: boolean } = {},
+  limits: {
+    maxReferences?: number;
+    allowOversized?: boolean;
+    inspect?: (format: ArrFormat) => void;
+  } = {},
 ): Promise<string[]> {
   const maxReferences = limits.maxReferences ?? 100;
   const engine = await createEngine();
@@ -107,6 +115,15 @@ export async function extractPdfReferences(
       }
       if (!text.trim()) {
         throw new ReferenceCheckError(NO_TEXT_LAYER);
+      }
+      if (limits.inspect) {
+        const format = inspectArrFormat(text, document);
+        if (format.revisionHeading) {
+          throw new ReferenceCheckError(
+            "Possible revision explanation in the manuscript. Remove it and upload it separately in OpenReview before checking references.",
+          );
+        }
+        limits.inspect(format);
       }
       const section = findReferencesSection(text);
       // Never fall back to sending manuscript paragraphs as database search queries.
@@ -295,12 +312,21 @@ export function createPdfReferenceChecker(
 ): PdfReferenceChecker {
   const checkList = createReferenceListChecker(options);
   return async (pdf, signal, onProgress, checkOptions) => {
+    let arr: ArrFormat | undefined;
     const references = await (options.extract ?? extractPdfReferences)(pdf, {
       maxReferences: options.maxReferences,
       allowOversized: options.allowOversized,
+      ...(checkOptions?.arr
+        ? {
+            inspect: (format: ArrFormat) => {
+              arr = format;
+            },
+          }
+        : {}),
     });
     signal.throwIfAborted();
-    return checkList(references, signal, onProgress, checkOptions);
+    const report = await checkList(references, signal, onProgress, checkOptions);
+    return arr ? { ...report, arr } : report;
   };
 }
 
@@ -340,7 +366,7 @@ export function createReferenceListChecker(
         continue;
       }
       const known = checkOptions?.known?.get(citation);
-      if (known && known.citation === citation && isSettledFinding(known)) {
+      if (!checkOptions?.arr && known && known.citation === citation && isSettledFinding(known)) {
         const finding = { ...known };
         findings.push(finding);
         onProgress?.({ completed: findings.length, total: references.length, finding });
@@ -377,12 +403,17 @@ export function createReferenceListChecker(
         () => checkWithFallback(expected?.title || citation, expected, citation),
       );
       signal.throwIfAborted();
-      const matched =
+      const issue =
+        result.exists && available.size
+          ? authorIssue(expected?.authors, result.authors, Boolean(checkOptions?.arr))
+          : undefined;
+      const metadataMatches =
         available.size > 0 &&
         result.exists &&
         result.matchConfidence >= 80 &&
         !result.retracted &&
-        !result.issues.some((issue) => !INFORMATIONAL_ISSUE.test(issue));
+        !result.issues.some((detail) => !INFORMATIONAL_ISSUE.test(detail));
+      const matched = metadataMatches && !issue;
       // A rate-limited database may hold the work; with requireAllDatabases, "not found" is only
       // claimed once Crossref and at least one broad-coverage index answered.
       const incomplete =
@@ -405,6 +436,7 @@ export function createReferenceListChecker(
             : status === "not_found"
               ? "No matching reference found in the available databases."
               : "The best matching record needs manual review.",
+        ...(issue ? [issue] : []),
         ...(available.size && result.exists ? result.issues : []),
         ...(result.retracted ? ["The database marks this work as retracted."] : []),
       ];
@@ -413,6 +445,9 @@ export function createReferenceListChecker(
         citation,
         status,
         explanation: explanations.join(" "),
+        ...(metadataMatches && issue === INCOMPLETE_AUTHORS
+          ? { author_list_unverified: true }
+          : {}),
         ...(available.size && result.source !== "NotFound"
           ? { source: result.source, title: result.title }
           : {}),

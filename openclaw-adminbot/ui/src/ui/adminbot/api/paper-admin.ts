@@ -713,3 +713,29 @@ export async function runPaperSlotReminder(
     value: { created: body?.created?.length ?? 0, skipped: body?.skipped?.length ?? 0 },
   };
 }
+
+export type AnnouncementPreview = {
+  venue: string;
+  revision: string;
+  configured: boolean;
+  papers: {
+    title: string;
+    authors: string[];
+    editors: string[];
+    missing: string[];
+    summary: string;
+  }[];
+  url?: string;
+};
+export function announcementRequest(
+  venue: string,
+  revision: string | undefined,
+  token: string,
+  baseUrl: string,
+): Promise<AuthResult<AnnouncementPreview>> {
+  return outreachCall(baseUrl, "/papers/outreach/announcement-doc", "POST", token, {
+    venue,
+    create: Boolean(revision),
+    revision,
+  });
+}

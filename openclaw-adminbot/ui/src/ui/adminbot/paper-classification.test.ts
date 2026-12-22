@@ -8,6 +8,24 @@ it("reads legacy tracks without guessing a presentation format", () => {
   expect(publicationTrack(paper)).toBe("findings");
   expect(presentationFormat(paper)).toBe("");
 });
+it("drops Main/Findings at a venue that has no Findings track", () => {
+  const paper = { venue: "ICLR 2027", artifacts: { publication_track: "main" } } as never;
+  expect(publicationTrack(paper)).toBe("");
+  const moved = { venue: "ICLR 2027", accepted_venue: "EMNLP", presentation_type: "main" } as never;
+  expect(publicationTrack(moved)).toBe("main");
+  const host = document.createElement("div");
+  render(
+    renderDecisionBanner({
+      paper: { id: "p", title: "Synthetic", authors: [], venue: "ICLR 2027" },
+      decision: "accept",
+      draft: { track: "", presentation: "", attending: "", nextVenue: "" },
+      members: [],
+    } as unknown as DecisionBannerProps),
+    host,
+  );
+  expect(host.textContent).not.toContain("Publication track");
+  expect(host.textContent).toContain("Presentation format");
+});
 it("saves Main and Oral independently and supports clearing both", () => {
   const save = vi.fn();
   const host = document.createElement("div");

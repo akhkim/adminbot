@@ -772,3 +772,88 @@ describe("References-Validation integration", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+describe("ARR submission safeguards", () => {
+  it("flags four missing authors despite an exact DOI and title match", async () => {
+    const fetch = vi.fn(async () =>
+      Response.json({
+        message: {
+          ...record,
+          author: [
+            ...record.author,
+            ...["Li", "Lee", "Chen", "Diaz"].map((family) => ({ family })),
+          ],
+        },
+      }),
+    );
+    const check = createPdfReferenceChecker({ fetch, requestIntervalMs: 0 });
+    const result = await check(referencePdf(["References", citation]), signal(), undefined, {
+      arr: true,
+    });
+    expect(result.arr).toEqual({ nonA4: [1], lineNumbers: false, revisionHeading: false });
+    expect(result.findings[0]).toMatchObject({
+      status: "review",
+      explanation: expect.stringContaining("Li, Lee, Chen, Diaz"),
+    });
+  });
+
+  it("stops before a lookup when a revision letter is appended", async () => {
+    const fetch = vi.fn();
+    const check = createPdfReferenceChecker({ fetch });
+    await expect(
+      check(
+        referencePdfPages([
+          ["References", citation],
+          ["Explanation of Revisions", "Private reply"],
+        ]),
+        signal(),
+        undefined,
+        { arr: true },
+      ),
+    ).rejects.toThrow("upload it separately");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("recognizes an A4 review PDF and ignores ordinary discussion of revisions", async () => {
+    const pdf = Buffer.from(
+      Buffer.from(
+        referencePdf([
+          "001 Abstract",
+          "002 Our explanation of revisions is useful.",
+          "003 Data",
+          "004 Discussion",
+          "References",
+          citation,
+        ]),
+      )
+        .toString()
+        .replace("612 792", "595 842"),
+    );
+    const check = createPdfReferenceChecker({
+      fetch: async () => Response.json({ message: record }),
+    });
+    const result = await check(pdf, signal(), undefined, { arr: true });
+    expect(result.arr).toEqual({ nonA4: [], lineNumbers: true, revisionHeading: false });
+    expect(result.findings[0].status).toBe("matched");
+  });
+});
+
+it("distinguishes abbreviated names from a definite missing author in ARR mode", async () => {
+  const check = createReferenceListChecker({
+    fetch: async () => Response.json({ message: record }),
+    requestIntervalMs: 0,
+  });
+  const result = await check(
+    ["Ada Lovelace et al.", "Lin"].map((authors) => ({
+      authors,
+      citation,
+      title: record.title[0],
+    })),
+    signal(),
+    undefined,
+    { arr: true },
+  );
+  expect(result.findings[0]).toMatchObject({ status: "review", author_list_unverified: true });
+  expect(result.findings[1].status).toBe("review");
+  expect(result.findings[1].author_list_unverified).toBeUndefined();
+});

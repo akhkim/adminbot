@@ -136,6 +136,7 @@ type Operation = (typeof routes)[number]["operations"][number];
 // the survivor; renaming an id sidesteps the "already enrolled" check; sheet rows and onboarding
 // derive privilege from Member Type; PUT /settings can name the PI. They stay in the browser.
 const adminBrowserOnly = new Set([
+  "POST /papers/outreach/announcement-doc",
   "POST /lab/members/merge",
   "POST /lab/members/{members_id}/id",
   "POST /membership/sheet/rows",

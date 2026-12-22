@@ -907,3 +907,111 @@ describe("drafting announcements on the Social tab", () => {
     expect(drafts[0]).toEqual({ paperId: "p1", platform: "linkedin", body: "Synthetic post" });
   });
 });
+
+describe("submission progress", () => {
+  it("shows the current action to an admin even when it is not their own project", () => {
+    const { container } = drawPage({
+      projects: [],
+      viewerIsAdmin: true,
+      overview: [overviewRow({ provided_count: 6, required_count: 10, missing_slots: ["slides"] })],
+    });
+    const bar = container.querySelector("progress")!;
+    expect(bar.max).toBe(10);
+    expect(bar.value).toBe(6);
+    expect(container.querySelector(".project-progress__next a")?.getAttribute("href")).toBe(
+      "/my-work/p1/talk",
+    );
+  });
+  it("separates review from missing and waiting work and updates after a save", () => {
+    const record = paper({ venue_decision: "accept" });
+    const summary = summaryFor(record);
+    summary.todos = [
+      { id: "x_draft", label: "Write X post", lane: "social", ready: true },
+      { id: "slides", label: "Slides", lane: "talk", ready: false },
+    ];
+    const { container, rerender } = drawPage({
+      papers: [record],
+      projects: [summary],
+      slots: {
+        p1: emptyCycle({
+          drafts: [
+            {
+              id: "s",
+              paper_id: "p1",
+              platform: "x",
+              status: "draft",
+              generated_at: "2026-01-01",
+              body: "example",
+            },
+          ],
+          missingAcceptanceDetails: ["presentation type"],
+        }),
+      },
+    });
+    expect(container.querySelector(".project-progress__next")?.textContent).toContain(
+      "Confirm presentation type when known",
+    );
+    expect(container.querySelector(".project__todos + strong")?.textContent).toContain(
+      "Saved drafts",
+    );
+    expect(container.querySelector(".project-progress__waiting")?.textContent).toContain("Slides");
+    expect(container.querySelector(".project-progress__waiting")?.hasAttribute("open")).toBe(false);
+    expect(container.querySelector(".project__todos")?.textContent).not.toContain("Write X post");
+    summary.provided_count = 3;
+    rerender();
+    expect(container.querySelector("progress")?.value).toBe(3);
+  });
+  it("keeps a superseded draft actionable", () => {
+    const record = paper();
+    const { container } = drawPage({
+      papers: [record],
+      projects: [
+        {
+          ...summaryFor(record),
+          todos: [{ id: "x_draft", label: "X post drafted", lane: "social", ready: true }],
+        },
+      ],
+      slots: {
+        p1: emptyCycle({
+          drafts: [
+            {
+              id: "old",
+              paper_id: "p1",
+              platform: "x",
+              status: "superseded",
+              generated_at: "2026-01-01",
+              body: "old",
+            },
+          ],
+        }),
+      },
+    });
+    expect(container.querySelector(".project-progress__next a")?.getAttribute("href")).toBe(
+      "/my-work/p1/social",
+    );
+    expect(container.querySelector(".project-progress__next")?.textContent).not.toContain(
+      "awaiting approval",
+    );
+  });
+  it("does not report a zero-length checklist as complete", () => {
+    const { container } = drawPage({
+      projects: [],
+      overview: [overviewRow({ provided_count: 0, required_count: 0, missing_slots: [] })],
+    });
+    expect(container.textContent).toContain("Checklist unavailable");
+    expect(container.textContent).not.toContain("Everything is in");
+  });
+  it("never invents a percentage for missing, closed or invalid counts", () => {
+    for (const overview of [
+      [],
+      [overviewRow({ required_count: 0 })],
+      [overviewRow({ closed: true })],
+      [overviewRow({ cycle_closed: true })],
+      [overviewRow({ dormant: true })],
+    ]) {
+      expect(
+        drawPage({ projects: [], overview }).container.querySelector(".project-progress"),
+      ).toBeNull();
+    }
+  });
+});

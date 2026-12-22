@@ -422,6 +422,8 @@ export type NudgeItem = {
   deadlineBearing: boolean;
   /** This person was already nudged about this item, so the how-to line is not repeated. */
   repeat?: boolean;
+  /** How often this person was already asked for it; the fewest-asked items go out first. */
+  timesAsked?: number;
   /** The detail is a refusal or review finding, not generic help, so it is kept on repeats. */
   essentialDetail?: boolean;
   /** Only set for slot items, so the card can point at the field. */
@@ -437,10 +439,12 @@ export type NudgeItem = {
  *   - a slot is only actionable once everything upstream of it is settled, so nobody is asked for
  *     an arXiv link on a paper that has not been submitted
  *   - and once everything in its `chaseAfter` is settled, which is how a field can be open on the
- *     card without being anybody's next move: the social drafts may be written off the PDF, but
- *     nobody is chased for an announcement before there is a link to announce
- *   - advisory slots (`required: false`) never appear: they block nothing, so chasing them spends
- *     the lab's attention on bookkeeping
+ *     card without being anybody's next move: the posts can be recorded once the copy is final,
+ *     but nobody is chased to publish before there is a public paper to link
+ *   - with `conferenceAhead`, a slot that has `acceptedUpstream` follows that list instead: the
+ *     slides, the poster and where the poster is are asked for as soon as the paper is accepted
+ *   - other advisory slots (`required: false`) never appear: they block nothing, so chasing them
+ *     spends the lab's attention on bookkeeping
  *
  * Cadence and snoozing are not here. They belong to the person being messaged, so the service
  * filters this list against the ledger rather than this function reading a clock.
@@ -479,6 +483,7 @@ const NUDGE_HOW: Partial<Record<AdminBotPaperSlot, string>> = {
   x_post: "paste the link to the first post once it is live",
   linkedin_post: "paste the link to the post once it is live",
   poster: "paste a link to the poster file, or ask an admin to waive it if there is no poster",
+  poster_physical: "say whether it is printed and where it is now, on the paper's Talk tab",
   talk_video: "paste a link to the recording, or ask an admin to waive it if there is none",
 };
 
@@ -511,6 +516,8 @@ export function actionablePaperSlots(
   stored: AdminBotPaperSlotRecord[],
   now: Date,
   drafts: AdminBotSocialDraftRecord[] = [],
+  /** `conferenceAhead`: accepted, and the conference has not been held (paper-queue.ts). */
+  options: { conferenceAhead?: boolean } = {},
 ): NudgeItem[] {
   if (isPaperDormant(paper, now) || isPaperClosed(paper)) {
     return [];
@@ -528,21 +535,26 @@ export function actionablePaperSlots(
   const out: NudgeItem[] = [];
   for (const slot of adminBotPaperSlots) {
     const definition = adminBotPaperSlotRegistry[slot];
-    if (!definition.required) {
+    const acceptedUpstream = options.conferenceAhead ? definition.acceptedUpstream : undefined;
+    if (!definition.required && !acceptedUpstream) {
       continue;
     }
     const record = rows.get(slot);
     if (!record) {
       continue;
     }
-    if (isAdminBotPaperSlotSettled(record.status) || passed.has(slot)) {
+    // `passed` does not close an acceptance ask: a poster uploaded first does not prove the slides.
+    if (isAdminBotPaperSlotSettled(record.status) || (passed.has(slot) && !acceptedUpstream)) {
       continue;
     }
     // Both lists, not either: `chaseAfter` says when the lab starts asking, `upstream` says when
     // the field is fillable at all, and asking for something that cannot yet be filled in is the
     // one combination neither list should be able to produce. For almost every slot `chaseAfter`
     // is absent and this is exactly the upstream check it has always been.
-    if (![...definition.upstream, ...(definition.chaseAfter ?? [])].every(settled)) {
+    const open = acceptedUpstream
+      ? acceptedUpstream.every((up) => rows.get(up)?.status === "provided")
+      : [...definition.upstream, ...(definition.chaseAfter ?? [])].every(settled);
+    if (!open) {
       continue;
     }
     // Three sources for the line under the label, in the order they matter: a value the service
@@ -556,7 +568,11 @@ export function actionablePaperSlots(
       label: definition.label,
       ...(detail ? { detail } : {}),
       ...(detail && detail !== NUDGE_HOW[slot] ? { essentialDetail: true } : {}),
-      priority: adminBotPaperSlotBranchPriority[definition.branch],
+      // With a conference coming, its talk and poster go right after the venue questions (who is
+      // attending) and ahead of everything else.
+      priority: acceptedUpstream
+        ? adminBotPaperSlotBranchPriority.venue + 0.5
+        : adminBotPaperSlotBranchPriority[definition.branch],
       deadlineBearing: definition.deadlineBearing,
       slot,
       definition,
