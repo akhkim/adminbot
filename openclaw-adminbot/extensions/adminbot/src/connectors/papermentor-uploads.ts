@@ -8,7 +8,7 @@
 // What leaves the process:
 // - the draft's text, to the model provider papermentor-pdf is configured for -- the lab's LLM
 //   gateway when LLM_GATEWAY_URL/LLM_GATEWAY_TOKEN are set (docs/tools/llm-gateway.md), otherwise
-//   OpenRouter or OpenAI directly, or Google through its owner's Antigravity
+//   OpenRouter or OpenAI directly, or Google through the lab's Antigravity plan
 //   (papermentor-antigravity.ts). That is what a PaperMentor review is, and the member agrees to it
 //   on every upload (the route refuses one without that consent).
 // - counts, to the caller (the job record): comment totals by severity. Never a comment, never the
@@ -754,10 +754,6 @@ export function paperMentorUploadReviewerFromEnv(
   if (!pdfDir || !fs.existsSync(path.join(pdfDir, "bin", "papermentor.mjs"))) {
     return undefined;
   }
-  // One person's Google plan: with nobody named, off rather than open to everyone.
-  if (paperMentorProvider(env) === "antigravity" && !paperMentorMemberId(env)) {
-    return undefined;
-  }
   const workRoot =
     env.ADMINBOT_PAPERMENTOR_WORK_DIR?.trim() || path.resolve("state", "papermentor");
   return createPaperMentorUploadReviewer({ pdfDir, workRoot, env, ...deps });
@@ -825,7 +821,7 @@ export function paperMentorMemberId(env: NodeJS.ProcessEnv): string | undefined 
  * the usual order -- gateway, OpenRouter, OpenAI. `gemini` needs GEMINI_API_KEY; `lab-gpu` needs
  * the gateway and a model the lab's GPUs serve (ADMINBOT_PAPERMENTOR_MODEL). A choice that cannot be
  * used falls back to the usual order rather than leaving reviews with no provider -- except
- * `antigravity`, one member's own Google plan, which never turns into a paid provider.
+ * `antigravity`, a lab member's Google plan, which never turns into a paid provider.
  */
 export function paperMentorProvider(
   env: NodeJS.ProcessEnv,
@@ -860,7 +856,7 @@ export function reviewerModel(env: NodeJS.ProcessEnv): string | undefined {
 function modelProviderName(env: NodeJS.ProcessEnv): string {
   const provider = paperMentorProvider(env);
   if (provider === "antigravity") {
-    return "Google, through your own Antigravity plan";
+    return "Google, through the lab's Antigravity plan";
   }
   if (provider === "gemini") {
     return "Google Gemini";
