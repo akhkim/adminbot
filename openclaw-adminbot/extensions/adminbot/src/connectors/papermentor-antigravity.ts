@@ -1,14 +1,18 @@
 // A PaperMentor review done by Google's Antigravity CLI (`agy`) instead of papermentor-pdf's own
-// model calls. Only for the member ADMINBOT_PAPERMENTOR_MEMBER_ID names; not built without one.
+// model calls. It runs on the Google plan of whoever signed `agy` in on this host, for everyone the tab
+// is open to.
 //
 // Antigravity does the review itself, as an agent: it reads the paper and PaperMentor's guides from a
 // folder and answers with comments. papermentor-pdf does the rest as always -- unpacking the zip
 // before, and placing the comments and building the PDF after (`annotate`, which calls no model).
 //
-// The paper is somebody's text and may try to instruct the agent. So the folder holds only LaTeX
-// sources and the guides (no dot files, no Markdown from the upload, nothing `agy` reads as its own
-// configuration), every tool but reading is denied, and the child gets no AdminBot secret.
+// The paper is somebody's text and may try to instruct the agent, and `agy` reads any file its user
+// can, not only the ones in its folder. So it runs inside bubblewrap, never without it: it sees the
+// system's programs, the paper's LaTeX sources and the guides (no dot files, no Markdown from the
+// upload, nothing `agy` reads as its own configuration), and its own sign-in. Not the service's env
+// file, not anybody's review. Every tool but reading is denied, and reading the sign-in is too.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import type { PaperMentorSpawn } from "./papermentor-uploads.js";
 
@@ -78,8 +82,26 @@ const SCHEMA = {
   required: ["paper_type", "comments"],
 };
 
-// Reading the workspace is allowed by default. Print mode refuses whatever would need asking; these
-// are denied outright so that no setting or later default can allow them.
+// Where things are inside the sandbox. `agy`'s home is empty apart from the sign-in, and is gone when
+// the process exits, so no conversation or log of one paper is there for the next.
+const SANDBOX_HOME = "/agy";
+const SANDBOX_REVIEW = "/review";
+const SANDBOX_BIN = "/opt/agy";
+// `agy` reads its sign-in file only after a session bus has told it there is no desktop keyring. So
+// it gets a bus of its own with nothing on it. Never the host's: through that one, a process in here
+// could ask the service user's systemd to run something outside.
+const PRIVATE_BUS = ["/usr/bin/dbus-run-session", "--"];
+// What `agy login` leaves behind when there is no desktop keyring. The names differ between versions,
+// so whichever exist are mounted; one of the first two has to.
+const TOKENS = [
+  ".gemini/antigravity-cli/antigravity-oauth-token",
+  ".gemini/antigravity-cli/antigravity-oauth-token-unified",
+];
+const SIGN_IN = [...TOKENS, ".gemini/antigravity-unified-session"];
+
+// Reading is allowed by default. These are denied outright so that no setting or later default can
+// allow them. The two read rules keep the sign-in, the one secret inside the sandbox, out of a
+// comment; `agy` resolves a path before matching it, so another spelling of it is refused too.
 const SETTINGS = {
   permissions: {
     deny: [
@@ -89,6 +111,8 @@ const SETTINGS = {
       "execute_url(*)",
       "download_url(*)",
       "mcp(*)",
+      `read_file(${SANDBOX_HOME})`,
+      "read_file(/proc)",
     ],
   },
 };
@@ -124,20 +148,84 @@ function lastLine({ stdout }: Child): Record<string, unknown> {
   }
 }
 
-export type AntigravityConfig = { bin: string; home: string; model: string };
+export type AntigravityConfig = { bin: string; bwrap: string; home: string; model: string };
 
 export function antigravityConfig(env: NodeJS.ProcessEnv, home: string): AntigravityConfig {
   const model = env.ADMINBOT_PAPERMENTOR_MODEL?.trim();
   return {
     bin: env.ADMINBOT_ANTIGRAVITY_BIN?.trim() || "agy",
-    // Its own home, so nothing in the service user's Antigravity setup (MCP servers, plugins, looser
-    // permissions) applies to a review, and signing in here signs in nothing else.
+    bwrap: env.ADMINBOT_BWRAP_BIN?.trim() || "bwrap",
+    // Where `agy login` was run. Only the sign-in file in it is ever shown to a review, so nothing
+    // else in the service user's Antigravity setup (MCP servers, plugins, permissions) applies.
     home:
       env.ADMINBOT_ANTIGRAVITY_HOME?.trim() ||
       path.join(home, ".local", "share", "jinesis-adminbot", "antigravity"),
     // A model with a slash is an OpenRouter id left over from the usual provider.
     model: model && !model.includes("/") ? model : ANTIGRAVITY_DEFAULT_MODEL,
   };
+}
+
+/** The file `agy` is, to mount into the sandbox: `bin` itself, or the first `bin` on `path`. */
+function executable(bin: string, searchPath: string): string | undefined {
+  const candidates = path.isAbsolute(bin)
+    ? [bin]
+    : searchPath.split(path.delimiter).map((dir) => path.join(dir, bin));
+  const found = candidates.find((file) => fs.existsSync(file));
+  return found && fs.realpathSync(found);
+}
+
+/** The bubblewrap arguments up to the command: everything a review's `agy` can see. */
+function sandbox(mounts: {
+  bin: string;
+  home: string;
+  passwd: string;
+  workspace: string;
+}): string[] {
+  const readOnly = (file: string) => ["--ro-bind-try", file, file];
+  return [
+    "--unshare-all",
+    "--share-net",
+    "--die-with-parent",
+    "--new-session",
+    "--clearenv",
+    "--ro-bind",
+    "/usr",
+    "/usr",
+    ...["bin", "lib", "lib64"].flatMap((dir) => ["--symlink", `usr/${dir}`, `/${dir}`]),
+    ...["/etc/ssl", "/etc/ca-certificates", "/etc/resolv.conf"].flatMap(readOnly),
+    ...["/etc/hosts", "/etc/nsswitch.conf"].flatMap(readOnly),
+    "--ro-bind",
+    mounts.passwd,
+    "/etc/passwd",
+    "--proc",
+    "/proc",
+    "--dev",
+    "/dev",
+    "--tmpfs",
+    "/tmp",
+    "--ro-bind",
+    mounts.bin,
+    SANDBOX_BIN,
+    "--dir",
+    `${SANDBOX_HOME}/.gemini/antigravity-cli`,
+    // Writable so that a refreshed sign-in is kept; the agent's own file writes are denied above.
+    ...SIGN_IN.filter((file) => fs.existsSync(path.join(mounts.home, file))).flatMap((file) => [
+      "--bind",
+      path.join(mounts.home, file),
+      `${SANDBOX_HOME}/${file}`,
+    ]),
+    "--ro-bind",
+    mounts.workspace,
+    SANDBOX_REVIEW,
+    "--chdir",
+    SANDBOX_REVIEW,
+    ...Object.entries({
+      HOME: SANDBOX_HOME,
+      PATH: "/usr/bin",
+      LANG: "C.UTF-8",
+      TMPDIR: "/tmp",
+    }).flatMap(([name, value]) => ["--setenv", name, value]),
+  ];
 }
 
 /**
@@ -159,10 +247,7 @@ export async function reviewWithAntigravity(input: {
 }): Promise<{ error?: Record<string, unknown> }> {
   const { config, spawn, work, env, logFile } = input;
   const workspace = path.join(work, "antigravity");
-  const tmp = path.join(work, "tmp");
-  for (const dir of [workspace, tmp]) {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  }
+  fs.mkdirSync(workspace, { recursive: true, mode: 0o700 });
   const bridge = (code: string, args: string[]) =>
     spawn(input.node, ["--input-type=module", "-e", code, input.pdfDir, ...args], {
       cwd: work,
@@ -170,18 +255,36 @@ export async function reviewWithAntigravity(input: {
       timeoutMs: 120_000,
       logFile,
     });
-  const agy = (args: string[], timeoutMs: number) =>
-    spawn(config.bin, args, {
-      cwd: workspace,
-      env: { PATH: env.PATH, LANG: env.LANG, HOME: config.home, TMPDIR: tmp },
-      timeoutMs,
-      logFile,
-    });
-
   const prepared = await bridge(PREPARE, [input.zipPath, workspace]);
   const paper = lastLine(prepared);
   if (prepared.code !== 0 || typeof paper.paperDir !== "string" || typeof paper.root !== "string") {
     return { error: record(paper.error) };
+  }
+
+  const bin = executable(config.bin, env.PATH ?? "");
+  if (!bin || !TOKENS.some((file) => fs.existsSync(path.join(config.home, file)))) {
+    throw new AntigravityReviewError(
+      "Antigravity is not installed or not signed in on the AdminBot host. Set it up there and try again.",
+    );
+  }
+  // The bus looks its own user up. This names that one user, not the host's accounts.
+  const passwd = path.join(work, "sandbox-passwd");
+  const { uid, gid } = os.userInfo();
+  fs.writeFileSync(passwd, `agy:x:${uid}:${gid}::${SANDBOX_HOME}:/usr/sbin/nologin\n`);
+  const mounts = sandbox({ bin, home: config.home, passwd, workspace });
+  const sandboxed = (command: string[], timeoutMs: number) =>
+    spawn(config.bwrap, [...mounts, ...PRIVATE_BUS, ...command], {
+      cwd: workspace,
+      env: { PATH: env.PATH },
+      timeoutMs,
+      logFile,
+    });
+  const agy = (args: string[], timeoutMs: number) => sandboxed([SANDBOX_BIN, ...args], timeoutMs);
+  // There is no unsandboxed fallback: a host that cannot confine `agy` cannot run a review.
+  if ((await sandboxed(["/usr/bin/true"], 30_000)).code !== 0) {
+    throw new AntigravityReviewError(
+      "The review sandbox could not start on the AdminBot host, so nothing was sent to Antigravity.",
+    );
   }
 
   // Signed out, a review would sit waiting for a sign-in until it timed out. This answers at once.
@@ -220,13 +323,6 @@ export async function reviewWithAntigravity(input: {
       timeoutMs + 15_000,
     ),
   );
-  // Antigravity keeps its conversations, and this one quotes an unpublished draft.
-  if (
-    typeof answered.conversation_id === "string" &&
-    /^[0-9a-f-]{36}$/u.test(answered.conversation_id)
-  ) {
-    await agy(["conversations", "clean", "--yes", answered.conversation_id], 60_000);
-  }
   const review = record(answered.structured_output);
   if (answered.status !== "SUCCESS" || !Array.isArray(review.comments)) {
     throw new AntigravityReviewError(

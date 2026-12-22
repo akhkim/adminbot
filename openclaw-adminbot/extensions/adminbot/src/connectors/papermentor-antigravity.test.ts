@@ -52,11 +52,26 @@ const ANSWER = {
 
 type Call = Parameters<PaperMentorSpawn>;
 
+/** A host with `agy` on its PATH and, unless told otherwise, signed in. */
+function host(signedOut = false, files = ["antigravity-cli/antigravity-oauth-token"]) {
+  const home = tmp();
+  fs.writeFileSync(path.join(home, "agy"), "");
+  const gemini = path.join(home, ".local/share/jinesis-adminbot/antigravity/.gemini");
+  fs.mkdirSync(path.join(gemini, "antigravity-cli"), { recursive: true });
+  for (const file of signedOut ? [] : files) {
+    fs.writeFileSync(path.join(gemini, file), "synthetic");
+  }
+  return { ...ENV, HOME: home, PATH: home };
+}
+
 async function review(over: {
   prepare?: unknown;
   models?: { code: number; stdout: string };
   answer?: unknown;
   failBuild?: boolean;
+  sandbox?: number;
+  signedOut?: boolean;
+  signIn?: string[];
 }) {
   const calls: Call[] = [];
   let saved: Record<string, unknown> | undefined;
@@ -64,11 +79,16 @@ async function review(over: {
   const spawn: PaperMentorSpawn = async (...call) => {
     calls.push(call);
     const [command, args, { cwd }] = call;
-    if (command === "agy") {
-      if (args[0] === "models") {
+    if (command === "bwrap") {
+      // The mount names /opt/agy too; the command names it last, after the sandbox arguments.
+      const start = args.lastIndexOf("/opt/agy");
+      if (args.at(-1) === "/usr/bin/true") {
+        return { code: over.sandbox ?? 0, stdout: "" };
+      }
+      if (args[start + 1] === "models") {
         return over.models ?? { code: 0, stdout: "gemini-4-neon-low\ngemini-4-neon-high\n" };
       }
-      return reply(args[0] === "conversations" ? {} : (over.answer ?? ANSWER));
+      return reply(over.answer ?? ANSWER);
     }
     if (args[0] === "--input-type=module") {
       if (args.length === 6) {
@@ -92,7 +112,7 @@ async function review(over: {
   const reviewer = createPaperMentorUploadReviewer({
     pdfDir: "/synthetic/papermentor",
     workRoot: tmp(),
-    env: ENV,
+    env: host(over.signedOut, over.signIn),
     node: "node",
     spawn,
   });
@@ -122,35 +142,57 @@ describe("a review by Antigravity", () => {
     ]);
     const papermentor = calls.filter(([, args]) => args[0]?.endsWith("papermentor.mjs"));
     expect(papermentor.map(([, args]) => args[1])).toEqual(["annotate"]);
-    expect(calls.find(([, args]) => args[0] === "conversations")![1]).toEqual([
-      "conversations",
-      "clean",
-      "--yes",
-      CONVERSATION,
-    ]);
   });
 
-  it("gives agy read-only access to its own folder, and no secret", async () => {
+  it("runs agy only inside a sandbox holding the paper, the programs and its sign-in", async () => {
     const { calls } = await review({});
-    const [, args, options] = calls.find(([, a]) => a[0] === "--print")!;
-    const { deny } = JSON.parse(args[args.indexOf("--settings") + 1]!).permissions;
+    const agy = calls.filter(([command]) => command === "bwrap");
+    // The sandbox check, the model list and the review.
+    expect(agy).toHaveLength(3);
+    const [, args, options] = agy.at(-1)!;
+    const mounted = args.flatMap((arg, i) =>
+      ["--bind", "--ro-bind", "--ro-bind-try"].includes(arg) ? [[args[i + 1], args[i + 2]]] : [],
+    );
+    const inside = mounted.map(([, target]) => target);
+    expect(inside.filter((target) => !target.startsWith("/etc/"))).toEqual([
+      "/usr",
+      "/opt/agy",
+      "/agy/.gemini/antigravity-cli/antigravity-oauth-token",
+      "/review",
+    ]);
+    expect(mounted.find(([, target]) => target === "/review")![0]).toBe(options.cwd);
+    expect(args).toEqual(expect.arrayContaining(["--unshare-all", "--clearenv"]));
+    // A bus of its own, for every command: the host's would be a way out of the sandbox.
+    for (const [, command] of agy) {
+      const bus = command.indexOf("/usr/bin/dbus-run-session");
+      expect(command[bus + 1]).toBe("--");
+      expect(["/usr/bin/true", "/opt/agy"]).toContain(command[bus + 2]);
+    }
+    expect(inside).not.toContain("/etc");
+    expect(mounted.find(([, target]) => target === "/etc/passwd")![0]).not.toBe("/etc/passwd");
+    const { deny } = JSON.parse(args[args.indexOf("--settings") + 1]).permissions;
     expect(deny).toEqual(
-      expect.arrayContaining(["command(*)", "write_file(*)", "read_url(*)", "mcp(*)"]),
+      expect.arrayContaining([
+        "command(*)",
+        "write_file(*)",
+        "read_url(*)",
+        "mcp(*)",
+        "read_file(/agy)",
+        "read_file(/proc)",
+      ]),
     );
     expect(args).toContain("--sandbox");
     expect(args).not.toContain("--dangerously-skip-permissions");
-    expect(path.basename(options.cwd)).toBe("antigravity");
-    expect(Object.keys(options.env).toSorted()).toEqual(["HOME", "LANG", "PATH", "TMPDIR"]);
-    expect(options.env.HOME).toBe("/synthetic/home/.local/share/jinesis-adminbot/antigravity");
+    expect(Object.keys(options.env)).toEqual(["PATH"]);
     for (const call of calls) {
-      expect(JSON.stringify(call[2].env)).not.toContain("synthetic-");
+      expect(JSON.stringify([call[1], call[2].env])).not.toContain("synthetic-");
     }
   });
 
   it("still returns the review when the PDF does not build", async () => {
     const { calls, upload } = await review({ failBuild: true });
     expect(upload).toMatchObject({ status: "reviewed", pdf: false });
-    expect(calls.filter(([, args]) => args[0] === "--print")).toHaveLength(1);
+    expect(calls.filter(([, args]) => args.includes("--print"))).toHaveLength(1);
   });
 
   it.each([
@@ -170,6 +212,31 @@ describe("a review by Antigravity", () => {
     expect(calls.some(([, args]) => args[0]?.endsWith("papermentor.mjs"))).toBe(false);
   });
 
+  it("mounts the sign-in files a newer agy writes", async () => {
+    const signIn = [
+      "antigravity-cli/antigravity-oauth-token-unified",
+      "antigravity-unified-session",
+    ];
+    const { calls, upload } = await review({ signIn });
+    expect(upload.status).toBe("reviewed");
+    const args = calls.find(([, a]) => a.includes("--print"))![1];
+    expect(args.filter((_arg, i) => args[i - 2] === "--bind")).toEqual(
+      signIn.map((file) => `/agy/.gemini/${file}`),
+    );
+  });
+
+  it.each([
+    ["the sandbox cannot start", { sandbox: 1 }, /sandbox could not start/u],
+    ["nobody is signed in", { signedOut: true }, /not installed or not signed in/u],
+  ])("sends nothing to agy when %s", async (_name, over, message) => {
+    const { calls, upload } = await review(over);
+    expect(upload).toMatchObject({ status: "failed", files: [] });
+    expect(upload.message).toMatch(message);
+    expect(calls.some(([, args]) => args.includes("--print") || args.includes("models"))).toBe(
+      false,
+    );
+  });
+
   it("rejects a zip with no paper before calling agy", async () => {
     const { calls, upload } = await review({
       prepare: { error: { message: "Could not find root .tex file with \\documentclass" } },
@@ -178,7 +245,7 @@ describe("a review by Antigravity", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("is off unless a member is named, whatever other provider is configured", () => {
+  it("is open to every full member unless one is named, and never falls back to a paid key", () => {
     const pdfDir = tmp();
     fs.mkdirSync(path.join(pdfDir, "bin"));
     fs.writeFileSync(path.join(pdfDir, "bin", "papermentor.mjs"), "");
@@ -188,9 +255,12 @@ describe("a review by Antigravity", () => {
       ADMINBOT_PAPERMENTOR_WORK_DIR: tmp(),
     };
     expect(paperMentorUploadReviewerFromEnv(env)?.onlyMemberId).toBe("ada");
-    expect(
-      paperMentorUploadReviewerFromEnv({ ...env, ADMINBOT_PAPERMENTOR_MEMBER_ID: " " }),
-    ).toBeUndefined();
+    const shared = paperMentorUploadReviewerFromEnv({
+      ...env,
+      ADMINBOT_PAPERMENTOR_MEMBER_ID: " ",
+    });
+    expect(shared?.onlyMemberId).toBeUndefined();
+    expect(shared?.modelProvider).toBe("Google, through the lab's Antigravity plan");
     expect(reviewerEnv(ENV)).toMatchObject({ OPENROUTER_API_KEY: "", OPENAI_API_KEY: "" });
   });
 });

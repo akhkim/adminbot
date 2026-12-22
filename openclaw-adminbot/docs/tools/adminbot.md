@@ -1160,9 +1160,10 @@ separate from the paper-stage reviews below: it needs no lab Overleaf, touches n
 slot, and writes nothing back to Overleaf. It also holds what used to be the PDF Reference Checker
 tab; `/reference-checker` links land here.
 
-A deployment can limit the tab to one member (`ADMINBOT_PAPERMENTOR_MEMBER_ID`) and run its reviews on
-that member's own Google plan: [PaperMentor on one member's Google plan](papermentor-antigravity.md).
-The review step below still applies to every paper, so other authors then need another way to run it.
+A deployment can run the reviews on a Google account's plan:
+[PaperMentor on an Antigravity plan](papermentor-antigravity.md). It can also limit the tab to one
+member (`ADMINBOT_PAPERMENTOR_MEMBER_ID`); the review step below still applies to every paper, so other
+authors then need another way to run it.
 
 **The flow.** A full member (or admin) uploads an Overleaf source zip (Menu → Download → Source, up
 to 40 MB), picks a venue, and agrees to the draft's text going to the model provider. Reviews run
