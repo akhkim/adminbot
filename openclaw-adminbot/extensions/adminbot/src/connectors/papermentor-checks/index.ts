@@ -5,11 +5,14 @@
 // these rules are fixed and checkable, so they run here, cost nothing, and still run when the model
 // review fails. They never edit the paper: an upload is not linked to an Overleaf project AdminBot
 // may write to, so every fix comes back as the exact LaTeX to paste.
+import type { AcceptedVenueLookup } from "./accepted-papers.js";
 import { checkAcknowledgments } from "./acknowledgments.js";
+import { checkAffiliationOrder } from "./affiliation-order.js";
 import type { LabCheckFinding } from "./lab-check-types.js";
 import { checkRestrictedOrgs, type RestrictedOrg } from "./restricted-orgs.js";
 import { checkStructure } from "./structure.js";
 import { paperSource } from "./tex-source.js";
+import { checkVenueTemplate } from "./venue-template.js";
 import { zipTextSources } from "./zip-sources.js";
 
 export type { LabCheckFinding, LabCheckSeverity } from "./lab-check-types.js";
@@ -30,7 +33,7 @@ export type LabCheckReport =
 
 export type LabCheckOptions = {
   /** The venue a paper of this title is recorded as accepted at, if any. */
-  acceptedVenueFor?: (title: string) => string | undefined;
+  acceptedVenueFor?: AcceptedVenueLookup;
   restrictedOrgs?: readonly RestrictedOrg[];
 };
 
@@ -52,6 +55,11 @@ export function runLabChecks(zip: Buffer, options: LabCheckOptions = {}): LabChe
     ...checkStructure(paper, {
       acceptedVenue: title ? options.acceptedVenueFor?.(title) : undefined,
     }),
+    ...checkVenueTemplate(
+      paper,
+      title ? options.acceptedVenueFor?.recordedVenueFor?.(title) : undefined,
+    ),
+    ...checkAffiliationOrder(paper),
     ...acks.findings,
   ].toSorted((a, b) => Number(a.severity !== "fail") - Number(b.severity !== "fail"));
   return {

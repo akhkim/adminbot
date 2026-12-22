@@ -11,7 +11,7 @@
 // and the author decides. The replacement text is assembled from the table verbatim; nothing in it
 // is generated.
 import type { LabCheckFinding } from "./lab-check-types.js";
-import { plainText, type PaperSource } from "./tex-source.js";
+import { plainText, withoutDisabledBlocks, type PaperSource } from "./tex-source.js";
 
 export type AcknowledgmentRow = {
   id: string;
@@ -165,7 +165,89 @@ export type AcknowledgmentReport = {
   missingBib: string[];
 };
 
-/** What the paper's acknowledgments lack against the template, and the text that fixes it. */
+// Instructions and placeholders the venue templates ship in their acknowledgments section.
+const TEMPLATE_TEXT: readonly RegExp[] = [
+  /unnumbered (?:first|second|third)[- ]level headings? for the acknowledge?ments/iu,
+  /do not include acknowledge?ments in the initial version/iu,
+  /all acknowledge?ments(?:, including those to funding agencies,)? go at the end of the paper/iu,
+  /\[(?:your |the )?(?:funding agency|funder|grant (?:number|no\.?|id)|names?|organi[sz]ation)\]/iu,
+  /\b(?:TODO|TBD|FIXME|XXX+)\b/u,
+  /\blorem ipsum\b/iu,
+];
+
+/**
+ * Text in the acknowledgments that shows by itself it does not belong. A topic funder whose
+ * keywords are absent is not flagged: the keywords are evidence that a funder applies, and their
+ * absence says nothing (the authors may hold that grant).
+ */
+function checkIrrelevant(paper: PaperSource, tuebingenApplies: boolean): LabCheckFinding[] {
+  const ack = withoutDisabledBlocks(paper.acknowledgments ?? "");
+  const text = plainText(ack);
+  const findings: LabCheckFinding[] = [];
+  const leftover = TEMPLATE_TEXT.map((pattern) => pattern.exec(text)?.[0]).find(Boolean);
+  if (leftover) {
+    findings.push({
+      id: "ack.template_text",
+      severity: "suggestion",
+      title: "Acknowledgments: template text left in",
+      detail: `The section still has "${leftover}". Remove the template's own text.`,
+    });
+  }
+  if (!tuebingenApplies) {
+    findings.push({
+      id: "ack.tuebingen_not_applicable",
+      severity: "suggestion",
+      title: `Acknowledgments: ${ACKNOWLEDGMENT_FUNDERS[0].label} may not apply`,
+      detail:
+        "The section thanks the Tübingen grants, but Zhijing Jin is not an author and no Max Planck Institute or Tübingen affiliation is listed. Remove the clause unless an author was funded by them.",
+    });
+  }
+  const repeated = repeatedSentence(ack);
+  if (repeated) {
+    findings.push({
+      id: "ack.duplicate_sentence",
+      severity: "suggestion",
+      title: "Acknowledgments: repeated sentence",
+      detail: `This sentence appears more than once: "${repeated}"`,
+    });
+  }
+  return findings;
+}
+
+function repeatedSentence(ack: string): string | undefined {
+  // The two sides of a switch may share a sentence; only one of them prints.
+  if (/\\else\b/u.test(ack)) {
+    return undefined;
+  }
+  const seen = new Set<string>();
+  for (const sentence of plainText(ack).split(/(?<=[.!?])\s+/u)) {
+    const key = sentence
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+    // Shorter pieces are abbreviations and fragments ("Prof.", "et al."), not sentences.
+    if (key.split(" ").length < 5) {
+      continue;
+    }
+    if (seen.has(key)) {
+      return sentence;
+    }
+    seen.add(key);
+  }
+  return undefined;
+}
+
+/** Whether the paper thanks the Tübingen grants with nobody on it who could hold them. */
+function thanksTuebingenWithoutAuthor(ack: string, outsideAck: string): boolean {
+  if (!ACKNOWLEDGMENT_FUNDERS[0].present.test(ack) || !/\\(?:icml)?author\b/u.test(outsideAck)) {
+    return false;
+  }
+  // T\"{u}bingen and T{\"u}bingen both read "Tubingen" once accents and braces are gone.
+  const plain = outsideAck.replace(/\\"|[{}]/gu, "").replace(/[\s~]+/gu, " ");
+  return !/Zhijing Jin|Max[- ]Planck|\bMPI\b|T(?:ü|u|ue)bingen/iu.test(plain);
+}
+
+/** What the paper's acknowledgments lack or wrongly keep against the template, and the fix. */
 export function checkAcknowledgments(paper: PaperSource): AcknowledgmentReport {
   // A double-blind submission hides its acknowledgments; the template prints them only \ifarxiv.
   if (paper.anonymous) {
@@ -207,6 +289,7 @@ export function checkAcknowledgments(paper: PaperSource): AcknowledgmentReport {
     });
   }
 
+  const tuebingenApplies = !thanksTuebingenWithoutAuthor(ack, outsideAck);
   const ackPlain = plainText(ack);
   const missing = required.filter(
     ({ row }) => !row.present.test(ackPlain) && !row.present.test(ack),
@@ -233,15 +316,20 @@ export function checkAcknowledgments(paper: PaperSource): AcknowledgmentReport {
     });
   }
 
+  findings.push(...checkIrrelevant(paper, tuebingenApplies));
+
   const missingBib = Object.keys(BIB_ENTRIES)
     .filter((key) => !new RegExp(`@\\w+\\s*\\{\\s*${escapeRegExp(key)}\\s*,`, "u").test(paper.bib))
     .map((key) => BIB_ENTRIES[key]);
   if (!missing.length && paper.acknowledgments) {
     return { findings, missingBib };
   }
-  // The replacement keeps every funder the paper already thanks plus every one it must.
+  // The replacement keeps every funder the paper already thanks plus every one it must, except
+  // one just reported as not applying.
   const funders = ACKNOWLEDGMENT_FUNDERS.filter(
-    (row) => required.some((entry) => entry.row.id === row.id) || row.present.test(ack),
+    (row) =>
+      required.some((entry) => entry.row.id === row.id) ||
+      (row.present.test(ack) && (row.id !== "tuebingen" || tuebingenApplies)),
   );
   return {
     findings,
