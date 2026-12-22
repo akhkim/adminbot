@@ -73,7 +73,23 @@ export function createGogMailThreadReader(
       "--include-recipients",
       "--results-only",
     ];
-    return groupThreads(parseMessages(await capture(args), own));
+    let stdout: string;
+    try {
+      stdout = await capture(args);
+    } catch (error) {
+      // Older gog releases omit recipient headers. Retry only a flag parser error,
+      // retaining the read-only command restriction and every other safeguard.
+      if (
+        !(error instanceof Error) ||
+        !/^(?:gog command failed \(exit 2\): )?unknown flag --include-recipients(?:\s|$)/u.test(
+          error.message,
+        )
+      ) {
+        throw error;
+      }
+      stdout = await capture(args.filter((arg) => arg !== "--include-recipients"));
+    }
+    return groupThreads(parseMessages(stdout, own));
   };
 }
 
