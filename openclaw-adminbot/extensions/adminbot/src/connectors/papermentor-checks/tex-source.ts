@@ -213,7 +213,11 @@ export function isAnonymousSubmission(text: string): boolean {
   if (/\\author\s*(?:\[[^\]]*\])?\s*\{\s*Anonymous\b/iu.test(text)) {
     return true;
   }
-  if (/\\usepackage\s*\{iclr\d+_conference\}/u.test(text) && !/\\iclrfinalcopy\b/u.test(text)) {
+  // The official line loads two packages at once: \usepackage{iclr2026_conference,times}.
+  if (
+    /\\usepackage\s*\{[^}]*\biclr\d+_conference\b[^}]*\}/u.test(text) &&
+    !/\\iclrfinalcopy\b/u.test(text)
+  ) {
     return true;
   }
   return ANONYMOUS_MODE.some((pattern) => pattern.test(text));
