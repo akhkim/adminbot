@@ -176,6 +176,9 @@ describe("renderPaperSlots", () => {
 
   it("draws the two halves of a node in one row rather than two", async () => {
     const { container } = await draw([]);
+    expect(
+      container.querySelector('a[href$="/papermentor#references?arr"]')?.textContent,
+    ).toContain("Check ARR");
     // The submission page and its id are both node SB. Two rows made the card claim two steps.
     const parent = container.querySelector('[data-testid="paper-slot-row-p1-submission"]');
     expect(parent?.querySelector('[data-testid="paper-slot-child-p1-submission_id"]')).toBeTruthy();

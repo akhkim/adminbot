@@ -4,8 +4,10 @@
 //
 // The findings list is exported (renderReferenceFindings + referenceFindingStyles) so a PaperMentor
 // review shows its reference check exactly the way this page does.
+import "./arr-preflight.ts";
 import { css, html, LitElement, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import { memberAuthHeaders } from "../api/device-clock.ts";
 
 export type ReferenceFindingView = {
@@ -126,6 +128,7 @@ export class ReferenceChecker extends LitElement {
   @property({ attribute: false }) checkers: readonly ReferenceCheckerId[] = [
     "references-validation",
   ];
+  @state() private arr = typeof location !== "undefined" && location.hash === "#references?arr";
   @state() private checker: ReferenceCheckerId = "references-validation";
   @state() private file: File | null = null;
   @state() private busy = false;
@@ -165,7 +168,7 @@ export class ReferenceChecker extends LitElement {
       .drop:focus-within {
         outline: 2px solid var(--accent, #5875e8);
       }
-      input {
+      .drop input {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -265,7 +268,7 @@ export class ReferenceChecker extends LitElement {
     this.controller = new AbortController();
     try {
       const response = await fetch(
-        `${this.baseUrl.replace(/\/$/u, "")}/reference-check/pdf?checker=${this.checker}&consent=${consent}`,
+        `${this.baseUrl.replace(/\/$/u, "")}/reference-check/pdf?checker=${this.checker}&consent=${consent}${this.arr ? "&preflight=arr" : ""}`,
         {
           method: "POST",
           headers: {
@@ -366,6 +369,7 @@ export class ReferenceChecker extends LitElement {
                 if (this.busy) {
                   return;
                 }
+                this.arr = false;
                 this.checker = (event.target as HTMLSelectElement).value as ReferenceCheckerId;
                 this.result = null;
                 this.error = "";
@@ -415,11 +419,35 @@ export class ReferenceChecker extends LitElement {
             Crossref, Semantic Scholar, OpenAlex, DBLP and arXiv.`}
         Nothing is saved.
       </p>
+      ${this.checker === "references-validation"
+        ? html`<label
+              ><input
+                type="checkbox"
+                ?disabled=${this.busy}
+                .checked=${this.arr}
+                @change=${(event: Event) => {
+                  this.arr = (event.target as HTMLInputElement).checked;
+                  this.result = null;
+                  this.error = "";
+                }}
+              />
+              Check ARR submission requirements</label
+            >
+            ${this.arr && this.file
+              ? keyed(
+                  this.file,
+                  html`<adminbot-arr-preflight
+                    .manuscript=${this.file}
+                    .report=${this.busy || this.error ? undefined : this.result}
+                  ></adminbot-arr-preflight>`,
+                )
+              : nothing}`
+        : nothing}
       <button
         ?disabled=${!this.file || this.busy || !this.sessionToken}
         @click=${() => void this.submit()}
       >
-        ${this.busy ? "Checking…" : "Submit"}
+        ${this.busy ? "Checking…" : this.arr ? "Check PDF" : "Submit"}
       </button>
       ${this.busy
         ? html`<p role="status">
@@ -437,9 +465,9 @@ export class ReferenceChecker extends LitElement {
                 ? html`${this.result.citation_count ?? 0} citations assessed ·
                   ${this.result.findings.length} flagged · ${this.result.uncertain_count ?? 0}
                   uncertain`
-                : html`${this.total || this.result.findings.length} extracted references ·
-                  ${this.result.findings.filter((f) => f.status === "matched").length} matched ·
-                  ${this.result.findings.filter((f) => f.status !== "matched").length} need review`}
+                : html`References extracted: ${this.total || this.result.findings.length} ·
+                  ${this.result.findings.filter((f) => f.status === "matched").length} matched · To
+                  review: ${this.result.findings.filter((f) => f.status !== "matched").length}`}
             </p>
             ${this.result.findings.length === 0 && !this.busy && !this.error
               ? html`<p>
