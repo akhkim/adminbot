@@ -274,6 +274,7 @@ export type MemberSessionInfo = {
   member: LabMember;
   gateway?: MemberGateway;
   impersonated_by?: MemberImpersonator;
+  papermentor_hidden?: boolean;
 };
 
 // Unclaimed roster entry surfaced in the claim picker (GET /auth/roster).

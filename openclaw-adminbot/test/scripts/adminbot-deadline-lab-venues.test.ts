@@ -83,65 +83,24 @@ print(json.dumps(dict(rows=rows)))`);
   });
 });
 
-describe("OpenReview confirmation of CFP-sourced conference rows", () => {
-  const confirm = (row: string, portal: string) =>
-    runPython(`
-item = dict(${row}, id='arr_2026_october', _primary_attempted=True)
-read = lambda ids: {i: dict(id=i, duedate_aoe='${portal}') for i in ids}
-print(json.dumps(confirm_with_openreview([item], read, checked)[0]))`);
-
-  it("confirms an announced date the portal agrees with and takes its clock", () => {
-    expect(
-      confirm(
-        "deadline_aoe='2026-10-12 00:00:00', deadline_source_status='portal_unverified'",
-        "2026-10-12 23:59:00",
-      ),
-    ).toMatchObject({
-      deadline_aoe: "2026-10-12 23:59:00",
-      deadline_time_precision: "exact",
-      deadline_source_status: "official_date_matches_openreview",
-    });
-  });
-
-  it("falls back to the portal when the official page is unavailable", () => {
-    expect(
-      confirm(
-        "deadline_aoe='', deadline_source_status='source_unavailable'",
-        "2026-10-12 23:59:00",
-      ),
-    ).toMatchObject({
-      deadline_aoe: "2026-10-12 23:59:00",
-      deadline_source_kind: "openreview",
-      deadline_source_status: "openreview_only",
-      _source_observed: true,
-    });
-  });
-
-  it("records a disagreeing portal date without moving the deadline", () => {
+describe("OpenReview deadlines for mapped conferences", () => {
+  it("uses the mapped due date even when the website disagrees or is unavailable", () => {
     for (const status of ["portal_unverified", "source_unavailable"]) {
-      expect(
-        confirm(
-          `deadline_aoe='2026-10-12 23:59:00', deadline_source_status='${status}'`,
-          "2026-10-19 23:59:00",
-        ),
-      ).toMatchObject({
-        deadline_aoe: "2026-10-12 23:59:00",
-        deadline_source_status: status,
-        openreview_invitation: { duedate_aoe: "2026-10-19 23:59:00" },
+      const row = runPython(`
+item = dict(id='arr_2026_october', _primary_attempted=True, deadline_aoe='2026-10-12 23:59:00',
+            deadline_source_status='${status}')
+invitation = 'aclweb.org/ACL/ARR/2026/October/-/Submission'
+read = lambda ids: {invitation: dict(duedate_aoe='2026-10-19 15:00:00', expdate_aoe='2026-10-19 15:30:00')}
+print(json.dumps(confirm_with_openreview([item], read, checked)[0]))`);
+      expect(row).toMatchObject({
+        deadline_aoe: "2026-10-19 15:00:00",
+        deadline_at: "2026-10-20T03:00:00Z",
+        deadline_time_precision: "exact",
+        deadline_source_kind: "openreview",
+        deadline_source_status: "openreview_only",
+        _source_observed: true,
       });
     }
-  });
-
-  it("matches a date-only row on its announced date, not its earliest instant", () => {
-    expect(
-      confirm(
-        "deadline_aoe='2026-10-10 22:00:00', deadline_date='2026-10-12', deadline_time_precision='date_only', deadline_source_status='portal_unverified'",
-        "2026-10-12 23:59:00",
-      ),
-    ).toMatchObject({
-      deadline_aoe: "2026-10-12 23:59:00",
-      deadline_source_status: "official_date_matches_openreview",
-    });
   });
 
   it("keeps an exact cutoff when the official table repeats its date without a clock", () => {

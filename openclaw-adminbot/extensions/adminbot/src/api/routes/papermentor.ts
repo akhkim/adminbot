@@ -8,6 +8,7 @@
 //
 // Full members and admins only: each review is a paid run of a dozen model calls, and trial
 // members and external collaborators are not who the lab pays for that.
+// ADMINBOT_PAPERMENTOR_MEMBER_ID narrows it to one member, admins included in the refusal.
 // A review is its uploader's alone. Nobody else lists it or downloads its files, admins included:
 // the comments are on somebody's unpublished draft, and the tab is not a way to read one.
 import fs from "node:fs";
@@ -19,7 +20,7 @@ import {
 } from "../../connectors/papermentor-uploads.js";
 import { adminBotIsAdminOrAbove } from "../../contracts/actions.js";
 import { sendJson } from "../server.http.js";
-import type { AdminBotPrincipal } from "./context.js";
+import type { AdminBotPrincipal, AdminBotRouteContext } from "./context.js";
 import { get, post, type Route } from "./router.js";
 
 /** What the member must agree to before their draft's text goes to a model provider. */
@@ -33,8 +34,11 @@ export const REFERENCE_CHECK_CONSENT = "query-reference-databases";
 
 const ZIP_TYPES = new Set(["application/zip", "application/x-zip-compressed"]);
 
-function fullMember(principal: AdminBotPrincipal): string | undefined {
+/** The member, if the tab is theirs: a full member, and where one is named, them and no "view as". */
+function tabMember(principal: AdminBotPrincipal, ctx: AdminBotRouteContext): string | undefined {
+  const only = ctx.paperMentorUploadReviewer?.onlyMemberId;
   return principal.kind === "member" &&
+    (only === undefined || (principal.member.id === only && !principal.impersonator)) &&
     (principal.member.privilege_level === "member" ||
       adminBotIsAdminOrAbove(principal.member.privilege_level))
     ? principal.member.id
@@ -42,7 +46,7 @@ function fullMember(principal: AdminBotPrincipal): string | undefined {
 }
 
 function forbidden(res: Parameters<typeof sendJson>[0]) {
-  sendJson(res, 403, { error: { message: "PaperMentor reviews are for full lab members." } });
+  sendJson(res, 403, { error: { message: "PaperMentor is not available for your account." } });
 }
 
 /** The upload, or why not. Stops reading the moment the body passes the cap. */
@@ -81,7 +85,7 @@ function view(upload: PaperMentorUpload, reviewer: PaperMentorUploadReviewer) {
 
 export const paperMentorRoutes: readonly Route[] = [
   get("/papermentor/reviews", ({ res, principal, ctx }) => {
-    const memberId = fullMember(principal);
+    const memberId = tabMember(principal, ctx);
     if (!memberId) {
       forbidden(res);
       return;
@@ -104,7 +108,7 @@ export const paperMentorRoutes: readonly Route[] = [
     });
   }),
   post("/papermentor/reviews", async ({ req, res, url, principal, ctx }) => {
-    const memberId = fullMember(principal);
+    const memberId = tabMember(principal, ctx);
     if (!memberId) {
       forbidden(res);
       return;
@@ -184,7 +188,7 @@ export const paperMentorRoutes: readonly Route[] = [
     // Both captures are checked in the handler: the id by the reviewer, the kind against its list.
     /^\/papermentor\/reviews\/([^/]+)\/files\/([^/]+)$/u,
     ({ res, principal, ctx, params }) => {
-      const memberId = fullMember(principal);
+      const memberId = tabMember(principal, ctx);
       if (!memberId) {
         forbidden(res);
         return;

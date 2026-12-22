@@ -14,6 +14,8 @@ import { readApiJson } from "../data/api-json.ts";
 import { deviceClockHeaders } from "./device-clock.ts";
 
 export type MemberSession = {
+  /** The PaperMentor tab is set up for one member, and this is not them. */
+  papermentor_hidden?: boolean;
   session_token: string;
   expires_at: string;
   member: LabMember;
