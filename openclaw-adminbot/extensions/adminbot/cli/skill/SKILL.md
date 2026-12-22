@@ -10,11 +10,46 @@ description: Use when the user asks to do anything in AdminBot (admin.safe.eu) �
 Run `adminbot whoami` to identify the caller and token role. The packaged catalog
 describes the service. The server decides which operations this credential can use.
 
+## Conference action plan for admins and maintainers
+
+When asked what remains for a conference, start with `adminbot permissions` and
+`adminbot papers follow-ups`. Choose the exact conference and year from the result.
+Run `adminbot papers plan --venue "Example 2027"` for the current acceptance list.
+Follow `next_offset` with `--offset N` until null. Read sequentially and observe
+the account's request limit. If a page fails, state the gap. Never report a partial list as complete.
+
+- Use each paper’s checklist counts for required evidence. A low fraction can coexist
+  with a closed record. Skip closed, dormant and unverified records for outreach.
+  Inspect `adminbot tasks list PAPER_ID` privately before following up.
+- Treat saved X and LinkedIn drafts as awaiting review until approved. Never ask for
+  the same draft twice. Check the one-sentence summary, public paper link, all author
+  names in print order, X handles or name-only preferences, institution credits and
+  a figure or GIF. Never include credentials, private links or internal notes in public copy.
+- Use `--contacts` only in a private address review. An address on file is not proof
+  of delivery or Drive access. Check the first two Google accounts separately.
+  Missing handles can mean no account. Ask the author or the linked lead for confirmation.
+  Do not infer handles or addresses from names.
+- Check recent outreach, the shared Doc and author replies before using a follow-up draft.
+  Drop resolved requests. Combine requests by recipient across pages, including
+  repeated_recipients. Never ask for passwords in messages. Send authors to the
+  secure portal for confidential fields. Show each recipient, exact text and channel to the operator.
+  If approved and permitted, use `adminbot call post-nudges-send --help` for one
+  linked member at a time. This sends immediately. Use optional email, no importance,
+  no override and no escalation. Do not retry unknown deliveries. Do not send through
+  a personal account. A 403 stops the operation.
+- In Mailing List → Research outreach, review the announcement Doc and each outlet's
+  timing, eligibility and past sends. Separate acceptance from presentation logistics.
+  Leave unknown formats blank. A sendable outlet still needs approval. Never publish
+  or send a batch from the plan.
+
+For a single authored paper, use `adminbot papers authors PAPER_ID`. A member
+without conference access should use their own project list and checklist.
+
 ## Member access
 
 Any lab member can sign in with `adminbot login --no-browser`; no admin enrolment is needed.
 Show the user the link and code. They approve in their own browser. Every token is scoped by
-the owner's website role: it can read and edit their own work but cannot message others, run
+the owner's website role. A regular member can read and edit their own work but cannot message others, run
 paid or model features, file reimbursements or change access. Check `adminbot permissions` for
 the live list. Other agents can read this Markdown directly.
 
@@ -120,7 +155,7 @@ ID) it affects, only before these:
   those not already asked this week. Report its `deliveries`: `unknown` means it may have
   sent, so don't rerun. For a custom message to chosen people,
   use `post-nudges-send` instead.
-- "Nudge the authors of paper X": run `post-papers-by-papers-id-nudge PAPER_ID --message "..."`
+- "Nudge the authors of paper X" (maintainer only): run `post-papers-by-papers-id-nudge PAPER_ID --message "..."`
   and show the plan (who gets it, who is skipped and why, the text). Only
   after a yes, rerun it with `--live`. Don't sign the message: AdminBot signs every nudge.
 - Some checklist tasks are artifacts, not ticks (e.g. `slides`): `tasks update ... --link URL`

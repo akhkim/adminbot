@@ -1098,3 +1098,85 @@ await test("paper views respect server permission errors", async (t) => {
     assert.equal(result.out, "");
   }
 });
+
+await test("conference plan uses current evidence and private contact data only on opt-in", async (t) => {
+  const requests = [];
+  const url = await service(t, (req, res) => {
+    requests.push(req.method + " " + req.url);
+    const path = req.url.split("?")[0];
+    const replies = {
+      "/papers/outreach": {
+        venue: "Example 2027",
+        paper_count: 1,
+        papers: [{ id: "p1", title: "Paper", summary: "ready" }],
+        drafts: [],
+      },
+      "/papers/slot-overview": {
+        papers: [
+          {
+            paper_id: "p1",
+            required_count: 4,
+            provided_count: 2,
+            missing_slots: ["x_draft", "slides"],
+          },
+        ],
+      },
+      "/lab/members": {
+        members: [
+          {
+            id: "lee",
+            twitter_url: "https://x.com/Lee",
+            email: "lee@example.org",
+            calendar_email: "drive@example.org",
+          },
+          { id: "other", email: "unrelated@example.org" },
+        ],
+      },
+      "/papers/p1/slots": {
+        paper: {
+          id: "p1",
+          title: "Paper",
+          venue_decision: "accept",
+          authors: ["Lee", "Chen"],
+          author_links: [{ name: "Lee", member_id: "lee" }, { name: "Chen" }],
+        },
+        drafts: [{ platform: "x", status: "draft", body: "private body" }],
+        missing_acceptance_details: ["presentation type"],
+      },
+    };
+    res.end(JSON.stringify(replies[path]));
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const args = ["papers", "plan", "--venue", "Example 2027"];
+  const result = await invoke(args, { env });
+  assert.equal(result.code, 0, result.err);
+  const data = JSON.parse(result.out).papers[0];
+  assert.deepEqual(data.progress.actionable, ["slides"]);
+  assert.deepEqual(data.progress.review_saved_drafts, ["x"]);
+  assert.equal(data.progress.percent, 50);
+  assert.equal(data.credits[0].x_handle, "@Lee");
+  assert.equal(data.follow_up_drafts.length, 1);
+  assert.equal(data.follow_up_drafts[0].recipient_member_id, "lee");
+  assert.doesNotMatch(result.out, /example.org|private body/);
+  const detailed = await invoke([...args, "--contacts"], { env });
+  assert.match(detailed.out, /drive@example.org/);
+  assert.doesNotMatch(detailed.out, /unrelated/);
+  assert.ok(requests.every((s) => s.startsWith("GET ") && !s.includes("contacts")));
+  const next = await invoke([...args, "--offset", "15"], { env });
+  assert.deepEqual(JSON.parse(next.out).papers, []);
+});
+await test("a denied conference read never fetches the directory", async (t) => {
+  let count = 0;
+  const url = await service(t, (_req, res) => {
+    count++;
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: { message: "forbidden" } }));
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "member" };
+  assert.equal((await invoke(["papers", "plan"], { env })).code, 2);
+  assert.equal(
+    (await invoke(["papers", "plan", "--venue", "Example 2027", "--contacts"], { env })).code,
+    3,
+  );
+  assert.equal(count, 1);
+});

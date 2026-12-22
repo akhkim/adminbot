@@ -106,6 +106,10 @@ function assign(target, path, value) {
 
 export function argumentModel(operation, alias = {}) {
   const options = { ...globalOptions };
+  if (alias.view === "plan") {
+    options.contacts = { type: "boolean" };
+    options.offset = { type: "string" };
+  }
   const bindings = {};
   const add = (rawFlag, binding) => {
     let flag = rawFlag;
