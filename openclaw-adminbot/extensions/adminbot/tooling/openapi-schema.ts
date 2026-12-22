@@ -85,7 +85,11 @@ export class SchemaEmitter {
     const required: string[] = [];
     for (const property of this.checker.getPropertiesOfType(type)) {
       const declaration = property.valueDeclaration ?? property.declarations?.[0];
-      if (!declaration) {
+      // The member record also holds server-only history stripped by the HTTP serializer.
+      if (
+        !declaration ||
+        ts.getJSDocTags(declaration).some((tag) => tag.tagName.text === "internal")
+      ) {
         continue;
       }
       properties[property.name] = this.emit(

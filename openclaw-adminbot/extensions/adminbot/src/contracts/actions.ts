@@ -1186,6 +1186,7 @@ export type AdminBotLocationPermission = (typeof adminBotLocationPermissions)[nu
 export const adminBotNeverServedMemberFields: ReadonlySet<string> = new Set([
   "location_permission",
   "location_permission_at",
+  "membership_history",
 ]);
 
 /**
@@ -2160,6 +2161,12 @@ export type AdminBotLabMember = Omit<AdminBotLabMemberInput, "privilege_level"> 
    * as "unknown provenance", not as "imported".
    */
   field_provenance?: Record<string, AdminBotFieldProvenance>;
+  /** @internal Prior membership periods, archived by the service when an alumnus returns. */
+  membership_history?: Array<{
+    joined_month?: string;
+    graduated_month?: string;
+    resumed_month: string;
+  }>;
   created_at: string;
   updated_at: string;
 };

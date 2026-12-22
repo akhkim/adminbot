@@ -1257,7 +1257,7 @@ export type AdminBotListPage = { limit: number; offset: number; q?: string };
 
 export type AdminBotLabMemberSummary = Omit<
   AdminBotLabMember,
-  "onboarding" | "field_provenance" | "access"
+  "onboarding" | "membership_history" | "field_provenance" | "access"
 > & { onboarding?: { steps: Array<{ id: string; status: string }> } };
 
 export type AdminBotLabMemberView = AdminBotLabMember & {
@@ -1491,6 +1491,7 @@ import {
   memberTypeAccessDelta,
   type MemberTypeAccessDelta,
 } from "../workflows/members/member-type-access.js";
+import { reconcileMembershipHistory } from "../workflows/members/membership-history.js";
 import {
   planRosterSync,
   rosterSyncRefusal,
@@ -5208,6 +5209,7 @@ export class AdminBotService {
     if (stored.availability_notes !== undefined && !stored.availability_notes.trim()) {
       delete stored.availability_notes;
     }
+    reconcileMembershipHistory(existing, stored);
     if (prepareOnly) {
       return { ok: true, status: 200, payload: stored };
     }

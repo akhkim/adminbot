@@ -76,6 +76,7 @@ export type MemberRosterPaper = { title: string; conference: string };
  * reads the signed-in member's own full record instead.
  */
 export const memberRosterOmittedFields = [
+  "membership_history",
   "field_provenance",
   "cv_snapshot",
   "slack_channels",

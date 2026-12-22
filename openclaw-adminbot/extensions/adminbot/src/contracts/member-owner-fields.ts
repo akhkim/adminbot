@@ -11,4 +11,9 @@
  * admin, the service principal included: no agent tool reads it, and the principal speaks for
  * whoever is chatting.
  */
-export const adminBotOwnerOnlyMemberFields = ["onboarding", "field_provenance", "access"] as const;
+export const adminBotOwnerOnlyMemberFields = [
+  "onboarding",
+  "membership_history",
+  "field_provenance",
+  "access",
+] as const;

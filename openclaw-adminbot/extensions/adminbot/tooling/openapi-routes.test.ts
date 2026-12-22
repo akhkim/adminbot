@@ -33,7 +33,10 @@ test("generation follows new handlers and TypeScript fields without a route/sche
     declare const req: {method: string}; declare const url: URL; declare const res: unknown;
     declare function readJson(req: unknown): Promise<unknown>;
     declare function sendJson(res: unknown, status: number, body: unknown): void;
-    type Progress = {current_step: 'writing' | 'submitted'; done?: boolean};
+    type Progress = {current_step: 'writing' | 'submitted'; done?: boolean;
+      /** @internal */
+      membership_history?: string[];
+    };
     async function handleAuthenticatedRoute() {
       const paper = /^\\/papers\\/([^/]+)\\/progress$/u.exec(url.pathname);
       if (req.method === 'PATCH' && paper?.[1]) {
@@ -55,6 +58,7 @@ test("generation follows new handlers and TypeScript fields without a route/sche
       operation.requestBody.content["application/json"].schema.properties.current_step.enum,
       ["writing", "submitted"],
     );
+    assert.ok(!JSON.stringify(first).includes("membership_history"));
     assert.deepEqual(buildOpenApi(example.root), first);
     writeFileSync(
       join(example.root, "src/api/server.ts"),
