@@ -75,7 +75,23 @@ describe("logisticsListRow", () => {
         },
       ],
     };
-    for (const request of [LETTERS, meeting]) {
+    const signature: AdminBotLogisticsRequest = {
+      id: "req-4",
+      kind: "document_signature",
+      member_id: "ada",
+      member_name: "Ada",
+      status: "submitted",
+      submitted_at: "2026-09-01T00:00:00.000Z",
+      updated_at: "2026-09-01T00:00:00.000Z",
+      signature_deadline: "2026-09-03",
+      deadline_at: "2026-09-04T11:59:00.000Z",
+    };
+    expect(requestDeadlineDetails(logisticsListRow(signature))).toMatchObject({
+      date: "2026-09-03",
+      time: "23:59",
+      timezone: "AoE",
+    });
+    for (const request of [LETTERS, meeting, signature]) {
       expect(requestDeadlineDetails(logisticsListRow(request))).toEqual(
         requestDeadlineDetails(request),
       );
@@ -105,7 +121,13 @@ describe("logisticsListRow", () => {
       signed_sent_at: "2026-09-03T00:00:00.000Z",
       signed_sent_to: "ada@example.edu",
     });
-    for (const key of ["description", "documents", "signed_documents", "files_cleared_at"]) {
+    for (const key of [
+      "signature_deadline",
+      "description",
+      "documents",
+      "signed_documents",
+      "files_cleared_at",
+    ]) {
       expect(row).not.toHaveProperty(key);
     }
   });

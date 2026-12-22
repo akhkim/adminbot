@@ -9002,6 +9002,7 @@ export interface components {
       deadline_at?: string;
       member_name: string;
       submitted_at: string;
+      signature_deadline?: string;
       signed_sent_at?: string;
       signed_sent_to?: string;
       schools?: ({

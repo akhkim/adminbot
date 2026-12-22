@@ -20,6 +20,7 @@ export type AdminBotLogisticsListRow = Pick<
   | "submitted_at"
   | "updated_at"
   | "deadline_at"
+  | "signature_deadline"
   | "signed_sent_at"
   | "signed_sent_to"
 > & {
@@ -51,6 +52,8 @@ export function logisticsListRow(request: AdminBotLogisticsRequest): AdminBotLog
     submitted_at: request.submitted_at,
     updated_at: request.updated_at,
     deadline_at: request.deadline_at,
+    signature_deadline:
+      request.kind === "document_signature" ? request.signature_deadline : undefined,
     signed_sent_at: request.signed_sent_at,
     signed_sent_to: request.signed_sent_to,
     schools: request.schools?.map((school) =>
