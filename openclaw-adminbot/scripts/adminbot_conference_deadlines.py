@@ -101,6 +101,13 @@ def refresh_configured_conferences(items, previous_by_id, clock, force_refresh=F
     return confirm_with_openreview(items, read_invitations, checked_at)
 
 
+def _keep_unmapped_clock(item, date=None):
+    # A mapped row needs a fresh website fallback, without the previous portal's time.
+    return (item.get("deadline_time_precision") == "exact"
+            and not openreview_invitation(item["id"])
+            and (date is None or item.get("deadline_aoe", "")[:10] == date))
+
+
 def refresh_conference_lists(items, clock, force_refresh, fetch_html, checked_at):
     pages = {}
     for item in items:
@@ -125,9 +132,8 @@ def refresh_conference_lists(items, clock, force_refresh, fetch_html, checked_at
             continue
         start, end, date = dates[0]
         stamp, precision, zone = _candidate_stamp(evidence, start, end, date)
-        # A missing clock must not downgrade an already verified exact cutoff.
         date_only = precision == "date-only" or precision.endswith("-date")
-        if date_only and item.get("deadline_time_precision") == "exact":
+        if date_only and _keep_unmapped_clock(item):
             item["deadline_source_status"] = "source_unavailable"
             continue
         item.update(timing_fields(stamp, date_only=date_only, timezone=zone))
@@ -229,11 +235,7 @@ def refresh_conference_tables(items, previous_by_id, clock, force_refresh, fetch
         if global_time:
             hour, minute = global_time
             item.update(timing_fields(f"{date} {hour:02d}:{minute:02d}:00", timezone="AoE"))
-        elif item.get("deadline_time_precision") == "exact" and item.get("deadline_aoe", "")[:10] == date:
-            # The page repeats the known date without a clock. Keeping the exact cutoff matters:
-            # a date-only reading would replace it with the earliest instant that date can mean.
-            pass
-        else:
+        elif not _keep_unmapped_clock(item, date):
             zone = "AoE" if re.search(r"(?i)all\s+deadlines.{0,100}(?:AoE|Anywhere\s+on\s+Earth)", page) else ""
             item.update(timing_fields(date, date_only=True, timezone=zone))
         item.update(source_url=url,
@@ -244,12 +246,10 @@ def refresh_conference_tables(items, previous_by_id, clock, force_refresh, fetch
     return items
 
 
-# The portal behind a row that is read from a CFP page. Same rule as CONFERENCE_INVITATIONS: one
-# invitation per milestone, and only where the invitation closes on the row's own cutoff. An
-# invitation that does not exist yet costs nothing -- the row simply stays portal_unverified
-# until the venue opens it.
+# Map only invitations that close on this specific milestone. The CFP is the fallback.
 CONFERENCE_OPENREVIEW_CHECKS = {
     'community_f43e7729-6593-4aed-90fd-fca5ff390806': 'ICML.cc/2027/Conference/-/Submission',
+    'community_207f3047-46da-4ce9-9805-ccccd048cb56': 'coling-iccl.org/COLING/2027/ARR_Commitment/-/Submission',
     # AISTATS closes its Submission invitation on the abstract date; the paper has no invitation.
     'aistats2027_abstract': 'aistats.org/AISTATS/2027/Conference/-/Submission',
     'naacl2027_paper': 'aclweb.org/ACL/ARR/2026/October/-/Submission',
@@ -258,46 +258,24 @@ CONFERENCE_OPENREVIEW_CHECKS = {
 
 
 def confirm_with_openreview(items, read_invitations, checked_at):
-    """Check CFP-sourced rows against their portal, and fall back to it when the CFP is down.
-
-    Three outcomes, and only two of them change the row. Agreement on the date upgrades the row
-    from an announced date to a confirmed one and takes the portal's clock, which is the cutoff
-    authors actually meet. A CFP that could not be read falls back to the portal, so a venue
-    redesigning its site no longer stales a deadline the portal still publishes. A disagreement
-    changes nothing but the recorded evidence: these mappings are matched by hand rather than by an abstract/paper
-    reconciliation, so the CFP stays in charge and the portal's date is recorded beside it.
-    """
-    due = [item for item in items
-           if item.get('_primary_attempted') and openreview_invitation(item['id'])]
+    """Use each mapped invitation's due date, keeping the CFP reading if no cutoff is available."""
+    due = [(item, invitation) for item in items
+           if item.get('_primary_attempted') and (invitation := openreview_invitation(item['id']))]
     if not due:
         return items
-    observations = read_invitations(sorted({openreview_invitation(item['id']) for item in due}))
-    for item in due:
-        invitation = openreview_invitation(item['id'])
+    observations = read_invitations(sorted({invitation for _, invitation in due}))
+    for item, invitation in due:
         observation = observations.get(invitation)
-        if not observation:
+        if not observation or not observation.get('duedate_aoe'):
+            if item.get('_source_observed'):
+                item.pop('openreview_invitation', None)
             continue
-        portal = observation['duedate_aoe']
         url = 'https://openreview.net/invitation?id=' + urllib.parse.quote(invitation, safe='/')
-        item['openreview_invitation'] = observation
-        # A date-only row stores the earliest instant its date can mean, which is a day or two
-        # before the announced date, so compare the announced date itself.
-        announced = (item.get('deadline_date') if item.get('deadline_time_precision') == 'date_only'
-                     else '') or item.get('deadline_aoe', '')[:10]
-        same_date = announced == portal[:10]
-        if item.get('deadline_source_status') == 'source_unavailable':
-            # A portal date that contradicts the last CFP reading is not a fallback; it is a
-            # conflict nobody has looked at. Leave the row unobserved with the evidence attached.
-            if item.get('deadline_aoe') and not same_date:
-                continue
-            item.update(timing_fields(portal, timezone='UTC'))
-            item.update(_source_observed=True, source_url=url, deadline_source_kind='openreview',
-                        deadline_source_status='openreview_only', deadline_source_precision='exact',
-                        deadline_source_evidence='Official page unavailable; matched OpenReview invitation cutoff.',
-                        source_checked_at=checked_at())
-        elif same_date:
-            item.update(timing_fields(portal, timezone='UTC'))
-            item.update(deadline_source_status='official_date_matches_openreview')
+        item.update(timing_fields(observation['duedate_aoe'], timezone='UTC'))
+        item.update(_source_observed=True, source_url=url, openreview_invitation=observation,
+                    deadline_source_kind='openreview', deadline_source_status='openreview_only',
+                    deadline_source_precision='exact', deadline_source_evidence='Matched OpenReview invitation cutoff.',
+                    source_checked_at=checked_at())
     return items
 
 
@@ -370,9 +348,7 @@ def refresh_arr_cycles(items, cycles, venues, checked_at):
             continue
         date, what = observed
         evidence = f"{cycle['evidence']} ({what})"
-        if item.get('deadline_time_precision') == 'exact' and item.get('deadline_aoe', '')[:10] == date:
-            pass  # An OpenReview-confirmed clock for the same day stays; a date-only reading would lose it.
-        else:
+        if not _keep_unmapped_clock(item, date):
             item.update(timing_fields(date, date_only=True, timezone=''))
         item.update(_source_observed=True, source_url=ARR_DATES_URL, deadline_source_kind='official_cfp',
                     deadline_source_status='portal_unverified', deadline_source_precision='date_only',

@@ -56,16 +56,13 @@ published author-response window. The rest of the cycle (author-response window,
 meta-review release, cycle end) is stored as the row's schedule. A new cycle therefore appears the
 day ARR lists it. A cycle that leaves the page keeps its stored row and goes stale; it is never deleted.
 
-Each ARR row records `source_url`, the table row as `deadline_source_evidence`, and
-`source_checked_at`. A date-only table value is upgraded to the exact cutoff, and its status becomes
-`official_date_matches_openreview`, when the public `aclweb.org/ACL/ARR/<year>/<Month>/-/Submission`
-invitation closes on the same day. If that invitation does not exist yet the row stays
-`portal_unverified`; that note is shown to administrators, not to members.
+For ARR submissions, the public `aclweb.org/ACL/ARR/<year>/<Month>/-/Submission` invitation's
+due date takes precedence even when it differs from the ARR table. The collector keeps the table
+row in `deadline_official_evidence` and uses its date if OpenReview supplies no cutoff.
 
 The venue table is a second official source for each commitment date (EMNLP, AACL, EACL, NAACL,
-COLING). The venue's own CFP stays authoritative for its row. When the two dates differ, the row's status
-becomes `official_sources_disagree` and `deadline_conflict_evidence` records both values; neither
-is picked silently. A month-only entry such as "January, 2027" supplies no day and is ignored.
+COLING). Without a mapped OpenReview cutoff, the venue's own CFP takes precedence. If it differs
+from the ARR table, `official_sources_disagree` flags the discrepancy. Month-only entries are ignored.
 
 Conference schedules are collected from configured official CFP and schedule pages, including
 surrounding prose and footnotes. The collector retains venue/track identities in code, not their

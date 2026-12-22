@@ -305,9 +305,10 @@ def refresh_schedules(items, previous_by_id, clock, force_refresh=False, *, fetc
                 if primary is None:
                     row['schedule_status'] = 'needs_review'
                     row['schedule_issues'].append('Primary deadline not found in official schedule')
-                elif row.get('_source_observed') and row.get('deadline_aoe', '')[:16] != primary['deadline_aoe'][:16]:
-                    row['schedule_status'] = 'needs_review'
-                    row['schedule_issues'].append('Official schedule disagrees with separately observed primary deadline')
+                elif row.get('_source_observed') and row.get('deadline_source_kind') != 'official_schedule':
+                    if row.get('deadline_aoe', '')[:16] != primary['deadline_aoe'][:16]:
+                        row['schedule_status'] = 'needs_review'
+                        row['schedule_issues'].append('Official schedule disagrees with separately observed primary deadline')
                 else:
                     row.update({key: value for key, value in primary.items() if key.startswith('deadline_')})
                     row.update(source_url=primary['source_url'], deadline_source_kind='official_schedule',
