@@ -107,7 +107,7 @@ export function buildOpenApi(root = extensionRoot) {
     return nodes;
   }
 
-  function bodySchema(nodes: ts.Node[]): Schema {
+  function bodySchema(nodes: ts.Node[], operationId: string): Schema {
     const isRawRead = (node: ts.Expression): boolean => {
       if (
         ts.isParenthesizedExpression(node) ||
@@ -257,6 +257,26 @@ export function buildOpenApi(root = extensionRoot) {
         anyOf: [schema, { type: "object", additionalProperties: true }],
         "x-schema-coverage":
           "role-dependent typed and dynamic request shapes; server validation remains authoritative",
+      };
+    }
+    // Calendar also accepts an invite-text patch without the reschedule fields.
+    // Keep the variants distinct so the CLI rejects partial schedule changes.
+    if (operationId === "post-calendar-events-by-events-id") {
+      return {
+        anyOf: [
+          schema,
+          {
+            type: "object",
+            required: ["description"],
+            properties: {
+              description: { type: "string", pattern: "\\S" },
+              calendar_id: properties.calendar_id,
+              location: properties.location,
+              rationale: properties.rationale,
+            },
+            additionalProperties: false,
+          },
+        ],
       };
     }
     return schema;
@@ -458,7 +478,7 @@ export function buildOpenApi(root = extensionRoot) {
               required: true,
               content: readsZip
                 ? { "application/zip": { schema: { type: "string", format: "binary" } } }
-                : { "application/json": { schema: bodySchema(nodes) } },
+                : { "application/json": { schema: bodySchema(nodes, operationId) } },
             },
           }
         : {}),

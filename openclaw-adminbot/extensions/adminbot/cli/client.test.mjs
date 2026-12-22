@@ -8,7 +8,14 @@ import { Readable } from "node:stream";
 import { test } from "node:test";
 import { run } from "./adminbot.mjs";
 import { aliases } from "./aliases.mjs";
-import { callOperation, createAdminBotClient, document, operations, userAgent } from "./client.mjs";
+import {
+  callOperation,
+  createAdminBotClient,
+  document,
+  operations,
+  userAgent,
+  validateInput,
+} from "./client.mjs";
 
 async function invoke(args, options = {}) {
   let out = "",
@@ -965,4 +972,20 @@ await test("shows one sanitized terminal announcement per phase without changing
   await read();
   assert.equal(lines.length, 2);
   assert.match(lines[1], /Service restored/u);
+});
+
+test("calendar accepts a description-only edit without a partial reschedule", () => {
+  const operation = operations["post-calendar-events-by-events-id"];
+  const check = (body) => validateInput(operation, { path: { events_id: "series" }, body });
+  check({ description: "Check in: https://example.org/m/fixture" });
+  check({ description: "Keep notes", location: "", calendar_id: "primary" });
+  check({ summary: "Meeting", start: "2026-01-07T10:00:00Z", end: "2026-01-07T11:00:00Z" });
+  for (const patch of [
+    {},
+    { description: "  " },
+    { description: "hi", start: "now" },
+    { description: "hi", attendees: [] },
+  ]) {
+    assert.throws(() => check(patch), /API contract/);
+  }
 });

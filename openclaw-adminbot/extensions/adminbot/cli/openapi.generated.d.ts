@@ -16138,18 +16138,25 @@ export interface operations {
     };
     requestBody: {
       content: {
-        "application/json": {
-          summary: string;
-          start: string;
-          end: string;
-          timezone?: string;
-          calendar_id?: string;
-          location?: string;
-          description?: string;
-          rationale?: string;
-        } & {
-          [key: string]: unknown;
-        };
+        "application/json":
+          | ({
+              summary: string;
+              start: string;
+              end: string;
+              timezone?: string;
+              calendar_id?: string;
+              location?: string;
+              description?: string;
+              rationale?: string;
+            } & {
+              [key: string]: unknown;
+            })
+          | {
+              description: string;
+              calendar_id?: string;
+              location?: string;
+              rationale?: string;
+            };
       };
     };
     responses: {
