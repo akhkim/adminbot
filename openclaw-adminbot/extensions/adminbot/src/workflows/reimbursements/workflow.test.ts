@@ -408,6 +408,23 @@ describe("derived trip details", () => {
     return workflow.converse({ message: "here are my receipts" });
   }
 
+  it("asks for DCS payout currency even when all receipts use USD", async () => {
+    const draft = draftMissingDerivable([
+      expense({ date: "2026-07-10", amount: 80, currency: "USD" }),
+    ]);
+    const workflow = createAdminBotReimbursementWorkflow({
+      formScriptPath: stubExtractScript([]),
+      fetchImpl: vi.fn(async () => modelResponse(draft)) as unknown as typeof globalThis.fetch,
+      env: { ADMINBOT_LOCAL_BASE_URL: "http://127.0.0.1:8000/v1" } as NodeJS.ProcessEnv,
+    });
+    const result = await workflow.converse({ message: "Receipt attached", funder: "DCS" });
+    expect(result.missing_fields).toContain("currency");
+    expect(result.assistant_message).toContain("payout currency");
+    expect(result.ready).toBe(false);
+    await expect(workflow.generate({ draft, funder: "DCS" })).rejects.toThrow(
+      /incomplete: currency/u,
+    );
+  });
   it("fills currency and trip dates from the receipts instead of asking for them", async () => {
     const result = await converseWith(
       draftMissingDerivable([

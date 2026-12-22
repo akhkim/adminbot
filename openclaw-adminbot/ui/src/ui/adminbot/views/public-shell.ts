@@ -137,7 +137,6 @@ function renderPublicPanel(state: AppViewState) {
       onFunderChange: (funder) => setAdminBotReimbursementFunder(host, funder),
       // No session on the visitor path, so there is nobody to attribute a send to
       // or to set reply-to from. The forms download instead.
-      onSubmit: () => undefined,
     });
   }
   if (state.tab === "adminbotOpportunities") {

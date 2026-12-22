@@ -395,6 +395,7 @@ it("sends DCS internal claimants to Concur and lets them email the reference", a
   const internal = claimView({
     funder: "DCS",
     claimant_route: "internal",
+    fields: { currency: "CAD" },
     current_step: "review",
     finished_at: NOW.toISOString(),
   });
@@ -419,11 +420,14 @@ it("sends DCS internal claimants to Concur and lets them email the reference", a
   await vi.waitFor(() =>
     expect(root.querySelector("[data-testid=reimbursement-concur]")).not.toBeNull(),
   );
+  const guide = root.querySelector("adminbot-reimbursement-guide")!.shadowRoot!;
+  expect(guide.querySelector("select")).toBeNull();
+  expect(guide.textContent).toContain("CAD direct deposit");
   expect(root.querySelector("[data-testid=reimbursement-submit]")).toBeNull();
   expect(root.querySelector("[data-testid=reimbursement-concur]")?.textContent).toContain(
-    "Gizelda",
+    "delegate review",
   );
-  expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).not.toBeNull();
+  expect(root.querySelector("[data-testid=reimbursement-open-gmail]")).toBeNull();
   const reference = root.querySelector(
     "[data-testid=reimbursement-concur-reference]",
   ) as HTMLInputElement;
@@ -473,7 +477,30 @@ it("lets an admin approve a queued claim and requires a reason to send one back"
   await vi.waitFor(() => expect(root.querySelector(".error")?.textContent).toContain("fix"));
   expect(calls.some((call) => call.path.endsWith("/decision"))).toBe(false);
 
-  (root.querySelector("[data-testid=reimbursement-approve]") as HTMLButtonElement).click();
+  const corrections = root.querySelectorAll<HTMLButtonElement>(
+    "[data-testid=reimbursement-queue] details button",
+  );
+  corrections[0]!.click();
+  await Promise.resolve();
+  corrections[1]!.click();
+  await Promise.resolve();
+  expect(corrections[0]!.disabled).toBe(true);
+  const note = root.querySelector<HTMLTextAreaElement>(
+    "[data-testid=reimbursement-queue] textarea",
+  )!;
+  expect(note.value).toContain("research");
+  expect(note.value).toContain("itemized receipt");
+  expect(calls.some((call) => call.path.endsWith("/decision"))).toBe(false);
+  const approve = root.querySelector<HTMLButtonElement>("[data-testid=reimbursement-approve]")!;
+  expect(approve.disabled).toBe(true);
+  expect(
+    root.querySelector("[data-testid=reimbursement-return]")?.classList.contains("primary"),
+  ).toBe(true);
+  note.value = "";
+  note.dispatchEvent(new Event("input"));
+  await Promise.resolve();
+  expect(approve.disabled).toBe(false);
+  approve.click();
   await vi.waitFor(() =>
     expect(root.querySelector("[data-testid=reimbursement-queue]")?.textContent).toContain(
       "No claims are waiting",
@@ -536,5 +563,12 @@ it("asks the wire question of DCS claims only, and gates the email on approval",
       submission: { status: "approved", submitted_at: NOW.toISOString() },
     }),
   ).toBe(true);
-  expect(canSendDraft({ ...finished, funder: "DCS", claimant_route: "internal" })).toBe(true);
+  expect(
+    canSendDraft({
+      ...finished,
+      funder: "DCS",
+      claimant_route: "internal",
+      fields: { currency: "CAD", concur_report_reference: "ABC" },
+    }),
+  ).toBe(true);
 });

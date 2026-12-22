@@ -108,6 +108,35 @@ describe("email draft", () => {
     expect(new URL(draft.gmail_url).searchParams.get("to")).toBe("");
   });
 
+  it("identifies the chosen overseas payment and signed form without mixing the currencies", () => {
+    const claim = claimWithHotelNote();
+    claim.claimant_route = "external";
+    claim.fields.dcs_region = "outside";
+    claim.fields.currency = "USD";
+    for (const wire of [true, false]) {
+      claim.answers.payment_by_wire = wire;
+      const draft = buildReimbursementEmailDraft({ claim, evaluations: [], financeEmail: "" });
+      expect(draft.body).toContain(
+        wire ? "Payment method: wire transfer" : "Payment method: cheque",
+      );
+      expect(draft.body).toContain("Requested currency: USD");
+      expect(draft.attachments[0]).toBe("Signed DCS Expense Form");
+      expect(draft.body).toContain("577.50 CHF + 1180.40 CAD");
+    }
+  });
+  it("keeps unrelated claim details out of long delegate requests", () => {
+    const claim = claimWithHotelNote();
+    claim.claimant_route = "internal";
+    claim.fields.currency = "CAD";
+    claim.fields.concur_report_reference = "TEST-123";
+    claim.fields.purpose = "Research ".repeat(400);
+    const draft = buildReimbursementEmailDraft({ claim, evaluations: [], financeEmail: "" });
+    expect(draft.subject).toContain("TEST-123");
+    expect(draft.shortened).toBe(true);
+    expect(draft.summary).toContain(claim.fields.purpose);
+    expect(draft.summary).not.toContain("Mailing address");
+    expect(draft.attachments).toEqual(["reimbursement-summary.txt"]);
+  });
   it("is deterministic", () => {
     const claim = claimWithHotelNote();
     const make = () =>

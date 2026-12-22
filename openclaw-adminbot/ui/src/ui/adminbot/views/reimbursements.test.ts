@@ -59,8 +59,7 @@ describe("choosing the institute", () => {
       [...mpi.querySelectorAll("button")].some((b) => b.textContent?.includes("Generate MPI form")),
     ).toBe(false);
     const dcs = draw({ state: state({ funder: "DCS" }) }).container;
-    expect(dcs.textContent).toContain("DCS Expense Form");
-    expect(dcs.textContent).toContain("gizelda.pereira");
+    expect(dcs.querySelector("adminbot-reimbursement-guide")).not.toBeNull();
   });
   it("offers both and preselects neither", () => {
     const { container } = draw();
@@ -187,7 +186,7 @@ describe("the pre-submission report", () => {
       }),
     });
     const panel = container.querySelector('[data-testid="reimbursement-check"]');
-    expect(panel?.textContent).toContain("Ready to submit");
+    expect(panel?.textContent).toContain("Ready for review");
     expect(panel?.textContent).toContain("UofT DCS");
   });
 });
@@ -197,6 +196,64 @@ describe("sending the package", () => {
     { filename: "MPI_IS_Reimbursement_Ada.pdf", media_type: "application/pdf", data_base64: "x" },
   ];
 
+  it("offers downloads without a send action to guests", () => {
+    const { container } = draw({ state: state({ funder: "DCS", artifacts }), onSubmit: undefined });
+    expect(container.textContent).toContain("Nothing has been sent");
+    expect(container.textContent).not.toContain("Generate both forms");
+    expect(container.querySelector('[data-testid^="reimbursement-submit"]')).toBeNull();
+  });
+  it("prepares guest email details without exposing unrelated draft data", () => {
+    const { container } = draw({
+      state: state({
+        funder: "DCS",
+        artifacts,
+        receiptNames: ["ride.pdf"],
+        draft: {
+          purpose: "Conference",
+          currency: "CAD",
+          claimant_address: "PRIVATE",
+          expenses: [
+            { currency: "USD", amount: 20 },
+            { currency: "CAD", amount: 10 },
+            { currency: "USD", amount: 5 },
+          ],
+        },
+      }),
+      onSubmit: undefined,
+    });
+    const text = container.querySelector<HTMLTextAreaElement>("textarea[readonly]")?.value;
+    expect(text).toContain("25.00 USD + 10.00 CAD");
+    expect(text).toContain("Requested payout: CAD");
+    expect(text).toContain("ride.pdf");
+    expect(text).not.toContain("PRIVATE");
+  });
+  it("resets location and currency when the payer changes", async () => {
+    const { container } = draw({ state: state({ funder: "DCS" }) });
+    const guide = container.querySelector("adminbot-reimbursement-guide")!;
+    await Promise.resolve();
+    const root = guide.shadowRoot!;
+    async function choose(index: number, value: string) {
+      const select = root.querySelectorAll("select")[index]!;
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+      await Promise.resolve();
+    }
+    await choose(0, "external");
+    await choose(1, "outside");
+    await choose(2, "USD");
+    expect(root.textContent).toContain("wire or mailed cheque");
+    await choose(1, "ca-us");
+    expect(root.textContent).toContain("Email for a cheque");
+    await choose(2, "CAD");
+    expect(root.textContent).toContain("Ask DCS Finance before filing");
+    await choose(0, "internal");
+    expect(root.querySelectorAll("select")[1]?.value).toBe("");
+    await choose(1, "CAD");
+    expect(root.textContent).toContain("delegate review");
+    await choose(0, "card");
+    expect(root.textContent).toContain("PCard");
+    expect(root.textContent).not.toContain("delegate review");
+  });
   it("offers nothing until forms exist", () => {
     const { container } = draw({ state: state({ funder: "MPI-IS" }) });
     expect(container.querySelector('[data-testid="reimbursement-submit"]')).toBeNull();

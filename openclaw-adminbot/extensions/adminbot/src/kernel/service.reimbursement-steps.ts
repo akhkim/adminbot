@@ -3,7 +3,7 @@
 // Nothing here leaves AdminBot. The email to finance is a link the member opens in their own Gmail;
 // AdminBot never sends it and never writes to the finance office, so no action goes through the
 // propose -> approve -> execute path. A finished claim is submitted to the lab admins first; only
-// once an admin approves it does the page offer the draft to finance. DCS internal claimants file in
+// once an admin approves it does the page offer the draft to finance. DCS internal CAD claimants file in
 // Concur instead and are never queued here. What it writes is the member's own draft claim, and (admins
 // only) the example library, the returned reasons and the finance address the link is addressed to.
 //
@@ -11,6 +11,7 @@
 // that someone else has a claim is theirs to know.
 import { randomUUID } from "node:crypto";
 import {
+  claimRoute,
   isReimbursementStepId,
   type ReimbursementApprovedExample,
   type ReimbursementClaim,
@@ -109,11 +110,6 @@ function queueEntry(claim: ReimbursementClaim): ReimbursementQueueEntry {
     ...(claim.claimant_route ? { claimant_route: claim.claimant_route } : {}),
     submitted_at: claim.submission?.submitted_at ?? claim.updated_at,
   };
-}
-
-/** DCS internal claimants file in Concur and email the report reference; they skip the queue. */
-export function filesInConcur(claim: ReimbursementClaim): boolean {
-  return claim.funder === "DCS" && claim.claimant_route === "internal";
 }
 
 const NOTE_LIMIT = 1_000;
@@ -299,11 +295,12 @@ export class ReimbursementStepsService {
     if (!claim.finished_at) {
       return fail(409, "Finish every step before you submit the claim.");
     }
-    if (filesInConcur(claim)) {
-      return fail(
-        409,
-        "Internal DCS claims are filed in Concur, then you email the report reference to the finance office.",
-      );
+    const route = claimRoute(claim);
+    if (route === "ask") {
+      return fail(409, "Ask DCS Finance to confirm your filing route before sending.");
+    }
+    if (route === "concur") {
+      return fail(409, "Request delegate review before submitting in Concur.");
     }
     if (claim.submission?.status === "pending" || claim.submission?.status === "approved") {
       return ok(this.view(claim));
