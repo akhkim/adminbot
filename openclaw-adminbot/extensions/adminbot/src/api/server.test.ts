@@ -5312,6 +5312,26 @@ describe("research outreach", () => {
 
   const auth = (token: string) => jsonHeaders({ Authorization: `Bearer ${token}` });
 
+  it("previews only the selected conference and refuses a stale confirmation", async () => {
+    const { baseUrl, token, sent } = await labWithAcceptances();
+    const run = (body: object) =>
+      fetch(`${baseUrl}/papers/outreach/announcement-doc`, {
+        method: "POST",
+        headers: auth(token),
+        body: JSON.stringify(body),
+      });
+    expect((await run({})).status).toBe(400);
+    const preview = await run({ venue: "ICLR 2027", editors: ["ignored@example.org"] });
+    expect(preview.status).toBe(200);
+    const data = await preview.json();
+    expect(data.papers.length).toBeGreaterThan(0);
+    expect(JSON.stringify(data)).not.toContain("ignored@example.org");
+    expect(data.revision).toHaveLength(64);
+    const stale = await run({ venue: "ICLR 2027", create: true, revision: "old" });
+    expect(stale.status).toBe(409);
+    expect(sent).toEqual([]);
+  });
+
   it("previews a draft per outlet and the acceptance rows", async () => {
     const { baseUrl, token } = await labWithAcceptances();
     const res = await fetch(`${baseUrl}/papers/outreach?venue=iclr%202027`, {
@@ -5456,6 +5476,7 @@ describe("research outreach", () => {
     const { baseUrl, sent } = await labWithAcceptances({ sheet });
     for (const [path, body] of [
       ["/papers/outreach/send", { venue: "ICLR 2027", outlet: "vector" }],
+      ["/papers/outreach/announcement-doc", { venue: "ICLR 2027", create: true }],
       ["/papers/outreach/acceptance-sheet", { dry_run: false }],
     ] as const) {
       const refused = await fetch(`${baseUrl}${path}`, {

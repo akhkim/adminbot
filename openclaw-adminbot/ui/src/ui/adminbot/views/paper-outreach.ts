@@ -3,6 +3,7 @@ import { live } from "lit/directives/live.js";
 import { t } from "../../../i18n/index.ts";
 import type {
   AcceptanceSheetSync,
+  AnnouncementPreview,
   PaperAcceptanceRow,
   PaperOutreach,
   PaperOutreachDraft,
@@ -40,6 +41,8 @@ export type PaperOutreachProps = {
   sheet: AcceptanceSheetSync | null;
   onSend: (outlet: string) => void;
   onSaveSummary: (paperId: string, summary: string) => void;
+  announcement?: AnnouncementPreview;
+  onAnnouncement?: (create: boolean) => void;
   onCheckSheet: () => void;
   onAddToSheet: () => void;
 };
@@ -276,6 +279,57 @@ function renderSheet(props: PaperOutreachProps, data: PaperOutreach): TemplateRe
   `;
 }
 
+function announcement(props: PaperOutreachProps) {
+  const preview = props.announcement;
+  const disabled = props.busy !== null || props.loading;
+  return html`<section data-testid="announcement-doc">
+    <h3 class="adminbot-outreach__heading">${t("mailingList.outreach.docTitle")}</h3>
+    <p class="muted">${t("mailingList.outreach.docIntro")}</p>
+    ${preview && !preview.url
+      ? html`<ol class="adminbot-outreach__announcement">
+            ${preview.papers.map(
+              (p) => html`<li>
+                <strong>${p.title}</strong>
+                <div>${p.authors.join(", ")}</div>
+                <div>${p.summary}</div>
+                <div class="muted">${p.editors.join(", ")}</div>
+                ${p.missing.length
+                  ? html`<div class="adminbot-error">
+                      ${t("mailingList.outreach.docMissing", { names: p.missing.join(", ") })}
+                    </div>`
+                  : nothing}
+              </li>`,
+            )}
+          </ol>
+          ${!preview.configured
+            ? html`<p class="muted">${t("mailingList.outreach.docSetup")}</p>`
+            : nothing}`
+      : nothing}
+    <div class="adminbot-outreach__actions">
+      <button
+        class="btn btn--sm"
+        ?disabled=${disabled}
+        @click=${() => props.onAnnouncement?.(false)}
+      >
+        ${t("mailingList.outreach.docPreview")}
+      </button>
+      ${preview?.url
+        ? html`<a class="btn btn--sm" href=${preview.url} target="_blank" rel="noopener noreferrer"
+            >${t("mailingList.outreach.docOpen")}</a
+          >`
+        : preview?.configured && preview.papers.every((p) => !p.missing.length)
+          ? html`<button
+              class="btn btn--sm primary"
+              ?disabled=${disabled}
+              @click=${() => props.onAnnouncement?.(true)}
+            >
+              ${t("mailingList.outreach.docCreate")}
+            </button>`
+          : nothing}
+    </div>
+  </section>`;
+}
+
 export function renderPaperOutreach(props: PaperOutreachProps): TemplateResult | typeof nothing {
   const { data } = props;
   if (!data && !props.loading && !props.error) {
@@ -304,6 +358,7 @@ export function renderPaperOutreach(props: PaperOutreachProps): TemplateResult |
             ${t("mailingList.outreach.configError", { reason: data.config_error })}
           </div>`
         : nothing}
+      ${data?.venue && data.papers.length && props.onAnnouncement ? announcement(props) : nothing}
       ${data?.venue && data.papers.length > 0 ? renderSummaries(data, props) : nothing}
       ${data?.venue
         ? STAGES.map((stage) => {

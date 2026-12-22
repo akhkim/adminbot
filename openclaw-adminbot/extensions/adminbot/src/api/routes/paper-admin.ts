@@ -3,6 +3,7 @@
 // Cut from server.ts's handleAuthenticatedRoute. Each route states its audience with a guard
 // decorator from guards.ts; the order below is the order the old if-chain tried them in.
 
+import { announcementDoc } from "../announcement-doc.js";
 import { randomUUID } from "node:crypto";
 import { gatherOpenReviewPaperEvidence } from "../../workflows/papers/openreview-paper-sync-sources.js";
 import {
@@ -38,6 +39,7 @@ import {
 import { get, post, type Route } from "./router.js";
 
 export const paperAdminRoutes: readonly Route[] = [
+  post("/papers/outreach/announcement-doc", announcementDoc),
   post(
     "/papers/import/columns",
     memberOnly(async ({ req, res, ctx }) => {

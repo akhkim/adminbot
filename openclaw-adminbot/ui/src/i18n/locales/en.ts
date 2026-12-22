@@ -2227,6 +2227,14 @@ export const en: TranslationMap = {
       failed: "The mailing list request failed.",
     },
     outreach: {
+      docTitle: "Conference announcement",
+      docPreview: "Preview Google Doc",
+      docCreate: "Create or update Doc and share",
+      docOpen: "Open Google Doc",
+      docIntro:
+        "First and second authors can edit the shared Doc and their own paper folder. Existing edits stay in place. No email is sent.",
+      docMissing: "Check the author record for {names} before sharing.",
+      docSetup: "A maintainer needs to connect a restricted Drive folder and Google account first.",
       title: "Research outreach",
       sub: "One draft per outlet for {venue}, where {count} papers are accepted. Which papers an outlet gets follows their authors.",
       chooseVenue:

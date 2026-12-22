@@ -283,3 +283,37 @@ describe("acceptanceRowsAsTsv", () => {
     expect(line?.split("\t")).toHaveLength(5);
   });
 });
+
+it("previews credits and restricts sharing until the recipients and account are ready", () => {
+  const onAnnouncement = vi.fn();
+  const paper = {
+    title: "Example paper",
+    authors: ["A. Lee", "R. Chen"],
+    summary: "Summary",
+    editors: ["lee@example.org"],
+    missing: ["R. Chen"],
+  };
+  const announcement = { venue: "Example 2027", revision: "r", configured: true, papers: [paper] };
+  const first = draw({ onAnnouncement });
+  first.querySelector<HTMLButtonElement>('[data-testid="announcement-doc"] button')!.click();
+  expect(onAnnouncement).toHaveBeenCalledWith(false);
+  const blocked = draw({ onAnnouncement, announcement });
+  expect(blocked.textContent).toContain("R. Chen");
+  expect(blocked.querySelectorAll('[data-testid="announcement-doc"] button')).toHaveLength(1);
+  const ready = draw({
+    onAnnouncement,
+    announcement: {
+      ...announcement,
+      papers: [{ ...paper, missing: [], editors: ["lee@example.org", "chen@example.org"] }],
+    },
+  });
+  ready
+    .querySelector<HTMLButtonElement>('[data-testid="announcement-doc"] button.primary')!
+    .click();
+  expect(onAnnouncement).toHaveBeenLastCalledWith(true);
+  expect(
+    draw({ onAnnouncement, data: outreach({ papers: [] }) }).querySelector(
+      '[data-testid="announcement-doc"]',
+    ),
+  ).toBeNull();
+});

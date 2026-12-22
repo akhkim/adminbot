@@ -407,6 +407,7 @@ Website: `/mailing-list` · Who: admin
 | `get-papers-outreach`                   | GET `/papers/outreach`                             |
 | `post-papers-mailing-list-send`         | POST `/papers/mailing-list/send`                   |
 | `post-papers-outreach-acceptance-sheet` | POST `/papers/outreach/acceptance-sheet` (dry-run) |
+| `post-papers-outreach-announcement-doc` | POST `/papers/outreach/announcement-doc`           |
 | `post-papers-outreach-send`             | POST `/papers/outreach/send`                       |
 | `post-papers-outreach-summary`          | POST `/papers/outreach/summary`                    |
 
