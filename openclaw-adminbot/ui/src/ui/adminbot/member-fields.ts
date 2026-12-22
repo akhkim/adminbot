@@ -201,6 +201,14 @@ const PROFILE_FIELD_DEFINITIONS: ProfileField[] = [
     group: "identity",
   },
   {
+    key: "safe_eu_forwarding_address",
+    labelKey: "profile.fields.safeEuForwardingAddress",
+    example: "name@example.org",
+    type: "short_text",
+    hintKey: "profile.hints.safeEuForwardingAddress",
+    group: "identity",
+  },
+  {
     key: "gmail_forwarding_address",
     labelKey: "profile.fields.gmailForwardingAddress",
     example: "name@gmail.com",

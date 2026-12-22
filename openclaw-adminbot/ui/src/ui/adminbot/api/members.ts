@@ -33,6 +33,7 @@ export type MemberProfileUpdate = {
   calendar_email?: string;
   slack_email?: string;
   safe_eu_email?: string;
+  safe_eu_forwarding_address?: string;
   slack_user_id?: string;
   role?: string;
   annotation_languages?: string;

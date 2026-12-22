@@ -7077,6 +7077,7 @@ export interface components {
       correspondence_email?: string;
       slack_email?: string;
       safe_eu_email?: string;
+      safe_eu_forwarding_address?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -8079,6 +8080,7 @@ export interface components {
       correspondence_email?: string;
       slack_email?: string;
       safe_eu_email?: string;
+      safe_eu_forwarding_address?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -8231,6 +8233,7 @@ export interface components {
       correspondence_email?: string;
       slack_email?: string;
       safe_eu_email?: string;
+      safe_eu_forwarding_address?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -8385,6 +8388,7 @@ export interface components {
       correspondence_email?: string;
       slack_email?: string;
       safe_eu_email?: string;
+      safe_eu_forwarding_address?: string;
       gmail_forwarding_address?: string;
       dcs_username?: string;
       former_member_ids?: string[];
@@ -20384,6 +20388,7 @@ export interface operations {
           correspondence_email?: string;
           slack_email?: string;
           safe_eu_email?: string;
+          safe_eu_forwarding_address?: string;
           gmail_forwarding_address?: string;
           dcs_username?: string;
           former_member_ids?: string[];
@@ -21975,6 +21980,7 @@ export interface operations {
               correspondence_email?: string;
               slack_email?: string;
               safe_eu_email?: string;
+              safe_eu_forwarding_address?: string;
               gmail_forwarding_address?: string;
               dcs_username?: string;
               former_member_ids?: string[];

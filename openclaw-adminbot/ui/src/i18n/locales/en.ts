@@ -3264,6 +3264,7 @@ export const en: TranslationMap = {
       avatarUrl: "Profile picture",
       slackEmail: "Slack email",
       safeEuEmail: "@safe.eu email",
+      safeEuForwardingAddress: "@safe.eu forwarding address",
       correspondenceEmail: "Correspondence email",
       gmailForwardingAddress: "CS email forwarding to Gmail",
       whatsapp: "WhatsApp",
@@ -3345,6 +3346,8 @@ export const en: TranslationMap = {
         "This is your official organizational email. Imagine we contact government sectors or external collaborators. Usually you need to be cc’ed via your institutional email.",
       slackEmail:
         "Use this address for Slack Connect invitations. Leave it blank to use your correspondence email.",
+      safeEuForwardingAddress:
+        "Which inbox receives your @safe.eu mail? Saving this address only records where mail goes. It does not change delivery or DCS forwarding.",
       safeEuEmail:
         "Add your @safe.eu address here if you have one. Your sign-in and primary email stay the same.",
       gmailForwardingAddress:

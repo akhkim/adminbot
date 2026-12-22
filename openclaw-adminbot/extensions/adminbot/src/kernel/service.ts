@@ -5120,12 +5120,16 @@ export class AdminBotService {
         );
       }
     }
-    for (const field of ["slack_email", "safe_eu_email"] as const) {
+    for (const field of ["slack_email", "safe_eu_email", "safe_eu_forwarding_address"] as const) {
       const value = member[field];
       if (value === undefined) continue;
       const error = validateEmailFormat(
         value,
-        field === "slack_email" ? "Slack email" : "Safe.eu email",
+        {
+          slack_email: "Slack email",
+          safe_eu_email: "Safe.eu email",
+          safe_eu_forwarding_address: "Safe.eu forwarding address",
+        }[field],
       );
       if (error) return serviceError(400, error);
       const address = value.trim();
@@ -5133,6 +5137,20 @@ export class AdminBotService {
         return serviceError(400, "Use an @safe.eu address for the Safe.eu email.");
       }
       member = { ...member, [field]: address };
+    }
+    // Keep the recorded destination tied to its alias when a partial update replaces it.
+    if (
+      member.safe_eu_email !== undefined &&
+      member.safe_eu_email.toLowerCase() !== existing?.safe_eu_email?.toLowerCase() &&
+      member.safe_eu_forwarding_address === undefined
+    ) {
+      member = { ...member, safe_eu_forwarding_address: "" };
+    }
+    if (member.safe_eu_forwarding_address) {
+      const alias = member.safe_eu_email ?? existing?.safe_eu_email;
+      if (!alias || alias.toLowerCase() === member.safe_eu_forwarding_address.toLowerCase()) {
+        return serviceError(400, "Enter an @safe.eu alias and a separate forwarding address.");
+      }
     }
     const validation = validateLabMember(
       { ...member, name: member.name ?? existing?.name ?? "" },
@@ -21719,6 +21737,7 @@ const SELF_PROFILE_EDITABLE_FIELDS = [
   "correspondence_email",
   "slack_email",
   "safe_eu_email",
+  "safe_eu_forwarding_address",
   "gmail_forwarding_address",
   // What the member wants from the next merch order. Theirs to state and theirs to change, right
   // up until somebody places it.

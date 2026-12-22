@@ -1042,6 +1042,7 @@ export function adminBotSlackActivityOf(member: {
 export const adminBotConfidentialMemberFields = [
   "slack_email",
   "safe_eu_email",
+  "safe_eu_forwarding_address",
   "personal_circumstances",
   // Where someone wants to move next, and when. Written for the person who can help with it, not
   // for a roster their current collaborators read: "applying for PhDs in December" is a fact about
@@ -1904,6 +1905,7 @@ export type AdminBotLabMemberInput = {
   correspondence_email?: string;
   slack_email?: string;
   safe_eu_email?: string;
+  safe_eu_forwarding_address?: string;
   /** Gmail destination only when this member opts to forward their DCS mailbox. */
   gmail_forwarding_address?: string;
   /**
