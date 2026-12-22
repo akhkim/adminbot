@@ -32,6 +32,24 @@ def author_ids(content):
     return list(dict.fromkeys(key for value in values if (key := identity(value))))
 
 
+def byline(values, expected=0):
+    """Keep order and repeated names, but never turn identifiers into a byline."""
+    if not isinstance(values, list) or not values or (expected and len(values) != expected):
+        return []
+    names = []
+    for value in values:
+        if isinstance(value, dict):
+            value = value.get("fullname") or value.get("name")
+        if not isinstance(value, str):
+            return []
+        name = " ".join(value.split())
+        if (not name or len(name) > 160 or not any(c.isalpha() for c in name)
+                or re.search(r"[@~/<>]|https?:|\b(?:anonymous|unknown|redacted|tbd)\b", name, re.I)):
+            return []
+        names.append(name)
+    return names
+
+
 def connect():
     username, password = os.getenv("OPENREVIEW_USERNAME"), os.getenv("OPENREVIEW_PASSWORD")
     if not username or not password:
@@ -72,10 +90,14 @@ def enrich(announcements, members, client_factory=connect):
                 client = client_factory()
             if paper_id not in cache:
                 try:
-                    cache[paper_id] = author_ids(client.get_note(paper_id).content)
+                    content = client.get_note(paper_id).content
+                    ids = author_ids(content)
+                    cache[paper_id] = (ids, byline(field(content, "authors"), len(ids)))
                 except Exception:
                     cache[paper_id] = None
-            ids = cache[paper_id]
+            ids, names = cache[paper_id] or ([], [])
+            if names:
+                paper["author_names"] = names
             if not ids:
                 warnings.append(f"{paper['title']}: author IDs could not be retrieved or are not visible to this account.")
                 continue

@@ -79,7 +79,12 @@ function runNotificationsScript(
 export function createNotificationDraftHandler(
   scriptPath?: string,
   listMembers: () => AdminBotLabMember[] = () => [],
-  listPaperLinks: () => { title: string; submission_url?: string; arxiv_url?: string }[] = () => [],
+  listPaperLinks: () => {
+    authors?: string[];
+    title: string;
+    submission_url?: string;
+    arxiv_url?: string;
+  }[] = () => [],
 ) {
   let busy = false;
   return async (req: IncomingMessage, res: ServerResponse) => {

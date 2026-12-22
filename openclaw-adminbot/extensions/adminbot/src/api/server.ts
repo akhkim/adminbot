@@ -632,6 +632,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
           title: paper.title,
           submission_url: paper.artifacts?.submission_url,
           arxiv_url: paper.artifacts?.arxiv_url,
+          authors: paper.authors,
         })),
     ),
     reimbursementSigningKey: randomBytes(32),
