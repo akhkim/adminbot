@@ -50,6 +50,9 @@ browser-only routes. The API still checks the target record, fields, approver an
 | Task                                     | Command                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------- |
 | Find the project ID                      | `adminbot my projects`                                              |
+| Review credits and draft status           | `adminbot papers authors PAPER_ID`                                  |
+| List conferences (admin or maintainer)   | `adminbot papers follow-ups`                                        |
+| Inspect conference outreach readiness    | `adminbot papers follow-ups --venue "Example 2027"`                 |
 | Inspect its checklist                    | `adminbot tasks list PAPER_ID`                                      |
 | Write your weekly note                   | `adminbot work update PAPER_ID --note "Finished the ablation runs"` |
 | Mark a checklist item complete           | `adminbot tasks update PAPER_ID fixes_merged --done`                |
@@ -198,6 +201,12 @@ so the CLI never fetches and resends author identities or titles.
 
 Progress writes save immediately. They use existing server ownership and permission
 checks; they do not send messages or modify vendor documents.
+
+### Checking paper credits and conference follow-ups
+
+Run `adminbot papers authors PAPER_ID` with the same access as `tasks list`. Credits follow the paper’s author order. A null `paper_x_handle` means this paper has no uniquely matched handle for that name. A linked member may have one on their profile. The view shows current social draft statuses and missing acceptance details separately.
+
+Admins and maintainers can run `adminbot papers follow-ups` to find a venue, then `adminbot papers follow-ups --venue "Example 2027"` to see which summaries and outreach drafts need attention. Use each paper ID with `papers authors` for a closer look. A sendable draft still needs review. Neither command sends messages or changes records.
 
 ## All API operations, without writing wrappers
 

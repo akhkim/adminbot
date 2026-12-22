@@ -18,6 +18,7 @@ import {
   suggest,
 } from "./client.mjs";
 import { deviceLogin } from "./login.mjs";
+import { paperView } from "./paper-views.mjs";
 import { installSkill } from "./skill.mjs";
 import {
   checkForCliUpdate,
@@ -78,6 +79,8 @@ Examples:
   adminbot my projects
   adminbot my notes PAPER_ID
   adminbot papers list
+  adminbot papers authors PAPER_ID
+  adminbot papers follow-ups --venue "Example 2027"
   adminbot work update PAPER_ID --note "Finished experiments"
   adminbot tasks update PAPER_ID fixes_merged --done
   adminbot papers progress PAPER_ID --step overleaf_writing
@@ -120,6 +123,12 @@ async function stdinText(stream) {
   return raw;
 }
 function operationHelp(operation, alias) {
+  if (alias.view === "authors") {
+    return "adminbot papers authors PAPER_ID\nRead ordered credits, social draft statuses and missing acceptance details for a paper you can access.\n";
+  }
+  if (alias.view === "follow-ups") {
+    return 'adminbot papers follow-ups [--venue "Example 2027"]\nList conferences or inspect outreach readiness for one venue (admin or maintainer). Read only.\n';
+  }
   const model = argumentModel(operation, alias);
   return `${operation.operationId}: ${operation.summary}\n${(operation.parameters ?? [])
     .filter((parameter) => parameter.in === "path")
@@ -651,6 +660,7 @@ export async function run(
     ) {
       await displayAnnouncement(announcement, baseUrl, credentials, stderr);
     }
+    if (alias.view) result = paperView(alias.view, result);
     if (argv[0] === "permissions") {
       if (!Array.isArray(result?.operations)) {
         throw new ApiError(

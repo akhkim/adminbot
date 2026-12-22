@@ -19,6 +19,8 @@ export const aliases = {
     flags: { note: "body", week: "week_start" },
   },
   "work history": { operation: "get-papers-by-papers-id-weekly-updates" },
+  "papers authors": { operation: "get-papers-by-papers-id-slots", view: "authors" },
+  "papers follow-ups": { operation: "get-papers-outreach", view: "follow-ups" },
   "tasks list": { operation: "get-papers-by-papers-id-slots" },
   "tasks update": {
     operation: "put-papers-by-papers-id-slots-by-slots-id",

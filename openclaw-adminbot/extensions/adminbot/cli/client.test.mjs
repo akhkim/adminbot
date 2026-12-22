@@ -989,3 +989,112 @@ test("calendar accepts a description-only edit without a partial reschedule", ()
     assert.throws(() => check(patch), /API contract/);
   }
 });
+
+await test("paper credits preserve order and omit private fields and superseded drafts", async (t) => {
+  const requests = [];
+  const url = await service(t, (req, res) => {
+    requests.push([req.method, req.url]);
+    res.end(
+      JSON.stringify({
+        paper: {
+          id: "p1",
+          title: "Study",
+          authors: ["Lee", "Alex", "Lee", "private@example.org"],
+          author_links: [
+            { name: "Alex", twitter: "https://x.com/Example", email: "private@example.org" },
+            { name: "Lee", twitter: "ambiguous" },
+          ],
+          venue_decision: "accepted",
+          accepted_venue: "Example",
+          accepted_year: 2027,
+        },
+        drafts: [
+          {
+            status: "draft",
+            platform: "x",
+            x_thread: { stage: "acceptance" },
+            body: "private text",
+          },
+          { status: "superseded", platform: "x" },
+        ],
+        missing_acceptance_details: ["presentation type"],
+      }),
+    );
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const result = await invoke(["papers", "authors", "p1"], { env });
+  assert.equal(result.code, 0, result.err);
+  const data = JSON.parse(result.out);
+  assert.deepEqual(
+    data.credits.map((c) => c.name),
+    ["Lee", "Alex", "Lee", null],
+  );
+  assert.deepEqual(
+    data.credits.map((c) => c.paper_x_handle),
+    [null, "@Example", null, null],
+  );
+  assert.deepEqual(data.social_drafts, [{ status: "draft", platform: "x", stage: "acceptance" }]);
+  assert.deepEqual(data.missing_acceptance_details, ["presentation type"]);
+  assert.doesNotMatch(result.out, /private/);
+  assert.deepEqual(requests, [["GET", "/papers/p1/slots"]]);
+  const raw = await invoke(["tasks", "list", "p1"], { env });
+  assert.equal(JSON.parse(raw.out).drafts.length, 2);
+});
+
+await test("conference follow-ups only request read views and omit recipients", async (t) => {
+  const requests = [];
+  const url = await service(t, (req, res) => {
+    const u = new URL(req.url, "http://localhost");
+    requests.push([req.method, u.pathname, u.searchParams.get("venue")]);
+    res.end(
+      JSON.stringify({
+        venues: [{ label: "Example 2027", accepted: 1, pending: 2 }],
+        venue: u.searchParams.get("venue"),
+        paper_count: 1,
+        papers: [{ id: "p1", title: "Study", summary: "private summary" }],
+        drafts: [
+          {
+            stage: "acceptance",
+            channel: "email",
+            sendable: false,
+            needs_edit: true,
+            paper_ids: ["p1"],
+            body: "private",
+            to: ["private@example.org"],
+          },
+        ],
+      }),
+    );
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const list = await invoke(["papers", "follow-ups"], { env });
+  assert.deepEqual(JSON.parse(list.out), {
+    venues: [{ label: "Example 2027", accepted: 1, pending: 2 }],
+  });
+  const result = await invoke(["papers", "follow-ups", "--venue", "Example 2027"], { env });
+  assert.equal(result.code, 0, result.err);
+  assert.doesNotMatch(result.out, /private/);
+  const data = JSON.parse(result.out);
+  assert.equal(data.papers[0].has_summary, true);
+  assert.equal(data.outreach[0].needs_edit, true);
+  assert.equal(data.outreach[0].sendable, false);
+  assert.deepEqual(requests, [
+    ["GET", "/papers/outreach", null],
+    ["GET", "/papers/outreach", "Example 2027"],
+  ]);
+});
+
+await test("paper views respect server permission errors", async (t) => {
+  const url = await service(t, (_req, res) => {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: { code: "FORBIDDEN", message: "restricted" } }));
+  });
+  for (const args of [
+    ["papers", "authors", "p1"],
+    ["papers", "follow-ups"],
+  ]) {
+    const result = await invoke(args, { env: { ADMINBOT_URL: url, ADMINBOT_TOKEN: "member" } });
+    assert.equal(result.code, 3, result.err);
+    assert.equal(result.out, "");
+  }
+});
