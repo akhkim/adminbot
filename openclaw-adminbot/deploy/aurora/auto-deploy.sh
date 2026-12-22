@@ -33,6 +33,9 @@ ADMINBOT_PORT="8765"
 GATEWAY_PORT="18789"
 HEALTH_TIMEOUT_SECONDS="${AURORA_DEPLOY_HEALTH_TIMEOUT:-180}"
 HEALTH_INTERVAL_SECONDS="${AURORA_DEPLOY_HEALTH_INTERVAL:-3}"
+# How long the swap may wait for running scheduled jobs. The longest job may run for longer than
+# this; a deploy that waited for it would outlast the workflow's own 45-minute limit.
+CRON_WAIT_SECONDS="${AURORA_DEPLOY_CRON_WAIT:-600}"
 # Free space a deploy must find before it builds. A release reuses the live node_modules through
 # hard links, so what it really consumes is its dist plus new store packages: the 2026-10-19 deploy
 # of 366a0393 used about 1.7 GB, and that one ran on an emptied store. /w/406 is a 12 GB volume
@@ -287,6 +290,31 @@ if [[ -f "$new_release/deploy/aurora/install-geonames.sh" ]]; then
 else
   echo "geonames: this release has no deploy/aurora/install-geonames.sh; skipped"
 fi
+
+# ---------------------------------------------------------------------------------------------
+# Stopping the Gateway kills the scheduled jobs it is running, and on startup it records them as
+# failed without running them again, because a job may already have sent messages. A daily job then
+# loses its whole day: on 2026-12-22 the stop landed in the second the 09:25 jobs started. A job
+# that has not started yet is safe, since the Gateway catches up missed slots when it comes back.
+#
+# So wait until no job is running, and stay clear of the top of the minute, when jobs start: from
+# :10 a job that just fired is visible to pgrep, and before :50 the stop lands ahead of the next
+# one. Bounded, because a stuck job must not hold back a deploy.
+wait_for_cron_jobs() {
+  local deadline=$((SECONDS + CRON_WAIT_SECONDS)) announced="" second
+  while ((SECONDS < deadline)); do
+    second="$((10#$(date +%S)))"
+    if ((second >= 10 && second < 50)) &&
+      ! pgrep -u "$(id -u)" -f 'adminbot-cron-run\.sh' >/dev/null; then
+      return 0
+    fi
+    [[ -n "$announced" ]] || echo "Waiting for scheduled jobs to finish before the swap"
+    announced=1
+    sleep 1
+  done
+  printf '::warning title=Scheduled jobs::still busy after %ss; swapping anyway, so a running job may be cut off\n' "$CRON_WAIT_SECONDS"
+}
+wait_for_cron_jobs
 
 # ---------------------------------------------------------------------------------------------
 # Swap. A cancelled job must not leave the units half-rewritten, so interrupts are ignored from
