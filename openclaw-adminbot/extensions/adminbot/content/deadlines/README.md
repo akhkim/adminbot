@@ -100,11 +100,10 @@ alongside its ARR commitment, and NAACL 2027 carries both ARR routes.
   unless its family is listed as non-archival (IASEAI), so a newly added or community-proposed
   main conference shows in the board's default view without anyone listing its family first.
   Workshops, ARR cycles and rebuttals are still classified only from evidence.
-- **OpenReview confirms and backs up CFP-sourced rows.** `CONFERENCE_OPENREVIEW_CHECKS` in
-  `adminbot_conference_deadlines.py` names the portal invitation for a row read from a CFP
-  page. A matching date becomes `official_date_matches_openreview` with the portal's clock; an
-  unreadable CFP falls back to the portal (`openreview_only`); a disagreement moves nothing
-  and is recorded in `openreview_invitation`.
+- **Mapped OpenReview invitations take precedence.** `CONFERENCE_OPENREVIEW_CHECKS` in
+  `adminbot_conference_deadlines.py` maps each supported milestone to its invitation. The collector
+  uses the invitation's due date even when the CFP differs, falling back to the CFP if the
+  invitation supplies no due date.
 - **Venues from the lab's paper records are tracked automatically.** The collector reads every
   paper record from the service (`GET /papers`), and for each venue family named there that
   has no curated row for an edition it looks up the open OpenReview round

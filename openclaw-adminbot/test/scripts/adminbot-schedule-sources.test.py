@@ -42,6 +42,14 @@ def item():
                 deadline_aoe='2035-08-03 23:59:00', schedule=[])
 
 
+def load_collector():
+    path = pathlib.Path(m.__file__).with_name('adminbot-deadline-collect.py')
+    spec = importlib.util.spec_from_file_location('collector', path)
+    collector = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(collector)
+    return collector
+
+
 class ScheduleTests(unittest.TestCase):
     def setUp(self):
         self.original_sources = m.SOURCE_URLS
@@ -170,6 +178,24 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(row['deadline_aoe'], old['deadline_aoe'])
         self.assertTrue(any('disagrees' in issue for issue in row['schedule_issues']))
 
+    def test_daily_schedule_preserves_cached_openreview_cutoff(self):
+        from functools import partial
+        collector = load_collector()
+        collector._fetch_html = lambda url: (url, TEXT + FOOTNOTE)
+        collector.fetch_invitation_observations = lambda ids: {}
+        collector.refresh_schedules = partial(m.refresh_schedules, extract=lambda *_: result())
+        old = dict(item(), deadline_source_kind='openreview', deadline_aoe='2035-08-04 23:59:00',
+                   source_checked_at='2035-07-01T12:00:00Z')
+        row = collector.refresh_configured_conferences([item()], {old['id']: old}, AoEClock.resolve('2035-07-02'))[0]
+        self.assertEqual(row['deadline_aoe'], old['deadline_aoe'])
+        self.assertEqual(row['source_checked_at'], old['source_checked_at'])
+        self.assertTrue(any('disagrees' in issue for issue in row['schedule_issues']))
+
+    def test_schedule_can_update_its_own_cached_deadline(self):
+        old = dict(item(), _source_observed=True, deadline_source_kind='official_schedule',
+                   deadline_aoe='2035-08-04 23:59:00')
+        self.assertEqual(self.refresh(old)['deadline_aoe'], '2035-08-03 23:59:00')
+
     def test_bounded_text_is_not_silently_truncated(self):
         row = self.refresh(html='<p>' + 'long schedule ' * 10000 + '</p>')
         self.assertEqual(row['schedule_status'], 'source_unavailable')
@@ -206,18 +232,14 @@ class ScheduleTests(unittest.TestCase):
                 m.extract_local({}, {})
 
     def test_offline_output_does_not_recreate_curated_schedule(self):
-        spec = importlib.util.spec_from_file_location('collector', pathlib.Path(m.__file__).with_name('adminbot-deadline-collect.py'))
-        collector = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(collector)
+        collector = load_collector()
         self.assertFalse(hasattr(collector, 'SCHEDULES'))
         self.assertTrue(all(not row['deadline_aoe'] and not row['notification_aoe'] for row in collector.CONFERENCES))
 
     def test_undated_conference_never_reaches_the_outputs(self):
         import json
         import tempfile
-        spec = importlib.util.spec_from_file_location('collector', pathlib.Path(m.__file__).with_name('adminbot-deadline-collect.py'))
-        collector = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(collector)
+        collector = load_collector()
         # A venue with no previous observation whose official schedule has not yielded a date.
         rows = [dict(id='example_new', name='Example 2035', venue_type='conference', venue_group=SCOPE,
                      track='main', deadline_label='Paper submission', deadline_aoe=''),
