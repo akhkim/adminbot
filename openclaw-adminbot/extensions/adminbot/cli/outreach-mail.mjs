@@ -1,7 +1,7 @@
 // Subject hints only. No message can authorize a decision, send or archive.
 function category(subject) {
   if (
-    /\b(?:confidential|internal|password|verification|invitation|reviewer|meta.review|rebuttal|decision|openreview|passcode|recovery|reset)\b/iu.test(
+    /\b(?:confidential|internal|password|verification|invitation(?=:)|reviewer|meta.review|rebuttal|decision|openreview|passcode|recovery|reset)\b/iu.test(
       subject,
     )
   )
