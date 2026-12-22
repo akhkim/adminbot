@@ -467,6 +467,16 @@
       "timeoutSeconds": 900
     },
     {
+      "name": "adminbot-pending-update",
+      "description": "Weekly update to the lab manager, on Slack, email and AdminBot, of who has not answered reminders and what is still open (sends at most once a week per channel; ADMINBOT_PENDING_UPDATE_ENABLED=0 turns it off)",
+      "cron": "18 * * * *",
+      "argv": [
+        "bash",
+        "scripts/adminbot-pending-update-cron.sh"
+      ],
+      "timeoutSeconds": 900
+    },
+    {
       "name": "adminbot-professor-digest",
       "description": "Daily digest to the head professor of what is overdue, due soon, or long waiting on her (sends at most once a day; off until ADMINBOT_PROFESSOR_DIGEST_ENABLED=1)",
       "cron": "8 * * * *",

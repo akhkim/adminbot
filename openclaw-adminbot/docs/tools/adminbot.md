@@ -1207,7 +1207,7 @@ and cost nothing, so their file is kept even when the model review fails. "Must 
 - A code or GitHub link; Zhijing's affiliation as the Max Planck Institute for Intelligent Systems.
 - **Co-author affiliations and funders** in the front matter and the acknowledgments, against
   `restricted-orgs.json` (`{name, aliases, country, kind, severity, rule, source_url, source_date,
-  note?, match_note?}`): Canada's STRAC Named Research Organizations and Russian state bodies are
+note?, match_note?}`): Canada's STRAC Named Research Organizations and Russian state bodies are
   `block` (must fix), Chinese companies and funders on US lists or under the lab's funding rule are
   `review` (a suggestion asking for PI and research-security sign-off). Names match as whole words;
   `match_note` rules are honoured ("exact match only", "only with China/PLA context"), and a bare
@@ -1404,6 +1404,31 @@ she never gets the same digest twice. **Off until `ADMINBOT_PROFESSOR_DIGEST_ENA
 `POST /nudges/professor-digest/run?dry_run=1` returns the mail it would send, without sending or
 stamping, even while it is off. The recipient is resolved and fails closed exactly like the
 rec-letter reminder.
+
+## Lab manager's weekly update on unanswered reminders
+
+When reminders go unanswered, the lab manager is told, so a person can follow up: **one update a
+week**, on Slack, by email and as a card in AdminBot. It lists each person once, with:
+
+- papers with items still open after the person was asked `ADMINBOT_PENDING_UPDATE_AFTER_NUDGES`
+  times (default 3), or whose reminder went unread because they have no Slack account linked;
+- required profile fields still blank after an escalated reminder;
+- any other escalated reminder they have not read, once per kind.
+
+Everything is read from the live records when it goes out, so finishing an item removes it from the
+next update. Snoozed items, alumni, the head professor and anyone off the nudge list are left out.
+
+The recipient is `lab_manager_member_id` in Settings, else the one active member with the Lab
+Manager role. With none, or more than one, the run fails with a 409 that says what to set. It never
+falls back to all admins.
+
+`adminbot-pending-update` runs hourly and sends from `ADMINBOT_PENDING_UPDATE_HOUR` (default 9) on
+`ADMINBOT_PENDING_UPDATE_WEEKDAY` (default 1, Monday) in the lab manager's timezone, catching up
+until Friday if a run was missed. Each channel is stamped separately in the nudge ledger under
+`pending_update`. A failed send is checked and retried by the delivery tracker, not by this job, so
+nobody gets the same update twice; one a connector declined is tried again on the next hourly run.
+On by default; `ADMINBOT_PENDING_UPDATE_ENABLED=0` turns it off.
+`POST /nudges/pending-update/run?dry_run=1` returns the update without sending it.
 
 ## Recommendation letter eligibility
 
@@ -2213,6 +2238,7 @@ a job that was never registered is silent: nobody is nudged and nothing errors.
 | `adminbot-paper-stages`               | `45 * * * *`         | Verify the evidence, advance each paper on it, and queue the PI's gate                      |
 | `adminbot-rec-letter-reminders`       | `25 10 * * *`        | Mail the head professor the letters due within three days                                   |
 | `adminbot-rec-letter-overdue-confirm` | `35 10 * * *`        | Ask students whether a past-due, still-open letter went in (off until enabled)              |
+| `adminbot-pending-update`             | `18 * * * *`         | Weekly update to the lab manager of who has not answered reminders                          |
 | `adminbot-professor-digest`           | `8 * * * *`          | Daily digest to the head professor of what is overdue, due soon, or long waiting on her     |
 | `adminbot-meeting-attendance`         | `30 9 * * 1`         | Chase members who have stopped coming to the group meeting                                  |
 | `adminbot-weekly-updates`             | `0 10 * * 1`         | Ask authors for the week's paper updates                                                    |

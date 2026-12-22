@@ -190,6 +190,7 @@ Website: `/members` · Who: member (edits: admin)
 | `post-membership-offboard`                                           | POST `/membership/offboard`                                          |
 | `post-membership-ra-list-intake`                                     | POST `/membership/ra-list/intake`                                    |
 | `post-nudges-escalate-run`                                           | POST `/nudges/escalate/run`                                          |
+| `post-nudges-pending-update-run`                                     | POST `/nudges/pending-update/run` (dry-run)                          |
 | `post-nudges-professor-digest-run`                                   | POST `/nudges/professor-digest/run` (dry-run)                        |
 | `post-nudges-send`                                                   | POST `/nudges/send`                                                  |
 | `post-nudges-slack-reactions-run`                                    | POST `/nudges/slack-reactions/run` (dry-run)                         |

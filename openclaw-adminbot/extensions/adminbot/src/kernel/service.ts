@@ -501,6 +501,7 @@ import {
   renderSlackNudge,
   type NudgeLink,
 } from "../workflows/nudges/nudge-format.js";
+import type { PendingUpdateConfig } from "../workflows/nudges/pending-update.js";
 import type { ProfessorDigestConfig } from "../workflows/nudges/professor-digest.js";
 import { profilePhotoCampaign } from "../workflows/nudges/profile-photo-nudge.js";
 import { templateForMemberType } from "../workflows/onboarding/member-type-template.js";
@@ -743,6 +744,7 @@ import {
   type OneOnOneFolderRunResult,
 } from "./service.one-on-one-folders.js";
 import { nudgePaperAuthors, type PaperAuthorNudgeResult } from "./service.paper-author-nudge.js";
+import { sweepPendingUpdate, type PendingUpdateSweepResult } from "./service.pending-update.js";
 import {
   paperImpactSlotWrite,
   piApprovalImpactDenial,
@@ -19635,6 +19637,55 @@ export class AdminBotService {
       actor,
       config,
       options,
+    );
+  }
+
+  /** The lab manager's weekly update on unanswered reminders; see service.pending-update.ts. */
+  async sweepPendingUpdate(
+    actor: string,
+    config: PendingUpdateConfig,
+    options: { nowIso?: string; dryRun?: boolean } = {},
+  ): Promise<AdminBotServiceResponse<PendingUpdateSweepResult>> {
+    return await sweepPendingUpdate(
+      {
+        store: this.store,
+        labManagerMemberId: this.resolveSettings().lab_manager_member_id?.trim(),
+        headProfessorMemberId: this.headProfessorMemberId(),
+        openPaperItems: (now) => this.openPaperItems(now),
+        profileTitles: RESOLVED_PROFILE_NOTIFICATION_TITLES,
+        evidenceTitle: EVIDENCE_NUDGE_TITLE,
+        // Named by role rather than swept from a list, so the nudge list does not apply to them.
+        sendMemberNudge: (request) =>
+          this.sendMemberNudge(request, actor, {
+            dedupePortalNotification: true,
+            ignoreNudgeList: true,
+          }),
+        recordAudit: (event) => this.recordAudit(event),
+      },
+      actor,
+      config,
+      options,
+    );
+  }
+
+  /** What every live paper still owes and who is asked for it, whether or not a nudge is due. */
+  private openPaperItems(now: Date) {
+    return this.withPaperTables(() =>
+      this.store
+        .listPapers()
+        .filter((paper) => !isPaperDormant(paper, now) && !isPaperClosed(paper))
+        .flatMap((paper) =>
+          actionablePaperSlots(
+            paper,
+            this.paperRows().listPaperSlots(paper.id),
+            now,
+            this.paperRows().listSocialDrafts(paper.id),
+          ).map((item) => ({
+            paper,
+            item,
+            memberIds: this.resolvePaperSlotOwner(paper, item.owner),
+          })),
+        ),
     );
   }
 

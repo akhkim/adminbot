@@ -204,6 +204,9 @@ export const adminBotNudgeDomains = [
   // per item counts how many digests it has been in, which is what escalates its wording. Counting
   // rather than say-once because the digest repeats until the thing is resolved.
   "professor_digest",
+  // The lab manager's weekly update on unanswered reminders: one row per channel (`slack`,
+  // `email`), stamped when that channel had its turn, so each goes out at most once a week.
+  "pending_update",
   // The after-deadline "did your letter go in?" mail to the student, said once per request per
   // deadline like `rec_letter_reminder`, with its own domain so the two never silence each other.
   "rec_letter_overdue",
