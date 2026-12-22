@@ -426,13 +426,14 @@ export const paperAdminRoutes: readonly Route[] = [
       const result = service.syncPapersFromOpenReview({ evidence: sources.evidence, dryRun });
       // After a real pass only: the admins hear once per venue that its outreach drafts are ready.
       // A failed note is reported here and audited; it never fails the sync that already wrote.
-      const outreachReady =
-        result.ok && !dryRun && result.payload.newly_accepted.length
-          ? await service.notifyOutreachReady({
-              paperIds: result.payload.newly_accepted,
-              channelId: process.env.ADMINBOT_OUTREACH_READY_SLACK_CHANNEL?.trim() || undefined,
-            })
-          : undefined;
+      // Acceptances typed in by hand count too, so a demo decision that came by mail is announced.
+      const toAnnounce = result.ok && !dryRun ? service.acceptancesToAnnounce() : [];
+      const outreachReady = toAnnounce.length
+        ? await service.notifyOutreachReady({
+            paperIds: toAnnounce,
+            channelId: process.env.ADMINBOT_OUTREACH_READY_SLACK_CHANNEL?.trim() || undefined,
+          })
+        : undefined;
       sendServiceResult(
         res,
         result.ok

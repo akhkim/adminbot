@@ -190,14 +190,21 @@ export type AdminBotPaperSlotDefinition = {
    * `upstream`, which is the honest answer for almost every slot: a field becomes fillable and
    * becomes chaseable at the same moment.
    *
-   * The two come apart where work may legitimately start early but is nobody's next move. The
-   * social drafts are the case that forced the split: an announcement is written from the paper,
-   * so it can be drafted the moment the PDF compiles -- but until there is an arXiv link there is
-   * nothing to announce, and a nudge for it would outrank the submission work that has to happen
-   * first. Opening the field without opening the nudge is what "you may, but nobody is waiting"
-   * looks like.
+   * The two come apart on the published posts. The drafts are written and agreed as soon as the
+   * PDF compiles, but a post needs a public paper to point at, and a paper under double-blind
+   * review must not be announced. So the field opens with the final copy and the asking waits for
+   * the arXiv link.
    */
   chaseAfter?: AdminBotPaperSlot[];
+  /**
+   * What replaces `upstream` and `chaseAfter` once the paper is accepted at a conference that has
+   * not been held yet. Each entry must be *provided*: a waived poster has no location to ask for.
+   *
+   * An acceptance needs a talk and a poster whatever else was ticked, so these are asked for at
+   * once and side by side. A slot with this field is asked for then even when it is not `required`.
+   * Absent on every other slot, whose rules an acceptance does not change.
+   */
+  acceptedUpstream?: AdminBotPaperSlot[];
   /**
    * Whether the lab chases this one.
    *
@@ -537,10 +544,9 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     branch: "social",
     label: "X post drafted",
     // Written from the paper, not from the arXiv listing, so it opens with the rest of Branch 2
-    // when the PDF compiles -- the same edge the chart draws (PDF -> XD). The arXiv link is what
-    // makes it worth *chasing*, not what makes it possible.
+    // when the PDF compiles -- the same edge the chart draws (PDF -> XD) -- and is asked for from
+    // then on, so the copy is ready before the news is. A recorded submission proves the PDF too.
     upstream: ["pdf_ready"],
-    chaseAfter: ["arxiv"],
     required: true,
     deadlineBearing: false,
     derived: true,
@@ -557,7 +563,6 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     // why: a 280-character thread is the wrong source text for a 900-character post, so making
     // one wait on the other blocked it on work it does not need.
     upstream: ["pdf_ready"],
-    chaseAfter: ["arxiv"],
     required: true,
     deadlineBearing: false,
     derived: true,
@@ -596,6 +601,7 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     branch: "social",
     label: "Published X post",
     upstream: ["social_final"],
+    chaseAfter: ["arxiv"],
     required: true,
     deadlineBearing: false,
     urlHosts: ["x.com", "twitter.com"],
@@ -612,6 +618,7 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     branch: "social",
     label: "Published LinkedIn post",
     upstream: ["social_final"],
+    chaseAfter: ["arxiv"],
     required: true,
     deadlineBearing: false,
     urlHosts: ["linkedin.com"],
@@ -629,6 +636,7 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     // Asked for once PaperMentor has reviewed the draft, not once the PDF compiles: the review is
     // when the story is settled enough to present, and the weekly slot reminder starts there.
     upstream: ["papermentor_review"],
+    acceptedUpstream: [],
     required: true,
     deadlineBearing: false,
     urlHosts: ["docs.google.com"],
@@ -645,6 +653,7 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     branch: "talk",
     label: "Poster",
     upstream: ["slides"],
+    acceptedUpstream: [],
     // Plenty of papers never have one, and the venue decides. Waive it on a paper that is not
     // presenting a poster rather than leaving it open forever.
     required: true,
@@ -661,7 +670,9 @@ export const adminBotPaperSlotRegistry: Record<AdminBotPaperSlot, AdminBotPaperS
     branch: "talk",
     label: "Physical poster",
     upstream: ["poster"],
-    // Bookkeeping about an object in the world. Useful to know, never worth a Slack message.
+    // Bookkeeping about an object in the world, so never required. It is worth asking once the
+    // paper is accepted and the poster exists: somebody has to know where it is on the day.
+    acceptedUpstream: ["poster"],
     required: false,
     deadlineBearing: false,
     hint: "Whether the poster is printed yet, and where the physical copy is right now.",

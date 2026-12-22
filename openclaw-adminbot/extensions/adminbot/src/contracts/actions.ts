@@ -3113,6 +3113,7 @@ export type AdminBotAuditEvent = {
     | "lab_member_request.rejected"
     | "lab_member_request.withdrawn"
     | "paper.upserted"
+    | "paper.accepted"
     // A paper record brought in line with the PI's OpenReview submissions, field by field.
     | "paper.openreview_synced"
     | "paper_slot.updated"
