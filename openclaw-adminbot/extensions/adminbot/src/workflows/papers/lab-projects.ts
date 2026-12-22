@@ -90,7 +90,9 @@ function safeUrl(value: string | undefined): string | undefined {
   return trimmed && /^https:\/\//iu.test(trimmed) ? trimmed : undefined;
 }
 
-function slotUrl(slots: readonly AdminBotPaperSlotRecord[], slot: AdminBotPaperSlot) {
+type SlotLink = Pick<AdminBotPaperSlotRecord, "slot" | "status" | "url">;
+
+function slotUrl(slots: readonly SlotLink[], slot: AdminBotPaperSlot) {
   const row = slots.find((entry) => entry.slot === slot);
   return row && row.status !== "invalid" ? safeUrl(row.url) : undefined;
 }
@@ -107,6 +109,36 @@ function latest(values: Array<string | undefined>): string | undefined {
     }
   }
   return best;
+}
+
+/**
+ * Where a project's paper, code and talk files are. The project page builds the same links from the
+ * checklist it has read, so the list and the page cannot disagree on what is missing.
+ */
+export function labProjectLinks(
+  paper: Pick<AdminBotPaperRecord, "alias" | "artifacts">,
+  slots: readonly SlotLink[],
+): AdminBotLabProject["links"] {
+  const artifacts = paper.artifacts ?? {};
+  const paperLink: [AdminBotLabProjectPaperLinkKind, string | undefined][] = [
+    ["arxiv", slotUrl(slots, "arxiv") ?? safeUrl(artifacts.arxiv_url)],
+    ["pdf", slotUrl(slots, "drive_pdf_arxiv") ?? safeUrl(artifacts.google_drive_pdf_url)],
+    ["submission", slotUrl(slots, "submission") ?? safeUrl(artifacts.submission_url)],
+    ["overleaf_view", slotUrl(slots, "overleaf_view") ?? safeUrl(artifacts.overleaf_view_url)],
+    ["github", safeUrl(artifacts.github_url)],
+    ["project_doc", slotUrl(slots, "project_folder") ?? safeUrl(artifacts.brainstorming_doc_url)],
+  ];
+  const primary = paperLink.find(([, url]) => url);
+  const github = safeUrl(artifacts.github_url);
+  const slides = slotUrl(slots, "slides") ?? safeUrl(artifacts.google_slides_url);
+  const poster = slotUrl(slots, "poster") ?? safeUrl(artifacts.poster_url);
+  return {
+    primary: primary?.[1] ? { kind: primary[0], url: primary[1] } : null,
+    github: github ? { url: github } : null,
+    slack_channel: paper.alias ? adminBotProjectChannelName(paper.alias) : null,
+    slides: slides ? { url: slides } : null,
+    poster: poster ? { url: poster } : null,
+  };
 }
 
 export function buildLabProjects(sources: AdminBotLabProjectSources): AdminBotLabProject[] {
@@ -156,25 +188,12 @@ export function buildLabProjects(sources: AdminBotLabProjectSources): AdminBotLa
       );
       const newest = updates[0];
 
-      const paperLink: [AdminBotLabProjectPaperLinkKind, string | undefined][] = [
-        ["arxiv", slotUrl(slots, "arxiv") ?? safeUrl(artifacts.arxiv_url)],
-        ["pdf", slotUrl(slots, "drive_pdf_arxiv") ?? safeUrl(artifacts.google_drive_pdf_url)],
-        ["submission", slotUrl(slots, "submission") ?? safeUrl(artifacts.submission_url)],
-        ["overleaf_view", slotUrl(slots, "overleaf_view") ?? safeUrl(artifacts.overleaf_view_url)],
-        ["github", safeUrl(artifacts.github_url)],
-        [
-          "project_doc",
-          slotUrl(slots, "project_folder") ?? safeUrl(artifacts.brainstorming_doc_url),
-        ],
-      ];
-      const primary = paperLink.find(([, url]) => url);
-      const github = safeUrl(artifacts.github_url);
-      const slides = slotUrl(slots, "slides") ?? safeUrl(artifacts.google_slides_url);
-      const poster = slotUrl(slots, "poster") ?? safeUrl(artifacts.poster_url);
       const topic = artifacts.topic?.trim();
       const tags = [
         ...new Set(
-          (openRequestsByPaper.get(paper.id) ?? []).flatMap((request) => request.tags.map((tag) => tag.trim()).filter(Boolean)),
+          (openRequestsByPaper.get(paper.id) ?? []).flatMap((request) =>
+            request.tags.map((tag) => tag.trim()).filter(Boolean),
+          ),
         ),
       ];
 
@@ -202,13 +221,7 @@ export function buildLabProjects(sources: AdminBotLabProjectSources): AdminBotLa
               },
             }
           : {}),
-        links: {
-          primary: primary?.[1] ? { kind: primary[0], url: primary[1] } : null,
-          github: github ? { url: github } : null,
-          slack_channel: paper.alias ? adminBotProjectChannelName(paper.alias) : null,
-          slides: slides ? { url: slides } : null,
-          poster: poster ? { url: poster } : null,
-        },
+        links: labProjectLinks(paper, slots),
       });
     })
     .toSorted((left, right) => Date.parse(right.last_update_at) - Date.parse(left.last_update_at));

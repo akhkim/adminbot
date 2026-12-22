@@ -11,6 +11,8 @@
 // checklist itself, drawn by the same renderer the flat view uses, one branch per tab, with the
 // venue decision on Venue and the drafts and conference rows on Social.
 import { html, nothing, type TemplateResult } from "lit";
+import { labProjectLinks } from "../../../../../extensions/adminbot/src/workflows/papers/lab-projects.js";
+import { summarizeProject } from "../../../../../extensions/adminbot/src/workflows/papers/my-projects.js";
 import { renderSkeleton } from "../../loading/skeleton.ts";
 import { loadStoredMemberSession, resolveAdminBotBaseUrl } from "../auth/session.ts";
 import type { AdminBotPaperRecord } from "../controllers/admin.ts";
@@ -31,8 +33,7 @@ import {
   navigateToProject,
   ownPapers,
   PROJECT_LANES,
-  stepLabel,
-  venuePosition,
+  projectPath,
   type ProjectLane,
   type ProjectSummary,
   type ProjectTab,
@@ -46,6 +47,8 @@ import {
   renderOutstanding,
   renderStepControls,
 } from "./progress.ts";
+import { missingOf, outcomeOf, PAPER_LINK_LABEL, venueLabelOf } from "./project-facets.ts";
+import { renderOutcome, renderStepBar } from "./project-row.ts";
 import {
   submissionProgress,
   renderSubmissionProgress,
@@ -87,40 +90,32 @@ export function renderProjectPage(
     </p>`;
   }
   requestCycle(props, paperId);
-  const summary = state.myProjects?.find((project) => project.paper_id === paperId);
+  const cycle = props.slots[paper.id];
+  // The sidebar's summary covers the viewer's active papers. Any other paper -- finished, or
+  // somebody else's -- gets the same summary from the checklist this page has just read.
+  const summary =
+    state.myProjects?.find((project) => project.paper_id === paperId) ??
+    (cycle ? summarizeProject(...serviceShapes(paper, cycle)) : undefined);
   const lane = PROJECT_LANES.find((candidate) => candidate.segment === tab);
   const own = ownPapers(state).some((candidate) => candidate.id === paper.id);
-  const cycle = props.slots[paper.id];
-  // The deadline is what decides how urgent the paper is, so it sits beside where it is aimed.
-  const deadline = paper.deadline;
+  // An administrator reading somebody else's paper came from All Projects, so that is where back is.
+  const toLab = !own && props.viewerIsAdmin;
   return html`<section class="project" data-testid=${`project-${paperId}`}>
-    <a class="project__back" href="#" @click=${(event: Event) => back(event, state)}
-      >‹ My projects</a
+    <a
+      class="project__back"
+      href="#"
+      data-testid="project-back"
+      @click=${(event: Event) => {
+        if (toLab) {
+          event.preventDefault();
+          state.setTab("adminbotLabProjects");
+        } else {
+          back(event, state);
+        }
+      }}
+      >‹ ${toLab ? "All projects" : "My projects"}</a
     >
-    <header class="project__head">
-      <h2>
-        ${paper.title}
-        ${isPaperCompleted(paper)
-          ? html`<span class="my-work-item__badge" data-testid=${`my-work-done-badge-${paper.id}`}
-              >Completed</span
-            >`
-          : nothing}
-      </h2>
-      <p>
-        ${paper.alias ? html`<span class="project__alias">#${paper.alias}</span>` : nothing}
-        ${summary ? venuePosition(summary) : paper.venue || "No venue picked yet"} ·
-        ${stepLabel(paper.current_step)}
-        ${deadline
-          ? html`· due
-              <span class="ab-num" data-testid="project-deadline">${deadline.slice(0, 10)}</span>`
-          : nothing}
-      </p>
-      <p class="project__meta">${(paper.authors ?? []).join(", ")}</p>
-      <div class="project__actions">
-        ${renderReportBlockerButton(state, props, paper)}
-        ${own ? renderHideButton(props, paper) : nothing}
-      </div>
-    </header>
+    ${renderHead(state, props, paper, own)}
     ${renderSubmissionProgress(
       state,
       paperId,
@@ -159,6 +154,87 @@ export function renderProjectPage(
         : renderProjectTab(state, props, paper, summary, own)}
     </div>
   </section>`;
+}
+
+const deadlineFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+type SummaryArgs = Parameters<typeof summarizeProject>;
+type ServiceSlots = Parameters<typeof labProjectLinks>[1];
+
+/** The controllers type the service's enums as plain strings; the values are the service's own. */
+function serviceShapes(
+  paper: AdminBotPaperRecord,
+  cycle: PaperWorkspaceProps["slots"][string],
+): [SummaryArgs[0], SummaryArgs[1], SummaryArgs[2]] {
+  return [paper, cycle.slots, cycle.drafts] as unknown as [
+    SummaryArgs[0],
+    SummaryArgs[1],
+    SummaryArgs[2],
+  ];
+}
+
+/** Which paper this is, how it stands, where its files are and what has not been filed. */
+function renderHead(
+  state: PageState,
+  props: PaperWorkspaceProps,
+  paper: AdminBotPaperRecord,
+  own: boolean,
+) {
+  const slots = props.slots[paper.id]?.slots;
+  const links = labProjectLinks(paper, (slots ?? []) as ServiceSlots);
+  // Until the checklist is read, "missing" would only mean "not loaded".
+  const missing = slots ? missingOf({ ...paper, links }) : [];
+  const venue = venueLabelOf(paper);
+  const due = Date.parse(paper.deadline ?? "");
+  const outcome = outcomeOf(paper);
+  const link = (label: string, target: { url: string } | null) =>
+    target
+      ? html`<a href=${target.url} target="_blank" rel="noopener noreferrer">${label}</a>`
+      : nothing;
+  return html`<header class="project__head">
+    <h2>
+      ${paper.title}
+      ${paper.alias ? html`<span class="project__alias">#${paper.alias}</span>` : nothing}
+    </h2>
+    <p class="project__meta">${(paper.authors ?? []).join(", ")}</p>
+    <div class="project__facts">
+      ${renderOutcome(paper)}
+      ${isPaperCompleted(paper)
+        ? html`<span class="my-work-item__badge" data-testid=${`my-work-done-badge-${paper.id}`}
+            >Completed</span
+          >`
+        : nothing}
+      <span class="project-venue ${venue ? "" : "is-empty"}">${venue || "No conference"}</span>
+      ${renderStepBar(paper.current_step)}
+      ${Number.isFinite(due) && (outcome === "writing" || outcome === "review")
+        ? html`<span class="project__due"
+            >${outcome === "writing" ? "Due" : "Deadline"}
+            <span class="ab-num" data-testid="project-deadline"
+              >${deadlineFormat.format(due)}</span
+            ></span
+          >`
+        : nothing}
+    </div>
+    <div class="project__links" data-testid="project-links">
+      ${links.primary ? link(PAPER_LINK_LABEL[links.primary.kind], links.primary) : nothing}
+      ${links.primary?.kind === "github" ? nothing : link("Code", links.github)}
+      ${link("Slides", links.slides)} ${link("Poster", links.poster)}
+      ${missing.length
+        ? html`<span class="project-missing" data-testid="project-missing"
+            >No ${missing.join(", ")} yet</span
+          >`
+        : nothing}
+      <span class="project__actions">
+        ${renderReportBlockerButton(state, props, paper)}
+        ${own ? renderHideButton(props, paper) : nothing}
+      </span>
+    </div>
+  </header>`;
 }
 
 function back(event: Event, state: PageState) {
@@ -227,7 +303,9 @@ function renderOpenTodos(
   if (progress.closed) return html`<p>Submission cycle closed.</p>`;
   const { done, total } = progress;
   if (total <= 0 || done < 0 || done > total) return html`<p>Checklist unavailable.</p>`;
-  return html`<p>${done === total ? "Required checklist complete" : "Waiting on earlier steps"}</p>`;
+  return html`<p>
+    ${done === total ? "Required checklist complete" : "Waiting on earlier steps"}
+  </p>`;
 }
 
 function renderProjectTab(
@@ -242,38 +320,44 @@ function renderProjectTab(
     ${own ? renderDecisionBanners([paper], props, state.adminBotData?.members ?? []) : nothing}
     <div class="project__grid">
       <section class="project__panel">
-        <h3>What is open</h3>
+        <h3>To do now</h3>
         ${renderOpenWork(state, props, paper, summary)}
+        <details class="project__fold">
+          <summary>Who does what next</summary>
+          ${renderNextStep(paper)}
+        </details>
       </section>
-      <section class="project__panel" data-testid="project-target">
-        <h3>Where it is going</h3>
-        <p>${summary ? venuePosition(summary) : paper.venue || "No venue picked yet"}</p>
-        ${renderVenueTargets(paper)} ${renderTarget(paper, props)}
-        <div>
-          <button
-            type="button"
-            class="btn btn--sm"
-            data-testid="project-prereg"
-            @click=${() =>
-              openPreRegistrationDialog({
-                papers: [paper],
-                onSavePaper: props.onSavePaper,
-                onDone: () => props.onRerender?.(),
-              })}
-          >
-            Pre-register venues
-          </button>
-        </div>
-        ${renderCompletion(paper, props)}
-      </section>
-      <section class="project__panel">
-        <h3>Progress</h3>
-        ${renderNextStep(paper)} ${renderStepControls(paper, props)}
-      </section>
+      <div class="project__side">
+        <section class="project__panel">
+          <h3>Step</h3>
+          ${renderStepControls(paper, props)}
+        </section>
+        <section class="project__panel" data-testid="project-target">
+          <h3>Conference</h3>
+          ${paper.venue_decision === "accept" || isPaperCompleted(paper)
+            ? renderCompletion(paper, props)
+            : html`${renderVenueTargets(paper)} ${renderTarget(paper, props)}
+                <div>
+                  <button
+                    type="button"
+                    class="btn btn--sm"
+                    data-testid="project-prereg"
+                    @click=${() =>
+                      openPreRegistrationDialog({
+                        papers: [paper],
+                        onSavePaper: props.onSavePaper,
+                        onDone: () => props.onRerender?.(),
+                      })}
+                  >
+                    Pre-register venues
+                  </button>
+                </div>`}
+        </section>
+      </div>
+      ${renderPaperTimeline({ paperId: paper.id, slots: cycle?.slots ?? [], paper })}
     </div>
-    ${renderPaperTimeline({ paperId: paper.id, slots: cycle?.slots ?? [], paper })}
     ${renderProjectDetails(state, props, paper)}
-    <section class="project__panel" data-testid="project-people">
+    <section data-testid="project-people">
       ${renderPaperDetails({
         paperId: paper.id,
         details: {
@@ -323,12 +407,7 @@ function renderProjectTab(
         },
       })}
     </section>
-    ${cycle
-      ? html`<section class="project__panel">
-          <h3>Weekly updates</h3>
-          ${renderWeeklyUpdates(paper, props)}
-        </section>`
-      : nothing}
+    ${cycle ? renderWeeklyUpdates(paper, props) : nothing}
     <!-- Who moved this paper, and when, then the one destructive control: last, so it is not
          something to hit while scrolling. -->
     ${renderPaperRecentEdits(state, props, paper)} ${renderDeletePaper(paper, props)}
@@ -373,39 +452,38 @@ function renderLaneTab(
         : lane.branch === "talk"
           ? renderPosterPrint(state, paper)
           : nothing;
-  return html`<p class="project__legend">${lane.legend}.</p>
-    ${cycle
-      ? renderPaperSlots({
-          paperId: paper.id,
-          paperTitle: paper.title,
-          paper,
-          slots: cycle.slots,
-          drafts: cycle.drafts,
-          stages: cycle.stages,
-          loading: props.slotsBusyId === paper.id,
-          onSaveSlot: (slot, input) => props.onSaveSlot(paper.id, slot, input),
-          branch: lane.branch,
-          ...(cycle.talkMaterials ? { talkMaterials: cycle.talkMaterials } : {}),
-          // "Write the draft" on a social gate opens the drafts below it on the same tab.
-          ...(lane.branch === "social"
-            ? {
-                onOpenDraft: () => {
-                  const el = document.getElementById(`paper-social-drafts-${paper.id}`);
-                  if (el instanceof HTMLDetailsElement) {
-                    el.open = true;
-                    el.scrollIntoView({ behavior: "smooth", block: "start" });
-                  }
-                },
-                ...(props.viewerIsAdmin
-                  ? { onOpenOpenReviewTweet: () => openOpenReviewTweet(paper.id) }
-                  : {}),
-              }
-            : {}),
-        })
-      : renderSkeleton({
-          count: 5,
-          label: "Loading this paper's checklist…",
-          testId: "project-checklist-loading",
-        })}
-    ${extra}`;
+  return html`${cycle
+    ? renderPaperSlots({
+        paperId: paper.id,
+        paperTitle: paper.title,
+        paper,
+        slots: cycle.slots,
+        drafts: cycle.drafts,
+        stages: cycle.stages,
+        loading: props.slotsBusyId === paper.id,
+        onSaveSlot: (slot, input) => props.onSaveSlot(paper.id, slot, input),
+        branch: lane.branch,
+        ...(cycle.talkMaterials ? { talkMaterials: cycle.talkMaterials } : {}),
+        // "Write the draft" on a social gate opens the drafts below it on the same tab.
+        ...(lane.branch === "social"
+          ? {
+              onOpenDraft: () => {
+                const el = document.getElementById(`paper-social-drafts-${paper.id}`);
+                if (el instanceof HTMLDetailsElement) {
+                  el.open = true;
+                  el.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+              },
+              ...(props.viewerIsAdmin
+                ? { onOpenOpenReviewTweet: () => openOpenReviewTweet(paper.id) }
+                : {}),
+            }
+          : {}),
+      })
+    : renderSkeleton({
+        count: 5,
+        label: "Loading this paper's checklist…",
+        testId: "project-checklist-loading",
+      })}
+  ${extra}`;
 }

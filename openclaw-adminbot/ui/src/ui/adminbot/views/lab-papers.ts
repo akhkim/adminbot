@@ -47,20 +47,15 @@ export function renderLabPapers(props: LabPapersProps) {
   const { state } = props;
   const canSearch = state.query.trim().length > 0;
   return html`
-    <div class="card adminbot-card adminbot-card--wide">
-      <div class="card-title">What have we already done about this?</div>
-      <div class="card-sub">
-        Ranks the lab's own papers against a topic, a list of them, or a whole research proposal
-        pasted in. A proposal is split on its own headings, so each paper is placed against the
-        section it actually answers — and the sections nothing covers are listed too.
-      </div>
+    <section class="lab-papers__section">
+      <h2 class="card-title">What have we already done about this?</h2>
       <div class="adminbot-form">
         <label class="adminbot-form__field conference-papers__interests">
           <span>Topic, keywords, or a whole proposal</span>
           <textarea
             rows="4"
             data-testid="lab-papers-query"
-            placeholder="causality — or paste a proposal, headings and all"
+            placeholder="e.g. causality"
             .value=${state.query}
             @input=${(event: Event) =>
               props.onQueryChange((event.target as HTMLTextAreaElement).value)}
@@ -68,9 +63,7 @@ export function renderLabPapers(props: LabPapersProps) {
         </label>
       </div>
       <div class="conference-papers__actions">
-        <span class="muted">
-          Suggestions, not placements anyone has confirmed — check a row before citing it.
-        </span>
+        <span class="muted">Check a paper before citing it.</span>
         <button
           class="btn primary"
           type="button"
@@ -81,12 +74,9 @@ export function renderLabPapers(props: LabPapersProps) {
           ${state.searching ? "Ranking…" : "Rank our papers"}
         </button>
       </div>
-    </div>
+    </section>
     ${state.error
-      ? html`<div
-          class="card adminbot-card adminbot-card--wide adminbot-notice adminbot-notice--error"
-          data-testid="lab-papers-error"
-        >
+      ? html`<div class="adminbot-notice adminbot-notice--error" data-testid="lab-papers-error">
           ${state.error}
         </div>`
       : nothing}
@@ -101,22 +91,21 @@ function renderReport(props: LabPapersProps) {
   }
   if (result.nothing_relevant) {
     return html`
-      <div class="card adminbot-card adminbot-card--wide" data-testid="lab-papers-none">
-        <div class="card-title">Nothing of ours is about this</div>
+      <section class="lab-papers__section" data-testid="lab-papers-none">
+        <h3 class="card-title">Nothing of ours is about this</h3>
         <div class="card-sub">
-          None of the ${result.scored.toLocaleString()} papers on record came close. That is a real
-          answer about the lab rather than a failed search — it is a gap, if you expected one.
+          None of the ${result.scored.toLocaleString()} papers on record came close.
         </div>
-      </div>
+      </section>
     `;
   }
   // The strongest margin in this search is the yardstick. Nothing is comparable across searches.
   const best = result.matches[0]?.margin ?? 1;
   return html`
-    <div class="card adminbot-card adminbot-card--wide">
-      <div class="card-title">
+    <section class="lab-papers__section">
+      <h3 class="card-title">
         ${result.matches.length} of ${result.scored.toLocaleString()} papers
-      </div>
+      </h3>
       <div class="card-sub">
         Closest first.
         ${result.query_kind === "proposal"
@@ -126,7 +115,7 @@ function renderReport(props: LabPapersProps) {
       <ol class="conference-papers__list" data-testid="lab-papers-results">
         ${result.matches.map((hit) => renderHit(hit, best, props))}
       </ol>
-    </div>
+    </section>
     ${renderGaps(result.uncovered_segments, result.query_kind)}
   `;
 }
@@ -143,16 +132,12 @@ function renderGaps(segments: Array<{ id: string; label: string }>, kind: "keywo
     return nothing;
   }
   return html`
-    <div class="card adminbot-card adminbot-card--wide" data-testid="lab-papers-gaps">
-      <div class="card-title">${segments.length} sections nothing covers</div>
-      <div class="card-sub">
-        No paper on record is more than peripherally about these. Worth answering before this goes
-        out.
-      </div>
+    <section class="lab-papers__section" data-testid="lab-papers-gaps">
+      <h3 class="card-title">${segments.length} sections nothing covers</h3>
       <ul class="lab-papers__gaps">
         ${segments.map((segment) => html`<li>${segment.label}</li>`)}
       </ul>
-    </div>
+    </section>
   `;
 }
 

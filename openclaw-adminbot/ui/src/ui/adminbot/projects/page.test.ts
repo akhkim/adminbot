@@ -60,7 +60,7 @@ describe("the page itself", () => {
   it("carries the deadline the paper record has", () => {
     const { container } = drawPage({ papers: [paper({ deadline: "2026-09-24" })] });
     expect(container.querySelector('[data-testid="project-deadline"]')?.textContent).toBe(
-      "2026-09-24",
+      "24 Sept 2026",
     );
   });
 
@@ -231,6 +231,19 @@ describe("target venue", () => {
     expect(chosen(venue)).toBe("ACL-demo");
   });
 
+  // The head names `venue`, so a picker reading only `artifacts.conference` would disagree with it.
+  it("opens on, and writes back, the venue the page head names", () => {
+    const { container, saved } = drawPage({
+      papers: [paper({ venue: "ICLR 2027", artifacts: { conference: "ACL 2027 (demo)" } })],
+    });
+    const { year: yearSelect, venue } = selects(container);
+    expect(chosen(venue)).toBe("ICLR");
+    yearSelect!.value = "2027";
+    venue!.value = "NeurIPS";
+    venue!.dispatchEvent(new Event("change"));
+    expect(saved.at(-1)).toMatchObject({ venue: "NeurIPS 2027", conference: "NeurIPS 2027" });
+  });
+
   it("writes the two selects back as one venue string", () => {
     const { container, saved } = drawPage({
       papers: [paper({ artifacts: { conference: "ACL 2027 (demo)", confidence: "50" } })],
@@ -371,7 +384,7 @@ describe("the venue decision, on the Venue tab", () => {
   it("sends every acceptance detail, including explicit clears and the track", () => {
     const accepted = paper({
       venue_decision: "accept",
-      accepted_venue: "ICLR 2027",
+      accepted_venue: "EMNLP 2027",
       accepted_year: 2027,
       is_archival: true,
       presentation_type: "spotlight",
@@ -396,6 +409,14 @@ describe("the venue decision, on the Venue tab", () => {
     ]);
     expect(container.querySelector('[data-testid="paper-track-p1"]')).not.toBeNull();
   });
+
+  it("does not ask for Main or Findings at a venue that has no such tracks", () => {
+    const { container } = drawPage({
+      papers: [paper({ venue_decision: "accept", accepted_venue: "ICLR 2027" })],
+      tab: "venue",
+    });
+    expect(container.querySelector('[data-testid="paper-track-p1"]')).toBeNull();
+  });
 });
 
 describe("finishing a paper", () => {
@@ -407,12 +428,16 @@ describe("finishing a paper", () => {
     expect(saved.at(-1)?.completedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/u);
   });
 
-  it("refuses, with a reason, until a venue has accepted", () => {
-    const { container } = drawPage();
-    expect(
-      container.querySelector<HTMLButtonElement>('[data-testid="paper-complete-p1"]')?.disabled,
-    ).toBe(true);
-    expect(container.querySelector(".paper-completion__why")?.textContent).toMatch(/accepted/i);
+  // Finishing comes after an acceptance, so before one the page asks where the paper is going.
+  it("is offered only once a venue has accepted, in place of the conference picker", () => {
+    const shown = (container: Element, id: string) =>
+      container.querySelector(`[data-testid="${id}"]`) !== null;
+    const waiting = drawPage().container;
+    expect(shown(waiting, "paper-complete-p1")).toBe(false);
+    expect(shown(waiting, "target-venue-p1")).toBe(true);
+    const accepted = drawPage({ papers: [paper({ venue_decision: "accept" })] }).container;
+    expect(shown(accepted, "paper-complete-p1")).toBe(true);
+    expect(shown(accepted, "target-venue-p1")).toBe(false);
   });
 
   it("reopens by clearing the stamp, not by deleting the key", () => {
@@ -778,20 +803,18 @@ describe("the lane tabs", () => {
   });
 
   // Changing tabs is choosing what to look at. Landing on a folded strip cost a second click.
-  it("opens the section on every tab change, even after it was folded", () => {
+  it("shows the picked section on every tab change", () => {
     const { container, state, props } = drawPage({ tab: "writing", slots: { p1: cycle } });
     const section = (branch: string) =>
-      container.querySelector<HTMLDetailsElement>(
-        `[data-testid="paper-slots-branch-p1-${branch}"]`,
-      );
-    section("core")!.open = false;
+      container.querySelector(`[data-testid="paper-slots-branch-p1-${branch}"]`);
     for (const [tab, branch] of [
       ["archival", "archive"],
       ["venue", "venue"],
       ["writing", "core"],
     ] as const) {
       render(renderProjectPage(state, props, "p1", tab), container);
-      expect(section(branch)?.open, tab).toBe(true);
+      expect(section(branch), tab).not.toBeNull();
+      expect(section(branch)?.closest("details"), tab).toBeNull();
     }
   });
 
@@ -799,11 +822,6 @@ describe("the lane tabs", () => {
   // order they happen, and the service takes any slot at any stage.
   it("lets any field be filled at any stage, as the service does", async () => {
     const { container, slotWrites } = drawPage({ tab: "writing", slots: { p1: cycle } });
-    // The tab lands on its section already open, every field listed.
-    expect(
-      container.querySelector<HTMLDetailsElement>('[data-testid="paper-slots-branch-p1-core"]')
-        ?.open,
-    ).toBe(true);
     const field = container.querySelector<HTMLInputElement>(
       '[data-testid="paper-slot-p1-pdf_ready"]',
     )!;
@@ -944,9 +962,15 @@ describe("submission progress", () => {
     expect(container.querySelector("progress")?.value).toBe(3);
   });
   it("keeps a superseded draft actionable", () => {
+    const record = paper();
     const { container } = drawPage({
-      projects: [],
-      overview: [overviewRow({ missing_slots: ["x_draft"] })],
+      papers: [record],
+      projects: [
+        {
+          ...summaryFor(record),
+          todos: [{ id: "x_draft", label: "X post drafted", lane: "social", ready: true }],
+        },
+      ],
       slots: {
         p1: emptyCycle({
           drafts: [

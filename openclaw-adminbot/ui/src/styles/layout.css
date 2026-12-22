@@ -931,7 +931,7 @@
   grid-area: content;
   position: relative;
   z-index: 1;
-  padding: 16px 20px 32px;
+  padding: 12px 20px 32px;
   display: block;
   min-height: 0;
   overflow-y: auto;
@@ -972,6 +972,11 @@
   margin-top: 20px;
 }
 
+/* The page's name belongs to what follows it, so it sits closer than two sections do. */
+.content > .content-header + * {
+  margin-top: 8px;
+}
+
 .content--chat {
   display: flex;
   flex-direction: column;
@@ -1002,7 +1007,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 4px 8px;
+  padding: 4px 0;
   overflow: hidden;
   transform-origin: top center;
   transition:
@@ -11255,53 +11260,37 @@ adminbot-deadline-timezone {
   background: color-mix(in srgb, var(--branch-accent) 1%, transparent);
 }
 
-/* Venue tracker: almost-white sub-card, so its text flips dark and the timeline dots go dark
-   too -- white-on-white would vanish. The lede icon rides in a branch-colored badge so it
-   stays white without disappearing. */
+/* Venue tracker: a plain list on the page ground, coloured by the theme so it reads in both. */
 .paper-slots .paper-stages {
-  padding: var(--space-3) var(--space-4);
-  border: 1px dashed var(--branch-border, var(--border-strong));
-  border-radius: var(--radius-md, var(--radius-sm));
-  /* Dark sub-card, as before -- "lighter" was about the type below, not this surface. */
-  background: color-mix(in srgb, var(--bg-elevated) 78%, var(--branch-accent-subtle, transparent));
+  padding: var(--space-3) 0;
+  border: 0;
+  background: none;
 }
 
 .paper-slots .paper-stages__lede {
-  color: #fafafa;
-}
-
-.paper-slots .paper-stages__list {
-  border-inline-start-color: rgba(255, 255, 255, 0.28);
+  color: var(--muted);
 }
 
 .paper-slots .paper-stage::before {
-  background: rgba(255, 255, 255, 0.6);
-  border-color: var(--bg-elevated);
-}
-
-.paper-slots .paper-stage__label {
-  color: #f4f4f5;
-}
-
-.paper-slots .paper-stage__detail {
-  color: #e4e4e7;
+  background: var(--border-strong);
+  border-color: var(--bg);
 }
 
 .paper-slots .paper-stage--closed::before {
-  background: #34d17b;
+  background: var(--ok);
 }
 
 .paper-slots .paper-stage--closed .paper-stage__detail {
-  color: #6fd196;
+  color: var(--ok);
 }
 
 .paper-slots .paper-stage--waiting::before {
-  background: #f5b866;
+  background: var(--warn);
 }
 
 .paper-slots .paper-stage--waiting .paper-stage__label,
 .paper-slots .paper-stage__detail--waiting {
-  color: #ffd28a;
+  color: var(--warn);
 }
 
 .paper-slots .paper-stages__lede-icon {
@@ -11581,14 +11570,14 @@ adminbot-deadline-timezone {
   padding-inline: var(--space-4);
   font-size: var(--control-ui-text-sm);
   font-weight: 600;
-  color: #dbe7ff;
-  border-color: color-mix(in srgb, var(--accent, #5b8def) 50%, var(--border-strong));
-  background: color-mix(in srgb, var(--accent, #5b8def) 9%, transparent);
+  color: var(--accent-foreground);
+  border-color: var(--accent);
+  background: var(--accent);
 }
 
 .my-work-item__controls .btn[data-testid^="my-work-advance"]:hover {
-  border-color: color-mix(in srgb, var(--accent, #5b8def) 70%, var(--border-strong));
-  background: color-mix(in srgb, var(--accent, #5b8def) 16%, transparent);
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
 }
 
 .paper-cycle__circulate:hover {

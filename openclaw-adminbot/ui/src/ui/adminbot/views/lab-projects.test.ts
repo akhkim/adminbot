@@ -101,7 +101,7 @@ it("lists every project with its links and slots, and opens the project page on 
   expect(causal.textContent).toContain("Ada Synthetic");
   // The row shows who, which step and when; the rest waits behind its closed fold.
   expect(causal.querySelector("details.lab-projects__more")?.hasAttribute("open")).toBe(false);
-  expect(causal.querySelector("summary")?.textContent).toContain("2026-10-30");
+  expect(causal.querySelector("summary")?.textContent).toContain("Updated 30 Oct");
   expect(causal.textContent).toContain("Slack #proj-scp");
   expect(causal.textContent).toContain("week of 2026-10-26");
   expect(causal.querySelector<HTMLAnchorElement>("a.primary")?.href).toBe(
@@ -149,7 +149,7 @@ it("filters by the search box", async () => {
   const { el } = await mount(Response.json({ projects: ROWS }));
   const input = el.querySelector<HTMLInputElement>('input[type="search"]')!;
   input.value = "ben";
-  input.dispatchEvent(new Event("input"));
+  input.dispatchEvent(new Event("input", { bubbles: true }));
   await el.updateComplete;
   const ids = [...el.querySelectorAll("li")].map((row) => row.dataset.testid);
   expect(ids).toEqual(["lab-project-robots"]);

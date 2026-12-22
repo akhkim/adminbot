@@ -61,6 +61,34 @@ attention, so each one has to earn its place. These rules come before the visual
 17. **No page chrome above the title.** Status banners (offline, saved, sync) go in the header bar
     or a toast, never as a strip above the page heading.
 
+### Lists and detail pages
+
+"All Projects", "My Projects" and the project page are the reference for this section.
+
+18. **A row answers the first question.** For a project that is: which conference, was it accepted,
+    which step is it on, and where are the paper, code and slides. Nobody should have to open the
+    row, or ask in chat, to find those.
+19. **Say what is missing, where it would be.** A missing link shows in the place the link would
+    take ("No poster yet"), in `--warn`. A blank space reads as "nothing to do".
+20. **The same fact looks the same everywhere.** Status, venue, step and links use the shared
+    renderers in `projects/project-row.ts` on both lists and the project page. Don't write a second
+    version for a new page.
+21. **Your project and someone else's share one layout.** Only the controls differ, by permission. A
+    control the viewer cannot use is left out, not disabled.
+22. **One next action.** The project page has one solid button: move to the next step. An action that
+    does not apply yet, such as completing a paper that has no decision, is not shown.
+23. **Filters are for people who look across the lab.** Admins and above get "Filters" (decision,
+    conference, year and so on). Members get the search box only. Access comes from the service; hiding
+    a control in the UI is not access control.
+24. **On a phone a row stacks.** Label and status share the first line and the field takes the full
+    width below. Never let a three-column row squeeze its middle column.
+25. **Colour comes from tokens.** A literal light colour chosen on the dark theme disappears on the
+    light one. Text keeps at least 4.5:1 contrast in both.
+26. **Space shows what belongs together, and nothing else.** 4px inside a line, 8px between rows of
+    one list, 12 to 16px between groups, 24px at most between sections. Controls that act on one list
+    share its line. If the first row of a list starts below 200px on a laptop, remove something
+    above it. Two columns end at about the same height; move a section into the gap if they do not.
+
 ### Copy
 
 - Write like a product, not like a model: short, plain, specific. No "simply", no
@@ -94,3 +122,7 @@ Use the tokens in `ui/src/styles/base.css` (`--space-*`, `--radius-*`, `--border
 - [ ] No empty sections, zero counters, Refresh buttons or explanatory paragraphs.
 - [ ] Filters beyond one search box are behind a "Filters" control.
 - [ ] Placeholders and headers fit without truncation at 1280px and 375px.
+- [ ] Missing items are named where they would appear, and controls the viewer can't use are absent.
+- [ ] Status, venue, step and links come from the shared renderers.
+- [ ] Text contrast is at least 4.5:1 in both themes, with every fold open.
+- [ ] The first row of a list starts within 200px of the top at 1280px, and no column leaves a hole.

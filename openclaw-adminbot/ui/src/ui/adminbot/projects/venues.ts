@@ -121,7 +121,11 @@ export function renderVenueTargets(paper: AdminBotPaperRecord) {
  * venue and moves a year, and a rejected one keeps the year and moves venue.
  */
 export function renderTarget(paper: AdminBotPaperRecord, props: PaperWorkspaceProps) {
-  const current = paper.artifacts?.conference ?? "";
+  // Until a venue has answered, the page head names `venue` first, so the picker starts from it and
+  // writes it back: otherwise the head and the picker name two conferences for one paper.
+  const decided = paper.venue_decision === "accept" || paper.venue_decision === "reject";
+  const recorded = decided ? "" : (paper.venue?.trim() ?? "");
+  const current = recorded || (paper.artifacts?.conference ?? "");
   const confidence = paper.artifacts?.confidence ?? "";
   const parsed = parseVenue(current);
   // Keep whatever the paper already names when the catalog cannot express it, or touching either
@@ -163,6 +167,7 @@ export function renderTarget(paper: AdminBotPaperRecord, props: PaperWorkspacePr
       authors: paper.authors ?? [],
       currentStep: paper.current_step,
       conference,
+      ...(recorded ? { venue: conference } : {}),
       confidence: odds,
       venueTargets: serializeVenueTargets(targets),
     });

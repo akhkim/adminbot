@@ -154,25 +154,27 @@ export function renderSubmissionProgress(
 }
 
 export function renderSubmissionTasks(state: ProjectsNavState, id: string, p: SubmissionProgress) {
-  const list = (tasks: Task[], status?: string) =>
+  const list = (tasks: Task[], kind: "is-ready" | "is-waiting", status?: string) =>
     html`<ul class="project__todos">
       ${tasks.map(
-        (t) => html`<li>
-          <span class="lane-dot lane-dot--${t.lane}" aria-hidden="true"></span>
-          ${taskLink(state, id, t, t.label)}<small
-            >${status ?? PROJECT_LANES.find((l) => l.branch === t.lane)?.label}</small
-          >
+        (t) => html`<li class=${kind}>
+          ${taskLink(state, id, t, t.label)}
+          <small>${status ?? PROJECT_LANES.find((l) => l.branch === t.lane)?.label}</small>
         </li>`,
       )}
     </ul>`;
-  return html`${p.ready.length ? list(p.ready) : nothing}
+  return html`${p.ready.length
+    ? list(p.ready, "is-ready")
+    : p.review.length
+      ? nothing
+      : html`<p>Nothing can be done yet.</p>`}
   ${p.review.length
-    ? html`<strong>Saved drafts</strong>${list(p.review, "Awaiting approval")}`
+    ? html`<strong>Saved drafts</strong>${list(p.review, "is-ready", "Awaiting approval")}`
     : nothing}
   ${p.waiting.length
-    ? html`<details class="project-progress__waiting">
-        <summary>Waiting on other steps (${p.waiting.length})</summary>
-        ${list(p.waiting)}
+    ? html`<details class="project__fold project-progress__waiting" data-testid="project-waiting">
+        <summary>${p.waiting.length} more, waiting on earlier steps</summary>
+        ${list(p.waiting, "is-waiting")}
       </details>`
     : nothing}`;
 }

@@ -809,7 +809,7 @@ export const en: TranslationMap = {
     profile: "My Profile",
     gettingStarted: "Getting Started",
     myWork: "My Projects & Papers",
-    labSharing: "Collaborate",
+    labSharing: "Ask or Offer Help",
     events: "Events",
     agents: "Agents",
     adminbot: "Pending Actions",

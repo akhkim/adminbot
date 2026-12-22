@@ -560,12 +560,11 @@ describe("a branch section opened from its lane tab", () => {
     ),
   ];
 
-  it("arrives expanded when a tab picked it, and stays folded with no tab", async () => {
+  it("is a plain list when a tab picked it, and stays folded with no tab", async () => {
     const tabbed = await draw([], false, { branch: "archive" });
-    const section = tabbed.container.querySelector<HTMLDetailsElement>(
-      '[data-testid="paper-slots-branch-p1-archive"]',
-    );
-    expect(section?.open).toBe(true);
+    const section = tabbed.container.querySelector('[data-testid="paper-slots-branch-p1-archive"]');
+    expect(section).not.toBeNull();
+    expect(section?.closest("details")).toBeNull();
     const untabbed = await draw([]);
     const sections = [
       ...untabbed.container.querySelectorAll<HTMLDetailsElement>("details.paper-slots__group"),

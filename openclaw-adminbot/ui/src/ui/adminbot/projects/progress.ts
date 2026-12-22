@@ -22,7 +22,6 @@ import { isDormant, nextStepFor, nextTasksFor } from "../next-step.ts";
 import {
   PRESENTATION_FORMATS,
   PUBLICATION_TRACKS,
-  NOT_APPLICABLE,
   hasPublicationTrack,
   presentationFormat,
   publicationTrack,
@@ -294,26 +293,25 @@ export function renderAcceptance(paper: AdminBotPaperRecord, props: PaperWorkspa
                 <option value="false" ?selected=${paper.is_archival === false}>Non-archival</option>
               </select>
             </label>
-            <label class="paper-acceptance__field">
-              <span class="register__label">Publication track</span>
-              <select
-                class="input"
-                data-testid=${`paper-track-${paper.id}`}
-                ?disabled=${!hasPublicationTrack(paper)}
-                @change=${(event: Event) =>
-                  save({ publicationTrack: (event.target as HTMLSelectElement).value })}
-              >
-                <option value="" ?selected=${!publicationTrack(paper)}>
-                  ${hasPublicationTrack(paper) ? "Not said" : NOT_APPLICABLE}
-                </option>
-                ${PUBLICATION_TRACKS.map(
-                  (track) =>
-                    html`<option value=${track} ?selected=${publicationTrack(paper) === track}>
-                      ${track[0]?.toUpperCase()}${track.slice(1)}
-                    </option>`,
-                )}
-              </select>
-            </label>
+            ${hasPublicationTrack(paper)
+              ? html`<label class="paper-acceptance__field">
+                  <span class="register__label">Publication track</span>
+                  <select
+                    class="input"
+                    data-testid=${`paper-track-${paper.id}`}
+                    @change=${(event: Event) =>
+                      save({ publicationTrack: (event.target as HTMLSelectElement).value })}
+                  >
+                    <option value="" ?selected=${!publicationTrack(paper)}>Not said</option>
+                    ${PUBLICATION_TRACKS.map(
+                      (track) =>
+                        html`<option value=${track} ?selected=${publicationTrack(paper) === track}>
+                          ${track[0]?.toUpperCase()}${track.slice(1)}
+                        </option>`,
+                    )}
+                  </select>
+                </label>`
+              : nothing}
             <label class="paper-acceptance__field">
               <span class="register__label">Presentation format</span>
               <select

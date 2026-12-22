@@ -8,12 +8,19 @@ import { html, LitElement, nothing, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import type {
   AdminBotLabProject,
-  AdminBotLabProjectPaperLinkKind,
   AdminBotLabProjectStatus,
 } from "../../../../../extensions/adminbot/src/workflows/papers/lab-projects.js";
 import { renderSkeleton } from "../../loading/skeleton.ts";
 import { authedJson, peekAuthedRead } from "../auth/session.ts";
-import { stepLabels } from "../data/paper-steps.ts";
+import {
+  hasProjectFilters,
+  matchesProjectFilters,
+  missingOf,
+  PAPER_LINK_LABEL,
+  venueLabelOf,
+  type ProjectFilters,
+} from "../projects/project-facets.ts";
+import { renderProjectFacts, renderProjectFilterBar } from "../projects/project-row.ts";
 
 export type LabProject = AdminBotLabProject;
 
@@ -30,16 +37,7 @@ const SETTLED: readonly AdminBotLabProjectStatus[] = ["dormant", "completed", "r
 /** Rows drawn per group before "Show more", so a long lab stays a short page. */
 export const LAB_PROJECTS_PAGE = 20;
 
-const PAPER_LINK_LABEL: Record<AdminBotLabProjectPaperLinkKind, string> = {
-  arxiv: "Paper (arXiv)",
-  pdf: "Paper (PDF)",
-  submission: "Submission",
-  overleaf_view: "Draft (Overleaf)",
-  github: "GitHub repo",
-  project_doc: "Weekly-update doc",
-};
-
-/** Whether a project matches the search box: title, alias, any member or author, topic or tag. */
+/** Whether a project matches the search box: title, alias, any member or author, conference, topic or tag. */
 export function labProjectMatches(project: LabProject, query: string): boolean {
   const needles = query.toLocaleLowerCase().split(/\s+/u).filter(Boolean);
   if (needles.length === 0) {
@@ -49,6 +47,8 @@ export function labProjectMatches(project: LabProject, query: string): boolean {
     project.title,
     project.alias ?? "",
     project.topic ?? "",
+    project.venue ?? "",
+    venueLabelOf(project),
     ...project.tags,
     ...project.members.map((member) => member.name),
     ...project.authors,
@@ -58,8 +58,18 @@ export function labProjectMatches(project: LabProject, query: string): boolean {
   return needles.every((needle) => haystack.includes(needle));
 }
 
-function day(iso: string | undefined): string {
-  return iso ? iso.slice(0, 10) : "";
+/** "22 Dec", with the year only when it is not this one. */
+function shortDay(iso: string | undefined, now = new Date()): string {
+  const at = iso ? new Date(iso) : undefined;
+  if (!at || Number.isNaN(at.getTime())) {
+    return "";
+  }
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    ...(at.getUTCFullYear() === now.getUTCFullYear() ? {} : { year: "numeric" }),
+  }).format(at);
 }
 
 /** Everyone on the project: linked members first, else the paper's author list. */
@@ -82,6 +92,7 @@ export class LabProjectsView extends LitElement {
   @property({ attribute: false }) onOpen: (paperId: string) => void = () => {};
   @state() private projects: LabProject[] | null = null;
   @state() private query = "";
+  @state() private filters: ProjectFilters = {};
   @state() private loading = false;
   @state() private error = "";
   // How many rows each group draws; a group not named here draws LAB_PROJECTS_PAGE.
@@ -187,9 +198,12 @@ export class LabProjectsView extends LitElement {
     const weekly = project.last_weekly_update;
     const primary = project.links.primary;
     const names = people(project);
-    const step = stepLabels[project.current_step] ?? project.current_step;
-    return html`<li class="lab-projects__row" data-testid=${`lab-project-${project.paper_id}`}>
-      <div class="head">
+    const missing = missingOf(project);
+    return html`<li
+      class="project-row lab-projects__row"
+      data-testid=${`lab-project-${project.paper_id}`}
+    >
+      <div class="project-row__title">
         <button
           type="button"
           class="title"
@@ -198,13 +212,22 @@ export class LabProjectsView extends LitElement {
         >
           ${project.title}
         </button>
-        ${project.alias ? html`<span class="alias">#${project.alias}</span>` : nothing}
+        ${primary
+          ? html`<a class="primary" href=${primary.url} target="_blank" rel="noopener noreferrer"
+              >${PAPER_LINK_LABEL[primary.kind]}</a
+            >`
+          : nothing}
       </div>
-      <details class="lab-projects__more">
+      ${renderProjectFacts(project)}
+      <details class="project-row__sub lab-projects__more">
         <summary>
           <span class="summary-text"
-            >${peopleShort(project)} · ${step} ·
-            <span class="updated">${day(project.last_update_at)}</span></span
+            ><span>${peopleShort(project)}</span>
+            ${project.alias ? html`<span class="alias">#${project.alias}</span>` : nothing}
+            ${missing.length
+              ? html`<span class="project-missing">No ${missing.join(", ")}</span>`
+              : nothing}
+            <span class="updated">Updated ${shortDay(project.last_update_at)}</span></span
           >
         </summary>
         <div class="lab-projects__detail">
@@ -221,13 +244,7 @@ export class LabProjectsView extends LitElement {
             : nothing}
           <div class="links">
             ${primary
-              ? html`<a
-                  class="primary"
-                  href=${primary.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >${PAPER_LINK_LABEL[primary.kind]}</a
-                >`
+              ? nothing
               : html`<span class="slot empty">No paper, repo or doc linked yet</span>`}
             ${project.links.github && primary?.kind !== "github"
               ? html`<a href=${project.links.github.url} target="_blank" rel="noopener noreferrer"
@@ -265,8 +282,11 @@ export class LabProjectsView extends LitElement {
   }
 
   private renderList(all: LabProject[]) {
-    const searching = this.query.trim() !== "";
-    const shown = all.filter((project) => labProjectMatches(project, this.query));
+    const searching = this.query.trim() !== "" || hasProjectFilters(this.filters);
+    const shown = all.filter(
+      (project) =>
+        labProjectMatches(project, this.query) && matchesProjectFilters(project, this.filters),
+    );
     const of = (status: AdminBotLabProjectStatus) =>
       shown.filter((project) => project.status === status);
     const active = of("active");
@@ -276,7 +296,9 @@ export class LabProjectsView extends LitElement {
         </p>`
       : nothing}
     ${shown.length === 0
-      ? html`<p class="hint" data-testid="lab-projects-empty">No project matches.</p>`
+      ? html`<p class="hint" data-testid="lab-projects-empty">
+          ${searching ? "No project matches." : "No projects yet."}
+        </p>`
       : nothing}
     ${active.length ? this.renderRows("active", active) : nothing}
     ${SETTLED.map((status) => {
@@ -297,14 +319,15 @@ export class LabProjectsView extends LitElement {
 
   override render() {
     return html`<section class="lab-projects">
-      <input
-        class="lab-projects__search"
-        type="search"
-        aria-label="Search projects"
-        placeholder="Search title, person, topic"
-        .value=${this.query}
-        @input=${(event: Event) => (this.query = (event.target as HTMLInputElement).value)}
-      />
+      ${renderProjectFilterBar({
+        projects: this.projects ?? [],
+        filters: this.filters,
+        query: this.query,
+        searchLabel: "Search projects",
+        placeholder: "Search title, person, conference",
+        onQuery: (query) => (this.query = query),
+        onFilters: (filters) => (this.filters = filters),
+      })}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.projects
         ? this.renderList(this.projects)

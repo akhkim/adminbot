@@ -138,14 +138,10 @@ export type DecisionBannerProps = {
    *  sweep looks for. */
   onSetAttendance: (attending: "yes" | "no" | "unknown") => void;
   onPreRegister: () => void;
-  /** Shrunk to a single line. Still unanswered -- only Save records it for good. */
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
   /**
    * Close it for good.
    *
-   * Distinct from "Not now", which shrinks the banner and leaves the news on the page. This is the
-   * author saying they are done with it, so it writes the seen stamp on the way out -- the same
+   * Distinct from folding the row, which leaves the news on the page. This is the author saying they are done with it, so it writes the seen stamp on the way out -- the same
    * one Save writes -- and the banner does not come back on the next load. The paper card still
    * carries the decision; what goes away is the prompt about it.
    */
@@ -211,7 +207,7 @@ export function renderDecisionBanner(props: DecisionBannerProps) {
   const dismissButton = html`
     <button
       type="button"
-      class="btn btn--sm"
+      class="btn btn--sm btn--ghost decision-row__dismiss"
       data-testid=${`decision-dismiss-${paper.id}`}
       aria-label="Close this decision"
       title="Close"
@@ -236,139 +232,121 @@ export function renderDecisionBanner(props: DecisionBannerProps) {
     </button>
   `;
 
-  if (props.collapsed) {
-    return html`
-      <section
-        class="decision-banner decision-banner--${decision} decision-banner--collapsed"
-        data-testid=${`decision-banner-${paper.id}`}
-      >
-        <span class="decision-banner__verdict-line">
-          ${decision === "accept" ? html`Accepted to ${venue}` : html`Not accepted at ${venue}`} ·
-          <span class="decision-banner__paper">${paper.title}</span>
-        </span>
-        <div class="decision-banner__actions">
-          <button
-            type="button"
-            class="btn btn--sm"
-            data-testid=${`decision-expand-${paper.id}`}
-            @click=${props.onToggleCollapsed}
-          >
-            Open
-          </button>
-          ${dismissButton}
-        </div>
-      </section>
-    `;
-  }
-
+  // One line until it is opened. The form stays in the page while closed, and the browser keeps the
+  // open state, so a redraw halfway through an answer does not shut it.
   return html`
-    <section
-      class="decision-banner decision-banner--${decision}"
-      data-testid=${`decision-banner-${paper.id}`}
-    >
-      <div class="decision-banner__head">
-        <div>
-          <div class="decision-banner__eyebrow">AdminBot checked your paper</div>
-          <div class="decision-banner__verdict">
-            ${decision === "accept"
-              ? html`Accepted to ${venue} 🎉`
-              : html`Not accepted at ${venue}`}
-          </div>
-          <div class="decision-banner__paper">${paper.title}</div>
-        </div>
-        <div class="decision-banner__actions">
-          <button
-            type="button"
-            class="btn btn--sm"
-            data-testid=${`decision-collapse-${paper.id}`}
-            @click=${props.onToggleCollapsed}
+    <div class="decision-row" data-testid=${`decision-banner-${paper.id}`}>
+      <details class="decision-row__fold">
+        <summary>
+          <span
+            class="project-outcome project-outcome--${decision === "accept"
+              ? "accepted"
+              : "rejected"}"
+            >${decision === "accept"
+              ? venue === "the venue"
+                ? "Accepted"
+                : html`Accepted to ${venue}`
+              : venue === "the venue"
+                ? "Not accepted"
+                : html`Not accepted at ${venue}`}</span
           >
-            Not now
-          </button>
-          ${dismissButton}
-        </div>
-      </div>
-
-      ${decision === "accept"
-        ? html`
-            ${hasPublicationTrack(paper)
-              ? html`<div class="decision-banner__row">
-                  <span class="decision-banner__label">Publication track</span>
-                  ${PUBLICATION_TRACKS.map((track) =>
+          <span class="decision-row__paper">${paper.title}</span>
+          <span class="decision-row__ask"
+            >${props.saved
+              ? "Saved"
+              : decision === "accept"
+                ? "Add details"
+                : "Pick the next venue"}</span
+          >
+        </summary>
+        <div class="decision-row__form">
+          ${decision === "accept"
+            ? html`
+                ${hasPublicationTrack(paper)
+                  ? html`<div class="decision-banner__row">
+                      <span class="decision-banner__label">Publication track</span>
+                      ${PUBLICATION_TRACKS.map((track) =>
+                        choice(
+                          `${track[0].toUpperCase()}${track.slice(1)}`,
+                          draft.track === track,
+                          () => props.onDraft({ track }),
+                        ),
+                      )}
+                    </div>`
+                  : nothing}
+                <div class="decision-banner__row">
+                  <span class="decision-banner__label">Presentation format</span>
+                  ${PRESENTATION_TYPES.map((type) =>
                     choice(
-                      `${track[0].toUpperCase()}${track.slice(1)}`,
-                      draft.track === track,
-                      () => props.onDraft({ track }),
+                      `${type[0]?.toUpperCase()}${type.slice(1)}`,
+                      draft.presentation === type,
+                      () => props.onDraft({ presentation: type }),
                     ),
                   )}
-                </div>`
-              : nothing}
-            <div class="decision-banner__row">
-              <span class="decision-banner__label">Presentation format</span>
-              ${PRESENTATION_TYPES.map((type) =>
-                choice(
-                  `${type[0]?.toUpperCase()}${type.slice(1)}`,
-                  draft.presentation === type,
-                  () => props.onDraft({ presentation: type }),
-                ),
-              )}
-            </div>
-            <div class="decision-banner__row">
-              <span class="decision-banner__label">Going?</span>
-              ${choice("Yes", draft.attending === "yes", () => props.onDraft({ attending: "yes" }))}
-              ${choice("No", draft.attending === "no", () => props.onDraft({ attending: "no" }))}
-            </div>
-          `
-        : html`
-            <div class="decision-banner__row">
-              <span class="decision-banner__label">Where next?</span>
-              ${PRE_REGISTRATION_VENUES.map((option) =>
-                choice(option.label, draft.nextVenue === option.venue_id, () =>
-                  props.onDraft({ nextVenue: option.venue_id }),
-                ),
-              )}
-            </div>
-          `}
+                </div>
+                <div class="decision-banner__row">
+                  <span class="decision-banner__label">Going?</span>
+                  ${choice("Yes", draft.attending === "yes", () =>
+                    props.onDraft({ attending: "yes" }),
+                  )}
+                  ${choice("No", draft.attending === "no", () =>
+                    props.onDraft({ attending: "no" }),
+                  )}
+                </div>
+              `
+            : html`
+                <div class="decision-banner__row">
+                  <span class="decision-banner__label">Where next?</span>
+                  ${PRE_REGISTRATION_VENUES.map((option) =>
+                    choice(option.label, draft.nextVenue === option.venue_id, () =>
+                      props.onDraft({ nextVenue: option.venue_id }),
+                    ),
+                  )}
+                </div>
+              `}
 
-      <div class="decision-banner__row">
-        <button
-          type="button"
-          class="btn ${props.saved ? "" : "primary"}"
-          data-testid=${`decision-save-${paper.id}`}
-          @click=${acknowledge}
-        >
-          ${props.saved
-            ? "Saved ✓"
-            : decision === "reject" && draft.nextVenue
-              ? "Pre-register now"
-              : props.dirty
-                ? "Update"
-                : "Save"}
-        </button>
-        ${hasAnswer
-          ? html`<button
+          <div class="decision-banner__row">
+            <button
               type="button"
-              class="btn btn--sm"
-              data-testid=${`decision-reset-${paper.id}`}
-              @click=${props.onReset}
+              class="btn ${props.saved ? "" : "primary"}"
+              data-testid=${`decision-save-${paper.id}`}
+              @click=${acknowledge}
             >
-              Reset
-            </button>`
-          : nothing}
-        ${props.saved ? html`<span class="decision-banner__note">Recorded.</span>` : nothing}
-        ${props.isEmailOwner
-          ? html`<button
-              type="button"
-              class="decision-todo__button ${props.email?.open ? "is-open" : ""}"
-              data-testid=${`decision-email-toggle-${paper.id}`}
-              @click=${props.onToggleEmail}
-            >
-              ${props.emailSent ? "Coauthor email sent ✓" : "TODO · email the coauthors"}
-            </button>`
-          : renderEmailOwnerNote(props)}
-      </div>
-      ${props.isEmailOwner && props.email?.open ? renderEmailTask(props, venue) : nothing}
-    </section>
+              ${props.saved
+                ? "Saved ✓"
+                : decision === "reject" && draft.nextVenue
+                  ? "Pre-register now"
+                  : props.dirty
+                    ? "Update"
+                    : "Save"}
+            </button>
+            ${hasAnswer
+              ? html`<button
+                  type="button"
+                  class="btn btn--sm"
+                  data-testid=${`decision-reset-${paper.id}`}
+                  @click=${props.onReset}
+                >
+                  Reset
+                </button>`
+              : nothing}
+            ${props.saved ? html`<span class="decision-banner__note">Recorded.</span>` : nothing}
+            ${props.isEmailOwner
+              ? html`<button
+                  type="button"
+                  class="decision-todo__button ${props.email?.open ? "is-open" : ""}"
+                  data-testid=${`decision-email-toggle-${paper.id}`}
+                  @click=${props.onToggleEmail}
+                >
+                  ${props.emailSent ? "Coauthor email sent ✓" : "TODO · email the coauthors"}
+                </button>`
+              : renderEmailOwnerNote(props)}
+          </div>
+          ${props.isEmailOwner && props.email?.open ? renderEmailTask(props, venue) : nothing}
+        </div>
+      </details>
+      ${dismissButton}
+    </div>
   `;
 }
 

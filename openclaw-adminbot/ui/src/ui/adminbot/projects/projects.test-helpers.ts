@@ -48,6 +48,7 @@ export function summaryFor(record: AdminBotPaperRecord): ProjectSummary {
     paper_id: record.id,
     title: record.title,
     current_step: record.current_step,
+    ...(record.venue_decision ? { venue_decision: record.venue_decision } : {}),
     venue_targets: [],
     provided_count: 0,
     required_count: 20,
