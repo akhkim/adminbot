@@ -52,6 +52,10 @@ describe("cronMaxGapMinutes", () => {
     expect(cronMaxGapMinutes(expression)).toBe(minutes);
   });
 
+  it("sees the gap of a quarterly job, which the two-month walk would miss", () => {
+    expect(cronMaxGapMinutes("52 6 5 1,4,7,10 *")).toBe(92 * 24 * 60);
+  });
+
   it("gives up on what it cannot read", () => {
     expect(cronMaxGapMinutes("@daily")).toBeUndefined();
     expect(cronMaxGapMinutes("61 * * * *")).toBeUndefined();

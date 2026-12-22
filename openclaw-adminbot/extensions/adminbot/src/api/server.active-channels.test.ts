@@ -66,6 +66,11 @@ async function startLab({ readers = true }: { readers?: boolean } = {}): Promise
               },
             ],
           }),
+          readExternalSlackUsers: async () => ({
+            users: [],
+            failed_channels: [],
+            failed_users: [],
+          }),
           // A synthetic one-account workspace; the real Slack API is never called.
           readSlackDirectory: async () => [
             {
@@ -162,7 +167,7 @@ async function startLab({ readers = true }: { readers?: boolean } = {}): Promise
 }
 
 describe("active-channel cleanup authorization", () => {
-  it.each(["active-channels", "calendar-membership", "slack-roster"])(
+  it.each(["active-channels", "calendar-membership", "slack-roster", "external-slack-photos"])(
     "allows service/admin and denies members/anonymous for %s",
     async (endpoint) => {
       const { baseUrl, tokens } = await startLab();
@@ -191,6 +196,7 @@ describe("active-channel cleanup authorization", () => {
     ["active-channels", "Slack active-channel reader is unavailable"],
     ["calendar-membership", "Calendar membership reader is unavailable"],
     ["slack-roster", "Slack user directory reader is unavailable"],
+    ["external-slack-photos", "Slack external user reader is unavailable"],
   ])("fails closed with 503 when the %s reader is not wired", async (endpoint, message) => {
     const { baseUrl, tokens } = await startLab({ readers: false });
     for (const token of [SERVICE_TOKEN, tokens.zhijing]) {
@@ -205,7 +211,7 @@ describe("active-channel cleanup authorization", () => {
     }
   });
 
-  it.each(["active-channels", "calendar-membership", "slack-roster"])(
+  it.each(["active-channels", "calendar-membership", "slack-roster", "external-slack-photos"])(
     "refuses a member session for %s before reading anything",
     async (endpoint) => {
       const { baseUrl, tokens } = await startLab({ readers: false });

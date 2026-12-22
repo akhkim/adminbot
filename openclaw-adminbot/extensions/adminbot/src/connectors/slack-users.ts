@@ -96,7 +96,7 @@ export function normalizeSlackUser(raw: RawSlackUser): SlackDirectoryUser {
   };
 }
 
-function retryAfterMs(header: string | null | undefined): number {
+export function slackRetryAfterMs(header: string | null | undefined): number {
   const seconds = Number(header);
   const bounded =
     Number.isFinite(seconds) && seconds >= 0
@@ -158,7 +158,7 @@ export function createSlackUserDirectoryReader(
           if (attempt >= maxRetries) {
             throw new Error(`Slack users.list still rate limited after ${maxRetries} retries`);
           }
-          await sleep(retryAfterMs(response.headers?.get("retry-after")));
+          await sleep(slackRetryAfterMs(response.headers?.get("retry-after")));
           continue;
         }
         httpOk = response.ok;

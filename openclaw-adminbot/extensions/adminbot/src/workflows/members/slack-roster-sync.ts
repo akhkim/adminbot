@@ -263,7 +263,7 @@ export function rosterPlaceholderReason(member: AdminBotLabMember): string | und
  * and "admin" is somebody deciding on purpose. Only fields nobody stamped, or an import stamped,
  * are Slack's to refresh.
  */
-function writable(member: AdminBotLabMember, field: SlackRosterSyncField): boolean {
+export function slackMayWrite(member: AdminBotLabMember, field: SlackRosterSyncField): boolean {
   const source = member.field_provenance?.[field]?.source;
   return source !== "member" && source !== "admin";
 }
@@ -485,7 +485,7 @@ export function planSlackRosterSync(params: {
     const changes: SlackRosterFieldChange[] = [];
     const offer = (field: SlackRosterSyncField, next: string | undefined, onlyIfEmpty: boolean) => {
       const value = next?.trim();
-      if (!value || !writable(member, field)) {
+      if (!value || !slackMayWrite(member, field)) {
         return;
       }
       const current = (member[field] ?? "").trim();

@@ -41,6 +41,7 @@ import {
   AdminBotAuthService,
   type AdminBotMemberPrincipal,
 } from "../../workflows/identity/auth.js";
+import type { ExternalSlackUserReader } from "../../workflows/members/external-slack-photos.js";
 import type { LocationSheetSyncConfig } from "../../workflows/members/location-sheet-sync.js";
 import type { OneOnOneFolderReader } from "../../workflows/members/one-on-one-folder.js";
 import type { SlackDirectoryReader } from "../../workflows/members/slack-roster-sync.js";
@@ -137,6 +138,7 @@ export type AdminBotRouteContext = {
   readActiveChannels?: ActiveChannelReader;
   readPublicChannels?: PublicChannelInactivityReader;
   readSlackDirectory?: SlackDirectoryReader;
+  readExternalSlackUsers?: ExternalSlackUserReader;
   readMailThreads?: MailThreadReader;
   readSlackConversation?: SlackConversationReader;
   readSlackReactions?: SlackReactionReader;
@@ -497,6 +499,8 @@ export type AdminBotMockServiceOptions = {
   readPublicChannels?: PublicChannelInactivityReader;
   // The whole Slack workspace (users.list) for the daily roster sync; unset answers 503.
   readSlackDirectory?: SlackDirectoryReader;
+  // Slack Connect accounts (users.info), for the quarterly external photo sync; unset answers 503.
+  readExternalSlackUsers?: ExternalSlackUserReader;
   // The mail AdminBot exchanged with a member (read-only gog search); unset answers 503.
   readMailThreads?: MailThreadReader;
   // AdminBot's DM with one member (read-only Slack Web API); unset answers 503.

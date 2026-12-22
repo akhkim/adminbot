@@ -327,7 +327,7 @@ const gapCache = new Map<string, number | undefined>();
  *
  * Walked rather than reasoned about: "10 9 * * 1-5" is a day apart on a Tuesday and three days
  * apart over a weekend, and the weekend is the gap a staleness check must allow for. Sixty-two
- * days covers a monthly job twice. Cached, since the expressions are a fixed set of ~50.
+ * days covers a monthly job twice; one limited to certain months is walked over a year. Cached, since the expressions are a fixed set of ~50.
  */
 export function cronMaxGapMinutes(expression: string): number | undefined {
   if (gapCache.has(expression)) {
@@ -356,7 +356,8 @@ export function cronMaxGapMinutes(expression: string): number | undefined {
     const start = Date.UTC(2026, 0, 5);
     let previous: number | undefined;
     let longest = 0;
-    for (let minute = 0; minute < 62 * 24 * 60; minute += 1) {
+    const walkDays = months.size === 12 ? 62 : 400;
+    for (let minute = 0; minute < walkDays * 24 * 60; minute += 1) {
       const at = new Date(start + minute * 60_000);
       if (!minutes.has(at.getUTCMinutes()) || !hours.has(at.getUTCHours())) {
         continue;

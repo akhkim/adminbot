@@ -3194,6 +3194,7 @@ export type AdminBotAuditEvent = {
     | "roster_sync.completed"
     // One pass of the Slack users.list roster sync: counts, refusal reason, dry-run flag.
     | "slack_roster_sync.completed"
+    | "external_slack_photos.completed"
     | "project_channels.swept"
     | "project_channel.opened"
     | "topic_channels.swept"

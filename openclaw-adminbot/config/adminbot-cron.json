@@ -172,6 +172,16 @@
       "timeoutSeconds": 900
     },
     {
+      "name": "adminbot-external-slack-photos",
+      "description": "Every 3 months: refresh profile photos of roster members in Slack through Slack Connect, whom the daily roster sync cannot see",
+      "cron": "52 6 5 1,4,7,10 *",
+      "argv": [
+        "bash",
+        "scripts/adminbot-external-slack-photos-cron.sh"
+      ],
+      "timeoutSeconds": 1800
+    },
+    {
       "name": "adminbot-onboarding-sheet-sweep",
       "description": "Daily: create members for new contact-spreadsheet rows and report who is owed an onboarding mail",
       "cron": "40 6 * * *",
