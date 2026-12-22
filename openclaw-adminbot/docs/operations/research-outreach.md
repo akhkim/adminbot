@@ -183,12 +183,16 @@ by hand.
 
 ## Acceptance note on Slack
 
-When the OpenReview sync records an acceptance that was not on
-the paper before, AdminBot tells the admins that the outreach drafts for that venue are ready. The
+When an acceptance that was not on the paper before is recorded, by the OpenReview sync or by
+hand, AdminBot tells the admins that the outreach drafts for that venue are ready. The
 note names the venue and lists every paper on file accepted there, not only the new ones, because
 the draft it points at lists them all. It also links the Mailing list tab, where the venue is picked
 from the list. It goes out once per venue: a later acceptance at the same venue does not repeat it.
-An acceptance an author typed in by hand is not news to anyone and sends nothing.
+
+The note goes out with the six-hourly OpenReview sync, which looks at every acceptance recorded in
+the last 14 days. That covers demo and workshop decisions that arrive only by mail and are typed in.
+A paper added to AdminBot already accepted, or accepted in an earlier year, sends nothing: that is
+someone filling in past work.
 
 The note is the typed action `slack.outreach_ready`: proposed, passed by its policy (T1, auto),
 executed and audited as `outreach_ready.notified`. It goes to the channel in
@@ -201,9 +205,8 @@ ADMINBOT_OUTREACH_READY_SLACK_CHANNEL=C0123456789   # optional; unset means a DM
 ```
 
 The note sends no outreach. Every draft still goes out only when an admin presses **Send** on the
-tab. A note that failed to send is reported in the sync response and audited, but it is not
-retried by the next sync, because the paper is no longer newly accepted then. Check the tab by hand
-for that venue.
+tab. A note that failed to send is reported in the sync response and audited. The venue stays
+unmarked, so later syncs try again until 14 days after the acceptance was recorded.
 
 ## API and CLI
 

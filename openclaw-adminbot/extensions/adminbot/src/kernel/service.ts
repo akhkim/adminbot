@@ -2235,11 +2235,14 @@ export type OpenReviewPaperSyncReport = {
   updates: Array<{ paper_id: string; line: string }>;
   /**
    * Papers this pass recorded as accepted that had no acceptance on file before (in a dry run,
-   * would record). What `notifyOutreachReady` announces; a paper whose author had already typed
-   * its acceptance in is not news and is not here.
+   * would record). A paper whose author had already typed its acceptance in is not here;
+   * `acceptancesToAnnounce` is what covers both.
    */
   newly_accepted: string[];
 };
+
+/** How long a recorded acceptance stays eligible for the outreach-ready note, retries included. */
+const ACCEPTANCE_ANNOUNCE_DAYS = 14;
 
 /** What `notifyOutreachReady` did, one entry per venue. */
 export type OutreachReadyReport = {
@@ -8946,6 +8949,16 @@ export class AdminBotService {
         author_count: paper.authors.length,
       },
     });
+    // The moment an acceptance lands on the record, whoever put it there. `acceptancesToAnnounce`
+    // reads these back. A paper filed already accepted is somebody entering their back catalog, so
+    // only a paper that was here before can become accepted.
+    if (existing && !acceptedVenueOf(existing) && acceptedVenueOf(stored)) {
+      this.recordAudit({
+        type: "paper.accepted",
+        ...(origin.actor ? { actor: origin.actor } : {}),
+        details: { paper_id: stored.id, venue: acceptedVenueOf(stored) },
+      });
+    }
     // Only when somebody is named. A row whose member_id is blank answers nothing this table is
     // for, and it would quietly inflate any count of who has touched a paper.
     if (origin.actor) {
@@ -9623,11 +9636,40 @@ export class AdminBotService {
   }
 
   /**
-   * Tell the admins, once per venue, that an OpenReview sync recorded acceptances there and the
-   * outreach drafts are ready on the Mailing List tab.
+   * The papers whose acceptance was recorded in the last two weeks, by the sync or by hand.
    *
-   * `paperIds` is a sync report's `newly_accepted`; only venues those papers fall under are
-   * considered, so a first run on a deployment with years of accepted papers announces nothing old.
+   * A demo or workshop decision often arrives by mail alone, and an acceptance typed in from that
+   * mail is as new to the admins as one OpenReview reported. Reading the audit trail also retries
+   * a note Slack refused: the ledger is stamped only on a send, so the next pass finds it again.
+   * A paper from an earlier year is left out, because that is old work being filled in.
+   */
+  acceptancesToAnnounce(nowIso: string = new Date().toISOString()): string[] {
+    const since = new Date(
+      Date.parse(nowIso) - ACCEPTANCE_ANNOUNCE_DAYS * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    const year = new Date(nowIso).getUTCFullYear();
+    const ids = new Set<string>();
+    for (const event of this.store.listAuditEventsSince("paper.accepted", since)) {
+      const id = event.details?.paper_id;
+      const paper = typeof id === "string" ? this.store.getPaper(id) : undefined;
+      const venue = paper ? acceptedVenueOf(paper) : undefined;
+      if (!paper || !venue) {
+        continue; // deleted, merged, or the acceptance was taken back
+      }
+      const venueYear = paper.accepted_year ?? Number(/\b20\d{2}\b/u.exec(venue)?.[0] ?? year);
+      if (venueYear >= year) {
+        ids.add(paper.id);
+      }
+    }
+    return [...ids];
+  }
+
+  /**
+   * Tell the admins, once per venue, that acceptances were recorded there and the outreach drafts
+   * are ready on the Mailing List tab.
+   *
+   * `paperIds` is `acceptancesToAnnounce`; only venues those papers fall under are considered, so
+   * a first run on a deployment with years of accepted papers announces nothing old.
    * Each venue goes through propose (`slack.outreach_ready`), its T1 auto policy and the executor,
    * and is stamped in the say-once ledger only once Slack took it -- a send that failed is reported
    * and audited, not stamped. The proposal's idempotency key is the venue too, so a retry after a
@@ -9694,7 +9736,7 @@ export class AdminBotService {
           venue: venue.label,
           paper_ids: venue.papers.map((paper) => paper.id),
         },
-        rationale: `OpenReview recorded ${venue.newly_accepted} new acceptance${venue.newly_accepted === 1 ? "" : "s"} at ${venue.label}.`,
+        rationale: `${venue.newly_accepted} new acceptance${venue.newly_accepted === 1 ? " was" : "s were"} recorded at ${venue.label}.`,
         undo_plan:
           "A Slack message cannot be unsent by AdminBot; it only points at drafts, so nothing else to undo.",
         idempotency_key: idempotencyKey,
