@@ -2662,6 +2662,11 @@ details[open] > .contacts-export__advanced-summary::after {
   width: 100%;
 }
 
+.adminbot-outreach__announcement li {
+  margin-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
 .adminbot-outreach__actions {
   display: flex;
   flex-wrap: wrap;

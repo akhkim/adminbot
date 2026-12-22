@@ -399,6 +399,10 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
   };
   const auth = new AdminBotAuthService({
     store,
+    hidesPaperMentor: (memberId) => {
+      const only = paperMentorUploadReviewer?.onlyMemberId;
+      return only !== undefined && memberId !== only;
+    },
     // Prepare the governed profile without writing; approval commits the member, credential, and
     // decision together before the profile hooks run.
     prepareMember: (input) => {
@@ -632,6 +636,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
           title: paper.title,
           submission_url: paper.artifacts?.submission_url,
           arxiv_url: paper.artifacts?.arxiv_url,
+          authors: paper.authors,
         })),
     ),
     reimbursementSigningKey: randomBytes(32),

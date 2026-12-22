@@ -18,6 +18,7 @@ import {
   suggest,
 } from "./client.mjs";
 import { deviceLogin } from "./login.mjs";
+import { outreachMail } from "./outreach-mail.mjs";
 import { conferencePlan, paperView } from "./paper-views.mjs";
 import { installSkill } from "./skill.mjs";
 import {
@@ -85,6 +86,8 @@ Examples:
   adminbot work update PAPER_ID --note "Finished experiments"
   adminbot tasks update PAPER_ID fixes_merged --done
   adminbot papers progress PAPER_ID --step overleaf_writing
+  adminbot mail outreach --member MEMBER_ID --fresh 1
+  adminbot mail review --limit 50
   adminbot auth tokens list
 
 Input fields become --kebab-case flags; arrays accept repeated flags.
@@ -550,6 +553,7 @@ export async function run(
     const operation = operations[alias.operation];
     operationId = operation.operationId;
     if (args.includes("--help") || args.includes("-h")) {
+      if (alias.mailQueue) stdout.write("Private outreach subject matches only. Read-only.\n");
       stdout.write(operationHelp(operation, alias));
       if (operationId === "post-announcements") {
         stdout.write(
@@ -717,6 +721,7 @@ export async function run(
       await clearSession(credentials, baseUrl, token, env);
       result = { authenticated: false };
     }
+    if (alias.mailQueue) result = outreachMail(result, alias.mailQueue);
     if (values.output) {
       await writeFile(
         values.output,

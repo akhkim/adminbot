@@ -141,6 +141,37 @@ describe("gmail threads", () => {
     expect(calls[0]).toContain("--include-recipients");
   });
 
+  it("reads incoming mail on older gog without weakening the command restrictions", async () => {
+    const calls: string[][] = [];
+    const read = createGogMailThreadReader({
+      capture: async (args) => {
+        calls.push(args);
+        if (calls.length === 1) {
+          throw new Error(
+            "gog command failed (exit 2): unknown flag --include-recipients Run with --help",
+          );
+        }
+        return JSON.stringify([{ id: "1", from: "ada@example.com", subject: "Example" }]);
+      },
+    });
+    const threads = await read(["ada@example.com"]);
+    expect(threads[0]?.subject).toBe("Example");
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual(calls[0]?.filter((arg) => arg !== "--include-recipients"));
+  });
+
+  it("propagates unrelated failures without a second read", async () => {
+    let calls = 0;
+    const read = createGogMailThreadReader({
+      capture: async () => {
+        calls++;
+        throw new Error("unknown flag --readonly");
+      },
+    });
+    await expect(read(["ada@example.com"])).rejects.toThrow("--readonly");
+    expect(calls).toBe(1);
+  });
+
   it("replies to the last outside writer when our own message carries no recipients", () => {
     const thread = groupThreads(
       parseMessages(

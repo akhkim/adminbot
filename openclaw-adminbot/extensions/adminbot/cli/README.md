@@ -7,11 +7,11 @@ operation IDs and alternate flag names.
 
 ## Member access
 
-Install with Node 22.19 or newer: open the
-[newest AdminBot CLI release](https://github.com/akhkim/adminbot/releases/latest) and run the
-`npm install --global ...` line in its notes. Then approve the matching code in your own browser.
+Easiest: copy the prompt on the [CLI page](https://admin.safe.eu/cli) into Claude Code, Codex or
+another coding agent. By hand, with Node 22.19 or newer:
 
 ```sh
+npm install --global https://github.com/akhkim/adminbot/releases/latest/download/adminbot-cli.tgz
 adminbot skill install
 adminbot login
 adminbot permissions
@@ -66,12 +66,6 @@ The same login works for member-visible collaboration, meetings, travel, deadlin
 opportunities and PaperMentor. Use `adminbot permissions` for the live list and
 `adminbot schema OPERATION_ID` for its API contract. Tokens are scoped by your website role; pilot-format tokens expire within 30 days.
 Use My Profile to manage tokens, or `adminbot logout` to revoke this machine's credential.
-
-**Give this to an agent**
-
-> Install the AdminBot CLI from this guide, run `adminbot skill install` and sign me in
-> with `adminbot login --no-browser`. Show me the approval link and code.
-> Once I approve, run `adminbot permissions` and list my projects.
 
 The packaged `skill/SKILL.md` works as plain Markdown for other clients.
 

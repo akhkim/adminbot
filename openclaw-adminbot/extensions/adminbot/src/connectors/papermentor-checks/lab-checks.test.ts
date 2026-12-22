@@ -85,6 +85,7 @@ describe("tex source", () => {
     expect(isAnonymousSubmission("\\usepackage{icml2026}")).toBe(true);
     expect(isAnonymousSubmission("\\usepackage[accepted]{icml2026}")).toBe(false);
     expect(isAnonymousSubmission("\\usepackage{iclr2026_conference}")).toBe(true);
+    expect(isAnonymousSubmission("\\usepackage{iclr2026_conference,times}")).toBe(true);
     expect(isAnonymousSubmission("\\usepackage{iclr2026_conference}\\iclrfinalcopy")).toBe(false);
     expect(isAnonymousSubmission("\\author{Anonymous}")).toBe(true);
     expect(isAnonymousSubmission("\\usepackage{acl}")).toBe(false);

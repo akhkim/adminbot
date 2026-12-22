@@ -103,6 +103,18 @@ describe("ad hoc PDF checks", () => {
 
   const pdfHash = createHash("sha256").update(pdf).digest("hex");
 
+  it("requires consent for ARR and routes it to the local PDF checker", async () => {
+    const { app, url, scanPdf, scanGptZero } = await setup();
+    const options = { method: "POST", headers: session(app), body: pdf };
+    expect((await fetch(url + "/reference-check/pdf?preflight=arr", options)).status).toBe(400);
+    expect(scanPdf).not.toHaveBeenCalled();
+    expect((await fetch(url + endpoint + "&preflight=arr", options)).status).toBe(200);
+    expect(scanPdf).toHaveBeenCalledWith(expect.anything(), expect.anything(), undefined, {
+      arr: true,
+    });
+    expect(scanGptZero).not.toHaveBeenCalled();
+  });
+
   // The PDF, the proposal and the findings stay request-scoped. What reaches the ledger is only
   // the fact of the check: one row per upload, naming the checker, the hash and the outcome.
   it("checks the same PDF twice, auditing each check but persisting no PDF or proposal", async () => {

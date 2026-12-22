@@ -21,14 +21,20 @@ def write_image(announcements, directory):
         y += 50
         for number, paper in enumerate(announcement["papers"], 1):
             rows.append((MARGIN, y, f"{number}.", font, "#315e52"))
+            track = paper["track"]
+            # A default conference category is not a confirmed presentation format.
+            if track.casefold() in {"main conference", "main", "poster", "oral", "spotlight"}:
+                track = "Accepted"
+            names = ", ".join(paper.get("author_names", [])) or "Draft — confirm author names"
             for text, row_font, color in (
                 (paper["title"], font, "#142b26"),
-                (f"({paper['track']})", label_font, "#4c605a"),
+                (names, label_font, "#32475b"),
+                (f"({track})", label_font, "#4c605a"),
             ):
                 for line in wrap_text(text, row_font, WIDTH - 2 * MARGIN - 100):
                     rows.append((MARGIN + 100, y, line, row_font, color))
                     y += LINE_HEIGHT
-            description.append(f"{number}. {paper['title']} ({paper['track']})")
+            description.append(f"{number}. {paper['title']} ({track}) — {names}")
             y += 35
         y += 35
     bottom = max(y + row_font.getbbox(text)[3] for _, y, text, row_font, _ in rows)

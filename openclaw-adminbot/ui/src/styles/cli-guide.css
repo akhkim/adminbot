@@ -1,33 +1,14 @@
-/* AdminBot CLI guide (views/cli-guide.ts).
-   Compact and wide: a short header, one animated strip that shows the whole idea, then the rules and
-   the setup in rows. Hairlines, no boxes (ui/DESIGN.md). The only filled surfaces are the command
-   line and setup block (code), the request bubble and example tabs (chips), the toggle and buttons.
-   The title borrows the landing page's Fraunces wordmark. */
-
-@property --cli-glow-x {
-  syntax: "<percentage>";
-  inherits: true;
-  initial-value: 16%;
-}
+/* AdminBot CLI page (views/cli-guide.ts): a prompt to copy, then three commands.
+   No boxes (ui/DESIGN.md); the dark blocks are code. The title borrows the landing page's
+   Fraunces wordmark. */
 
 .cli-guide {
   --cli-term-bg: #0d0f14;
   --cli-term-fg: #e6e8ee;
-  --cli-term-dim: #8a90a0;
-  --cli-term-cmd: #b9c7ff;
-  --cli-term-ask: #f2c66d;
   display: grid;
   gap: var(--space-6);
-  max-width: 1120px;
+  max-width: 46rem;
   padding-bottom: var(--space-8);
-}
-
-/* Header: words left, where you stand and the one action right. */
-.cli-guide__hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-5);
 }
 
 .cli-guide__title {
@@ -44,35 +25,18 @@
 
 .cli-guide__lede {
   margin: var(--space-2) 0 0;
-  max-width: 52rem;
   font-size: var(--control-ui-text-md);
   line-height: 1.5;
   color: var(--muted);
 }
 
-.cli-guide__hero-side {
-  display: grid;
-  grid-auto-flow: column;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.cli-guide__hero-side .btn {
-  text-decoration: none;
-}
-
 .cli-guide__status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin: 0;
-  min-height: 1.4em;
+  margin: var(--space-3) 0 0;
   font-size: var(--control-ui-text-sm);
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.cli-guide__status.is-ready {
   color: var(--text);
 }
 
@@ -85,467 +49,28 @@
   height: 8px;
   border-radius: var(--radius-full);
   background: var(--ok);
-  box-shadow: 0 0 0 4px var(--ok-subtle);
 }
 
-/* The story strip: one example at a time, moving left to right. */
-.cli-guide__story {
-  position: relative;
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-5);
-  padding: var(--space-3) 0 var(--space-4);
-  border-block: 1px solid var(--border);
-  isolation: isolate;
-  transition: --cli-glow-x 700ms ease;
-}
-
-/* A soft wash of the accent behind the step that is playing. Faint, so it is not a box. */
-.cli-guide__story::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: radial-gradient(
-    40% 110% at var(--cli-glow-x) 62%,
-    color-mix(in srgb, var(--accent-subtle) 60%, transparent),
-    transparent 72%
-  );
-  pointer-events: none;
-}
-
-.cli-guide__story:has(.cli-guide__beat:nth-child(2).is-active) {
-  --cli-glow-x: 50%;
-}
-
-.cli-guide__story:has(.cli-guide__beat:nth-child(3).is-active) {
-  --cli-glow-x: 84%;
-}
-
-/* A thin line along the bottom edge fills as the example moves through its three steps. */
-.cli-guide__story::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: -1px;
-  height: 2px;
-  width: 33.3%;
-  background: var(--accent);
-  transition: width 700ms ease;
-}
-
-.cli-guide__story:has(.cli-guide__beat:nth-child(2).is-active)::after {
-  width: 66.6%;
-}
-
-.cli-guide__story:has(.cli-guide__beat:nth-child(3).is-active)::after {
-  width: 100%;
-  opacity: 0.35;
-  transition:
-    width 700ms ease,
-    opacity 900ms ease 700ms;
-}
-
-.cli-guide__scenes {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  min-width: 7.5rem;
-}
-
-.cli-guide__scene {
-  width: 100%;
-  padding: 6px 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--control-ui-text-sm);
-  text-align: left;
-  cursor: pointer;
-}
-
-.cli-guide__scene:hover {
-  color: var(--text-strong);
-  border-color: var(--border-strong);
-}
-
-.cli-guide__scene.is-active {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.cli-guide__beats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cli-guide__beat {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto 1fr;
-  gap: var(--space-2);
-  min-height: 5.5rem;
-  padding: var(--space-2) var(--space-5);
-  transition: opacity 300ms ease;
-}
-
-.cli-guide__beat:first-child {
-  padding-left: 0;
-}
-
-.cli-guide__beat:last-child {
-  padding-right: 0;
-}
-
-/* Steps not reached yet wait faded; finished ones stay readable. */
-.cli-guide__beat.is-active ~ .cli-guide__beat {
-  opacity: 0.5;
-}
-
-/* Before its turn the command line is only an outline, so it never shows as a grey box. */
-.cli-guide__beat.is-active ~ .cli-guide__beat .cli-guide__cmd {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--muted);
-}
-
-/* Hairline between steps, with a small arrow on it. */
-.cli-guide__beat:not(:first-child) {
-  border-left: 1px solid var(--border);
-}
-
-.cli-guide__beat:not(:first-child)::before {
-  content: "›";
-  position: absolute;
-  left: -10px;
-  top: calc(50% - 10px);
-  display: grid;
-  place-items: center;
-  width: 19px;
-  height: 19px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1;
-}
-
-.cli-guide__beat-label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.cli-guide__beat-label .ab-num {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-size: 12px;
-}
-
-.cli-guide__beat.is-active .cli-guide__beat-label .ab-num {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-/* Steps already done get a green number. */
-.cli-guide__beat:has(~ .is-active) .cli-guide__beat-label .ab-num {
-  border-color: var(--ok);
-  background: var(--ok);
-  color: #fff;
-}
-
-/* 1: the request, as a chat bubble. */
-.cli-guide__bubble {
-  align-self: start;
-  justify-self: start;
-  max-width: 100%;
-  min-height: 2.6em;
-  padding: 8px 14px;
-  border-radius: 16px 16px 16px 4px;
-  background: var(--bg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
-  color: var(--text-strong);
-  font-size: var(--control-ui-text-md);
-  line-height: 1.4;
-}
-
-/* 2: the command it runs, a small code line. Always dark, like every code block here. */
-.cli-guide__cmd {
-  align-self: start;
-  display: grid;
-  gap: 6px;
-  min-height: 2.6em;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: var(--cli-term-bg);
-  color: var(--cli-term-cmd);
-  font-family: var(--mono);
-  font-size: 11.5px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.cli-guide__cmd-prompt {
-  margin-right: 6px;
-  color: var(--cli-term-dim);
-}
-
-.cli-guide__cmd-wait {
-  color: var(--cli-term-dim);
-  letter-spacing: 0.2em;
-}
-
-.cli-guide__cmd-ask {
-  color: var(--cli-term-ask);
-  animation: cli-guide-in 260ms ease-out;
-}
-
-/* 3: what changed on the website, drawn like a row of it. */
-.cli-guide__landed {
-  align-self: start;
-  display: grid;
-  gap: 4px;
-  padding-left: var(--space-3);
-  border-left: 3px solid var(--border);
-  transition: border-color 300ms ease;
-}
-
-.cli-guide__landed.is-in {
-  border-left-color: var(--ok);
-  animation: cli-guide-in 320ms ease-out;
-}
-
-.cli-guide__landed-page {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.cli-guide__landed-text {
-  display: flex;
-  gap: var(--space-2);
-  color: var(--text-strong);
-  font-family: var(--font-wordmark);
-  font-size: 1.05rem;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.cli-guide__tick {
-  flex: none;
-  color: var(--ok);
-  font-weight: 700;
-}
-
-.cli-guide__landed-ghost {
-  display: block;
-  width: 85%;
-  height: 8px;
-  margin: 3px 0;
-  border-radius: var(--radius-full);
-  background: var(--border);
-}
-
-.cli-guide__landed-ghost.is-short {
-  width: 40%;
-}
-
-@keyframes cli-guide-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
-.cli-guide__caret {
-  display: inline-block;
-  width: 2px;
-  height: 1.05em;
-  margin-left: 1px;
-  vertical-align: text-bottom;
-  background: currentColor;
-  animation: cli-guide-blink 1s steps(1) infinite;
-}
-
-@keyframes cli-guide-blink {
-  50% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cli-guide__caret,
-  .cli-guide__landed.is-in,
-  .cli-guide__cmd-ask {
-    animation: none;
-  }
-
-  .cli-guide__story,
-  .cli-guide__story::after {
-    transition: none;
-  }
-
-  .cli-guide__beat {
-    opacity: 1;
-  }
-}
-
-/* Sections: a heading row, then the content. */
 .cli-guide__section {
   display: grid;
   gap: var(--space-3);
-  scroll-margin-top: var(--space-6);
-}
-
-.cli-guide__section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
-}
-
-.cli-guide__section-head .cli-guide__head-end {
-  margin-left: auto;
+  justify-items: start;
 }
 
 .cli-guide__section h2 {
   margin: 0;
-  font-family: var(--font-wordmark);
-  font-size: 1.3rem;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  font-size: var(--control-ui-text-md);
   font-weight: 600;
   color: var(--text-strong);
-}
-
-.cli-guide__section h3 {
-  margin: 0;
-  font-size: var(--control-ui-text-sm);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.cli-guide__sub,
-.cli-guide__fine {
-  margin: 0;
-  font-size: var(--control-ui-text-sm);
-  color: var(--muted);
-}
-
-.cli-guide__fine a {
-  color: var(--accent);
-}
-
-/* Can / Asks you first / Cannot: three short columns, each with its colour. */
-.cli-guide__rights {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-6);
-}
-
-.cli-guide__rights-col--can {
-  --cli-rights-color: var(--ok);
-}
-
-.cli-guide__rights-col--asks {
-  --cli-rights-color: var(--warn);
-}
-
-.cli-guide__rights-col--cannot {
-  --cli-rights-color: var(--danger);
-}
-
-.cli-guide__rights-col h3 {
-  padding-bottom: var(--space-2);
-  border-bottom: 2px solid var(--cli-rights-color);
-}
-
-.cli-guide__rights-col ul {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cli-guide__rights-col li {
-  display: grid;
-  grid-template-columns: 1.1rem minmax(0, 1fr);
-  font-size: var(--control-ui-text-sm);
-  line-height: 1.45;
-  color: var(--text);
-}
-
-.cli-guide__mark {
-  font-weight: 700;
-  color: var(--cli-rights-color);
-}
-
-/* Setup. */
-.cli-guide__modes {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-full);
-  background: var(--bg-muted);
-}
-
-.cli-guide__mode {
-  padding: 4px 12px;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--control-ui-text-sm);
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.cli-guide__mode.is-active {
-  background: var(--bg-elevated, var(--bg));
-  color: var(--text-strong);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
-}
-
-.cli-guide__assistant {
-  display: grid;
-  grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.7fr);
-  align-items: center;
-  gap: var(--space-6);
-}
-
-.cli-guide__assistant-notes {
-  display: grid;
-  gap: var(--space-2);
-  max-width: 26rem;
 }
 
 .cli-guide__code {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
   background: var(--cli-term-bg);
   color: var(--cli-term-fg);
@@ -553,11 +78,11 @@
 
 .cli-guide__code pre {
   flex: 1;
+  min-width: 0;
   margin: 0;
-  padding-top: 3px;
   font-family: var(--mono);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -571,8 +96,10 @@
   font: inherit;
 }
 
-.cli-guide__code-prompt {
-  color: var(--cli-term-dim);
+/* Selected text (also what a refused copy falls back to) stays readable in light mode. */
+.cli-guide__code ::selection {
+  background: rgba(255, 255, 255, 0.24);
+  color: var(--cli-term-fg);
 }
 
 .cli-guide__code .btn {
@@ -586,268 +113,23 @@
   background: rgba(255, 255, 255, 0.08);
 }
 
-/* By hand: four steps in a row. */
 .cli-guide__steps {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-5);
+  gap: var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 0 0 0 1.4em;
+  color: var(--text);
 }
 
-.cli-guide__step {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-2);
-}
-
-.cli-guide__step > div {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.cli-guide__step p {
-  margin: 0;
-  font-size: var(--control-ui-text-sm);
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-.cli-guide__step a {
-  color: var(--accent);
-}
-
-.cli-guide__step .cli-guide__code {
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  align-items: center;
-}
-
-.cli-guide__step .cli-guide__code pre {
-  padding-top: 0;
-  font-size: 12px;
-}
-
-.cli-guide__flow-n {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-full);
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-/* In the lab (admins). */
-.cli-guide__lab-grid {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--space-8);
-  align-items: start;
-}
-
-.cli-guide__stats {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.cli-guide__stat {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
-.cli-guide__stat-value {
-  min-width: 2.2ch;
-  font-family: var(--font-wordmark);
-  font-size: 1.9rem;
-  font-weight: 600;
-  line-height: 1;
-  color: var(--text-strong);
-}
-
-.cli-guide__stat-label {
-  font-size: var(--control-ui-text-sm);
-  color: var(--muted);
-}
-
-.cli-guide__lab-grid figure {
-  margin: 0;
-  display: grid;
-  gap: var(--space-2);
-  align-content: start;
-}
-
-.cli-guide__lab-grid figcaption {
-  font-size: var(--control-ui-text-sm);
-  color: var(--muted);
-}
-
-.cli-guide__bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 5px;
-  height: 72px;
-  border-bottom: 1px solid var(--border);
-}
-
-.cli-guide__bar {
-  flex: 1;
-  height: max(var(--h), 3px);
-  border-radius: 3px 3px 0 0;
-  background: var(--accent);
-  opacity: 0.85;
-}
-
-.cli-guide__areas ul {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cli-guide__areas li {
-  display: grid;
-  grid-template-columns: 9rem minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-3);
-  font-size: var(--control-ui-text-sm);
-}
-
-.cli-guide__area-bar {
-  height: 6px;
-  width: var(--w);
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  opacity: 0.6;
-}
-
-/* Commands, folded. */
-.cli-guide__commands summary {
-  cursor: pointer;
-  width: fit-content;
-  font-size: var(--control-ui-text-md);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.cli-guide__command-rows {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: var(--space-8);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cli-guide__command-rows li {
-  display: grid;
-  gap: 2px;
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.cli-guide__command-rows code {
-  padding: 0;
-  background: transparent;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  color: var(--text-strong);
-  overflow-wrap: anywhere;
-}
-
-.cli-guide__command-rows span {
-  font-size: var(--control-ui-text-sm);
-  color: var(--muted);
-}
-
-@media (max-width: 900px) {
-  .cli-guide {
-    gap: var(--space-6);
-  }
-
-  .cli-guide__hero {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .cli-guide__hero-side {
-    justify-content: start;
-  }
-
-  .cli-guide__story,
-  .cli-guide__assistant {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cli-guide__story {
-    row-gap: var(--space-3);
-  }
-
-  .cli-guide__scenes {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .cli-guide__scene {
-    width: auto;
-  }
-
-  .cli-guide__status {
-    white-space: normal;
-  }
-
-  .cli-guide__steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .cli-guide__lab-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-5);
-  }
+.cli-guide__steps p {
+  margin: 0 0 var(--space-2);
 }
 
 @media (max-width: 640px) {
-  .cli-guide__beats,
-  .cli-guide__rights,
-  .cli-guide__steps,
-  .cli-guide__command-rows {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cli-guide__rights {
-    gap: var(--space-4);
-  }
-
-  .cli-guide__story::before,
-  .cli-guide__story::after {
-    display: none;
-  }
-
-  .cli-guide__hero-side {
-    grid-auto-flow: row;
-    justify-items: start;
-  }
-
-  .cli-guide__beat,
-  .cli-guide__beat:first-child,
-  .cli-guide__beat:last-child {
-    min-height: 0;
-    padding: var(--space-3) 0;
-  }
-
-  .cli-guide__beat:not(:first-child) {
-    border-left: 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .cli-guide__beat:not(:first-child)::before {
-    content: "⌄";
-    left: calc(50% - 10px);
-    top: -10px;
+  .cli-guide__code {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }

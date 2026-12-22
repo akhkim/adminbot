@@ -81,7 +81,11 @@ const spawn: PaperMentorSpawn = async (_command, args) => {
 };
 
 async function setup(
-  options: { reviewer?: boolean; checkReferences?: PaperMentorReferenceCheck } = {},
+  options: {
+    reviewer?: boolean;
+    onlyMemberId?: string;
+    checkReferences?: PaperMentorReferenceCheck;
+  } = {},
 ) {
   const dir = tmp();
   const reviewer =
@@ -91,7 +95,10 @@ async function setup(
           pdfDir: tmp(),
           workRoot: path.join(dir, "papermentor"),
           spawn,
-          env: { OPENROUTER_API_KEY: "synthetic-or" },
+          env: {
+            OPENROUTER_API_KEY: "synthetic-or",
+            ADMINBOT_PAPERMENTOR_MEMBER_ID: options.onlyMemberId,
+          },
           limits: { maxZipBytes: 1024 },
           ...(options.checkReferences ? { checkReferences: options.checkReferences } : {}),
         });
@@ -154,6 +161,34 @@ describe("the PaperMentor tab", () => {
     }
     expect((await fetch(`${url}/papermentor/reviews`)).status).toBe(401);
     expect((await upload(url, {})).status).toBe(401);
+  });
+
+  it("is for the one member a deployment names: everyone else is refused, admins included", async () => {
+    const { app, url, reviewer } = await setup({ onlyMemberId: "ada" });
+    const ada = session(app, "ada");
+    const started = await upload(url, ada);
+    expect(started.status).toBe(202);
+    const { review } = await started.json();
+    await reviewer!.idle();
+    const hidden = async (headers: Record<string, string>) =>
+      (await (await fetch(`${url}/auth/session`, { headers })).json()).papermentor_hidden;
+    expect(await hidden(ada)).toBeUndefined();
+
+    for (const level of ["maintainer", "admin", "member"] as const) {
+      const headers = session(app, `other-${level}`, level);
+      expect((await fetch(`${url}/papermentor/reviews`, { headers })).status).toBe(403);
+      expect((await upload(url, headers)).status).toBe(403);
+      const file = await fetch(`${url}/papermentor/reviews/${review.id}/files/commented_zip`, {
+        headers,
+      });
+      expect([403, 404]).toContain(file.status);
+      expect(await hidden(headers)).toBe(true);
+    }
+  });
+
+  it("refuses a trial member even when they are the one named", async () => {
+    const { app, url } = await setup({ onlyMemberId: "ada" });
+    expect((await upload(url, session(app, "ada", "trial"))).status).toBe(403);
   });
 
   it("asks before the draft goes to the model, then reviews the zip and hands back the files", async () => {
@@ -307,8 +342,8 @@ describe("the PaperMentor tab", () => {
     ).toHaveLength(1);
   });
 
-  it("refuses an upload from an admin viewing as a member", async () => {
-    const { app, url, reviewer } = await setup();
+  it.each([undefined, "ada"])("refuses an admin viewing as a member (only: %s)", async (only) => {
+    const { app, url, reviewer } = await setup({ onlyMemberId: only });
     session(app, "pi", "maintainer");
     session(app, "ada");
     app.store.saveSession({
@@ -322,7 +357,13 @@ describe("the PaperMentor tab", () => {
     const viewing = { Authorization: "Bearer viewing-as-ada" };
     const refused = await upload(url, viewing);
     expect(refused.status).toBe(403);
-    expect((await refused.json()).error.message).toContain("Stop viewing as another member");
+    expect((await refused.json()).error.message).toContain(
+      only ? "not available for your account" : "Stop viewing as another member",
+    );
+    // Set up for one member, not even their list opens to somebody viewing as them.
+    expect((await fetch(`${url}/papermentor/reviews`, { headers: viewing })).status).toBe(
+      only ? 403 : 200,
+    );
     expect(reviewer!.uploadsFor("ada")).toEqual([]);
   });
 

@@ -8,6 +8,7 @@ import { isPaperImpactSlot } from "../../../../extensions/adminbot/src/contracts
 import { adminBotPaperSlots } from "../../../../extensions/adminbot/src/contracts/paper-slots.js";
 import type { AdminBotPaperRecord } from "./controllers/admin.ts";
 import {
+  applyImportFills,
   applyPaste,
   columnIndexOf,
   gridColumns,
@@ -94,6 +95,54 @@ describe("cell validation", () => {
     expect(cellError(pwCol, "ab12cd")).toBeUndefined();
     expect(cellError(pwCol, "abc")).toBe("must be 6 letters/digits");
     expect(cellError(pwCol, "abc-12")).toBe("must be 6 letters/digits");
+  });
+});
+
+describe("a column that does not apply to every paper", () => {
+  const at = (id: string, venue: string) => ({ ...paper(id), venue }) as AdminBotPaperRecord;
+  const track = gridColumns().find((column) => column.save === "publicationTrack")!;
+  const key = String(track.key);
+  const trackAt = columnIndexOf(track.key);
+
+  it("skips papers outside ACL Rolling Review when filling down", () => {
+    const state = emptyPaperGridState();
+    const papers = [at("a", "ACL 2027"), at("b", "ICLR 2027"), at("c", "EMNLP 2027")];
+    applyPaste(state, papers, 0, trackAt, "main");
+    expect(fillDown(state, papers, track, 0, 2)).toBe(1);
+    expect(state.edits.has("b")).toBe(false);
+    expect(state.edits.get("c")?.get(key)).toBe("main");
+  });
+
+  it("drops a pasted cell and does not count it", () => {
+    const state = emptyPaperGridState();
+    const papers = [at("a", "ICLR 2027"), at("b", "ACL 2027")];
+    expect(applyPaste(state, papers, 0, trackAt, "main\nfindings")).toBe(1);
+    expect(state.edits.has("a")).toBe(false);
+    expect(state.edits.get("b")?.get(key)).toBe("findings");
+  });
+
+  it("goes by the venue being imported in the same row, in either direction", () => {
+    const state = emptyPaperGridState();
+    const papers = [at("a", "ICLR 2027"), at("b", "ACL 2027")];
+    const fills = new Map([
+      [
+        "a",
+        new Map([
+          [key, "main"],
+          ["venue", "ACL 2027"],
+        ]),
+      ],
+      [
+        "b",
+        new Map([
+          [key, "main"],
+          ["venue", "ICLR 2027"],
+        ]),
+      ],
+    ]);
+    expect(applyImportFills(state, papers, fills)).toBe(3);
+    expect(state.edits.get("a")?.get(key)).toBe("main");
+    expect(state.edits.get("b")?.has(key)).toBe(false);
   });
 });
 

@@ -49,6 +49,8 @@ import { renderDateControl } from "../date-control.ts";
 import {
   PRESENTATION_FORMATS,
   PUBLICATION_TRACKS,
+  NOT_APPLICABLE,
+  hasPublicationTrack,
   presentationFormat,
   publicationTrack,
 } from "../paper-classification.ts";
@@ -63,6 +65,8 @@ type LegacyField =
       control: "text" | "date" | "number" | "paragraph" | "select";
       options?: readonly string[];
       optionLabel?: (value: string) => string;
+      /** Whether the question applies to this paper; a select that does not says so and is closed. */
+      appliesTo?: (paper: AdminBotPaperRecord) => boolean;
       hint?: string;
       example?: string;
       value: (paper: AdminBotPaperRecord) => string;
@@ -261,6 +265,7 @@ const RECORD_GROUPS: LegacyGroup[] = [
         control: "select",
         options: PUBLICATION_TRACKS,
         optionLabel: title,
+        appliesTo: hasPublicationTrack,
         value: publicationTrack,
       },
       {
@@ -684,12 +689,14 @@ function renderControl(
   }
 
   if (field.control === "select") {
+    const applies = field.appliesTo?.(paper) ?? true;
     return html`<select
       class="input"
       data-testid=${testId}
+      ?disabled=${!applies}
       @change=${(event: Event) => onEdit((event.target as HTMLSelectElement).value)}
     >
-      <option value="" ?selected=${!value}></option>
+      <option value="" ?selected=${!value}>${applies ? "" : NOT_APPLICABLE}</option>
       ${(field.options ?? []).map(
         (option) => html`<option value=${option} ?selected=${option === value}>
           ${field.optionLabel ? field.optionLabel(option) : option}

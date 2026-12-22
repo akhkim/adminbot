@@ -191,6 +191,17 @@ assert not retry[0]['_source_observed']
 assert rows[2]['deadline_date'] == '2026-12-23'
 assert rows[2]['deadline_time_precision'] == 'date_only'
 assert not rows[2]['deadline_at']
+coling = 'coling-iccl.org/COLING/2027/ARR_Commitment/-/Submission'
+def refresh_coling(previous_row, cutoff):
+    m.fetch_invitation_observations = lambda ids: {coling: dict(duedate_aoe=cutoff)} if cutoff and coling in ids else {}
+    return m.refresh_configured_conferences([seeds()[2]], {previous_row['id']: previous_row}, clock, True)[0]
+confirmed = refresh_coling(rows[2], '2026-12-24 00:00:00')
+assert confirmed['deadline_at'] == '2026-12-24T12:00:00Z'
+extended = refresh_coling(confirmed, '2026-12-24 15:00:00')
+assert extended['deadline_aoe'] == '2026-12-24 15:00:00'
+fallback = refresh_coling(extended, None)
+assert fallback['deadline_date'] == '2026-12-23' and fallback['deadline_time_precision'] == 'date_only'
+assert fallback['source_url'] == COLING_CFP and 'openreview_invitation' not in fallback
 print(json.dumps([[row['deadline_aoe'] for row in rows],
     [retry[0]['deadline_aoe'], retry[0]['deadline_source_status'], retry[0]['source_checked_at']]]))
 `,

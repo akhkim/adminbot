@@ -67,6 +67,7 @@ import {
   loadAdminBotOutreach,
   saveAdminBotOutreachSummary,
   sendAdminBotOutreach,
+  manageAnnouncementDoc,
   syncAdminBotAcceptanceSheet,
 } from "./adminbot/controllers/paper-outreach.ts";
 import { loadAdminBotPaperSlotOverview } from "./adminbot/controllers/paper-slots.ts";
@@ -865,7 +866,12 @@ async function sendFeedback(state: AppViewState, event: CustomEvent): Promise<vo
 // see. Correct it before rendering rather than after: a privileged panel with no data behind it is
 // worse than landing on the role's own default.
 function withAccessibleTab<T extends AppViewState>(state: T, role: AccessRole): T {
-  const allowed = resolveAccessibleTab(state.tab, role, state.memberPrivilegeLevel ?? null);
+  const allowed = resolveAccessibleTab(
+    state.tab,
+    role,
+    state.memberPrivilegeLevel ?? null,
+    state.paperMentorHidden,
+  );
   if (allowed !== state.tab) {
     state.tab = allowed;
   }
@@ -3240,6 +3246,7 @@ export function renderApp(state: AppViewState) {
                     accessRole,
                     state.adminBotOnboarding?.steps,
                     state.memberPrivilegeLevel ?? null,
+                    state.paperMentorHidden,
                   );
                   // A group whose every tab is out of reach renders nothing at all, header
                   // included: an empty "Settings" heading reads as a broken sidebar.
@@ -3776,6 +3783,7 @@ export function renderApp(state: AppViewState) {
                   onSend: (outlet) => void sendAdminBotOutreach(state, outlet),
                   onSaveSummary: (paperId, summary) =>
                     void saveAdminBotOutreachSummary(state, paperId, summary),
+                  onAnnouncement: (create) => void manageAnnouncementDoc(state, create),
                   onCheckSheet: () => void syncAdminBotAcceptanceSheet(state, false),
                   onAddToSheet: () => void syncAdminBotAcceptanceSheet(state, true),
                 },

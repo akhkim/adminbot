@@ -9,7 +9,12 @@
 // A double-blind submission is exempt from the rules that only make sense once names are public
 // (code link, affiliation, preprint header, full-size tables).
 import type { LabCheckFinding } from "./lab-check-types.js";
-import { plainText, type PaperSource } from "./tex-source.js";
+import {
+  commandArguments,
+  plainText,
+  textBeforeFirstSection,
+  type PaperSource,
+} from "./tex-source.js";
 
 /** Kept in step with the affiliation the Overleaf author-block edit writes (workflows/papers/overleaf-editing.ts). */
 export const ZHIJING_MPI_AFFILIATION =
@@ -157,11 +162,26 @@ function checkTeaserFigure(paper: PaperSource): LabCheckFinding[] {
 
 const CODE_LINK = /github\.com|gitlab\.com|huggingface\.co|bitbucket\.org|codeberg\.org/iu;
 
+/**
+ * What is on page 1 whatever the layout: the title and author blocks, and the document up to its
+ * first section. A footnote in the introduction may be on page 1 too, but the source cannot say.
+ */
+function firstPageText(paper: PaperSource): string {
+  const front = textBeforeFirstSection(paper.text);
+  const documentAt = front.search(/\\begin\s*\{document\}/u);
+  return [
+    ...commandArguments(paper.text, "title"),
+    ...commandArguments(paper.text, "author"),
+    documentAt >= 0 ? front.slice(documentAt) : "",
+    paper.abstract,
+  ].join("\n");
+}
+
 function checkCodeLink(paper: PaperSource): LabCheckFinding[] {
   if (paper.anonymous) {
     return [];
   }
-  if (CODE_LINK.test(paper.abstract)) {
+  if (CODE_LINK.test(firstPageText(paper))) {
     return [];
   }
   if (CODE_LINK.test(paper.text)) {

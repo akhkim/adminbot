@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { tabFromPath } from "../../navigation.ts";
-import { canAccessTab } from "../access.ts";
+import { canAccessTab, resolveAccessibleTab, visibleTabsForMember } from "../access.ts";
 import { PaperMentorView, resetPaperMentorSessionState } from "./papermentor.ts";
 import type { ReferenceChecker } from "./reference-checker.ts";
 
@@ -100,6 +100,12 @@ it("is a full-member tab", () => {
   expect(canAccessTab("adminbotPaperMentor", "member", "trial")).toBe(false);
   expect(canAccessTab("adminbotPaperMentor", "member", "external_collaborator")).toBe(false);
   expect(canAccessTab("adminbotPaperMentor", "anonymous")).toBe(false);
+  // Set up for one member, and this is not them: gone from the sidebar and by its address.
+  for (const role of ["member", "admin"] as const) {
+    expect(visibleTabsForMember(["adminbotPaperMentor"], role, [], role, true)).toEqual([]);
+    expect(resolveAccessibleTab("adminbotPaperMentor", role, role, true)).toBe("dashboard");
+    expect(resolveAccessibleTab("adminbotPaperMentor", role, role)).toBe("adminbotPaperMentor");
+  }
 });
 
 it("drops the review form without a setup notice when PaperMentor is off, and still lists reviews", async () => {

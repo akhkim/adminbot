@@ -990,6 +990,59 @@ test("calendar accepts a description-only edit without a partial reschedule", ()
   }
 });
 
+await test("mail outreach groups only incoming candidates and omits bodies and addresses", async (t) => {
+  const url = await service(t, (req, res) => {
+    assert.equal(req.method, "GET");
+    assert.match(req.url, /^\/email\/threads\?/u);
+    const messages = [
+      "Newsletter",
+      "LinkedIn post",
+      "Paper announcement",
+      "Confidential newsletter",
+      "OpenReview paper announcement",
+      "Newsletter",
+      "Invitation: Social media",
+    ].map((subject, i) => ({
+      subject,
+      id: String(i),
+      body: "secret",
+      from: "person@example.org",
+      from_us: i === 5,
+    }));
+    res.end(
+      JSON.stringify({
+        member_id: "ada",
+        threads: [{ id: "t", messages: [...messages, messages[0]] }],
+      }),
+    );
+  });
+  const r = await invoke(["mail", "outreach", "--member", "ada", "--fresh", "1", "--url", url], {
+    env: { ADMINBOT_TOKEN: "test" },
+  });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(
+    Object.values(JSON.parse(r.out).groups).map((a) => a.length),
+    [1, 1, 1],
+  );
+  assert.doesNotMatch(r.out, /secret|example.org|OpenReview|Confidential/u);
+});
+await test("mail review preserves pagination and excludes resolved mail", async (t) => {
+  const url = await service(t, (req, res) => {
+    assert.equal(req.method, "GET");
+    res.end(
+      JSON.stringify({
+        next_offset: 5,
+        reviews: [{ subject: "Example newsletter", message_id: "m" }],
+        recent_resolutions: [{ subject: "old newsletter", message_id: "old" }],
+      }),
+    );
+  });
+  const r = await invoke(["mail", "review", "--url", url], { env: { ADMINBOT_TOKEN: "test" } });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).next_offset, 5);
+  assert.doesNotMatch(r.out, /old newsletter/u);
+});
+
 await test("paper credits preserve order and omit private fields and superseded drafts", async (t) => {
   const requests = [];
   const url = await service(t, (req, res) => {

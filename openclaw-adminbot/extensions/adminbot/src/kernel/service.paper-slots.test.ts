@@ -871,6 +871,21 @@ describe("the conference roll-call", () => {
     );
   });
 
+  it("asks for the slides and poster of an upcoming conference, never of a past one", () => {
+    const service = acceptedService();
+    const missing = () =>
+      unwrap(service.listPaperSlotOverview()).papers.find((row) => row.paper_id === "p1")!
+        .missing_slots;
+    expect(missing()).toEqual(expect.arrayContaining(["slides", "poster"]));
+    unwrap(
+      service.upsertPaper({
+        ...unwrap(service.getPaper("p1")),
+        accepted_year: new Date().getUTCFullYear() - 1,
+      }),
+    );
+    expect(missing()).not.toContain("poster");
+  });
+
   it("stops asking once the conference has been held", () => {
     const service = acceptedService();
     unwrap(
@@ -1333,6 +1348,22 @@ describe("one message per person for every empty slot", () => {
     ] as const) {
       unwrap(
         service.setPaperSlot({ paperId: "p1", slot, input, memberId: "ada", privileged: true }),
+      );
+    }
+    // Already announced: the drafts would otherwise take the message's other places, and these
+    // tests are about the talk.
+    for (const [slot, url] of [
+      ["x_post", "https://x.com/lab/status/1"],
+      ["linkedin_post", "https://www.linkedin.com/feed/update/urn:li:activity:1"],
+    ] as const) {
+      unwrap(
+        service.setPaperSlot({
+          paperId: "p1",
+          slot,
+          input: { url },
+          memberId: "ada",
+          privileged: true,
+        }),
       );
     }
   }
