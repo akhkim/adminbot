@@ -98,6 +98,7 @@ Website: `/onboarding` · Who: admin
 | `post-lab-members-by-members-id-onboarding-welcome-preview`  | POST `/lab/members/{members_id}/onboarding/welcome/preview` |
 | `post-lab-members-by-members-id-onboarding-welcome-queue`    | POST `/lab/members/{members_id}/onboarding/welcome/queue`   |
 | `post-members-dcs-roster-backfill`                           | POST `/members/dcs-roster/backfill` (dry-run)               |
+| `post-members-external-slack-photos-sync`                    | POST `/members/external-slack-photos/sync` (dry-run)        |
 | `post-members-roster-sync`                                   | POST `/members/roster-sync` (dry-run)                       |
 | `post-members-slack-roster-sync`                             | POST `/members/slack-roster/sync` (dry-run)                 |
 | `post-membership-sheet-onboard-preview`                      | POST `/membership/sheet/onboard/preview`                    |

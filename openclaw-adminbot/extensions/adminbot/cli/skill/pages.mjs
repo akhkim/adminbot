@@ -28,7 +28,7 @@ const PAGES = [
     "Onboarding",
     "/onboarding",
     "admin",
-    /^\/(onboarding|membership\/sheet)|^\/lab\/members\/\{[^}]+\}\/onboarding|^\/members\/(dcs-roster|roster-sync|slack-roster)/u,
+    /^\/(onboarding|membership\/sheet)|^\/lab\/members\/\{[^}]+\}\/onboarding|^\/members\/(dcs-roster|roster-sync|slack-roster|external-slack-photos)/u,
   ],
   ["Member requests", "/members (requests)", "admin", /^\/lab\/members\/requests/u],
   [

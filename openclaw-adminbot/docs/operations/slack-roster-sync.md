@@ -20,10 +20,10 @@ field provenance, audits and the after-write hooks all run. Nothing is deleted a
 
 The bot token in `SLACK_BOT_TOKEN` needs:
 
-| Scope              | Why                                                            |
-| ------------------ | -------------------------------------------------------------- |
+| Scope              | Why                                                                      |
+| ------------------ | ------------------------------------------------------------------------ |
 | `users:read`       | `users.list`: IDs, names, deactivation, bot and guest flags, tz, avatars |
-| `users:read.email` | `profile.email`, which is what an unlinked roster record matches on |
+| `users:read.email` | `profile.email`, which is what an unlinked roster record matches on      |
 
 No write scope is used. The reader pages with `limit=200` and the cursor. It honours
 `Retry-After` on HTTP 429, or on a 200 with `error: "ratelimited"`, retrying the same page up to
@@ -34,14 +34,14 @@ five times with a 120-second cap per wait. It throws instead of returning a part
 Matching is by `slack_user_id` first, then by email. An email hit on a record that is already
 linked to a different Slack account is never treated as a match.
 
-| Slack account                      | On the roster                              | Not on the roster   |
-| ---------------------------------- | ------------------------------------------ | ------------------- |
-| Full member                        | Fields refreshed (below)                   | Created at `external_collaborator` |
-| Single- / multi-channel guest      | Fields refreshed, noted in `skipped`       | Not imported        |
-| Deactivated (`deleted: true`)      | `slack_deactivated_at` set; never deleted  | Not imported        |
-| Bot, app user, Slackbot            | Left alone                                 | Not imported        |
-| Test / placeholder                 | `lab_member.remove` proposal (T3, pending) | Not imported        |
-| Do-not-contact                     | Left untouched, listed under `opted_out`   | Not imported        |
+| Slack account                 | On the roster                              | Not on the roster                  |
+| ----------------------------- | ------------------------------------------ | ---------------------------------- |
+| Full member                   | Fields refreshed (below)                   | Created at `external_collaborator` |
+| Single- / multi-channel guest | Fields refreshed, noted in `skipped`       | Not imported                       |
+| Deactivated (`deleted: true`) | `slack_deactivated_at` set; never deleted  | Not imported                       |
+| Bot, app user, Slackbot       | Left alone                                 | Not imported                       |
+| Test / placeholder            | `lab_member.remove` proposal (T3, pending) | Not imported                       |
+| Do-not-contact                | Left untouched, listed under `opted_out`   | Not imported                       |
 
 **Fields written.** Only `slack_user_id` (when empty), `avatar_url`, `timezone` (when empty;
 the directory refresh owns the live zone) and `name` (only to repair a stand-in name like
@@ -96,6 +96,23 @@ which is not eligible.
   removal is reported again under its existing proposal id.
 - Every pass records one `slack_roster_sync.completed` audit row with counts, `dry_run` and any
   refusal.
+
+## External (Slack Connect) photos
+
+People in Slack through another organization are absent from `users.list`, so the daily sync never
+sees them. `adminbot-external-slack-photos` refreshes their photos every three months (cron `52 6 5 1,4,7,10 *`),
+and `POST /members/external-slack-photos/sync` runs it on demand under the same
+authorization, with an optional `{ "dry_run": true }`.
+
+- It looks up everyone in a shared channel the bot can see, plus every roster `slack_user_id` that
+  is not a workspace account, with one `users.info` call each.
+- It writes `avatar_url` and nothing else. It never creates a member or links a Slack ID.
+- It matches by `slack_user_id`, then by email for a record with no Slack link. Slack often withholds
+  an external person's email; without it an unlinked record cannot be matched.
+- A photo the member or an admin chose is kept, as is the stored photo of anyone with no Slack photo.
+  Do-not-contact, bot, placeholder and deactivated accounts are skipped.
+- Extra scopes: `channels:read`, and `groups:read` for private shared channels. Without the second,
+  public channels are still read and the gap is listed under `failed_channels`.
 
 ## Relationship to other jobs
 

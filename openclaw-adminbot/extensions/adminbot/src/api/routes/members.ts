@@ -876,6 +876,32 @@ export const membersRoutes: readonly Route[] = [
     }),
   ),
   post(
+    "/members/external-slack-photos/sync",
+    privilegedOnly(async ({ req, res, ctx, principal }) => {
+      if (!ctx.readExternalSlackUsers) {
+        sendJson(res, 503, { error: { message: "Slack external user reader is unavailable" } });
+        return;
+      }
+      const body = readRecord(await readJsonOrEmpty(req));
+      try {
+        sendServiceResult(
+          res,
+          await ctx.service.syncExternalSlackPhotos(ctx.readExternalSlackUsers, {
+            actor: principalActor(principal),
+            dryRun: body.dry_run === true,
+            ...(ctx.slackPlaceholderUserIds ? { placeholderIds: ctx.slackPlaceholderUserIds } : {}),
+          }),
+        );
+      } catch (error) {
+        sendJson(res, 502, {
+          error: {
+            message: error instanceof Error ? error.message : "External Slack photo sync failed",
+          },
+        });
+      }
+    }),
+  ),
+  post(
     "/members/city-channels/sync",
     privilegedOnly(async ({ res, principal, ctx }) => {
       const { service } = ctx;

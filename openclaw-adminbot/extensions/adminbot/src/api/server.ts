@@ -709,6 +709,9 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(options.readActiveChannels ? { readActiveChannels: options.readActiveChannels } : {}),
     ...(options.readPublicChannels ? { readPublicChannels: options.readPublicChannels } : {}),
     ...(options.readSlackDirectory ? { readSlackDirectory: options.readSlackDirectory } : {}),
+    ...(options.readExternalSlackUsers
+      ? { readExternalSlackUsers: options.readExternalSlackUsers }
+      : {}),
     ...(options.readMailThreads ? { readMailThreads: options.readMailThreads } : {}),
     ...(options.readSlackConversation
       ? { readSlackConversation: options.readSlackConversation }

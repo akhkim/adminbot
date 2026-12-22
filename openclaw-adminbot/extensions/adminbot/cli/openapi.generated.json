@@ -19173,6 +19173,7 @@
                               "roster_sync.access_revocations_proposed",
                               "roster_sync.completed",
                               "slack_roster_sync.completed",
+                              "external_slack_photos.completed",
                               "project_channels.swept",
                               "project_channel.opened",
                               "topic_channels.swept",
@@ -22063,6 +22064,112 @@
                     "enforced"
                   ],
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/external-slack-photos/sync": {
+      "post": {
+        "operationId": "post-members-external-slack-photos-sync",
+        "summary": "POST /members/external-slack-photos/sync",
+        "tags": [
+          "members"
+        ],
+        "x-source": "src/api/routes/members.ts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "dry_run": {}
+                },
+                "additionalProperties": true,
+                "x-schema-coverage": "inferred from property access or downstream casts; semantic validation remains server-side"
+              }
+            }
+          }
+        },
+        "responses": {
+          "502": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Server response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "message"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalSlackPhotoReport"
                 }
               }
             }
@@ -42169,6 +42276,7 @@
               "roster_sync.access_revocations_proposed",
               "roster_sync.completed",
               "slack_roster_sync.completed",
+              "external_slack_photos.completed",
               "project_channels.swept",
               "project_channel.opened",
               "topic_channels.swept",
@@ -51112,6 +51220,164 @@
         "required": [
           "step",
           "status"
+        ],
+        "additionalProperties": true
+      },
+      "ExternalSlackPhotoReport": {
+        "type": "object",
+        "properties": {
+          "updates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExternalSlackPhotoUpdate"
+            }
+          },
+          "unchanged": {
+            "type": "number"
+          },
+          "no_photo": {
+            "type": "number"
+          },
+          "kept_own_photo": {
+            "type": "number"
+          },
+          "unmatched": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "ambiguous": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slack_user_id": {
+                  "type": "string"
+                },
+                "member_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "slack_user_id",
+                "member_ids"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "failed_channels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "channel",
+                "reason"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "failed_users": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "slack_user_id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "slack_user_id",
+                "reason"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "external_users": {
+            "type": "number"
+          },
+          "updated": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "member_id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "member_id",
+                "reason"
+              ],
+              "additionalProperties": true
+            }
+          },
+          "dry_run": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "updates",
+          "unchanged",
+          "no_photo",
+          "kept_own_photo",
+          "unmatched",
+          "skipped",
+          "ambiguous",
+          "failed_channels",
+          "failed_users",
+          "external_users",
+          "updated",
+          "failed",
+          "dry_run"
+        ],
+        "additionalProperties": true
+      },
+      "ExternalSlackPhotoUpdate": {
+        "type": "object",
+        "properties": {
+          "member_id": {
+            "type": "string"
+          },
+          "slack_user_id": {
+            "type": "string"
+          },
+          "matched_by": {
+            "type": "string",
+            "enum": [
+              "email",
+              "slack_user_id"
+            ]
+          },
+          "avatar_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id",
+          "slack_user_id",
+          "matched_by",
+          "avatar_url"
         ],
         "additionalProperties": true
       },

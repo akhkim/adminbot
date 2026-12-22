@@ -3330,6 +3330,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/members/external-slack-photos/sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /members/external-slack-photos/sync */
+    post: operations["post-members-external-slack-photos-sync"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/members/graduations/run": {
     parameters: {
       query?: never;
@@ -6780,6 +6797,7 @@ export interface components {
         | "roster_sync.access_revocations_proposed"
         | "roster_sync.completed"
         | "slack_roster_sync.completed"
+        | "external_slack_photos.completed"
         | "project_channels.swept"
         | "project_channel.opened"
         | "topic_channels.swept"
@@ -9652,6 +9670,52 @@ export interface components {
       status: "failed" | "skipped" | "done" | "queued";
       detail?: string;
       proposal_id?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    ExternalSlackPhotoReport: {
+      updates: components["schemas"]["ExternalSlackPhotoUpdate"][];
+      unchanged: number;
+      no_photo: number;
+      kept_own_photo: number;
+      unmatched: number;
+      skipped: number;
+      ambiguous: ({
+        slack_user_id: string;
+        member_ids: string[];
+      } & {
+        [key: string]: unknown;
+      })[];
+      failed_channels: ({
+        channel: string;
+        reason: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+      failed_users: ({
+        slack_user_id: string;
+        reason: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+      external_users: number;
+      updated: number;
+      failed: ({
+        member_id: string;
+        reason: string;
+      } & {
+        [key: string]: unknown;
+      })[];
+      dry_run: boolean;
+    } & {
+      [key: string]: unknown;
+    };
+    ExternalSlackPhotoUpdate: {
+      member_id: string;
+      slack_user_id: string;
+      /** @enum {string} */
+      matched_by: "email" | "slack_user_id";
+      avatar_url: string;
     } & {
       [key: string]: unknown;
     };
@@ -24274,6 +24338,7 @@ export interface operations {
                 | "roster_sync.access_revocations_proposed"
                 | "roster_sync.completed"
                 | "slack_roster_sync.completed"
+                | "external_slack_photos.completed"
                 | "project_channels.swept"
                 | "project_channel.opened"
                 | "topic_channels.swept"
@@ -26105,6 +26170,79 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-members-external-slack-photos-sync": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          dry_run?: unknown;
+        } & {
+          [key: string]: unknown;
+        };
+      };
+    };
+    responses: {
+      /** @description Server response */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ExternalSlackPhotoReport"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */

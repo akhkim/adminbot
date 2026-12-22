@@ -416,6 +416,7 @@ import { hasCurrentOrUpcomingAvailability } from "../workflows/members/availabil
 import { validateBirthday } from "../workflows/members/birthday.js";
 import { collaboratorSubgroupAccess } from "../workflows/members/collaborator-subgroups.js";
 import { isDoNotContact } from "../workflows/members/do-not-contact.js";
+import type { ExternalSlackUserReader } from "../workflows/members/external-slack-photos.js";
 import { travelConferenceSites } from "../workflows/members/lab-travel.js";
 import {
   localEventAudience,
@@ -725,6 +726,10 @@ import {
   type DuplicateCheckReading,
   type DuplicateCheckSent,
 } from "./service.duplicate-check.js";
+import {
+  runExternalSlackPhotoSync,
+  type ExternalSlackPhotoOptions,
+} from "./service.external-slack-photos.js";
 import { LabSharingInvites } from "./service.lab-sharing-invites.js";
 import { LabSharingService } from "./service.lab-sharing.js";
 import { LabTravelService } from "./service.lab-travel.js";
@@ -5464,6 +5469,29 @@ export class AdminBotService {
       });
     }
     return this.slackRosterSync;
+  }
+
+  private externalSlackPhotos: ReturnType<typeof runExternalSlackPhotoSync> | undefined;
+
+  /**
+   * The quarterly photo refresh for Slack Connect members, whom the daily roster sync cannot see
+   * (workflows/members/external-slack-photos.ts). Overlapping runs share one pass.
+   */
+  syncExternalSlackPhotos(read: ExternalSlackUserReader, options: ExternalSlackPhotoOptions) {
+    if (!this.externalSlackPhotos) {
+      this.externalSlackPhotos = runExternalSlackPhotoSync(
+        {
+          listLabMembers: () => this.store.listLabMembers(),
+          upsertLabMember: (member, origin) => this.upsertLabMember(member, origin),
+          recordAudit: (event) => this.recordAudit(event),
+        },
+        read,
+        options,
+      ).finally(() => {
+        this.externalSlackPhotos = undefined;
+      });
+    }
+    return this.externalSlackPhotos;
   }
 
   /**
