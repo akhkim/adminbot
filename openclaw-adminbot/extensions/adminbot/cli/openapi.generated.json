@@ -48969,6 +48969,9 @@
           "submitted_at": {
             "type": "string"
           },
+          "signature_deadline": {
+            "type": "string"
+          },
           "signed_sent_at": {
             "type": "string"
           },
