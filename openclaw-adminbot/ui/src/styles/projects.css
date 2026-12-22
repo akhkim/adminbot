@@ -125,7 +125,7 @@
   gap: var(--space-2) var(--space-3);
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-2);
 }
 
 .projects__lede,
@@ -134,119 +134,406 @@
   color: var(--muted);
 }
 
-.projects__cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--space-3);
+.project__todos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.project-card {
+.project__todos li {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  /* Outline only: DESIGN.md rules out a grey fill together with a border. */
-  background: transparent;
-  color: var(--text);
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.project__todos li:last-child {
+  border-bottom: 0;
+}
+
+.project__todos a {
+  color: var(--text-strong);
   text-decoration: none;
 }
 
-.project-card:hover {
-  border-color: var(--text-strong);
+.project__todos a:hover {
+  color: var(--accent);
 }
 
-.project-card__title {
-  margin: 0;
-  color: var(--text-strong);
-  font-size: var(--control-ui-text-sm);
-  line-height: 1.3;
-  /* A long title wraps to three lines and stops, so one paper cannot stretch its row of cards. */
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.project-card__alias,
-.project-card__meta,
-.project-card__venue {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--control-ui-text-xs);
-}
-
-.project-card__venue {
-  color: var(--text);
-  font-weight: 600;
-}
-
-.project-card__todos,
-.project__todos {
-  display: grid;
-  gap: var(--space-1);
-  margin: var(--space-1) 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--control-ui-text-xs);
-}
-
-.project-card__todos li,
-.project__todos li {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.project-card__todos small,
 .project__todos small {
-  margin-left: auto;
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.project__todos .is-waiting a {
   color: var(--muted);
 }
 
-.project-card__todos .is-waiting,
-.project__todos .is-waiting {
+.project__fold > summary {
+  min-height: 28px;
   color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+  line-height: 28px;
+  cursor: pointer;
 }
 
-.project-card__more,
-.project-card__done {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--control-ui-text-xs);
+.project__fold > summary:hover {
+  color: var(--text-strong);
 }
 
 /* ---- one project ---- */
 
+/* The paper's own title heads this page, so "My Projects" above it is kept for screen readers only. */
+.content:has(> * .project, > .project) .content-header .page-title,
+.content:has(> * .project, > .project) .content-header .page-sub {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.content:has(> * .project, > .project) .content-header {
+  padding: 0;
+}
+
+.project {
+  margin-top: 0;
+}
+
 .project__back {
   color: var(--muted);
-  font-size: var(--control-ui-text-xs);
+  font-size: var(--control-ui-text-sm);
   text-decoration: none;
 }
 
-.project__head h2 {
-  margin: var(--space-2) 0 var(--space-1);
+.project__back:hover {
   color: var(--text-strong);
 }
 
-.project__head p {
+.project__head h2 {
+  max-inline-size: 60ch;
+  margin: 2px 0;
+  color: var(--text-strong);
+  font-size: var(--control-ui-text-2xl);
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.project__alias {
+  color: var(--muted);
+  font-size: var(--control-ui-text-md);
+  font-weight: 400;
+}
+
+.project__head .project__meta {
+  max-inline-size: 80ch;
   margin: 0;
   color: var(--muted);
 }
 
-.project__alias {
-  margin-right: var(--space-2);
-  color: var(--text);
+.project__facts,
+.project__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5, 20px);
+  align-items: center;
+  margin-top: var(--space-2);
+}
+
+/* On one line with the other facts the bar hangs under the name instead of lifting it. */
+.project__facts .project-step {
+  position: relative;
+  min-inline-size: 9rem;
+}
+
+.project__facts .project-step__bar {
+  position: absolute;
+  inset: auto 0 -5px;
+}
+
+.project .project__side select {
+  font-family: inherit;
+}
+
+.project__tabs > :first-child {
+  padding-inline-start: 0;
+}
+
+.project__side .my-work-item__controls,
+.project__side .my-work-item__target {
+  margin: 0;
+}
+
+.project__side .my-work-item__controls .btn[data-testid^="my-work-advance"] {
+  order: -1;
+  margin: 0;
+}
+
+/* A lane tab is a list of fields: name, answer, status, one line each. */
+.project .paper-slots__list {
+  display: block;
+}
+
+.project .paper-slot {
+  display: grid;
+  grid-template-columns: minmax(9rem, 15rem) minmax(0, 1fr) 6rem;
+  gap: var(--space-1) var(--space-4);
+  align-items: center;
+  height: auto;
+  min-height: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.project .paper-slot > * {
+  grid-column: 2;
+  min-inline-size: 0;
+}
+
+.project .paper-slot > .paper-slot__head {
+  display: contents;
+}
+
+.project .paper-slot > .paper-slot__head > .paper-slot__label {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.project .paper-slot > .paper-slot__head > .paper-slot__pill {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.project .paper-slot__pill {
+  justify-self: end;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.project .paper-slot > .paper-slot__head > * {
+  align-self: start;
+}
+
+/* A label sits level with the first line of its field, however tall the field is. */
+.project .paper-slot:has(> .paper-slot__input) > .paper-slot__head > * {
+  align-self: center;
+}
+
+.project .paper-slot__pill:not([class*="--"]) {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.project :is(.paper-slot__owner, .paper-slot__optional) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.project :is(.paper-stages, .paper-acceptance) {
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.project__fold > summary,
+.project .my-work-details > summary,
+.project .paper-slots > .card details > summary {
+  list-style: none;
+}
+
+.project__fold > summary::-webkit-details-marker,
+.project .my-work-details > summary::-webkit-details-marker,
+.project .paper-slots > .card details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.project__fold > summary::before,
+.project .project__body > details > summary::before,
+.project [data-testid="project-people"] > details > summary::before,
+.project .paper-slots > .card details > summary::before {
+  display: inline-block;
+  inline-size: 0.4em;
+  block-size: 0.4em;
+  margin-inline-end: var(--space-2);
+  border: solid currentcolor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-0.15em) rotate(-45deg);
+  content: "";
+}
+
+.project__fold[open] > summary::before,
+.project .project__body > details[open] > summary::before,
+.project [data-testid="project-people"] > details[open] > summary::before,
+.project .paper-slots > .card details[open] > summary::before {
+  transform: translateY(-0.2em) rotate(45deg);
+}
+
+/* Every section folded under a project is the same line: chevron, name, and a note at the end. */
+.project .project__body > details,
+.project [data-testid="project-people"] > details {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.project .project__body > details[open],
+.project [data-testid="project-people"] > details[open] {
+  padding-bottom: var(--space-3);
+}
+
+.project .project__body > details > summary,
+.project [data-testid="project-people"] > details > summary {
+  display: flex;
+  gap: 0;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
+  color: var(--text-strong);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.project .paper-slots__group-chevron,
+.project .recent-edits__summary::after {
+  display: none;
+}
+
+.project .weekly-updates__week {
+  margin-inline-start: auto;
+}
+
+.project .my-work-item__danger {
+  margin: 0;
+  padding-block: var(--space-2);
+}
+
+.project .paper-slots {
+  gap: var(--space-2);
+}
+
+.project .paper-stages {
+  margin: 0;
+}
+
+.project .paper-stages__lede {
+  margin-bottom: var(--space-1);
+}
+
+.project .paper-stages__list {
+  gap: 0;
+}
+
+.project .paper-stage {
+  padding-block: var(--space-1);
+}
+
+.project .paper-slot__children {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project .paper-slot__child {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.project .paper-slots > .card {
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+@media (max-width: 48rem) {
+  .project .paper-slot {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .project .paper-slot > *,
+  .project .paper-slot > .paper-slot__head > * {
+    grid-column: 1 / -1;
+  }
+
+  .project .paper-slot > .paper-slot__head > .paper-slot__label {
+    grid-column: 1;
+  }
+
+  .project .paper-slot > .paper-slot__head > .paper-slot__pill {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .project .project__actions {
+    justify-content: flex-start;
+    margin-inline-start: 0;
+  }
+}
+
+.project .paper-slots__group--branch {
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.project .paper-slots__group-title {
+  color: var(--text-strong);
+  font-size: var(--control-ui-text-sm);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.project .paper-slots__group-title .paper-slots__group-icon {
+  display: none;
+}
+
+.project__due {
+  color: var(--muted);
+}
+
+.project__links a {
+  color: var(--accent);
 }
 
 .project__tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  margin: var(--space-4) 0 var(--space-3);
+  margin: var(--space-2) 0;
   border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 40rem) {
+  .project__tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .project__tabs > * {
+    flex: none;
+  }
 }
 
 .project__tab {
@@ -254,7 +541,7 @@
   gap: var(--space-2);
   align-items: center;
   margin-bottom: -1px;
-  padding: var(--space-2) var(--space-3);
+  padding: 6px var(--space-3);
   border-bottom: 2px solid transparent;
   color: var(--muted);
   text-decoration: none;
@@ -272,50 +559,199 @@
   font-size: var(--control-ui-text-xs);
 }
 
+/* The work on the left, the settings that move the paper along on the right. */
 .project__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--space-3) var(--space-6);
-  margin-bottom: var(--space-3);
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: var(--space-3) var(--space-8);
+  margin-bottom: var(--space-2);
 }
 
-/* A hairline above each panel instead of a box, so its heading and rows start on the page edge. */
+/* Beside both the to-do list and the map of the paper, so neither leaves a hole under it. */
+.project__side {
+  grid-row: span 2;
+}
+
+.project__grid > .ptl {
+  align-self: start;
+}
+
+.project__side {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+
+@media (max-width: 860px) {
+  .project__grid {
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project__side {
+    grid-row: auto;
+  }
+}
+
 .project__panel {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   align-content: start;
-  padding: var(--space-3) 0 0;
-  border-top: 1px solid var(--border);
 }
 
 .project__panel h3 {
   margin: 0;
   color: var(--text-strong);
-  font-size: var(--control-ui-text-sm);
+  font-size: var(--control-ui-text-md);
 }
 
 .project__panel p {
   margin: 0;
 }
 
-.project__legend {
-  margin: 0 0 var(--space-3);
-  color: var(--muted);
-}
 .project__error {
   color: var(--danger);
-}
-
-.project__meta {
-  margin-top: 2px;
-  font-size: var(--control-ui-text-xs);
 }
 
 .project__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* Pieces other pages also draw, without their boxes, bands and capitals on this page. */
+.project .tasks__title,
+.project .ptl__lane-icon,
+.project .ptl__head-hint,
+.project .task::before,
+.project .weekly-updates__icon {
+  display: none;
+}
+
+.project .tasks {
+  margin: 0;
+}
+
+.project .tasks__grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.project .task {
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.project .task:last-child {
+  border-bottom: 0;
+}
+
+.project .task__branch {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.project .task--approval .task__branch {
+  color: var(--warn);
+}
+
+.project .task__footer {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.project .ptl {
+  gap: 0;
+  margin-bottom: var(--space-2);
+}
+
+.project .ptl__head {
+  margin-bottom: 0;
+}
+
+.project .ptl__head-title {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.project .ptl__lane {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  padding: var(--space-1) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.project .ptl__lane:last-child {
+  border-bottom: 0;
+}
+
+.project .ptl__lane-title {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.project .ptl__track {
+  gap: var(--space-1) var(--space-5, 20px);
+}
+
+.project .ptl__step {
+  padding: 0;
+  border: 0;
+  font-size: var(--control-ui-text-sm);
+}
+
+.project .ptl__step--ready {
+  color: var(--text-strong);
+}
+
+.project .ptl__step--done {
+  color: var(--muted);
+}
+
+.project .ptl__step--done .ptl__dot {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+
+.project .ptl__step--ready .ptl__dot {
+  color: var(--accent);
+  box-shadow: none;
+}
+
+.project .my-work-details,
+.project .weekly-updates {
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.project .weekly-updates__title {
+  color: var(--text-strong);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@media (max-width: 40rem) {
+  .project .ptl__lane {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
 }
 
 /* ---- papers the active list leaves out ---- */
@@ -472,4 +908,213 @@
     order: 5;
     margin-left: 0;
   }
+
+  .projects__head .projects__hide {
+    margin-left: auto;
+  }
+}
+
+.project .paper-stages__lede-icon {
+  display: none;
+}
+
+.project .paper-stages__list {
+  margin: 0;
+  border: 0;
+}
+
+.project .paper-stage {
+  padding-inline-start: var(--space-4);
+  font-size: var(--control-ui-text-sm);
+}
+
+.project .paper-stage::before {
+  inset-inline-start: 0;
+  border: 0;
+}
+
+.project .paper-stage__label {
+  font-weight: 500;
+}
+
+.project .my-work-item__step,
+.project .target__select {
+  font-family: var(--font-body);
+}
+
+.project .paper-slot__draft-open {
+  justify-self: start;
+  min-height: 24px;
+  padding: 0;
+  font-size: var(--control-ui-text-sm);
+}
+
+/* The heading above already says it; the label stays for a screen reader. */
+.project .paper-acceptance__field:first-child > .register__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Two folds in a row read as one short list, not two separate blocks. */
+.project .project__fold + .project__fold {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+/* ---- what the folded sections hold ---- */
+
+.project .my-work-details__grid {
+  gap: var(--space-2) var(--space-4);
+  align-items: start;
+  margin-top: var(--space-1);
+}
+
+.project .my-work-details__field {
+  align-content: start;
+}
+
+.project .my-work-details__actions {
+  margin-top: var(--space-2);
+}
+
+.project .paper-slots__details-body {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 0 var(--space-2);
+}
+
+.project .paper-slots__details-body .coauthors,
+.project .paper-slots__details-body .paper-detail {
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+}
+
+/* One person per line, a rule between them, no box around each. */
+.project .coauthors__list {
+  gap: 0;
+  margin: 0;
+}
+
+.project .coauthor {
+  padding: var(--space-1) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+}
+
+.project .coauthors__add {
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* The private reviewer draft is an extra, so it follows the author fields. */
+.project .paper-slots__details-body > adminbot-internal-peer-review {
+  order: 1;
+}
+
+.project .paper-slots__group.internal-peer-review {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.project .internal-peer-review > summary {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+  cursor: pointer;
+}
+
+.project [data-testid="project-people"] .paper-slots__group-title {
+  margin: 0;
+}
+
+.project .ptl__track {
+  gap: var(--space-1) var(--space-3);
+}
+
+/* Social drafts and Who is going: the same folded line as on the Project tab. */
+.project .paper-cycle {
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+.project .paper-cycle > .paper-cycle__group {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.project .paper-cycle > .paper-cycle__group[open] {
+  padding-bottom: var(--space-3);
+}
+
+.project .paper-cycle > .paper-cycle__group > summary {
+  display: flex;
+  gap: 0;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 36px;
+  margin: 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.project .paper-cycle > .paper-cycle__group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.project .paper-cycle > .paper-cycle__group > summary::before {
+  display: inline-block;
+  inline-size: 0.4em;
+  block-size: 0.4em;
+  margin-inline-end: var(--space-2);
+  border: solid currentcolor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-0.15em) rotate(-45deg);
+  content: "";
+}
+
+.project .paper-cycle > .paper-cycle__group[open] > summary::before {
+  transform: translateY(-0.2em) rotate(45deg);
+}
+
+.project .paper-cycle .paper-slots__group-title {
+  margin: 0;
+}
+
+.project .paper-cycle .paper-cycle__draft-settings {
+  margin: 0;
+}
+
+.project .project__panel > .paper-completion {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Each draft is a stretch of the page with a rule above it, not a card. */
+.project .paper-cycle .paper-cycle__stage-picker {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
+}
+
+.project .paper-cycle .paper-cycle__draft {
+  margin: 0;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }

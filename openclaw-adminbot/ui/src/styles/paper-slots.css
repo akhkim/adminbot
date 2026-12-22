@@ -799,10 +799,6 @@
   color: var(--accent, var(--text-strong));
 }
 
-.paper-stage--upcoming {
-  opacity: 0.6;
-}
-
 /* Weekly updates.
    The box for this week sits above the log, because the thing a person came here to do is write
    their line, not read last month's. The log below is deliberately quiet -- it is context, and it

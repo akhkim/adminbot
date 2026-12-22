@@ -60,13 +60,13 @@ describe("the card list", () => {
     expect(container.querySelector(".my-work--sheet")).toBeNull();
   });
 
-  it("says on each card how much is on file and when it is due", () => {
+  it("says on each row how much is on file and when it is due", () => {
     const { container } = drawOverview({
-      projects: [{ ...summaryFor(paper()), provided_count: 3, deadline: "2026-09-24T23:59:00Z" }],
+      projects: [{ ...summaryFor(paper()), provided_count: 3, deadline: "2099-09-24T23:59:00Z" }],
     });
     const meta = container.querySelector('[data-testid="project-card-meta-p1"]')?.textContent;
     expect(meta).toContain("3/20");
-    expect(meta).toContain("2026-09-24");
+    expect(container.querySelector(".project-due")?.textContent).toContain("24 Sept");
   });
 
   it("says it is still reading rather than claiming there is nothing", () => {
@@ -794,80 +794,40 @@ describe("the sheet", () => {
     Array.from({ length: count }, (_unused, index) => paper({ id: `p${index + 1}` }));
   const onSheet = (container: HTMLElement) => container.querySelector(".my-work--sheet") !== null;
 
-  // The landing rule main's My Projects used (opensOnSheet): an administrator as soon as the sheet
-  // is offered, anybody else from five papers. Below that the cards are the page.
+  const openSheet = (container: HTMLElement) =>
+    container.querySelector<HTMLButtonElement>('[data-testid="my-work-open-grid"]')!.click();
+  const leaveSheet = (container: HTMLElement) =>
+    container.querySelector<HTMLButtonElement>(".paper-grid__tools .btn:last-of-type")!.click();
+
+  // Everyone lands on the list: it answers "which conference, is it in, what is next" at a glance,
+  // and the sheet is one press away for a sweep.
   describe("the drawing the page lands on", () => {
-    it("lands a member with four papers on the cards, and still offers the sheet", () => {
-      const { container } = drawOverview({ papers: papers(4) });
+    it.each([
+      ["a member with many papers", { papers: papers(6) }],
+      ["an administrator", { papers: papers(6), viewerIsAdmin: true }],
+    ])("lands %s on the list, and still offers the sheet", (_who, params) => {
+      const { container } = drawOverview(params);
       expect(onSheet(container)).toBe(false);
       expect(container.querySelector('[data-testid="project-card-p1"]')).not.toBeNull();
       expect(container.querySelector('[data-testid="my-work-open-grid"]')).not.toBeNull();
     });
 
-    it("lands a member with five papers on the sheet", () => {
-      const { container } = drawOverview({ papers: papers(5) });
-      expect(onSheet(container)).toBe(true);
-      expect(container.querySelector('[data-testid="project-card-p1"]')).toBeNull();
-    });
-
-    it("lands an administrator on the sheet as soon as it is offered", () => {
-      expect(onSheet(drawOverview({ papers: papers(3), viewerIsAdmin: true }).container)).toBe(
-        true,
-      );
-    });
-
-    it("leaves an administrator on the cards where the sheet is not offered", () => {
-      const { container } = drawOverview({ papers: papers(2), viewerIsAdmin: true });
-      expect(onSheet(container)).toBe(false);
-      expect(container.querySelector('[data-testid="my-work-open-grid"]')).toBeNull();
-    });
-
-    it("counts only the papers on the reader's list, not the hidden ones", () => {
-      const list = papers(5);
-      const page = drawPage({ papers: list, paperId: "p5" });
-      page.container.querySelector<HTMLButtonElement>('[data-testid="my-work-hide-p5"]')!.click();
-      expect(onSheet(drawOverview({ papers: list }).container)).toBe(false);
-    });
-
-    // A default that reasserted itself on the next render would make Back to cards do nothing.
-    it("keeps the cards once the reader asks for them, and reopens the sheet on request", () => {
+    // A default that reasserted itself on the next render would make the choice do nothing.
+    it("keeps the sheet once the reader asks for it, and goes back on request", () => {
       const list = papers(6);
-      const first = drawOverview({ papers: list });
-      expect(onSheet(first.container)).toBe(true);
-      first.container
-        .querySelector<HTMLButtonElement>(".paper-grid__tools .btn:last-of-type")!
-        .click();
-      expect(onSheet(drawOverview({ papers: list }).container)).toBe(false);
+      openSheet(drawOverview({ papers: list }).container);
       const second = drawOverview({ papers: list });
-      second.container
-        .querySelector<HTMLButtonElement>('[data-testid="my-work-open-grid"]')!
-        .click();
-      expect(onSheet(drawOverview({ papers: list }).container)).toBe(true);
-    });
-
-    it("remembers the reader's choice on the next visit", () => {
-      const list = papers(6);
-      drawOverview({ papers: list })
-        .container.querySelector<HTMLButtonElement>(".paper-grid__tools .btn:last-of-type")!
-        .click();
-      resetProjectsSessionState();
+      expect(onSheet(second.container)).toBe(true);
+      leaveSheet(second.container);
       expect(onSheet(drawOverview({ papers: list }).container)).toBe(false);
     });
 
-    it("starts over for the next member on this browser", () => {
+    it("remembers the reader's choice on the next visit, and only theirs", () => {
       const list = papers(6);
-      drawOverview({ papers: list })
-        .container.querySelector<HTMLButtonElement>(".paper-grid__tools .btn:last-of-type")!
-        .click();
+      openSheet(drawOverview({ papers: list }).container);
       resetProjectsSessionState();
-      // Ada's stored choice is hers: another member with as many papers still lands on the sheet.
-      expect(projectsListMode({ count: 6, admin: false, memberId: "ben" })).toBe("sheet");
-    });
-
-    it("lands a phone on the cards even with many papers", () => {
-      vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("768px") }));
-      expect(onSheet(drawOverview({ papers: papers(6) }).container)).toBe(false);
-      vi.unstubAllGlobals();
+      expect(onSheet(drawOverview({ papers: list }).container)).toBe(true);
+      expect(projectsListMode("ben")).toBe("cards");
     });
   });
 
@@ -930,6 +890,8 @@ describe("a long list", () => {
 
   it("draws fifty sheet rows but still counts every paper", () => {
     const drawn = drawOverview({ papers: many(120) });
+    drawn.container.querySelector<HTMLButtonElement>('[data-testid="my-work-open-grid"]')!.click();
+    drawn.rerender();
     expect(drawn.container.querySelectorAll(".paper-grid tbody tr")).toHaveLength(50);
     expect(drawn.container.textContent).toContain("120 papers");
   });
@@ -942,7 +904,7 @@ describe("a long list", () => {
     search.value = "needle";
     search.dispatchEvent(new Event("input"));
     drawn.rerender();
-    const rows = drawn.container.querySelectorAll(".paper-grid tbody tr");
+    const rows = drawn.container.querySelectorAll(".project-card");
     expect(rows).toHaveLength(1);
     expect(rows[0]?.textContent).toContain("Needle in the haystack");
   });
@@ -950,5 +912,30 @@ describe("a long list", () => {
   it("offers no search for a handful of papers", () => {
     const { container } = drawOverview({ papers: many(5) });
     expect(container.querySelector('[data-testid="my-work-search"]')).toBeNull();
+  });
+
+  // The filters are for administrators; a member gets the search box and nothing else.
+  it("gives a member no filters, however long the list", () => {
+    const { container } = drawOverview({ papers: many(30) });
+    expect(container.querySelector('[data-testid="my-work-search"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="project-filters"]')).toBeNull();
+  });
+
+  it("lets an administrator narrow the list to accepted papers and back", () => {
+    const list = many(6).map((entry, index) =>
+      index < 2 ? Object.assign({}, entry, { venue_decision: "accept" as const }) : entry,
+    );
+    const params = { papers: list, viewerIsAdmin: true };
+    const drawn = drawOverview(params);
+    const pick = () => {
+      drawn.container
+        .querySelector<HTMLButtonElement>('[data-testid="project-outcome-accepted"]')!
+        .click();
+      drawn.rerender();
+    };
+    pick();
+    expect(drawn.container.querySelectorAll(".project-row")).toHaveLength(2);
+    pick();
+    expect(drawn.container.querySelectorAll(".project-row")).toHaveLength(6);
   });
 });

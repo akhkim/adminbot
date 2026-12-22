@@ -35,6 +35,8 @@ export class AdminBotFilterBar extends LitElement {
   @property({ attribute: "search-name" }) searchName = "search";
   @property({ attribute: "search-label" }) searchLabel = "Search";
   @property() placeholder = "Search";
+  /** `data-testid` for the search box, on pages whose tests already name it. */
+  @property({ attribute: "search-testid" }) searchTestId = "";
   @property({ attribute: false }) searchValue = "";
   @property({ type: Boolean }) disabled = false;
   @state() private selected: Record<string, string> = {};
@@ -104,6 +106,7 @@ export class AdminBotFilterBar extends LitElement {
         class="adminbot-filter-bar__search"
         name=${this.searchName}
         type="search"
+        data-testid=${this.searchTestId || nothing}
         aria-label=${this.searchLabel}
         placeholder=${this.placeholder}
         autocomplete="off"

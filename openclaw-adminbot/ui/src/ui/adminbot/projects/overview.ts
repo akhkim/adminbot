@@ -1,7 +1,7 @@
-// The card list at /my-work: one compact card per active project, saying where the paper is aimed
-// and what is next on it. Opening a card goes to the project's own page.
+// The list at /my-work: one row per active project, saying where the paper is aimed
+// and what is next on it. Opening a row goes to the project's own page.
 //
-// Around the cards sits what is addressed to the reader across all of their papers: adding a
+// Around the rows sits what is addressed to the reader across all of their papers: adding a
 // project, the decision banners, the blocker roll-up, what the last write or nudge did, the papers
 // that are not active right now (finished, rejected, dormant), the ones hidden from this list, and
 // the two whole-page drawings -- the flat view and the sheet -- for working across every paper at
@@ -23,58 +23,46 @@ import {
   setProjectsListMode,
   type ProjectsListMode,
 } from "./full-views.ts";
-import { renderListMore, renderListSearch, windowLists } from "./list-window.ts";
-import {
-  sortedProjects,
-  navigateToProject,
-  ownPapers,
-  PROJECT_LANES,
-  stepLabel,
-  venuePosition,
-  type ProjectSummary,
-} from "./model.ts";
-import { renderLaneDots, type ProjectsNavState } from "./nav.ts";
+import { renderListFilters, renderListMore, renderListSearch, windowLists } from "./list-window.ts";
+import { sortedProjects, navigateToProject, ownPapers, type ProjectSummary } from "./model.ts";
+import type { ProjectsNavState } from "./nav.ts";
 import { renderOutstanding } from "./progress.ts";
+import { renderProjectFacts } from "./project-row.ts";
 import type { PaperWorkspaceProps } from "./workspace.ts";
 
-const TODOS_ON_CARD = 4;
+/** Ready to-dos named on a row; the rest are a count. */
+const TODOS_ON_ROW = 2;
 
 type OverviewState = ProjectsNavState & { myProjectsLoading: boolean };
 
+/** What to do on this project now, or why there is nothing to do. */
+function renderNext(project: ProjectSummary) {
+  const ready = project.todos.filter((todo) => todo.ready);
+  if (ready.length === 0) {
+    return project.todos.length
+      ? html`<span>Waiting for: ${project.todos[0]!.label}</span>`
+      : html`<span>Nothing open. Everything is in.</span>`;
+  }
+  const more = ready.length - TODOS_ON_ROW;
+  return html`<span class="project-row__next"
+    >Next:
+    ${ready
+      .slice(0, TODOS_ON_ROW)
+      .map((todo) => todo.label)
+      .join(", ")}${more > 0 ? ` and ${more} more` : ""}</span
+  >`;
+}
+
 function renderCard(project: ProjectSummary) {
-  const laneLabel = (branch: string) =>
-    PROJECT_LANES.find((lane) => lane.branch === branch)?.label ?? branch;
-  const todos = project.todos.slice(0, TODOS_ON_CARD);
   return html`
-    <h3 class="project-card__title">${project.title}</h3>
-    ${project.alias ? html`<p class="project-card__alias">#${project.alias}</p>` : nothing}
-    <p class="project-card__venue">${venuePosition(project)}</p>
-    <!-- The count and the deadline the old card's subtitle carried: how much is on file, and how
-         soon it is due. -->
-    <p class="project-card__meta" data-testid=${`project-card-meta-${project.paper_id}`}>
-      <span class="ab-num">${project.provided_count}/${project.required_count}</span> on file
-      ${project.deadline
-        ? html`· due <span class="ab-num">${project.deadline.slice(0, 10)}</span>`
-        : nothing}
-    </p>
-    ${renderLaneDots(project)}
-    ${todos.length
-      ? html`<ul class="project-card__todos">
-          ${todos.map(
-            (todo) =>
-              html`<li class=${todo.ready ? "is-ready" : "is-waiting"}>
-                <span class="lane-dot lane-dot--${todo.lane}" aria-hidden="true"></span>
-                <span>${todo.label}</span>
-                <small>${todo.ready ? "now" : laneLabel(todo.lane)}</small>
-              </li>`,
-          )}
-          ${project.todos.length > TODOS_ON_CARD
-            ? html`<li class="project-card__more">
-                +${project.todos.length - TODOS_ON_CARD} more
-              </li>`
-            : nothing}
-        </ul>`
-      : html`<p class="project-card__done">Nothing open. Everything is in.</p>`}
+    <span class="project-row__title">${project.title}</span>
+    ${renderProjectFacts(project)}
+    <span class="project-row__sub">
+      ${renderNext(project)}
+      <span class="project-row__filed" data-testid=${`project-card-meta-${project.paper_id}`}
+        ><span class="ab-num">${project.provided_count}/${project.required_count}</span> filed</span
+      >
+    </span>
   `;
 }
 
@@ -115,12 +103,15 @@ function renderOtherRow(
     ${projectLink(
       state,
       paper.id,
-      "projects__other-link",
+      "project-row",
       `project-other-${paper.id}`,
-      html`<span class="projects__other-title">${paper.title}</span>`,
+      html`<span class="project-row__title">${paper.title}</span> ${renderProjectFacts(paper)}
+        ${row
+          ? html`<span class="project-row__sub"
+              >${renderOutstanding(row, Boolean(paper.artifacts?.completed_at))}</span
+            >`
+          : nothing}`,
     )}
-    <span class="projects__other-meta">${stepLabel(paper.current_step)}</span>
-    ${row ? renderOutstanding(row, Boolean(paper.artifacts?.completed_at)) : nothing}
   </li>`;
 }
 
@@ -215,12 +206,12 @@ function renderCards(
               "No papers yet. Add a project, or ask the paper's lead to list you as an author."
             : "No active projects right now. Your other papers are below."}
       </p>`
-    : html`<div class="projects__cards">
+    : html`<div class="project-rows">
         ${listed.first.map((project) =>
           projectLink(
             state,
             project.paper_id,
-            "project-card",
+            "project-card project-row",
             `project-card-${project.paper_id}`,
             renderCard(project),
           ),
@@ -231,7 +222,7 @@ function renderCards(
 }
 
 const MODE_LABELS: Record<ProjectsListMode, string> = {
-  cards: "Cards",
+  cards: "List",
   sheet: "Sheet",
   flat: "All fields",
 };
@@ -287,14 +278,9 @@ export function renderProjectsOverview(state: OverviewState, props: PaperWorkspa
     state.myProjects === null && !state.myProjectsError
       ? []
       : visible.filter((paper) => !activeIds.has(paper.id));
-  // Lands on the sheet for an administrator, or for anybody with five or more papers, as the old
-  // My Projects page did; everyone else lands on the cards. A press on either button outranks it.
-  const mode = projectsListMode({
-    count: visible.length,
-    admin: props.viewerIsAdmin ?? false,
-    // The same key the hidden-papers list reads, so both preferences follow the same person.
-    memberId: state.memberId,
-  });
+  // Everyone lands on the list. The key is the one the hidden-papers list reads, so both
+  // preferences follow the same person.
+  const mode = projectsListMode(state.memberId);
   const rerender = () => props.onRerender?.();
   const members = state.adminBotData?.members ?? [];
   return html`<section class="projects" data-testid="projects-overview">
@@ -303,7 +289,7 @@ export function renderProjectsOverview(state: OverviewState, props: PaperWorkspa
          wrapped to two rows, so the first paper sat a third of a screen down. -->
     <header class="projects__head">
       ${renderModeSwitch(mode, visible.length, rerender)} ${renderAddButton(state, props)}
-      ${renderListSearch(visible.length, rerender)}
+      ${props.viewerIsAdmin ? nothing : renderListSearch(visible.length, rerender)}
       ${visible.length
         ? html`<adminbot-paper-visibility
             class="projects__hide"
@@ -320,6 +306,11 @@ export function renderProjectsOverview(state: OverviewState, props: PaperWorkspa
       : nothing}
     ${props.slotsError
       ? html`<p class="my-work__error-line" role="alert">${props.slotsError}</p>`
+      : nothing}
+    <!-- Filters are for administrators; everyone else gets the search box above. Counted over what
+         the list below draws, so the numbers and the rows agree. -->
+    ${props.viewerIsAdmin
+      ? renderListFilters(mode === "cards" ? [...projects, ...others] : visible, rerender)
       : nothing}
     ${mode === "cards"
       ? renderCards(state, props, projects, others, tucked.length)

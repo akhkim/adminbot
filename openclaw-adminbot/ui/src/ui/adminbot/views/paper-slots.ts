@@ -767,7 +767,7 @@ export function renderPaperDetails(props: Pick<PaperSlotsProps, "paperId" | "det
       <summary class="paper-slots__group-head">
         <h4 class="paper-slots__group-title">
           <span class="paper-slots__group-icon" aria-hidden="true">${icons.user}</span>
-          People Involved
+          People involved
         </h4>
         <span class="paper-slots__group-chevron" aria-hidden="true">${icons.chevronDown}</span>
       </summary>
@@ -1131,27 +1131,31 @@ export function renderPaperSlots(props: PaperSlotsProps) {
     });
   }
 
+  // Asked for now and then, so on a lane tab they come after the checklist.
+  const occasionalForms = html`${(!props.branch || props.branch === "core") &&
+  props.slots.some((row) => row.slot.startsWith("feedback_"))
+    ? renderPaperFeedback(props)
+    : nothing}
+  ${(!props.branch || props.branch === "core") &&
+  props.slots.some((row) => isPaperImpactSlot(row.slot))
+    ? renderPaperImpact({ ...props, paper: props.paper ?? { title: props.paperTitle ?? "" } })
+    : nothing}`;
   return html`
     <div class="paper-slots" data-testid=${`paper-slots-${props.paperId}`}>
       ${!props.branch || props.branch === "venue" ? renderOpenReviewIdentity(props) : nothing}
       ${props.branch ? nothing : renderPaperDetails(props)}
-      ${(!props.branch || props.branch === "core") &&
-      props.slots.some((row) => row.slot.startsWith("feedback_"))
-        ? renderPaperFeedback(props)
-        : nothing}
-      ${(!props.branch || props.branch === "core") &&
-      props.slots.some((row) => isPaperImpactSlot(row.slot))
-        ? renderPaperImpact({ ...props, paper: props.paper ?? { title: props.paperTitle ?? "" } })
-        : nothing}
-      <div class="paper-slots__filter">
-        <span class="paper-slots__filter-text">
-          All
-          ${adminBotPaperSlots.filter(
-            (slot) => !slot.startsWith("feedback_") && !isPaperImpactSlot(slot),
-          ).length}
-          fields are available at any project stage.
-        </span>
-      </div>
+      ${props.branch ? nothing : occasionalForms}
+      ${props.branch
+        ? nothing
+        : html`<div class="paper-slots__filter">
+            <span class="paper-slots__filter-text">
+              All
+              ${adminBotPaperSlots.filter(
+                (slot) => !slot.startsWith("feedback_") && !isPaperImpactSlot(slot),
+              ).length}
+              fields are available at any project stage.
+            </span>
+          </div>`}
       ${adminBotPaperSlotChartOrder.map((branch) => {
         if (props.branch && branch !== props.branch) {
           return nothing;
@@ -1170,14 +1174,20 @@ export function renderPaperSlots(props: PaperSlotsProps) {
         if (slots.length === 0 && !(branch === "venue" && (props.stages?.length ?? 0) > 0)) {
           return nothing;
         }
-        // Opened when a lane tab picked this branch: the tab is the choice of what to look at, so
-        // landing on a collapsed strip made every tab change cost a second click. A fresh element
-        // is drawn per tab, so a section somebody folds stays folded until they switch tabs.
+        // On a lane tab the tab itself is the heading, so the fields stand alone.
+        if (props.branch) {
+          return html`<section
+            class="paper-slots__lane"
+            data-testid=${`paper-slots-branch-${props.paperId}-${branch}`}
+          >
+            <div class="paper-slots__list">${renderGroupedSlots(props, slots)}</div>
+            ${branch === "venue" ? renderStages(props) : nothing}
+          </section>`;
+        }
         return html`
           <details
             class=${`paper-slots__group ${branchNumber === null ? "paper-slots__group--trunk" : "paper-slots__group--branch"}`}
             data-testid=${`paper-slots-branch-${props.paperId}-${branch}`}
-            ?open=${Boolean(props.branch)}
           >
             <summary class="paper-slots__group-head">
               <h4 class="paper-slots__group-title">
@@ -1199,6 +1209,7 @@ export function renderPaperSlots(props: PaperSlotsProps) {
           </details>
         `;
       })}
+      ${props.branch ? occasionalForms : nothing}
     </div>
   `;
 }

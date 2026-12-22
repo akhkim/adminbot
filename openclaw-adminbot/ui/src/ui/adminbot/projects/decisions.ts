@@ -4,6 +4,7 @@
 // Addressed to one person. They are drawn on the viewer's own pages only; on somebody else's paper
 // a decision prompt would invite an admin to answer a question that was asked of the author.
 import { html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { isSamePerson } from "../../../../../extensions/adminbot/src/contracts/person-names.js";
 import { buildCoauthorEmail, firstFullMemberAuthor } from "../coauthor-email.ts";
 import type { AdminBotLabMember, AdminBotPaperRecord } from "../controllers/admin.ts";
@@ -22,8 +23,7 @@ import type { PaperWorkspaceProps } from "./workspace.ts";
  * Session state, not app state: dismissing is a "not right now", and the stored flag is what makes
  * an answer permanent. Module-level so a re-render mid-answer does not lose what was pressed.
  */
-const collapsedDecisions = new Set<string>();
-/** Decision banners drawn open before the rest fold away. */
+/** Decision rows listed before the rest fold away. */
 const DECISION_PREVIEW = 3;
 /** Papers whose answer was written in this session, so the button can say so before a reload. */
 const savedDecisions = new Set<string>();
@@ -42,7 +42,6 @@ const decisionDrafts = new Map<
 >();
 
 export function resetDecisionBannerState(): void {
-  collapsedDecisions.clear();
   savedDecisions.clear();
   dirtyDecisions.clear();
   dismissedDecisions.clear();
@@ -170,26 +169,18 @@ export function renderDecisionBanners(
         dismissedDecisions.add(paper.id);
         props.onRerender?.();
       },
-      collapsed: collapsedDecisions.has(paper.id),
-      onToggleCollapsed: () => {
-        // Collapsed, not gone: a banner that vanishes on "not now" takes the news with it.
-        if (collapsedDecisions.has(paper.id)) {
-          collapsedDecisions.delete(paper.id);
-        } else {
-          collapsedDecisions.add(paper.id);
-        }
-        props.onRerender?.();
-      },
     });
   };
-  // Each banner is a whole form; past a few the page is all forms. The rest wait one click down,
-  // in the order they were asked.
+  // Keyed by paper, so closing one row does not hand its open form to the next. Past a few they
+  // push the project list off the screen; the rest wait one click down, in the order asked.
+  const rows = (list: AdminBotPaperRecord[]) =>
+    html`<div class="decision-rows">${repeat(list, (paper) => paper.id, banner)}</div>`;
   if (waiting.length <= DECISION_PREVIEW) {
-    return html`${waiting.map(banner)}`;
+    return rows(waiting);
   }
-  return html`${waiting.slice(0, DECISION_PREVIEW).map(banner)}
+  return html`${rows(waiting.slice(0, DECISION_PREVIEW))}
     <details class="adminbot-fold" data-testid="my-work-more-decisions">
       <summary>${waiting.length - DECISION_PREVIEW} more decisions to record</summary>
-      ${waiting.slice(DECISION_PREVIEW).map(banner)}
+      ${rows(waiting.slice(DECISION_PREVIEW))}
     </details>`;
 }

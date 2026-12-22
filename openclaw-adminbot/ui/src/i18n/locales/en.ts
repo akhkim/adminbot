@@ -761,10 +761,12 @@ export const en: TranslationMap = {
     setup: {
       heading: "Set it up",
       mode: { assistant: "With your AI assistant", manual: "By hand" },
-      assistantLead: "Paste this into your AI assistant, such as Claude or Codex, on your computer.",
+      assistantLead:
+        "Paste this into your AI assistant, such as Claude or Codex, on your computer.",
       assistantPrompt:
         "Install the AdminBot CLI using the install command in the release notes at {url}. Then run `adminbot login` and wait while I approve it in my browser. Then run `adminbot skill install`.",
-      assistantAfter: "A tab opens on AdminBot asking you to approve this computer. Click Approve once.",
+      assistantAfter:
+        "A tab opens on AdminBot asking you to approve this computer. Click Approve once.",
       manual: {
         install: {
           title: "Install",
@@ -902,7 +904,7 @@ export const en: TranslationMap = {
     profile: "My Profile",
     gettingStarted: "Getting Started",
     myWork: "My Projects & Papers",
-    labSharing: "Collaborate",
+    labSharing: "Ask or Offer Help",
     events: "Events",
     agents: "Agents",
     adminbot: "Pending Actions",
