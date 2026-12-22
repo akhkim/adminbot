@@ -30,6 +30,7 @@ import {
   type AdminBotPaperSlot,
   type AdminBotPaperSlotRecord,
 } from "../../contracts/paper-slots.js";
+import { venueHasPublicationTrack } from "./venue-normalize.js";
 
 export type OpenReviewOutcome =
   | "accepted"
@@ -657,7 +658,10 @@ export function planOpenReviewSync(
       if (year !== undefined) {
         set("accepted_year", year);
       }
-      if (evidence.track) {
+      if (!venueHasPublicationTrack(label)) {
+        // Main/Findings is an ACL Rolling Review question; clear one an earlier sync wrote.
+        setTrack("");
+      } else if (evidence.track) {
         setTrack(evidence.track);
       }
       if (evidence.presentation) {

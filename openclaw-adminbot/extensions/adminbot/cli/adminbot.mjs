@@ -18,6 +18,8 @@ import {
   suggest,
 } from "./client.mjs";
 import { deviceLogin } from "./login.mjs";
+import { outreachMail } from "./outreach-mail.mjs";
+import { conferencePlan, paperView } from "./paper-views.mjs";
 import { installSkill } from "./skill.mjs";
 import {
   checkForCliUpdate,
@@ -79,9 +81,14 @@ Examples:
   adminbot my notes PAPER_ID
   adminbot papers list
   adminbot papers add-external PAPER_ID --name "Example Author" --email author@example.test
+  adminbot papers plan --venue "Example 2027"
+  adminbot papers authors PAPER_ID
+  adminbot papers follow-ups --venue "Example 2027"
   adminbot work update PAPER_ID --note "Finished experiments"
   adminbot tasks update PAPER_ID fixes_merged --done
   adminbot papers progress PAPER_ID --step overleaf_writing
+  adminbot mail outreach --member MEMBER_ID --fresh 1
+  adminbot mail review --limit 50
   adminbot auth tokens list
 
 Input fields become --kebab-case flags; arrays accept repeated flags.
@@ -121,6 +128,15 @@ async function stdinText(stream) {
   return raw;
 }
 function operationHelp(operation, alias) {
+  if (alias.view === "plan") {
+    return 'adminbot papers plan --venue "Example 2027" [--contacts] [--offset N]\nAdmin or maintainer. Reads up to 15 accepted papers per page. Includes contact gaps and unsent drafts. Add --contacts only for a private address review.\n';
+  }
+  if (alias.view === "authors") {
+    return "adminbot papers authors PAPER_ID\nRead ordered credits, social draft statuses and missing acceptance details for a paper you can access.\n";
+  }
+  if (alias.view === "follow-ups") {
+    return 'adminbot papers follow-ups [--venue "Example 2027"]\nList conferences or inspect outreach readiness for one venue (admin or maintainer). Read only.\n';
+  }
   const model = argumentModel(operation, alias);
   return `${operation.operationId}: ${operation.summary}\n${(operation.parameters ?? [])
     .filter((parameter) => parameter.in === "path")
@@ -538,6 +554,7 @@ export async function run(
     const operation = operations[alias.operation];
     operationId = operation.operationId;
     if (args.includes("--help") || args.includes("-h")) {
+      if (alias.mailQueue) stdout.write("Private outreach subject matches only. Read-only.\n");
       stdout.write(operationHelp(operation, alias));
       if (operationId === "post-announcements") {
         stdout.write(
@@ -550,6 +567,17 @@ export async function run(
     }
     const parsed = parseOperationArgs(operation, alias, args);
     const { values } = parsed;
+    if (
+      alias.view === "plan" &&
+      (!parsed.query.venue?.trim() ||
+        !/^\d+$/.test(values.offset ?? "0") ||
+        !Number.isSafeInteger(Number(values.offset ?? 0)))
+    ) {
+      throw new ApiError(
+        "INVALID_ARGUMENTS",
+        "Supply --venue and an optional nonnegative integer --offset.",
+      );
+    }
     const baseUrl = serviceOrigin(values.url ?? env.ADMINBOT_URL ?? document.servers[0].url);
     const timeout = requestTimeout(values.timeout);
     let body = parsed.body;
@@ -652,6 +680,11 @@ export async function run(
     ) {
       await displayAnnouncement(announcement, baseUrl, credentials, stderr);
     }
+    if (alias.view === "plan") {
+      result = await conferencePlan(result, values, (id, path) =>
+        callOperation(id, { baseUrl, token, path, timeout, fetchImpl }),
+      );
+    } else if (alias.view) result = paperView(alias.view, result);
     if (argv[0] === "permissions") {
       if (!Array.isArray(result?.operations)) {
         throw new ApiError(
@@ -689,6 +722,7 @@ export async function run(
       await clearSession(credentials, baseUrl, token, env);
       result = { authenticated: false };
     }
+    if (alias.mailQueue) result = outreachMail(result, alias.mailQueue);
     if (values.output) {
       await writeFile(
         values.output,

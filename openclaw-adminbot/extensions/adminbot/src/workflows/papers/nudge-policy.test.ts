@@ -57,6 +57,46 @@ describe("trimNudgeBatch", () => {
     expect(trimmed.groups.get("B")?.morePapers).toBe(2);
     expect(trimmed.omittedItems.map((i) => i.label)).toContain("video");
   });
+  it("gives an item that was cut its turn once the others have been asked", () => {
+    const social = (label: string) => item(label, 3, { timesAsked: 1 });
+    const groups = new Map([
+      ["A", { items: [social("x"), social("linkedin"), social("copy"), item("poster", 4)] }],
+    ]);
+    const kept = trimNudgeBatch(groups, now)
+      .groups.get("A")
+      ?.items.map((i) => i.label);
+    expect(kept).toEqual(["poster", "x", "linkedin"]);
+  });
+  it("still puts a deadline ahead of an item nobody was asked for", () => {
+    const groups = new Map([
+      [
+        "A",
+        {
+          items: [
+            item("poster", 4),
+            item("submission", 0, { deadlineBearing: true, timesAsked: 5 }),
+          ],
+        },
+      ],
+    ]);
+    expect(trimNudgeBatch(groups, now).groups.get("A")?.items[0]?.label).toBe("submission");
+  });
+  it("takes turns between papers, except when a deadline is close", () => {
+    const at = (days: number) => new Date(now.getTime() + days * DAY).toISOString();
+    const items = [item("x", 1)];
+    const groups = new Map<string, { items: NudgeItem[]; lastAskedAt?: string; deadline?: string }>(
+      [
+        ["last week", { items, lastAskedAt: at(-7), deadline: at(60) }],
+        ["a month ago", { items, lastAskedAt: at(-30) }],
+        ["never", { items }],
+        ["due soon", { items, lastAskedAt: at(-7), deadline: at(5) }],
+      ],
+    );
+    expect([...trimNudgeBatch(groups, now).groups.keys()]).toEqual(["due soon", "never"]);
+    groups.delete("due soon");
+    groups.delete("never");
+    expect([...trimNudgeBatch(groups, now).groups.keys()]).toEqual(["a month ago", "last week"]);
+  });
   it("keeps the one-line profile group alongside the papers", () => {
     const groups = new Map<string, { items: NudgeItem[]; heading?: string }>([
       ["A", { items: [item("x", 1)] }],

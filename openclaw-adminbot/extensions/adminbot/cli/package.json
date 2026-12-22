@@ -10,6 +10,8 @@
     "adminbot.mjs",
     "arguments.mjs",
     "aliases.mjs",
+    "outreach-mail.mjs",
+    "paper-views.mjs",
     "auth.mjs",
     "client.mjs",
     "client.d.mts",

@@ -26,6 +26,7 @@ import {
 import { blockerLog, fileBlockerInput } from "./blockers.ts";
 import type { AdminBotPaperRecord, AdminBotPaperSaveInput } from "./controllers/admin.ts";
 import {
+  hasPublicationTrack,
   publicationTrack,
   presentationFormat,
   PUBLICATION_TRACKS,
@@ -93,6 +94,8 @@ export type Column = {
   kind?: ColumnKind;
   /** Choices for `kind: "select"`. */
   options?: ReadonlyArray<{ value: string; label: string }>;
+  /** Whether the question applies to this paper. Where it does not, the cell says so and is closed. */
+  appliesTo?: (paper: AdminBotPaperRecord) => boolean;
   /**
    * How the stored value is read off the record.
    *
@@ -501,9 +504,10 @@ const RECORD_COLUMNS: Column[] = [
     ],
     save: "publicationTrack",
     read: publicationTrack,
+    appliesTo: hasPublicationTrack,
     label: "Publication track",
     short: "Track",
-    format: "Main or Findings; independent of presentation format",
+    format: "Main or Findings, at ACL, EMNLP, NAACL, EACL and AACL only",
   },
   {
     key: "presentation_type",

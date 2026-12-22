@@ -9,6 +9,8 @@ import { t } from "../../../i18n/index.ts";
 import type { UiSettings } from "../../storage.ts";
 import {
   fetchPaperOutreach,
+  announcementRequest,
+  type AnnouncementPreview,
   savePaperOutreachSummary,
   sendPaperOutreach,
   syncAcceptanceSheet,
@@ -29,6 +31,7 @@ export type AdminBotOutreachState = {
   sent: string[];
   /** The last comparison with the acceptance tab. Cleared whenever the records are re-read. */
   sheet: AcceptanceSheetSync | null;
+  announcement?: AnnouncementPreview;
 };
 
 export const EMPTY_OUTREACH_STATE: AdminBotOutreachState = {
@@ -147,7 +150,12 @@ export async function saveAdminBotOutreachSummary(
   if (host.adminBotOutreach.data?.venue !== venue) {
     return;
   }
-  patch(host, result.ok ? { data: result.value } : { error: failureText(result, wire.baseUrl) });
+  patch(
+    host,
+    result.ok
+      ? { data: result.value, announcement: undefined }
+      : { error: failureText(result, wire.baseUrl) },
+  );
 }
 
 /** Compares the acceptance tab with our records, or with `write` appends what it lacks. */
@@ -174,4 +182,40 @@ export async function syncAdminBotAcceptanceSheet(
       ? t("mailingList.outreach.sheet.added", { count: String(result.value.added) })
       : null,
   });
+}
+
+export async function manageAnnouncementDoc(
+  host: AdminBotOutreachHost,
+  create: boolean,
+): Promise<void> {
+  const wire = session(host);
+  const { data, busy, announcement } = host.adminBotOutreach;
+  if (
+    !wire ||
+    busy ||
+    !data?.venue ||
+    (create && (!announcement?.revision || announcement.venue !== data.venue))
+  )
+    return;
+  patch(host, { busy: "announcement", error: null, notice: null });
+  const result = await announcementRequest(
+    data.venue,
+    create ? announcement?.revision : undefined,
+    wire.token,
+    wire.baseUrl,
+  );
+  if (host.adminBotOutreach.data !== data) {
+    if (
+      host.adminBotOutreach.busy === "announcement" &&
+      host.adminBotOutreach.data?.venue === data.venue
+    )
+      patch(host, { busy: null });
+    return;
+  }
+  patch(
+    host,
+    result.ok
+      ? { busy: null, announcement: result.value }
+      : { busy: null, announcement: undefined, error: failureText(result, wire.baseUrl) },
+  );
 }

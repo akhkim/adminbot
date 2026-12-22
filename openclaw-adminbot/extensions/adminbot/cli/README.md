@@ -7,11 +7,11 @@ operation IDs and alternate flag names.
 
 ## Member access
 
-Install with Node 22.19 or newer: open the
-[newest AdminBot CLI release](https://github.com/akhkim/adminbot/releases/latest) and run the
-`npm install --global ...` line in its notes. Then approve the matching code in your own browser.
+Easiest: copy the prompt on the [CLI page](https://admin.safe.eu/cli) into Claude Code, Codex or
+another coding agent. By hand, with Node 22.19 or newer:
 
 ```sh
+npm install --global https://github.com/akhkim/adminbot/releases/latest/download/adminbot-cli.tgz
 adminbot skill install
 adminbot login
 adminbot permissions
@@ -50,6 +50,9 @@ browser-only routes. The API still checks the target record, fields, approver an
 | Task                                     | Command                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------- |
 | Find the project ID                      | `adminbot my projects`                                              |
+| Review credits and draft status           | `adminbot papers authors PAPER_ID`                                  |
+| List conferences (admin or maintainer)   | `adminbot papers follow-ups`                                        |
+| Inspect conference outreach readiness    | `adminbot papers follow-ups --venue "Example 2027"`                 |
 | Inspect its checklist                    | `adminbot tasks list PAPER_ID`                                      |
 | Write your weekly note                   | `adminbot work update PAPER_ID --note "Finished the ablation runs"` |
 | Mark a checklist item complete           | `adminbot tasks update PAPER_ID fixes_merged --done`                |
@@ -63,12 +66,6 @@ The same login works for member-visible collaboration, meetings, travel, deadlin
 opportunities and PaperMentor. Use `adminbot permissions` for the live list and
 `adminbot schema OPERATION_ID` for its API contract. Tokens are scoped by your website role; pilot-format tokens expire within 30 days.
 Use My Profile to manage tokens, or `adminbot logout` to revoke this machine's credential.
-
-**Give this to an agent**
-
-> Install the AdminBot CLI from this guide, run `adminbot skill install` and sign me in
-> with `adminbot login --no-browser`. Show me the approval link and code.
-> Once I approve, run `adminbot permissions` and list my projects.
 
 The packaged `skill/SKILL.md` works as plain Markdown for other clients.
 
@@ -198,6 +195,14 @@ so the CLI never fetches and resends author identities or titles.
 
 Progress writes save immediately. They use existing server ownership and permission
 checks; they do not send messages or modify vendor documents.
+
+### Checking paper credits and conference follow-ups
+
+For admins and maintainers, `adminbot papers plan --venue "Example 2027"` combines live accepted papers, required evidence counts, review status, author contact gaps and unsent follow-up drafts. Add `--contacts` only for a private address check. Each page uses three reads plus one per paper, up to 15 papers. Continue with `--offset N` when `next_offset` is present. A permission error stops the plan. After updating the CLI, run `adminbot skill install` to refresh instructions for Codex and Claude Code.
+
+Run `adminbot papers authors PAPER_ID` with the same access as `tasks list`. Credits follow the paper’s author order. A null `paper_x_handle` means this paper has no uniquely matched handle for that name. A linked member may have one on their profile. The view shows current social draft statuses and missing acceptance details separately.
+
+Admins and maintainers can run `adminbot papers follow-ups` to find a venue, then `adminbot papers follow-ups --venue "Example 2027"` to see which summaries and outreach drafts need attention. Use each paper ID with `papers authors` for a closer look. A sendable draft still needs review. Neither command sends messages or changes records.
 
 ## All API operations, without writing wrappers
 

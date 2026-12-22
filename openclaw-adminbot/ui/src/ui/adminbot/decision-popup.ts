@@ -32,7 +32,11 @@ import type {
   AdminBotPaperRecord,
   AdminBotPaperSaveInput,
 } from "./controllers/admin.ts";
-import { PUBLICATION_TRACKS, PRESENTATION_FORMATS } from "./paper-classification.ts";
+import {
+  hasPublicationTrack,
+  PUBLICATION_TRACKS,
+  PRESENTATION_FORMATS,
+} from "./paper-classification.ts";
 import { PRE_REGISTRATION_VENUES } from "./venue-targets.ts";
 
 /** Set once the author has seen the popup for this decision, so it never reopens. */
@@ -175,7 +179,7 @@ export function renderDecisionBanner(props: DecisionBannerProps) {
       // Always sent, empty included: what is on screen is what gets written, so clearing a
       // choice and pressing Update removes it rather than silently keeping the old one.
       input.presentationType = draft.presentation;
-      input.publicationTrack = draft.track ?? "";
+      input.publicationTrack = hasPublicationTrack(paper) ? (draft.track ?? "") : "";
     }
     props.onSavePaper(input);
     if (decision === "accept") {
@@ -287,14 +291,18 @@ export function renderDecisionBanner(props: DecisionBannerProps) {
 
       ${decision === "accept"
         ? html`
-            <div class="decision-banner__row">
-              <span class="decision-banner__label">Publication track</span>
-              ${PUBLICATION_TRACKS.map((track) =>
-                choice(`${track[0].toUpperCase()}${track.slice(1)}`, draft.track === track, () =>
-                  props.onDraft({ track }),
-                ),
-              )}
-            </div>
+            ${hasPublicationTrack(paper)
+              ? html`<div class="decision-banner__row">
+                  <span class="decision-banner__label">Publication track</span>
+                  ${PUBLICATION_TRACKS.map((track) =>
+                    choice(
+                      `${track[0].toUpperCase()}${track.slice(1)}`,
+                      draft.track === track,
+                      () => props.onDraft({ track }),
+                    ),
+                  )}
+                </div>`
+              : nothing}
             <div class="decision-banner__row">
               <span class="decision-banner__label">Presentation format</span>
               ${PRESENTATION_TYPES.map((type) =>

@@ -1343,3 +1343,15 @@
   stroke: currentColor;
   fill: none;
 }
+
+.coauthor__identity .coauthor__handle {
+  width: 14rem;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-size: var(--control-ui-text-xs);
+}
+
+.coauthor__handle:invalid {
+  border-color: var(--danger);
+}

@@ -1,6 +1,8 @@
 // Human conveniences only. These point at generated operation IDs, contain no
 // URLs or schemas, and never implement server business rules.
 export const aliases = {
+  "mail outreach": { operation: "get-email-threads", mailQueue: "member" },
+  "mail review": { operation: "get-automation-email-review", mailQueue: "review" },
   "announcements show": { operation: "get-announcements" },
   "announcements publish": { operation: "post-announcements" },
   "auth login": { operation: "post-auth-login" },
@@ -19,6 +21,9 @@ export const aliases = {
     flags: { note: "body", week: "week_start" },
   },
   "work history": { operation: "get-papers-by-papers-id-weekly-updates" },
+  "papers plan": { operation: "get-papers-outreach", view: "plan" },
+  "papers authors": { operation: "get-papers-by-papers-id-slots", view: "authors" },
+  "papers follow-ups": { operation: "get-papers-outreach", view: "follow-ups" },
   "tasks list": { operation: "get-papers-by-papers-id-slots" },
   "tasks update": {
     operation: "put-papers-by-papers-id-slots-by-slots-id",

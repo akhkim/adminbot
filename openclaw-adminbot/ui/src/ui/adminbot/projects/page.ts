@@ -46,6 +46,11 @@ import {
   renderOutstanding,
   renderStepControls,
 } from "./progress.ts";
+import {
+  submissionProgress,
+  renderSubmissionProgress,
+  renderSubmissionTasks,
+} from "./submission-progress.ts";
 import { renderTarget, renderVenueTargets } from "./venues.ts";
 import type { PaperWorkspaceProps } from "./workspace.ts";
 
@@ -116,6 +121,16 @@ export function renderProjectPage(
         ${own ? renderHideButton(props, paper) : nothing}
       </div>
     </header>
+    ${renderSubmissionProgress(
+      state,
+      paperId,
+      submissionProgress(
+        paper,
+        summary,
+        props.overview.find((row) => row.paper_id === paperId),
+        cycle,
+      ),
+    )}
     ${renderPaperBlockers(state, props, paper)} ${renderBlockerForm(state, props, paper)}
     <nav class="project__tabs" role="tablist">
       ${renderTabLink(state, paperId, "project", "Project", tab, undefined)}
@@ -202,32 +217,17 @@ function renderOpenTodos(
   paper: AdminBotPaperRecord,
   summary: ProjectSummary | undefined,
 ) {
-  if (summary?.todos.length) {
-    return html`<ul class="project__todos">
-      ${summary.todos.map((todo) => {
-        const lane = PROJECT_LANES.find((candidate) => candidate.branch === todo.lane);
-        return html`<li class=${todo.ready ? "is-ready" : "is-waiting"}>
-          <span class="lane-dot lane-dot--${todo.lane}" aria-hidden="true"></span>
-          <a
-            href="#"
-            @click=${(event: Event) => {
-              event.preventDefault();
-              navigateToProject(state, paper.id, lane?.segment ?? "project");
-            }}
-            >${todo.label}</a
-          >
-          <small>${todo.ready ? "can be done now" : `waiting · ${lane?.label ?? ""}`}</small>
-        </li>`;
-      })}
-    </ul>`;
-  }
-  // Not one of the viewer's active projects -- finished, rejected, dormant, or somebody else's
-  // paper opened from Active Papers -- so the sidebar summary does not carry it. The service's
-  // overview row still says how it stands.
   const row = props.overview.find((candidate) => candidate.paper_id === paper.id);
-  return row
-    ? html`<p>${renderOutstanding(row, Boolean(paper.artifacts?.completed_at))}</p>`
-    : html`<p>Nothing open.</p>`;
+  const progress = submissionProgress(paper, summary, row, props.slots[paper.id]);
+  if (progress.ready.length || progress.review.length || progress.waiting.length) {
+    return renderSubmissionTasks(state, paper.id, progress);
+  }
+  if (isPaperCompleted(paper)) return html`<p>Completed</p>`;
+  if (row?.closed || row?.dormant) return html`<p>${renderOutstanding(row)}</p>`;
+  if (progress.closed) return html`<p>Submission cycle closed.</p>`;
+  const { done, total } = progress;
+  if (total <= 0 || done < 0 || done > total) return html`<p>Checklist unavailable.</p>`;
+  return html`<p>${done === total ? "Required checklist complete" : "Waiting on earlier steps"}</p>`;
 }
 
 function renderProjectTab(
@@ -380,6 +380,7 @@ function renderLaneTab(
           paperTitle: paper.title,
           paper,
           slots: cycle.slots,
+          drafts: cycle.drafts,
           stages: cycle.stages,
           loading: props.slotsBusyId === paper.id,
           onSaveSlot: (slot, input) => props.onSaveSlot(paper.id, slot, input),

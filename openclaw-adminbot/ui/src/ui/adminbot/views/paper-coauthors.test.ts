@@ -189,3 +189,33 @@ describe("renderPaperCoauthors", () => {
     expect(container.textContent).toContain("Joeun Yook");
   });
 });
+
+describe("existing author X handles", () => {
+  it.each([{ name: "Guest" }, { name: "Guest", email: "guest@example.org" }])(
+    "edits without relinking or changing print order",
+    (guest) => {
+      const member = { name: "Lab", member_id: "lab" };
+      const { container, changes } = draw([member, guest]);
+      const fields = container.querySelectorAll<HTMLInputElement>(".coauthor__handle");
+      expect(fields).toHaveLength(1);
+      const field = fields[0]!;
+      field.value = "https://x.com/example/status/1";
+      field.dispatchEvent(new Event("change"));
+      expect(field.validity.valid).toBe(false);
+      expect(changes).toHaveLength(0);
+      field.value = "https://x.com/Example_1";
+      field.dispatchEvent(new Event("change"));
+      expect(changes).toEqual([[member, { ...guest, twitter: "Example_1" }]]);
+      expect(field.value).toBe("@Example_1");
+    },
+  );
+  it("allows clearing an existing handle and respects read-only views", () => {
+    const row = { name: "Guest", twitter: "Example_1" };
+    expect(draw([row], { readOnly: true }).container.querySelector(".coauthor__handle")).toBeNull();
+    const { container, changes } = draw([row]);
+    const field = container.querySelector<HTMLInputElement>(".coauthor__handle")!;
+    field.value = "";
+    field.dispatchEvent(new Event("change"));
+    expect(changes).toEqual([[{ name: "Guest" }]]);
+  });
+});
