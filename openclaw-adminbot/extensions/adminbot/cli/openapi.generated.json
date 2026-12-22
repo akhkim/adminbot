@@ -12502,6 +12502,9 @@
                   "safe_eu_email": {
                     "type": "string"
                   },
+                  "safe_eu_forwarding_address": {
+                    "type": "string"
+                  },
                   "gmail_forwarding_address": {
                     "type": "string"
                   },
@@ -15255,6 +15258,9 @@
                             "type": "string"
                           },
                           "safe_eu_email": {
+                            "type": "string"
+                          },
+                          "safe_eu_forwarding_address": {
                             "type": "string"
                           },
                           "gmail_forwarding_address": {
@@ -42723,6 +42729,9 @@
           "safe_eu_email": {
             "type": "string"
           },
+          "safe_eu_forwarding_address": {
+            "type": "string"
+          },
           "gmail_forwarding_address": {
             "type": "string"
           },
@@ -45907,6 +45916,9 @@
           "safe_eu_email": {
             "type": "string"
           },
+          "safe_eu_forwarding_address": {
+            "type": "string"
+          },
           "gmail_forwarding_address": {
             "type": "string"
           },
@@ -46420,6 +46432,9 @@
           "safe_eu_email": {
             "type": "string"
           },
+          "safe_eu_forwarding_address": {
+            "type": "string"
+          },
           "gmail_forwarding_address": {
             "type": "string"
           },
@@ -46927,6 +46942,9 @@
             "type": "string"
           },
           "safe_eu_email": {
+            "type": "string"
+          },
+          "safe_eu_forwarding_address": {
             "type": "string"
           },
           "gmail_forwarding_address": {

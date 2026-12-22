@@ -37,7 +37,11 @@ it("lets a member fill and clear optional contact addresses", () => {
   const member = createMember();
   const container = renderPage(createState(member), save);
   const submit = container.querySelector<HTMLButtonElement>('[data-testid="profile-basics-save"]')!;
-  const contacts = { slack_email: "pat@example.org", safe_eu_email: "pat@safe.eu" };
+  const contacts = {
+    safe_eu_forwarding_address: "inbox@example.org",
+    slack_email: "pat@example.org",
+    safe_eu_email: "pat@safe.eu",
+  };
   for (const [key, value] of Object.entries(contacts)) {
     expect(blankFields(member).some((field) => field.key === key)).toBe(false);
     const input = container.querySelector<HTMLInputElement>(`[name="${key}"]`)!;
@@ -53,7 +57,11 @@ it("lets a member fill and clear optional contact addresses", () => {
     input.value = "";
   }
   filled.querySelector<HTMLButtonElement>('[data-testid="profile-basics-save"]')!.click();
-  expect(save.mock.calls.at(-1)?.[1]).toMatchObject({ slack_email: "", safe_eu_email: "" });
+  expect(save.mock.calls.at(-1)?.[1]).toMatchObject({
+    slack_email: "",
+    safe_eu_email: "",
+    safe_eu_forwarding_address: "",
+  });
 });
 
 it("saves self-reported ARR eligibility and links to the official criteria", () => {

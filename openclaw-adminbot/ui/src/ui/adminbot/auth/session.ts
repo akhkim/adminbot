@@ -205,6 +205,7 @@ export type LabMember = {
   calendar_email?: string | null;
   slack_email?: string | null;
   safe_eu_email?: string | null;
+  safe_eu_forwarding_address?: string | null;
   slack_user_id?: string | null;
   privilege_level?: string | null;
   status?: string | null;
