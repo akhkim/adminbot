@@ -1042,3 +1042,194 @@ await test("mail review preserves pagination and excludes resolved mail", async 
   assert.equal(JSON.parse(r.out).next_offset, 5);
   assert.doesNotMatch(r.out, /old newsletter/u);
 });
+
+await test("paper credits preserve order and omit private fields and superseded drafts", async (t) => {
+  const requests = [];
+  const url = await service(t, (req, res) => {
+    requests.push([req.method, req.url]);
+    res.end(
+      JSON.stringify({
+        paper: {
+          id: "p1",
+          title: "Study",
+          authors: ["Lee", "Alex", "Lee", "private@example.org"],
+          author_links: [
+            { name: "Alex", twitter: "https://x.com/Example", email: "private@example.org" },
+            { name: "Lee", twitter: "ambiguous" },
+          ],
+          venue_decision: "accepted",
+          accepted_venue: "Example",
+          accepted_year: 2027,
+        },
+        drafts: [
+          {
+            status: "draft",
+            platform: "x",
+            x_thread: { stage: "acceptance" },
+            body: "private text",
+          },
+          { status: "superseded", platform: "x" },
+        ],
+        missing_acceptance_details: ["presentation type"],
+      }),
+    );
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const result = await invoke(["papers", "authors", "p1"], { env });
+  assert.equal(result.code, 0, result.err);
+  const data = JSON.parse(result.out);
+  assert.deepEqual(
+    data.credits.map((c) => c.name),
+    ["Lee", "Alex", "Lee", null],
+  );
+  assert.deepEqual(
+    data.credits.map((c) => c.paper_x_handle),
+    [null, "@Example", null, null],
+  );
+  assert.deepEqual(data.social_drafts, [{ status: "draft", platform: "x", stage: "acceptance" }]);
+  assert.deepEqual(data.missing_acceptance_details, ["presentation type"]);
+  assert.doesNotMatch(result.out, /private/);
+  assert.deepEqual(requests, [["GET", "/papers/p1/slots"]]);
+  const raw = await invoke(["tasks", "list", "p1"], { env });
+  assert.equal(JSON.parse(raw.out).drafts.length, 2);
+});
+
+await test("conference follow-ups only request read views and omit recipients", async (t) => {
+  const requests = [];
+  const url = await service(t, (req, res) => {
+    const u = new URL(req.url, "http://localhost");
+    requests.push([req.method, u.pathname, u.searchParams.get("venue")]);
+    res.end(
+      JSON.stringify({
+        venues: [{ label: "Example 2027", accepted: 1, pending: 2 }],
+        venue: u.searchParams.get("venue"),
+        paper_count: 1,
+        papers: [{ id: "p1", title: "Study", summary: "private summary" }],
+        drafts: [
+          {
+            stage: "acceptance",
+            channel: "email",
+            sendable: false,
+            needs_edit: true,
+            paper_ids: ["p1"],
+            body: "private",
+            to: ["private@example.org"],
+          },
+        ],
+      }),
+    );
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const list = await invoke(["papers", "follow-ups"], { env });
+  assert.deepEqual(JSON.parse(list.out), {
+    venues: [{ label: "Example 2027", accepted: 1, pending: 2 }],
+  });
+  const result = await invoke(["papers", "follow-ups", "--venue", "Example 2027"], { env });
+  assert.equal(result.code, 0, result.err);
+  assert.doesNotMatch(result.out, /private/);
+  const data = JSON.parse(result.out);
+  assert.equal(data.papers[0].has_summary, true);
+  assert.equal(data.outreach[0].needs_edit, true);
+  assert.equal(data.outreach[0].sendable, false);
+  assert.deepEqual(requests, [
+    ["GET", "/papers/outreach", null],
+    ["GET", "/papers/outreach", "Example 2027"],
+  ]);
+});
+
+await test("paper views respect server permission errors", async (t) => {
+  const url = await service(t, (_req, res) => {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: { code: "FORBIDDEN", message: "restricted" } }));
+  });
+  for (const args of [
+    ["papers", "authors", "p1"],
+    ["papers", "follow-ups"],
+  ]) {
+    const result = await invoke(args, { env: { ADMINBOT_URL: url, ADMINBOT_TOKEN: "member" } });
+    assert.equal(result.code, 3, result.err);
+    assert.equal(result.out, "");
+  }
+});
+
+await test("conference plan uses current evidence and private contact data only on opt-in", async (t) => {
+  const requests = [];
+  const url = await service(t, (req, res) => {
+    requests.push(req.method + " " + req.url);
+    const path = req.url.split("?")[0];
+    const replies = {
+      "/papers/outreach": {
+        venue: "Example 2027",
+        paper_count: 1,
+        papers: [{ id: "p1", title: "Paper", summary: "ready" }],
+        drafts: [],
+      },
+      "/papers/slot-overview": {
+        papers: [
+          {
+            paper_id: "p1",
+            required_count: 4,
+            provided_count: 2,
+            missing_slots: ["x_draft", "slides"],
+          },
+        ],
+      },
+      "/lab/members": {
+        members: [
+          {
+            id: "lee",
+            twitter_url: "https://x.com/Lee",
+            email: "lee@example.org",
+            calendar_email: "drive@example.org",
+          },
+          { id: "other", email: "unrelated@example.org" },
+        ],
+      },
+      "/papers/p1/slots": {
+        paper: {
+          id: "p1",
+          title: "Paper",
+          venue_decision: "accept",
+          authors: ["Lee", "Chen"],
+          author_links: [{ name: "Lee", member_id: "lee" }, { name: "Chen" }],
+        },
+        drafts: [{ platform: "x", status: "draft", body: "private body" }],
+        missing_acceptance_details: ["presentation type"],
+      },
+    };
+    res.end(JSON.stringify(replies[path]));
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const args = ["papers", "plan", "--venue", "Example 2027"];
+  const result = await invoke(args, { env });
+  assert.equal(result.code, 0, result.err);
+  const data = JSON.parse(result.out).papers[0];
+  assert.deepEqual(data.progress.actionable, ["slides"]);
+  assert.deepEqual(data.progress.review_saved_drafts, ["x"]);
+  assert.equal(data.progress.percent, 50);
+  assert.equal(data.credits[0].x_handle, "@Lee");
+  assert.equal(data.follow_up_drafts.length, 1);
+  assert.equal(data.follow_up_drafts[0].recipient_member_id, "lee");
+  assert.doesNotMatch(result.out, /example.org|private body/);
+  const detailed = await invoke([...args, "--contacts"], { env });
+  assert.match(detailed.out, /drive@example.org/);
+  assert.doesNotMatch(detailed.out, /unrelated/);
+  assert.ok(requests.every((s) => s.startsWith("GET ") && !s.includes("contacts")));
+  const next = await invoke([...args, "--offset", "15"], { env });
+  assert.deepEqual(JSON.parse(next.out).papers, []);
+});
+await test("a denied conference read never fetches the directory", async (t) => {
+  let count = 0;
+  const url = await service(t, (_req, res) => {
+    count++;
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: { message: "forbidden" } }));
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "member" };
+  assert.equal((await invoke(["papers", "plan"], { env })).code, 2);
+  assert.equal(
+    (await invoke(["papers", "plan", "--venue", "Example 2027", "--contacts"], { env })).code,
+    3,
+  );
+  assert.equal(count, 1);
+});
