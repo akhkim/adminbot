@@ -112,7 +112,10 @@ jobs:
         run: |
           url="https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG/adminbot-cli-$VERSION.tgz"
           body="$(printf 'Already installed: run `adminbot update`.\n\nNew install (Node 22.19 or newer):\n\n```sh\nnpm install --global %s\n```\n\nChanges:\n\n%s\n' "$url" "$NOTES")"
-          gh release create "$TAG" "adminbot-cli-$VERSION.tgz" \
+          # The same package under a name that never changes, so the website's install command
+          # (releases/latest/download/adminbot-cli.tgz) always gets the newest version.
+          cp "adminbot-cli-$VERSION.tgz" adminbot-cli.tgz
+          gh release create "$TAG" "adminbot-cli-$VERSION.tgz" adminbot-cli.tgz \
             --repo "$GITHUB_REPOSITORY" \
             --target "$TARGET_SHA" \
             --title "AdminBot CLI $VERSION" \
