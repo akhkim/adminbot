@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { canAccessTab, resolveAccessibleTab, visibleTabsForMember } from "../access.ts";
-import { ReferenceChecker } from "./reference-checker.ts";
+import "./reference-checker.ts";
+import type { ReferenceChecker } from "./reference-checker.ts";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -8,7 +9,7 @@ afterEach(() => {
 });
 
 async function mount(checkers?: ReferenceChecker["checkers"]) {
-  const el = new ReferenceChecker();
+  const el = document.createElement("adminbot-reference-checker") as ReferenceChecker;
   el.baseUrl = "http://localhost:8765";
   el.sessionToken = "synthetic-admin";
   if (checkers) {
@@ -264,4 +265,50 @@ it.each(["trial", "external_collaborator", null])("denies checker access for %s"
   expect(canAccessTab("adminbotPaperMentor", "admin", level)).toBe(false);
   expect(visibleTabsForMember(["adminbotPaperMentor"], "member", [], level)).toEqual([]);
   expect(resolveAccessibleTab("adminbotPaperMentor", "member", level)).toBe("dashboard");
+});
+
+it("requires contributor, format and complete references for the selected manuscript", async () => {
+  const fetcher = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({
+      arr: { nonA4: [], lineNumbers: true, revisionHeading: false },
+      findings: [{ citation: "Paper", status: "matched", explanation: "Match" }],
+    }),
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const el = await mount();
+  const root = el.shadowRoot!;
+  await choose(el, [new File(["%PDF-a"], "a.pdf")]);
+  root.querySelector<HTMLInputElement>("input[type=checkbox]")!.click();
+  await el.updateComplete;
+  const panel = root.querySelector("adminbot-arr-preflight")!.shadowRoot!;
+  const id = panel.querySelector<HTMLInputElement>("input[type=text]")!;
+  const [nom, reg, format] = panel.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+  expect(nom.disabled).toBe(true);
+  id.value = "~Test_Author1";
+  id.dispatchEvent(new Event("input"));
+  await Promise.resolve();
+  nom.click();
+  await Promise.resolve();
+  reg.click();
+  format.click();
+  const kind = panel.querySelector("select")!;
+  kind.value = "revision";
+  kind.dispatchEvent(new Event("change"));
+  root.querySelector("button")!.click();
+  await vi.waitFor(() => expect(panel.textContent).toContain("All pages are A4"));
+  expect(fetcher.mock.calls[0][0]).toContain("preflight=arr");
+  expect(panel.textContent).toContain("ARR checks pending");
+  kind.value = "new";
+  kind.dispatchEvent(new Event("change"));
+  await vi.waitFor(() => expect(panel.textContent).toContain("checks complete"));
+  id.value = "~Another_Author2";
+  id.dispatchEvent(new Event("input"));
+  await Promise.resolve();
+  expect(reg.checked).toBe(false);
+  expect(panel.textContent).toContain("ARR checks pending");
+  await choose(el, [new File(["%PDF-b"], "b.pdf")]);
+  expect(
+    root.querySelector("adminbot-arr-preflight")!.shadowRoot!.querySelector("input")!.value,
+  ).toBe("");
 });

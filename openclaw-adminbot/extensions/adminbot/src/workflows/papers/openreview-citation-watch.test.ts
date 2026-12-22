@@ -130,6 +130,24 @@ describe("OpenReview citation watch", () => {
     expect(store.listProposalsByType("email.send")).toHaveLength(1);
   });
 
+  it("does not reuse an old author-blind match on a new upload of identical bytes", async () => {
+    let current = [submission()];
+    const { store, check, sweep } = setup({
+      submissions: () => current,
+      pdf: () => Buffer.from("%PDF-same"),
+      check: async () => ({ findings: [matched] }),
+    });
+    await sweep();
+    const first = store.getOpenReviewCitationCheck("paperAAAA", "/pdf/v1.pdf")!;
+    store.saveOpenReviewCitationCheck({ ...first, extractor_version: 3 });
+    await sweep();
+    expect(check).toHaveBeenCalledTimes(1);
+    current = [submission({ pdf_path: "/pdf/v2.pdf", modified_at: 2 })];
+    await sweep();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(check.mock.calls[1][3]?.known?.size).toBe(0);
+  });
+
   it("proposes, never sends, an email for flagged citations", async () => {
     const { store, sweep } = setup({
       submissions: [submission()],

@@ -42,6 +42,7 @@ import {
 } from "../../../../../extensions/adminbot/src/contracts/paper-slots.js";
 import { icons } from "../../icons.ts";
 import { renderSkeleton } from "../../loading/skeleton.ts";
+import { pathForTab } from "../../navigation.ts";
 import "./internal-peer-review.ts";
 import type { PaperflowStageRow, PaperSlotRow, PaperTalkMaterials } from "../api/papers.ts";
 import { loadStoredMemberSession } from "../auth/session.ts";
@@ -524,6 +525,15 @@ function renderSlot(props: PaperSlotsProps, slot: AdminBotPaperSlot) {
       </div>
       ${definition.groupLabel && definition.groupLabel !== definition.label
         ? html`<span class="paper-slot__sublabel">${definition.label}</span>`
+        : nothing}
+      ${slot === "submission"
+        ? html`<a
+            class="paper-slot__note"
+            target="_blank"
+            rel="noopener"
+            href=${pathForTab("adminbotPaperMentor") + "#references?arr"}
+            >Check ARR requirements before submitting</a
+          >`
         : nothing}
       ${renderInput(props, slot, definition, row)} ${renderTalkMaterials(props, slot)}
       ${renderOverleafOwnership(props, slot)}

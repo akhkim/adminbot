@@ -342,7 +342,7 @@ export function plainTex(value: string): string {
   );
 }
 
-function authorList(field: string | undefined): string {
+function authorList(field: string | undefined, abbreviate = true): string {
   if (!field) {
     return "";
   }
@@ -355,7 +355,7 @@ function authorList(field: string | undefined): string {
       // "Last, First" and "Last, Jr., First" both read "First Last".
       return parts.length >= 2 ? `${parts.at(-1)} ${parts[0]}`.trim() : name;
     });
-  if (names.length > 8) {
+  if (abbreviate && names.length > 8) {
     return `${names.slice(0, 3).join(", ")}, et al`;
   }
   if (names.length === 2) {
@@ -417,7 +417,9 @@ export function bibReference(entry: BibEntry): StructuredReference | undefined {
   return {
     citation,
     title: fields.title,
-    ...(fields.authors ? { authors: fields.authors } : {}),
+    ...(fields.authors
+      ? { authors: authorList(entry.fields.author ?? entry.fields.editor, false) }
+      : {}),
     ...(fields.year ? { year: fields.year } : {}),
     ...(fields.venue ? { venue: fields.venue } : {}),
   };
