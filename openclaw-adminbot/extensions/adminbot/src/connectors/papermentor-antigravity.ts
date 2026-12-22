@@ -1,7 +1,5 @@
 // A PaperMentor review done by Google's Antigravity CLI (`agy`) instead of papermentor-pdf's own
-// model calls. For one person: the member ADMINBOT_PAPERMENTOR_MEMBER_ID names, who holds the Google
-// plan `agy` is signed in to. Google does not allow a plan to serve other people, so the reviewer is
-// not built without that name (paperMentorUploadReviewerFromEnv) and the routes refuse anybody else.
+// model calls. Only for the member ADMINBOT_PAPERMENTOR_MEMBER_ID names; not built without one.
 //
 // Antigravity does the review itself, as an agent: it reads the paper and PaperMentor's guides from a
 // folder and answers with comments. papermentor-pdf does the rest as always -- unpacking the zip

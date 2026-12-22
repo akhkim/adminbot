@@ -4,8 +4,7 @@ The PaperMentor tab can run its reviews with Google's Antigravity CLI (`agy`), o
 who uses the tab, instead of a paid model API. Antigravity reads the paper and PaperMentor's guides and
 writes the comments; papermentor-pdf places them and builds the PDF as usual. The downloads are the same.
 
-This is for the holder of the Google plan and nobody else. Google does not allow a plan to be shared, so the
-service refuses every other member, admins included, and stays off if no member is named.
+The service refuses every other member, admins included, and stays off if no member is named.
 
 Turning it on takes the tab away from the rest of the lab, including the PDF reference check on it and
 downloads of reviews they already ran. Papers still have a required PaperMentor review step whose reminders
