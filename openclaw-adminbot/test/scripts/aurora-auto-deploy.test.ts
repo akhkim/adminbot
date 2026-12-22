@@ -62,6 +62,7 @@ function fixture() {
   const installers = {
     "openclaw-adminbot/deploy/aurora/install-user-services.sh": "units v1\n",
     "openclaw-adminbot/deploy/aurora/install-member-sheet-poller.sh": "poller v1\n",
+    "openclaw-adminbot/scripts/adminbot-cron-sync.sh": "exit 0\n",
   };
   const live = commit(repo, "live", { ...installers, "openclaw-adminbot/app.txt": "live\n" });
   const next = commit(repo, "next", { "openclaw-adminbot/app.txt": "next\n" });
@@ -113,6 +114,28 @@ url="\${@: -1}"
 live="$(basename "$(readlink -f "$FAKE_ROOT/current")")"
 if [[ -n "\${FAKE_UNHEALTHY_PREFIX:-}" && "$live" == "$FAKE_UNHEALTHY_PREFIX"* ]]; then printf 500; exit 0; fi
 case "$url" in */lab/members) printf 401 ;; *) printf 200 ;; esac
+`,
+    0o755,
+  );
+  // The clock's second and the running cron jobs, so no test waits on the real ones. Each pgrep call
+  // uses up one line of $HOME/cron-jobs; `date +%S` answers :30 unless $HOME/seconds has a line.
+  write(
+    path.join(bin, "pgrep"),
+    `#!/usr/bin/env bash
+echo pgrep >>"$HOME/systemctl.log"
+[[ -z "\${FAKE_CRON_STUCK:-}" ]] || exit 0
+[[ -s "$HOME/cron-jobs" ]] || exit 1
+tail -n +2 "$HOME/cron-jobs" >"$HOME/cron-jobs.next" && mv "$HOME/cron-jobs.next" "$HOME/cron-jobs"
+`,
+    0o755,
+  );
+  write(
+    path.join(bin, "date"),
+    `#!/usr/bin/env bash
+[[ "$1" == +%S ]] || exec /bin/date "$@"
+[[ -s "$HOME/seconds" ]] || { echo 30; exit 0; }
+head -n 1 "$HOME/seconds"
+tail -n +2 "$HOME/seconds" >"$HOME/seconds.next" && mv "$HOME/seconds.next" "$HOME/seconds"
 `,
     0o755,
   );
@@ -181,6 +204,39 @@ describe("Aurora auto-deploy", () => {
     const log = fs.readFileSync(path.join(f.home, "systemctl.log"), "utf8");
     expect(log).toContain("--user stop jinesis-openclaw-gateway.service jinesis-adminbot.service");
     expect(log).toContain("--user start jinesis-adminbot.service jinesis-openclaw-gateway.service");
+  });
+
+  // Stopping the Gateway kills a running job, and it is not run again: a daily job loses its day.
+  it("waits for running scheduled jobs before it stops the services", () => {
+    const f = fixture();
+    write(path.join(f.home, "cron-jobs"), "job\njob\n");
+    const result = deploy(f, f.next);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Waiting for scheduled jobs");
+    const log = fs.readFileSync(path.join(f.home, "systemctl.log"), "utf8").split("\n");
+    const stop = log.findIndex((line) => line.startsWith("--user stop"));
+    expect(log.slice(0, stop).filter((line) => line === "pgrep")).toHaveLength(3);
+    expect(log.slice(stop)).not.toContain("pgrep");
+  });
+
+  it("does not stop the services around the top of the minute, when jobs start", () => {
+    const f = fixture();
+    // 08 and 09 are also not valid octal, which is how Bash reads a leading zero.
+    write(path.join(f.home, "seconds"), "59\n00\n08\n09\n10\n");
+    const result = deploy(f, f.next);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    expect(fs.readFileSync(path.join(f.home, "seconds"), "utf8")).toBe("");
+    const log = fs.readFileSync(path.join(f.home, "systemctl.log"), "utf8").split("\n");
+    expect(log.filter((line) => line === "pgrep")).toHaveLength(1);
+  });
+
+  it("deploys anyway, with a warning, when a scheduled job never finishes", () => {
+    const f = fixture();
+    const result = deploy(f, f.next, { FAKE_CRON_STUCK: "1", AURORA_DEPLOY_CRON_WAIT: "1" });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("::warning title=Scheduled jobs::");
+    expect(path.basename(current(f))).toMatch(new RegExp(`^${f.next.slice(0, 12)}-`));
   });
 
   // /w/406 is small: a third release, or a store still holding a deleted release's packages, is
