@@ -807,7 +807,7 @@ function renderImpersonationBanner(state: AppViewState) {
   `;
 }
 
-// A floating bottom-right feedback widget appears on AdminBot feature tabs only. A changed tab
+// A top bar feedback button appears on AdminBot feature tabs only. A changed tab
 // re-renders the widget element with the new feature id, and the widget itself reloads its stored
 // vote when the feature id attribute changes.
 function renderFeedbackWidget(state: AppViewState) {
@@ -3190,7 +3190,7 @@ export function renderApp(state: AppViewState) {
               <span class="topbar-search__label">${t("common.search")}</span>
               <kbd class="topbar-search__kbd">⌘K</kbd>
             </button>
-            ${profileBlocked ? nothing : renderNudgeBell(state)}
+            ${renderFeedbackWidget(state)} ${profileBlocked ? nothing : renderNudgeBell(state)}
             <div class="topbar-status">${renderTopbarThemeModeToggle(state)}</div>
           </div>
         </div>
@@ -4945,8 +4945,8 @@ export function renderApp(state: AppViewState) {
             )
           : nothing}
       </main>
-      ${renderImpersonationBanner(state)} ${renderFeedbackWidget(state)}
-      ${renderExecApprovalPrompt(state)} ${renderGatewayUrlConfirmation(state)} ${nothing}
+      ${renderImpersonationBanner(state)} ${renderExecApprovalPrompt(state)}
+      ${renderGatewayUrlConfirmation(state)} ${nothing}
     </div>
   `;
 }

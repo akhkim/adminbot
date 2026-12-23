@@ -85,6 +85,18 @@ describe("adminbot-feedback-widget", () => {
     await el.updateComplete;
   }
 
+  it("keeps the trigger available and returns focus on Escape", async () => {
+    const el = await renderWidget();
+    await openPanel(el);
+    expect((await settle(el, ".fb__open")).getAttribute("aria-expanded")).toBe("true");
+    (await settle(el, ".fb__close")).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    await el.updateComplete;
+    expect(el.shadowRoot?.querySelector(".fb")).toBeNull();
+    expect(el.shadowRoot?.activeElement).toBe(await settle(el, ".fb__open"));
+  });
+
   it("starts collapsed as a single clickable pill", async () => {
     const el = await renderWidget();
     expect(el.shadowRoot?.querySelector(".fb__open")).not.toBeNull();
