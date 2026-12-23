@@ -1,5 +1,6 @@
 import "./adminbot/offline/offline-access.ts";
 import "./adminbot/maintenance-banner.ts";
+import "./components/member-tour.ts";
 // oxlint-disable max-lines -- grandfathered at 3976 lines; see docs/adr/0006-deferred-monster-splits.md
 // Control UI module implements app render behavior.
 import { html, nothing } from "lit";
@@ -3190,6 +3191,22 @@ export function renderApp(state: AppViewState) {
               <span class="topbar-search__label">${t("common.search")}</span>
               <kbd class="topbar-search__kbd">⌘K</kbd>
             </button>
+            ${hasMemberSession &&
+            !profileBlocked &&
+            !state.memberImpersonatedBy &&
+            !state.onboarding
+              ? html`<adminbot-member-tour
+                  .member=${state.memberId}
+                  .offer=${state.memberId === state.tourLoginMember && !state.memberAuthBusy}
+                  .pages=${visibleTabsForMember(
+                    ["dashboard", "myWork", "profile"],
+                    accessRole,
+                    state.adminBotOnboarding?.steps,
+                    state.memberPrivilegeLevel ?? null,
+                  )}
+                  .navigate=${(page: Tab) => state.setTab(page)}
+                ></adminbot-member-tour>`
+              : nothing}
             ${profileBlocked ? nothing : renderNudgeBell(state)}
             <div class="topbar-status">${renderTopbarThemeModeToggle(state)}</div>
           </div>
