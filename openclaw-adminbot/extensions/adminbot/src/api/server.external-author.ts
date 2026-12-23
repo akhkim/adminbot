@@ -1,7 +1,7 @@
 import type { AdminBotExternalAuthorInput, AdminBotPaperAuthorLink } from "../contracts/actions.js";
 import type { AdminBotMemberPrincipal } from "../workflows/identity/auth.js";
 import { isEmailLike } from "../workflows/papers/author-links.js";
-import { profileFields, publicProfiles } from "../workflows/papers/external-socials.js";
+import { profileFields, publicProfiles } from "../workflows/papers/public-profiles.js";
 import { isPrivileged } from "./routes/guards.js";
 import type { RouteRequest } from "./routes/router.js";
 import { readJson, sendJson, sendServiceResult } from "./server.http.js";

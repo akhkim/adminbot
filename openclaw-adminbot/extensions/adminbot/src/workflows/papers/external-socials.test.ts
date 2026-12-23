@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { externalKey, fillNewExternalProfiles, publicProfiles } from "./external-socials.js";
+import { externalKey, fillNewExternalProfiles } from "./external-socials.js";
+import { publicProfiles } from "./public-profiles.js";
 
 describe("external credits", () => {
   const original = { name: "Ada Example", email: "ada@example.test" };
