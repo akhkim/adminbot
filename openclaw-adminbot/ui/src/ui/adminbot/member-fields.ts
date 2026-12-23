@@ -349,6 +349,13 @@ const PROFILE_FIELD_DEFINITIONS: ProfileField[] = [
     group: "work",
   },
   {
+    key: "admission_results",
+    labelKey: "profile.fields.admissionResults",
+    example: "2027 · Example University · Computer Science PhD · Accepted",
+    type: "paragraph",
+    group: "work",
+  },
+  {
     // Career direction, asked as a question rather than a label: where this person wants to go
     // next, when, and what the lab can actually do about it. It sits with the other timeline
     // facts (joined/graduated month) because the answer is usually pinned to those dates, and it

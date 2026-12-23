@@ -1043,6 +1043,7 @@ export const adminBotConfidentialMemberFields = [
   "slack_email",
   "safe_eu_email",
   "safe_eu_forwarding_address",
+  "admission_results",
   "personal_circumstances",
   // Where someone wants to move next, and when. Written for the person who can help with it, not
   // for a roster their current collaborators read: "applying for PhDs in December" is a fact about
@@ -1759,6 +1760,8 @@ export type AdminBotLabMemberInput = {
    * not a job title picked off a list.
    */
   next_position?: string;
+  /** Optional self-reported outcomes. Never infer these from applications or letters. */
+  admission_results?: string;
   /**
    * Free text a member may share about health or family circumstances. Confidential: see
    * adminBotConfidentialMemberFields, which strips it for every reader but the member and admins.

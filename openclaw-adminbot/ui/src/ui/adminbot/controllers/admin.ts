@@ -86,6 +86,7 @@ export type AdminBotAccessGrant = {
 export type AdminBotMemberStatus = "active" | "part_time" | "on_leave" | "alumni" | "external";
 
 export type AdminBotLabMember = {
+  admission_results?: string;
   arr_reviewer_qualified?: boolean | null;
   arr_review_capacity?: number | null;
   assigned_badges?: import("../auth/session.ts").AssignedBadge[];

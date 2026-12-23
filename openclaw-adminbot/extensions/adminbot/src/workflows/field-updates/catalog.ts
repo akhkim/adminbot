@@ -99,6 +99,7 @@ export const memberFieldCatalog: readonly FieldSpec[] = [
   { field: "joined_month", label: "Joined", kind: { type: "month" }, aliases: ["start month"] },
   { field: "graduated_month", label: "Graduated", kind: { type: "month" }, aliases: ["left"] },
   { field: "next_position", label: "Next position", kind: text },
+  { field: "admission_results", label: "Admission results", kind: text },
   { field: "personal_circumstances", label: "Personal circumstances", kind: text },
   { field: "whatsapp", label: "WhatsApp", kind: text, aliases: ["phone"] },
   {

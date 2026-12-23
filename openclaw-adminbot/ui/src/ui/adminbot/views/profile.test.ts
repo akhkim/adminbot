@@ -953,6 +953,13 @@ describe("renderProfile LinkedIn URN and intake form", () => {
     expect(container.querySelector('[data-testid="profile-slack-activity"]')).toBeNull();
   });
 
+  it("marks admission results as an optional private response", () => {
+    const container = renderPage(createState(createMember()), vi.fn());
+    const field = container.querySelector('textarea[name="admission_results"]');
+    expect(field?.closest(".profile__form-row")?.querySelector(".profile__optional")).toBeTruthy();
+    expect(container.textContent).toContain("Only you and lab admins");
+  });
+
   it("offers the personal-circumstances note as an optional paragraph with an explanation", () => {
     const container = renderPage(createState(createMember()), vi.fn());
     const field = container.querySelector<HTMLTextAreaElement>(
