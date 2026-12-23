@@ -139,6 +139,9 @@ export const adminBotNudgeDomains = [
   // should not also be Slacked about a poster this afternoon.
   "paperflow_stage",
   "social_consent",
+  // Failed attempts at writing an announcement draft, one row per paper and platform under
+  // `adminbot`: the count and the time are what space out the retries and end them.
+  "auto_social_draft",
   "conference_attendance",
   "paper_reimbursement",
   // A thesis on somebody's own timeline: the read-the-guidebook nudge before it, and the reminder

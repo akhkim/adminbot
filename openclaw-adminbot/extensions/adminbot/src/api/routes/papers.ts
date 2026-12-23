@@ -3,6 +3,7 @@ import type {
   AdminBotPaperRecordInput,
 } from "../../contracts/actions.js";
 import type { AdminBotPaperSlotInput } from "../../contracts/paper-slots.js";
+import { resolveAutoSocialConfig } from "../../workflows/papers/auto-social.js";
 import { resolvePaperPdfSource } from "../../workflows/papers/paper-pdf-source.js";
 import { paperForResponse } from "../../workflows/papers/paper-response.js";
 import { readXAnnouncement, readXCredits } from "../../workflows/papers/x-draft.js";
@@ -349,6 +350,27 @@ export const papersRoutes: readonly Route[] = [
       }),
     );
   }),
+  // The announcement drafts AdminBot writes by itself (scripts/adminbot-auto-social-cron.sh, run
+  // hourly). `?dry_run=1` returns the papers it would write up, calling no model and saving nothing.
+  post(
+    "/papers/social-drafts/auto/run",
+    privilegedOnly(async ({ res, url, principal, ctx }) => {
+      sendServiceResult(
+        res,
+        await ctx.service.sweepAutoSocialDrafts(
+          {
+            draftLinkedInPost: ctx.draftLinkedInPost,
+            draftXPost: ctx.draftXPost,
+            readArxivPdfBase64: ctx.readArxivPdfBase64,
+            ...(ctx.readDrivePdfBase64 ? { readDrivePdfBase64: ctx.readDrivePdfBase64 } : {}),
+          },
+          principalActor(principal),
+          resolveAutoSocialConfig(process.env),
+          { dryRun: url.searchParams.get("dry_run") === "1" },
+        ),
+      );
+    }),
+  ),
   post(/^\/papers\/social-drafts\/([^/]+)\/circulate$/u, ({ res, principal, params, ctx }) => {
     const { service } = ctx;
     if (principal.kind !== "member" && !isPrivileged(principal)) {

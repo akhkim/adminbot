@@ -19149,6 +19149,7 @@
                               "email_review.reminder_reply",
                               "paper_social_draft.saved",
                               "paper_social_draft.circulated",
+                              "paper_social_draft.auto_swept",
                               "paper_social_consent.recorded",
                               "paper_attendee.updated",
                               "conference_trip.updated",
@@ -24982,6 +24983,7 @@
                               "profile_photo",
                               "paperflow_stage",
                               "social_consent",
+                              "auto_social_draft",
                               "conference_attendance",
                               "paper_reimbursement",
                               "thesis_milestone",
@@ -34973,6 +34975,50 @@
         }
       }
     },
+    "/papers/social-drafts/auto/run": {
+      "post": {
+        "operationId": "post-papers-social-drafts-auto-run",
+        "summary": "POST /papers/social-drafts/auto/run",
+        "tags": [
+          "papers"
+        ],
+        "x-source": "src/api/routes/papers.ts",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutoSocialSweepResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/papers/stages/run": {
       "post": {
         "operationId": "post-papers-stages-run",
@@ -35912,6 +35958,7 @@
                         "profile_photo",
                         "paperflow_stage",
                         "social_consent",
+                        "auto_social_draft",
                         "conference_attendance",
                         "paper_reimbursement",
                         "thesis_milestone",
@@ -42622,6 +42669,7 @@
               "email_review.reminder_reply",
               "paper_social_draft.saved",
               "paper_social_draft.circulated",
+              "paper_social_draft.auto_swept",
               "paper_social_consent.recorded",
               "paper_attendee.updated",
               "conference_trip.updated",
@@ -57885,6 +57933,86 @@
           "cycle_closed",
           "missing_slots",
           "escalating"
+        ],
+        "additionalProperties": true
+      },
+      "AutoSocialSweepResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "disabled",
+              "nothing_due",
+              "ran",
+              "not_configured"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutoSocialItem"
+            }
+          },
+          "remaining_papers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "outcome",
+          "items",
+          "remaining_papers"
+        ],
+        "additionalProperties": true
+      },
+      "AutoSocialItem": {
+        "type": "object",
+        "properties": {
+          "paper_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "x",
+              "linkedin"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "failed",
+              "skipped",
+              "circulated",
+              "would_draft",
+              "held"
+            ]
+          },
+          "draft_id": {
+            "type": "string"
+          },
+          "asked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "paper_id",
+          "title",
+          "platform",
+          "outcome"
         ],
         "additionalProperties": true
       },

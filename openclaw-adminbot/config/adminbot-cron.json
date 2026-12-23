@@ -437,6 +437,16 @@
       "timeoutSeconds": 600
     },
     {
+      "name": "adminbot-auto-social",
+      "description": "Write the X and LinkedIn announcement drafts for papers whose PDF is newly available and send them to coauthors for sign-off; never posts (ADMINBOT_AUTO_SOCIAL_ENABLED=0 turns it off)",
+      "cron": "35 * * * *",
+      "argv": [
+        "bash",
+        "scripts/adminbot-auto-social-cron.sh"
+      ],
+      "timeoutSeconds": 600
+    },
+    {
       "name": "adminbot-paper-stages",
       "description": "Verify paper evidence, advance each paper on it, and queue the ones at the PI's gate",
       "cron": "45 * * * *",

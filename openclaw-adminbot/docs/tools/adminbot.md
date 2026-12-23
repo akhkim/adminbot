@@ -264,6 +264,33 @@ LinkedIn URN: urn:li:person:abc123
 If any requested platform tag is missing, execution refuses to post and reports
 which member needs `X:`/`Twitter:` or `LinkedIn:`/`LinkedIn URN:` in the roster.
 
+### Automatic announcement drafts
+
+When a paper's PDF becomes available, AdminBot writes its LinkedIn post and X thread and sends both
+to the coauthors for sign-off. **It never posts**: an approved draft is text on the paper card that a
+person still has to publish.
+
+A paper is written up when it is on arXiv or its card has the Drive copy of the PDF to be posted, and
+that PDF is at most `ADMINBOT_AUTO_SOCIAL_WINDOW_DAYS` old (default 45, counted from the end of the
+arXiv ID's month or the day the Drive link was added). Closed and dormant papers are left alone, and
+so is a platform that already has any draft or post, or whose step was waived.
+
+Coauthors are asked through the ordinary weekday reminders. A draft is held on the card for the
+author to look at, and nobody is asked, when the writer flagged a problem, the PDF's title does not
+match the card, or no author can be reached. A failed attempt is retried after 20 hours, five times
+at most.
+
+`adminbot-auto-social` runs hourly and writes up `ADMINBOT_AUTO_SOCIAL_PAPERS_PER_RUN` papers (default
+2). It is on by default; `ADMINBOT_AUTO_SOCIAL_ENABLED=0` turns it off, and without
+`OPENROUTER_API_KEY` it does nothing. A Drive PDF is sent to the model before the paper is public;
+`ADMINBOT_AUTO_SOCIAL_ARXIV_ONLY=1` waits for arXiv instead.
+`POST /papers/social-drafts/auto/run?dry_run=1` lists what it would write without calling the model.
+
+On the [AWS host](/operations/aws-host) a deploy registers the job by itself. To change a setting
+there, store it in Parameter Store as `/adminbot/<NAME>`, run `deploy/aws/render-env.sh`, and restart
+`jinesis-adminbot`. A run ends within ten minutes, because a deploy that finds a job still going has
+to wait for it or cut it off.
+
 ### Prepare approved Overleaf paper edits
 
 Use `adminbot_prepare_overleaf_paper_edit` when the user asks AdminBot to edit a
@@ -2215,6 +2242,7 @@ a job that was never registered is silent: nobody is nudged and nothing errors.
 | `adminbot-onboarding-chase`           | `40 9 * * 1-5`       | Chase setup checklists still open after ten days, then every two months                     |
 | `adminbot-thesis-milestones`          | `50 9 * * 1-5`       | Guidebook nudge before a thesis deadline, grading reminder five days after                  |
 | `adminbot-paper-duplicate-check`      | `25 3 * * *`         | Ask an author about paper records that look like the same paper                             |
+| `adminbot-auto-social`                | `35 * * * *`         | Draft X and LinkedIn posts for newly ready papers and ask coauthors to sign off             |
 | `adminbot-paper-stages`               | `45 * * * *`         | Verify the evidence, advance each paper on it, and queue the PI's gate                      |
 | `adminbot-rec-letter-reminders`       | `25 10 * * *`        | Mail the head professor the letters due within three days                                   |
 | `adminbot-rec-letter-overdue-confirm` | `35 10 * * *`        | Ask students whether a past-due, still-open letter went in (off until enabled)              |
