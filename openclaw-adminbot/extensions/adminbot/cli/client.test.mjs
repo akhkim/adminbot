@@ -1117,6 +1117,22 @@ await test("paper credits preserve order and omit private fields and superseded 
   assert.equal(JSON.parse(raw.out).drafts.length, 2);
 });
 
+await test("members add accepts a name and email and rejects missing inputs before a write", async (t) => {
+  const requests = [];
+  const url = await service(t, (req, res, body) => {
+    requests.push([req.method, req.url, body]);
+    res.end('{"ok":true}');
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  await invoke(["members", "add", "--name", "Example User"], { env });
+  await invoke(["members", "add", "--name", "Example User", "--email", "user@example.org"], {
+    env,
+  });
+  assert.deepEqual(requests, [
+    ["POST", "/lab/members", { name: "Example User", email: "user@example.org" }],
+  ]);
+});
+
 await test("conference follow-ups only request read views and omit recipients", async (t) => {
   const requests = [];
   const url = await service(t, (req, res) => {

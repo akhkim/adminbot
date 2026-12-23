@@ -217,3 +217,6 @@ Reviews, scores and submission receipts cannot establish acceptance. Check
 existing drafts and author consent before preparing a newsletter summary and
 social copy. Keep them private until approved separately. Never automatically
 send, post, forward, archive or resolve a message from a subject match.
+
+For a new roster entry, admins can use `adminbot members add --name "Example User" --email user@example.org`.
+Check for duplicates and get approval first. Do not retry an uncertain creation. This command does not confirm onboarding delivery.

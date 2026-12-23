@@ -152,6 +152,13 @@ export function argumentModel(operation, alias = {}) {
       required: body.required?.includes(field),
     });
   }
+  if (alias.quickMember) {
+    for (const field of ["name", "email"]) {
+      if (!bindings[field]) {
+        add(field, { location: "body", field, schema: { type: "string" }, required: true });
+      }
+    }
+  }
   if (alias.negativeFlags) {
     for (const [flag, field] of Object.entries(alias.negativeFlags)) {
       bindings[flag] = { location: "body", field, schema: { type: "boolean" }, negative: true };
