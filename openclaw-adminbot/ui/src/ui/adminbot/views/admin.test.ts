@@ -1107,18 +1107,6 @@ describe("renderAdminBot members panel — edit affordance", () => {
     expect(ticked).toEqual(["full", "eurosafeai"]);
   });
 
-  it("compiles only explicit reports in the admin roster", () => {
-    const data = { ...baseProps().data, members: [
-      { ...members[0], admission_results: "2027 · Example PhD · Accepted" },
-      { ...members[0], id: "other", name: "Other", admission_results: "  " },
-    ] };
-    const selector = '[data-testid="admission-results"]';
-    const board = renderToDiv(baseProps({ data, mode: "admin" })).querySelector(selector);
-    expect(board?.textContent).toContain("Example PhD");
-    expect(board?.querySelectorAll("dt")).toHaveLength(1);
-    expect(renderToDiv(baseProps({ data, mode: "general" })).querySelector(selector)).toBeNull();
-  });
-
   // Adding somebody to the roster and onboarding them used to be two separate errands.
   it("asks to start onboarding when a member is added, and says so by default", () => {
     const saved: Array<{ id: string; onboard?: boolean }> = [];
@@ -1138,6 +1126,18 @@ describe("renderAdminBot members panel — edit affordance", () => {
     form!.querySelector<HTMLInputElement>('input[name="name"]')!.value = "Grace Hopper";
     form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     expect(saved).toEqual([{ id: "grace", onboard: true }]);
+  });
+
+  it("compiles only explicit reports in the admin roster", () => {
+    const data = { ...baseProps().data, members: [
+      { ...members[0], admission_results: "2027 · Example PhD · Accepted" },
+      { ...members[0], id: "other", name: "Other", admission_results: "  " },
+    ] };
+    const selector = '[data-testid="admission-results"]';
+    const board = renderToDiv(baseProps({ data, mode: "admin" })).querySelector(selector);
+    expect(board?.textContent).toContain("Example PhD");
+    expect(board?.querySelectorAll("dt")).toHaveLength(1);
+    expect(renderToDiv(baseProps({ data, mode: "general" })).querySelector(selector)).toBeNull();
   });
 
   it("does not onboard when the tick is cleared", () => {
