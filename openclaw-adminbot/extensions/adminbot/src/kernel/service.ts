@@ -11373,7 +11373,7 @@ export class AdminBotService {
         conferenceAhead: isConferenceAhead(paper),
       });
       const progress = paperSlotProgress(paper.id, stored, drafts);
-      const social_queue = socialQueueSummary(stored, drafts);
+      const social_queue = socialQueueSummary(stored, drafts, paper.artifacts);
       const lastNudged = actionable
         .map((item) => ledger.get(`paper_slot|${item.subjectId}`)?.last_nudged_at)
         .filter((value): value is string => Boolean(value))

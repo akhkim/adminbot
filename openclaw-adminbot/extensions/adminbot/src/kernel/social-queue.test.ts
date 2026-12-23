@@ -38,3 +38,11 @@ it("does not reuse a prior post or finalization for a new draft", () => {
     )[0].status,
   ).toBe("approved");
 });
+it("includes link-only submissions without sharing the URL", () => {
+  expect(
+    socialQueueSummary([], [], {
+      twitter_draft_url: "https://example.org/private",
+      linkedin_draft_url: "javascript:alert(1)",
+    }),
+  ).toEqual([{ platform: "x", status: "proofread" }]);
+});

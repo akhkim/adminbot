@@ -11724,6 +11724,14 @@ export interface components {
       paper_id: string;
       closed: boolean;
       dormant: boolean;
+      social_queue?: ({
+        /** @enum {string} */
+        platform: "x" | "linkedin";
+        stage?: string;
+        status: string;
+      } & {
+        [key: string]: unknown;
+      })[];
       provided_count: number;
       required_count: number;
       cycle_closed: boolean;

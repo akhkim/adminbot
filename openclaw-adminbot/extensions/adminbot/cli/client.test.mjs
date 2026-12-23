@@ -1256,3 +1256,26 @@ await test("a denied conference read never fetches the directory", async (t) => 
   );
   assert.equal(count, 1);
 });
+
+await test("papers social reads the queue without printing private draft fields", async (t) => {
+  const url = await service(t, (req, res) => {
+    assert.equal(req.method, "GET");
+    assert.equal(req.url, "/papers/slot-overview");
+    const social_queue = [{ platform: "x", status: "proofread", body: "secret" }];
+    res.end(
+      JSON.stringify({
+        papers: [
+          { paper_id: "p1", social_queue },
+          { paper_id: "closed", closed: true, social_queue },
+        ],
+      }),
+    );
+  });
+  const r = await invoke(["papers", "social"], {
+    env: { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" },
+  });
+  assert.deepEqual(JSON.parse(r.out), {
+    paper_count: 1,
+    papers: [{ paper_id: "p1", tasks: [{ platform: "x", status: "proofread", stage: null }] }],
+  });
+});

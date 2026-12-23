@@ -81,6 +81,7 @@ Examples:
   adminbot my notes PAPER_ID
   adminbot papers list
   adminbot papers add-external PAPER_ID --name "Example Author" --email author@example.test
+  adminbot papers social
   adminbot papers plan --venue "Example 2027"
   adminbot papers authors PAPER_ID
   adminbot papers follow-ups --venue "Example 2027"
@@ -128,6 +129,9 @@ async function stdinText(stream) {
   return raw;
 }
 function operationHelp(operation, alias) {
+  if (alias.view === "social") {
+    return "adminbot papers social\nShow proofreading and posting tasks for accessible papers. Read only.\n";
+  }
   if (alias.view === "plan") {
     return 'adminbot papers plan --venue "Example 2027" [--contacts] [--offset N]\nAdmin or maintainer. Reads up to 15 accepted papers per page. Includes contact gaps and unsent drafts. Add --contacts only for a private address review.\n';
   }

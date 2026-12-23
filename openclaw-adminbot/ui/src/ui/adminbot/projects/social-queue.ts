@@ -140,7 +140,7 @@ export function renderSocialQueue(
         ? [html`<a href=${href} target="_blank" rel="noopener noreferrer">Proofread ${name}</a>`]
         : [];
     });
-    const drafts = row?.social_queue ?? [];
+    const drafts = (row?.social_queue ?? []).filter((d) => d.status !== "proofread");
     if (!links.length && !drafts.length) {
       return [];
     }

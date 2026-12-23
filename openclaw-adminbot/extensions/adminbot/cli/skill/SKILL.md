@@ -42,6 +42,10 @@ the account's request limit. If a page fails, state the gap. Never report a part
   Leave unknown formats blank. A sendable outlet still needs approval. Never publish
   or send a batch from the plan.
 
+Use `adminbot papers social` to see your review queue. Open the paper’s Social tab
+to submit a link or review the copy. A link requests proofreading only. Finalized
+copy still needs a human to post. Never post or send reminders from this list.
+
 For a single authored paper, use `adminbot papers authors PAPER_ID`. A member
 without conference access should use their own project list and checklist.
 
