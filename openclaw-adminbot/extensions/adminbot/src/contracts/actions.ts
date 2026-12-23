@@ -3180,6 +3180,9 @@ export type AdminBotAuditEvent = {
     // One daily escalation digest that was sent, failed, or may have been sent. Quiet runs (off,
     // before the send hour, already sent, nothing due) are not recorded: they happen hourly.
     | "professor_digest.swept"
+    // One weekly update to the lab manager on unanswered reminders, with each channel's outcome.
+    // Quiet runs (off, not yet, already sent, nothing pending) are not recorded.
+    | "pending_update.swept"
     // One after-deadline pass that mailed at least one student, failed, or skipped somebody for
     // having no address on file. Quiet runs (off, nothing due) are not recorded.
     | "rec_letter_overdue.swept"

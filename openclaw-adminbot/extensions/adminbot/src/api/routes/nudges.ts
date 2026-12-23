@@ -3,6 +3,7 @@
 // Cut from server.ts's handleAuthenticatedRoute. Each route states its audience with a guard
 // decorator from guards.ts; the order below is the order the old if-chain tried them in.
 import type { AdminBotAdminNudgeSendRequest } from "../../contracts/actions.js";
+import { resolvePendingUpdateConfig } from "../../workflows/nudges/pending-update.js";
 import { resolveProfessorDigestConfig } from "../../workflows/nudges/professor-digest.js";
 import {
   readJson,
@@ -132,6 +133,21 @@ export const nudgesRoutes: readonly Route[] = [
         await ctx.service.sweepProfessorDigest(
           principalActor(principal),
           resolveProfessorDigestConfig(process.env),
+          { dryRun: url.searchParams.get("dry_run") === "1" },
+        ),
+      );
+    }),
+  ),
+  // The lab manager's weekly update on unanswered reminders (scripts/adminbot-pending-update-cron.sh,
+  // run hourly). `?dry_run=1` returns the update without sending or stamping it.
+  post(
+    "/nudges/pending-update/run",
+    privilegedOnly(async ({ res, url, principal, ctx }) => {
+      sendServiceResult(
+        res,
+        await ctx.service.sweepPendingUpdate(
+          principalActor(principal),
+          resolvePendingUpdateConfig(process.env),
           { dryRun: url.searchParams.get("dry_run") === "1" },
         ),
       );

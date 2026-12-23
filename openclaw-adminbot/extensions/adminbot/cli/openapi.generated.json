@@ -19164,6 +19164,7 @@
                               "urgent_signature.notified",
                               "urgent_signature.swept",
                               "professor_digest.swept",
+                              "pending_update.swept",
                               "rec_letter_overdue.swept",
                               "papermentor.upload_requested",
                               "papermentor.upload_finished",
@@ -24999,6 +25000,7 @@
                               "rec_letter_reminder",
                               "urgent_signature",
                               "professor_digest",
+                              "pending_update",
                               "rec_letter_overdue",
                               "email_review",
                               "automation_health",
@@ -25240,6 +25242,50 @@
                     "members"
                   ],
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, authorization, validation, policy, or connector error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nudges/pending-update/run": {
+      "post": {
+        "operationId": "post-nudges-pending-update-run",
+        "summary": "POST /nudges/pending-update/run",
+        "tags": [
+          "nudges"
+        ],
+        "x-source": "src/api/routes/nudges.ts",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "description": "Successful service result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingUpdateSweepResult"
                 }
               }
             }
@@ -35929,6 +35975,7 @@
                         "rec_letter_reminder",
                         "urgent_signature",
                         "professor_digest",
+                        "pending_update",
                         "rec_letter_overdue",
                         "email_review",
                         "automation_health",
@@ -42637,6 +42684,7 @@
               "urgent_signature.notified",
               "urgent_signature.swept",
               "professor_digest.swept",
+              "pending_update.swept",
               "rec_letter_overdue.swept",
               "papermentor.upload_requested",
               "papermentor.upload_finished",
@@ -53615,6 +53663,57 @@
           "body",
           "title",
           "created_at"
+        ],
+        "additionalProperties": true
+      },
+      "PendingUpdateSweepResult": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "preview",
+              "not_yet",
+              "disabled",
+              "already_sent",
+              "nothing_pending"
+            ]
+          },
+          "week": {
+            "type": "string"
+          },
+          "recipient_member_id": {
+            "type": "string"
+          },
+          "people": {
+            "type": "number"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "channels": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "unavailable_channels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "email",
+                "slack"
+              ]
+            }
+          }
+        },
+        "required": [
+          "outcome",
+          "week",
+          "recipient_member_id"
         ],
         "additionalProperties": true
       },

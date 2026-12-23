@@ -3807,6 +3807,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/nudges/pending-update/run": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** POST /nudges/pending-update/run */
+    post: operations["post-nudges-pending-update-run"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/nudges/professor-digest/run": {
     parameters: {
       query?: never;
@@ -6822,6 +6839,7 @@ export interface components {
         | "urgent_signature.notified"
         | "urgent_signature.swept"
         | "professor_digest.swept"
+        | "pending_update.swept"
         | "rec_letter_overdue.swept"
         | "papermentor.upload_requested"
         | "papermentor.upload_finished"
@@ -10358,6 +10376,21 @@ export interface components {
       important?: boolean;
       escalated_at?: string;
       resolved_at?: string;
+    } & {
+      [key: string]: unknown;
+    };
+    PendingUpdateSweepResult: {
+      /** @enum {string} */
+      outcome: "sent" | "preview" | "not_yet" | "disabled" | "already_sent" | "nothing_pending";
+      week: string;
+      recipient_member_id: string;
+      people?: number;
+      subject?: string;
+      message?: string;
+      channels?: {
+        [key: string]: unknown;
+      };
+      unavailable_channels?: ("email" | "slack")[];
     } & {
       [key: string]: unknown;
     };
@@ -24390,6 +24423,7 @@ export interface operations {
                 | "urgent_signature.notified"
                 | "urgent_signature.swept"
                 | "professor_digest.swept"
+                | "pending_update.swept"
                 | "rec_letter_overdue.swept"
                 | "papermentor.upload_requested"
                 | "papermentor.upload_finished"
@@ -27955,6 +27989,7 @@ export interface operations {
                 | "rec_letter_reminder"
                 | "urgent_signature"
                 | "professor_digest"
+                | "pending_update"
                 | "rec_letter_overdue"
                 | "email_review"
                 | "automation_health"
@@ -28070,6 +28105,39 @@ export interface operations {
           } & {
             [key: string]: unknown;
           };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "post-nudges-pending-update-run": {
+    parameters: {
+      query?: {
+        dry_run?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful service result */
+      "2XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PendingUpdateSweepResult"];
         };
       };
       /** @description Authentication, authorization, validation, policy, or connector error */
@@ -34409,6 +34477,7 @@ export interface operations {
               | "rec_letter_reminder"
               | "urgent_signature"
               | "professor_digest"
+              | "pending_update"
               | "rec_letter_overdue"
               | "email_review"
               | "automation_health"
