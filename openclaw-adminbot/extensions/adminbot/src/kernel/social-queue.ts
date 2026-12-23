@@ -12,11 +12,15 @@ export function socialQueueSummary(
     .filter((d) => d.status !== "superseded")
     .flatMap((d) => {
       const post = slots.find((s) => s.slot === d.platform + "_post");
-      if (post?.status === "waived") return [];
+      if (post?.status === "waived") {
+        return [];
+      }
       // One post slot can predate a later acceptance or conference thread.
       const afterDraft = (date?: string) =>
-        !!date && Date.parse(date) >= Date.parse(d.generated_at);
-      if (post?.status === "provided" && afterDraft(post.provided_at)) return [];
+        Boolean(date) && Date.parse(date) >= Date.parse(d.generated_at);
+      if (post?.status === "provided" && afterDraft(post.provided_at)) {
+        return [];
+      }
       const status =
         d.status === "approved" && afterDraft(final?.provided_at) ? "finalized" : d.status;
       return [{ platform: d.platform, stage: d.x_thread?.stage, status }];

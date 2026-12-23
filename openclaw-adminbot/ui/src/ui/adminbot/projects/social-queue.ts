@@ -10,9 +10,13 @@ const platforms = [
 ] as const;
 
 function reviewUrl(value?: string) {
-  if (!value || !URL.canParse(value)) return;
+  if (!value || !URL.canParse(value)) {
+    return;
+  }
   const url = new URL(value);
-  if (url.protocol === "https:" && !url.username && !url.password) return url.href;
+  if (url.protocol === "https:" && !url.username && !url.password) {
+    return url.href;
+  }
 }
 
 export function renderReviewLinks(paper: AdminBotPaperRecord, props: PaperWorkspaceProps) {
@@ -33,7 +37,7 @@ export function renderReviewLinks(paper: AdminBotPaperRecord, props: PaperWorksp
             input.reportValidity();
             return;
           }
-          if (value !== current)
+          if (value !== current) {
             props.onSavePaper({
               id: paper.id,
               title: paper.title,
@@ -41,6 +45,7 @@ export function renderReviewLinks(paper: AdminBotPaperRecord, props: PaperWorksp
               currentStep: paper.current_step,
               [field]: value,
             });
+          }
         }}
       >
         <label style="flex:1 1 14rem;min-width:0"
@@ -89,10 +94,13 @@ export function postingHint(
     !links.length ||
     links.length !== paper.authors.length ||
     links.some((l, i) => l.name !== paper.authors[i])
-  )
+  ) {
     return fallback;
+  }
   const counts = links.flatMap((link, index) => {
-    if (!link.member_id) return [];
+    if (!link.member_id) {
+      return [];
+    }
     const member = roster.get(link.member_id);
     return [
       {
@@ -102,11 +110,14 @@ export function postingHint(
       },
     ];
   });
-  if (!counts.length || counts.some((c) => !Number.isSafeInteger(c.count) || c.count <= 0))
+  if (!counts.length || counts.some((c) => !Number.isSafeInteger(c.count) || c.count <= 0)) {
     return fallback;
+  }
   counts.sort((a, b) => b.count - a.count);
   const top = counts[0];
-  if (top.count === counts[1]?.count) return fallback;
+  if (top.count === counts[1]?.count) {
+    return fallback;
+  }
   return "Suggested poster: " + top.name + "." + (top.index === 0 ? "" : " " + first + " reposts.");
 }
 
@@ -120,7 +131,9 @@ export function renderSocialQueue(
   const byId = new Map(overview.map((row) => [row.paper_id, row]));
   const rows = papers.flatMap((paper) => {
     const row = byId.get(paper.id);
-    if (row?.closed || row?.cycle_closed) return [];
+    if (row?.closed || row?.cycle_closed) {
+      return [];
+    }
     const links = platforms.flatMap(({ name, key }) => {
       const href = reviewUrl(paper.artifacts?.[key]);
       return href
@@ -128,7 +141,9 @@ export function renderSocialQueue(
         : [];
     });
     const drafts = row?.social_queue ?? [];
-    if (!links.length && !drafts.length) return [];
+    if (!links.length && !drafts.length) {
+      return [];
+    }
     return [
       html`<li
         style="padding-block:var(--space-3);border-bottom:1px solid var(--border);overflow-wrap:anywhere"

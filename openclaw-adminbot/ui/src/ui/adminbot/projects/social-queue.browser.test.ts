@@ -18,7 +18,7 @@ it("keeps controls usable on mobile and desktop", async () => {
     });
     const queue = view.container.querySelector<HTMLDetailsElement>('[data-testid="social-queue"]')!;
     queue.open = true;
-    expect(queue.innerText).toContain("Awaiting sign-off");
+    expect(queue.textContent).toContain("Awaiting sign-off");
     expect(queue.scrollWidth).toBeLessThanOrEqual(queue.clientWidth + 1);
   }
 });
