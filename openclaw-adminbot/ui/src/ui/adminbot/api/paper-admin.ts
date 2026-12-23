@@ -533,6 +533,7 @@ export async function fetchPiReviewQueue(
  * and the extra keys are simply ignored.
  */
 export type PaperSlotOverviewRow = {
+  social_queue?: { platform: "x" | "linkedin"; stage?: string; status: string }[];
   paper_id: string;
   provided_count: number;
   required_count: number;

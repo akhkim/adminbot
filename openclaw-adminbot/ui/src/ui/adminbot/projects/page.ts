@@ -19,6 +19,7 @@ import type { AdminBotPaperRecord } from "../controllers/admin.ts";
 import { isPaperCompleted } from "../paper-completion.ts";
 import { openPreRegistrationDialog } from "../pre-registration.ts";
 import { historyToggle } from "../views/history-toggle.ts";
+import { renderReviewLinks } from "./social-queue.ts";
 import { renderPaperDetails, renderPaperSlots } from "../views/paper-slots.ts";
 import { renderPaperTimeline } from "../views/paper-timeline.ts";
 import {
@@ -448,7 +449,7 @@ function renderLaneTab(
           ${renderAcceptance(paper, props)}
         </section>`
       : lane.branch === "social"
-        ? renderCycle(state, paper, props)
+        ? html`${renderReviewLinks(paper, props)}${renderCycle(state, paper, props)}`
         : lane.branch === "talk"
           ? renderPosterPrint(state, paper)
           : nothing;

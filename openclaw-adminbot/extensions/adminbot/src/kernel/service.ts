@@ -823,6 +823,7 @@ import {
   type SlidesWorkingGroupsSyncResult,
 } from "./service.slides-working-groups.js";
 import { prepareSocialDraft, socialDraftSupersedes } from "./service.social-drafts.js";
+import { socialQueueSummary } from "./social-queue.js";
 
 // Ordinary approvals require an administrator; a recommendation is approved by its verified author.
 type AdminBotApproverRole = Extract<AdminBotPrivilegeLevel, "admin"> | "recommender";
@@ -1283,6 +1284,7 @@ export type AdminBotLabMemberView = AdminBotLabMember & {
  * moment somebody writes a slot without going through this service.
  */
 export type AdminBotPaperSlotOverviewRow = {
+  social_queue?: { platform: "x" | "linkedin"; stage?: string; status: string }[];
   paper_id: string;
   title: string;
   venue?: string;
@@ -11371,6 +11373,7 @@ export class AdminBotService {
         conferenceAhead: isConferenceAhead(paper),
       });
       const progress = paperSlotProgress(paper.id, stored, drafts);
+      const social_queue = socialQueueSummary(stored, drafts);
       const lastNudged = actionable
         .map((item) => ledger.get(`paper_slot|${item.subjectId}`)?.last_nudged_at)
         .filter((value): value is string => Boolean(value))
@@ -11384,6 +11387,7 @@ export class AdminBotService {
         ...(paper.deadline ? { deadline: paper.deadline } : {}),
         current_step: paper.current_step,
         provided_count: progress.provided,
+        ...(social_queue.length ? { social_queue } : {}),
         required_count: progress.total,
         dormant: isPaperDormant(paper, now),
         closed: isPaperClosed(paper),

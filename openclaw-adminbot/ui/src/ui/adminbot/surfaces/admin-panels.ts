@@ -134,6 +134,7 @@ export function renderAdminPanelsSurface(state: AppViewState, scope: AdminBotSur
                 })
               : undefined,
           onRerender: () => requestHostUpdate?.(),
+          basePath: state.basePath,
           paperSlotOverview: state.adminBotPaperSlotOverview,
           // Active Papers' bulk sheet writes evidence the same way the card does.
           paperCycles: state.adminBotPaperSlots,

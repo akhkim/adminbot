@@ -35,6 +35,7 @@ export function mapPayload<T, U>(
 export type PaperSlotOverviewWireRow = Pick<
   AdminBotPaperSlotOverviewRow,
   | "paper_id"
+  | "social_queue"
   | "provided_count"
   | "required_count"
   | "dormant"
@@ -53,6 +54,7 @@ export type PaperSlotOverviewWireRow = Pick<
 export function slotOverviewWireRow(row: AdminBotPaperSlotOverviewRow): PaperSlotOverviewWireRow {
   return {
     paper_id: row.paper_id,
+    ...(row.social_queue ? { social_queue: row.social_queue } : {}),
     provided_count: row.provided_count,
     required_count: row.required_count,
     dormant: row.dormant,
