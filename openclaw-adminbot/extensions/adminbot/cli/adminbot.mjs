@@ -129,14 +129,14 @@ async function stdinText(stream) {
   return raw;
 }
 function operationHelp(operation, alias) {
-  if (alias.quickMember) {
-    return 'adminbot members add --name "Example User" --email user@example.org\nAdmin only. Creates a roster entry. Check for duplicates first.\n';
-  }
   if (alias.view === "plan") {
     return 'adminbot papers plan --venue "Example 2027" [--contacts] [--offset N]\nAdmin or maintainer. Reads up to 15 accepted papers per page. Includes contact gaps and unsent drafts. Add --contacts only for a private address review.\n';
   }
   if (alias.view === "authors") {
     return "adminbot papers authors PAPER_ID\nRead ordered credits, social draft statuses and missing acceptance details for a paper you can access.\n";
+  }
+  if (alias.quickMember) {
+    return 'adminbot members add --name "Example User" --email user@example.org\nAdmin only. Creates a roster entry. Check for duplicates first.\n';
   }
   if (alias.view === "follow-ups") {
     return 'adminbot papers follow-ups [--venue "Example 2027"]\nList conferences or inspect outreach readiness for one venue (admin or maintainer). Read only.\n';
