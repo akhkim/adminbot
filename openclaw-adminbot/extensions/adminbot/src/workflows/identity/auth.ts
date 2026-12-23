@@ -6,6 +6,7 @@ import {
   scryptSync,
   timingSafeEqual,
 } from "node:crypto";
+import { isIP } from "node:net";
 import {
   classifyMailSendFailure,
   MailSendFailedError,
@@ -662,7 +663,20 @@ export class AdminBotAuthService {
       if (deviceTz) {
         await this.recordDeviceTimezone(memberId, deviceTz, nowIso);
       }
-      const location = await this.geolocateIp?.(remoteIp);
+      let location;
+      try {
+        location = await this.geolocateIp?.(remoteIp);
+      } catch (error) {
+        if (loginEventId) {
+          await this.appendUnlocatedSignIn(memberId, remoteIp, nowIso, loginEventId);
+          this.warn("adminbot: sign-in location lookup failed");
+          return;
+        }
+        throw error;
+      }
+      if (loginEventId && !location?.country?.trim()) {
+        await this.appendUnlocatedSignIn(memberId, remoteIp, nowIso, loginEventId);
+      }
       if (!location || (!location.country && !location.continent && !location.city)) {
         return;
       }
@@ -693,7 +707,7 @@ export class AdminBotAuthService {
             against: verdict.against,
             kept: "previous_reading",
           });
-          await this.appendIpObservation(memberId, location, nowIso, true, remoteIp);
+          await this.appendIpObservation(memberId, location, nowIso, true, remoteIp, loginEventId);
           return;
         }
         // The time and the flag only: the member's place stays whatever the last trusted reading
@@ -712,7 +726,7 @@ export class AdminBotAuthService {
           hours: verdict.hours,
           against: verdict.against,
         });
-        await this.appendIpObservation(memberId, location, nowIso, true, remoteIp);
+        await this.appendIpObservation(memberId, location, nowIso, true, remoteIp, loginEventId);
         return;
       }
       const cityChanged =
@@ -730,7 +744,7 @@ export class AdminBotAuthService {
         // The one exception is the travel-history subject, whose rows keep the address: a new IP
         // the same day is still logged for her (appendIpObservation skips an unchanged one).
         if (isTravelHistorySubject(memberId, await this.store.getSettings())) {
-          await this.appendIpObservation(memberId, location, nowIso, false, remoteIp);
+          await this.appendIpObservation(memberId, location, nowIso, false, remoteIp, loginEventId);
         }
         return;
       }
@@ -802,12 +816,34 @@ export class AdminBotAuthService {
           this.warn(`adminbot: meetup hook after IP location failed: ${errorText(error)}`);
         }
       }
-      await this.appendIpObservation(memberId, location, nowIso, false, remoteIp);
+      await this.appendIpObservation(memberId, location, nowIso, false, remoteIp, loginEventId);
     } catch (error) {
       // Best-effort, per the option's own contract: logged, never thrown into a request. The
       // address is not in the message on purpose.
       this.warn(`adminbot: IP location for member ${memberId} failed: ${errorText(error)}`);
     }
+  }
+
+  // A successful sign-in can have a valid address even when the provider has no
+  // country. Keep it in the private field only. Never invent a place for the map.
+  private async appendUnlocatedSignIn(
+    memberId: string,
+    remoteIp: string,
+    observedAt: string,
+    eventId: string,
+  ) {
+    const ip = remoteIp.trim();
+    if (!isIP(ip) || !isTravelHistorySubject(memberId, await this.store.getSettings())) {
+      return;
+    }
+    await this.store.appendMemberLocation({
+      id: `loc_${eventId}`,
+      member_id: memberId,
+      source: "login_ip",
+      observed_at: observedAt,
+      raw: "",
+      ip,
+    });
   }
 
   // The stamp is where they are *now* and overwrites itself; this is the timeline, which is what
@@ -819,14 +855,16 @@ export class AdminBotAuthService {
     location: { country?: string; timezone?: string },
     observedAt: string,
     suspectedVpn: boolean,
-    remoteIp?: string,
+    remoteIp: string,
+    loginEventId?: string,
   ): Promise<void> {
-    if (!location.country) {
+    if (!location.country?.trim()) {
       return;
     }
     // The address itself is kept only on the travel-history subject's rows (see the `ip` field).
-    const ip = remoteIp?.trim();
-    const keepIp = Boolean(ip) && isTravelHistorySubject(memberId, await this.store.getSettings());
+    const ip = remoteIp.trim();
+    const keepIp =
+      isIP(ip) !== 0 && isTravelHistorySubject(memberId, await this.store.getSettings());
     const entry = observationFor({
       memberId,
       source: "login_ip",
@@ -845,6 +883,12 @@ export class AdminBotAuthService {
       ...(suspectedVpn ? { suspected_vpn: true } : {}),
       ...(keepIp && ip ? { ip } : {}),
     };
+    // Only explicit sign-ins have an event ID. Background requests still use
+    // the daily/change filter, even for the travel-history subject.
+    if (loginEventId && keepIp) {
+      await this.store.appendMemberLocation({ ...candidate, id: `loc_${loginEventId}` });
+      return;
+    }
     const latest = latestBySource(await this.store.listMemberLocations(memberId, 20)).get(
       "login_ip",
     );

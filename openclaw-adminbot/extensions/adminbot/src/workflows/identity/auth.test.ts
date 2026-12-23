@@ -931,6 +931,54 @@ describe("AdminBotAuthService claim/login flow", () => {
     expect(store.listLoginEvents("ada")).toEqual([]);
   });
 
+  it("keeps distinct sign-ins from one address only for the configured subject", async () => {
+    const { auth, store } = setup({ geolocateIp: async () => ({ country: "CA" }) });
+    await claimAndApprove(store, auth, "ada", "ada@example.com");
+    await claimAndApprove(store, auth, "bob", "bob@example.com");
+    store.saveSettings({ ...store.getSettings(), head_professor_member_id: "ada" });
+    for (const id of ["ada", "bob", "ada", "bob"]) {
+      expect(
+        (
+          await auth.login({
+            email: id + "@example.com",
+            password: "correcthorse",
+            remoteIp: "192.0.2.9",
+          })
+        ).ok,
+      ).toBe(true);
+      await flushMicrotasks();
+    }
+    const rows = store.listMemberLocations("ada").filter((row) => row.source === "login_ip");
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.ip === "192.0.2.9")).toBe(true);
+    expect(rows.map((row) => row.id).sort()).toEqual(
+      store
+        .listLoginEvents("ada")
+        .map((event) => "loc_" + event.id)
+        .sort(),
+    );
+    expect(store.listMemberLocations("bob")).toHaveLength(1);
+    expect(store.listMemberLocations("bob")[0]?.ip).toBeUndefined();
+  });
+
+  it("keeps the subject's IP private without claiming a country when lookup fails", async () => {
+    const { auth, store } = setup({
+      geolocateIp: vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined),
+    });
+    await claimAndApprove(store, auth, "ada", "ada@example.com");
+    store.saveSettings({ ...store.getSettings(), head_professor_member_id: "ada" });
+    for (const remoteIp of ["2001:db8::1", "192.0.2.9", "invalid"]) {
+      expect(
+        (await auth.login({ email: "ada@example.com", password: "correcthorse", remoteIp })).ok,
+      ).toBe(true);
+      await flushMicrotasks();
+    }
+    const rows = store.listMemberLocations("ada");
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.raw === "" && !row.country && row.ip)).toBe(true);
+    expect(store.getLabMember("ada")?.last_login_country).toBeUndefined();
+  });
+
   it("stamps a last-login location from a configured geolocator, without blocking login itself", async () => {
     const geolocateIp = vi.fn(async () => ({ country: "Switzerland", continent: "Europe" }));
     const { store, auth } = setup({ geolocateIp });
