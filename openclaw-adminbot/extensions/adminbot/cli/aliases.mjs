@@ -5,6 +5,7 @@ export const aliases = {
   "mail review": { operation: "get-automation-email-review", mailQueue: "review" },
   "announcements show": { operation: "get-announcements" },
   "announcements publish": { operation: "post-announcements" },
+  "profile admissions": { operation: "put-lab-members-by-members-id", admissions: true },
   "auth login": { operation: "post-auth-login" },
   "auth whoami": { operation: "get-auth-session" },
   permissions: { operation: "get-auth-session" },
