@@ -86,6 +86,10 @@
   background: transparent;
 }
 
+.topnav-shell:has(adminbot-feedback-widget) {
+  position: relative;
+}
+
 .topnav-shell {
   display: flex;
   align-items: center;

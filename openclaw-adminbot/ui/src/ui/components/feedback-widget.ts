@@ -1,5 +1,5 @@
 // A compact, self-contained 1-5 star rating widget for collecting experience feedback on a single
-// AdminBot function. It floats in the bottom-right corner of the tab as a small pill; clicking it
+// AdminBot function. It sits in the top bar next to search. Clicking it
 // opens a roomy panel with the stars and an optional comment. The vote persists per-feature in
 // localStorage so a member's choice survives reloads and tab switches, and re-rating updates
 // (never duplicates) their entry.
@@ -141,12 +141,18 @@ export class AdminbotFeedbackWidget extends LitElement {
   private openPanel() {
     this.open = true;
     this.requestUpdate();
+    void this.updateComplete.then(() =>
+      this.shadowRoot?.querySelector<HTMLButtonElement>(".fb__close")?.focus(),
+    );
   }
 
   private closePanel() {
     this.open = false;
     this.hoverRating = 0;
     this.requestUpdate();
+    void this.updateComplete.then(() =>
+      this.shadowRoot?.querySelector<HTMLButtonElement>(".fb__open")?.focus(),
+    );
   }
 
   private rate(value: number) {
@@ -210,11 +216,14 @@ export class AdminbotFeedbackWidget extends LitElement {
 
   static override styles = css`
     :host {
-      position: fixed;
-      right: var(--space-4, 16px);
-      bottom: var(--space-4, 16px);
-      z-index: 30;
-      display: block;
+      display: flex;
+      align-items: center;
+    }
+    :host([hidden]) {
+      display: none;
+    }
+    .fb__control {
+      display: flex;
       color: var(--text);
       font-family: inherit;
     }
@@ -224,7 +233,7 @@ export class AdminbotFeedbackWidget extends LitElement {
       display: inline-flex;
       align-items: center;
       gap: var(--space-2);
-      padding: 10px 18px;
+      padding: 8px 10px;
       border: 1px solid var(--border-strong);
       border-radius: 999px;
       background: color-mix(in srgb, var(--bg) 82%, var(--accent) 12%);
@@ -234,7 +243,7 @@ export class AdminbotFeedbackWidget extends LitElement {
       line-height: 1;
       white-space: nowrap;
       cursor: pointer;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+
       transition:
         border-color 120ms ease,
         transform 120ms ease,
@@ -264,7 +273,7 @@ export class AdminbotFeedbackWidget extends LitElement {
       background: var(--ok, var(--accent));
     }
 
-    @media (max-width: 640px) {
+    @media (max-width: 1000px) {
       .fb__open {
         justify-content: center;
         width: 44px;
@@ -279,6 +288,14 @@ export class AdminbotFeedbackWidget extends LitElement {
 
     /* Open panel: roomy, one clear job at a time. */
     .fb {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      max-height: calc(
+        100dvh - max(64px, var(--shell-topbar-height, 64px)) -
+          32px - env(safe-area-inset-bottom, 0px)
+      );
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: var(--space-4);
@@ -476,15 +493,6 @@ export class AdminbotFeedbackWidget extends LitElement {
     }
     @media (max-width: 600px),
       (max-width: 932px) and (max-height: 500px) and (orientation: landscape) {
-      :host {
-        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-      }
-
-      .fb {
-        max-height: calc(100dvh - 32px - env(safe-area-inset-bottom, 0px));
-        overflow-y: auto;
-      }
-
       .fb button,
       .fb a {
         min-width: 44px;
@@ -506,20 +514,21 @@ export class AdminbotFeedbackWidget extends LitElement {
       return nothing;
     }
 
+    const trigger = html`
+      <button
+        type="button"
+        class="fb__open"
+        aria-expanded=${String(this.open)}
+        aria-label=${this.label || t("feedback.openLabel")}
+        @click=${this.open ? this.closePanel : this.openPanel}
+      >
+        <span class="fb__open-icon">${starIcon}</span>
+        <span class="fb__open-label">${this.label || t("feedback.openLabel")}</span>
+        ${this.rating !== null ? html`<span class="fb__open-dot" aria-hidden="true"></span>` : ""}
+      </button>
+    `;
     if (!this.open) {
-      return html`
-        <button
-          type="button"
-          class="fb__open"
-          aria-expanded="false"
-          aria-label=${this.label || t("feedback.openLabel")}
-          @click=${this.openPanel}
-        >
-          <span class="fb__open-icon">${starIcon}</span>
-          <span class="fb__open-label">${this.label || t("feedback.openLabel")}</span>
-          ${this.rating !== null ? html`<span class="fb__open-dot" aria-hidden="true"></span>` : ""}
-        </button>
-      `;
+      return trigger;
     }
 
     const title = this.label || t("feedback.prompt");
@@ -529,80 +538,91 @@ export class AdminbotFeedbackWidget extends LitElement {
     const lit = this.hoverRating > 0 ? this.hoverRating : (this.rating ?? 0);
     const stars = Array.from({ length: STAR_COUNT }, (_, index) => index + 1);
     return html`
-      <div class="fb" role="group" aria-label=${this.featureId}>
-        <div class="fb__head">
-          <h3 class="fb__title">${title}</h3>
-          <div class="fb__head-actions">
-            ${this.githubFile
-              ? html`
-                  <a
-                    class="fb__info"
-                    href=${this.githubFile}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title=${t("feedback.infoTitle")}
-                    aria-label=${t("feedback.infoTitle")}
+      <div
+        class="fb__control"
+        @keydown=${(event: KeyboardEvent) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            this.closePanel();
+          }
+        }}
+      >
+        ${trigger}
+        <div class="fb" role="group" aria-label=${this.featureId}>
+          <div class="fb__head">
+            <h3 class="fb__title">${title}</h3>
+            <div class="fb__head-actions">
+              ${this.githubFile
+                ? html`
+                    <a
+                      class="fb__info"
+                      href=${this.githubFile}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title=${t("feedback.infoTitle")}
+                      aria-label=${t("feedback.infoTitle")}
+                    >
+                      i
+                    </a>
+                  `
+                : ""}
+              <button
+                type="button"
+                class="fb__close"
+                title=${t("feedback.close")}
+                aria-label=${t("feedback.close")}
+                @click=${this.closePanel}
+              >
+                ${closeIcon}
+              </button>
+            </div>
+          </div>
+          <div class="fb__row">
+            <span class="fb__stars" @mouseleave=${this.clearHover}>
+              ${stars.map(
+                (value) => html`
+                  <button
+                    type="button"
+                    class="fb__star ${value <= lit ? "fb__star--on" : ""}"
+                    title=${t("feedback.starTitle", { rating: String(value) })}
+                    aria-label=${t("feedback.starTitle", { rating: String(value) })}
+                    aria-pressed=${String(this.rating === value)}
+                    @mouseenter=${() => this.hover(value)}
+                    @click=${() => this.rate(value)}
                   >
-                    i
-                  </a>
-                `
-              : ""}
+                    ${starIcon}
+                  </button>
+                `,
+              )}
+            </span>
+          </div>
+          <div class="fb__form">
+            <textarea
+              class="fb__input"
+              placeholder=${t("feedback.commentPlaceholder")}
+              maxlength=${COMMENT_MAX}
+              rows="3"
+              .value=${this.commentDraft}
+              @input=${(event: Event) => {
+                this.commentDraft = (event.target as HTMLTextAreaElement).value;
+              }}
+            ></textarea>
+            <!-- Send dismisses the whole widget (see confirmComment): the vote is saved and render()
+               returns nothing. The button itself is plain; dismissal happens on submit. -->
             <button
               type="button"
-              class="fb__close"
-              title=${t("feedback.close")}
-              aria-label=${t("feedback.close")}
-              @click=${this.closePanel}
+              class="fb__send"
+              ?disabled=${this.rating === null}
+              @click=${this.submit}
             >
-              ${closeIcon}
+              ${t("feedback.send")}
             </button>
+            <span class="fb__count">
+              ${t("feedback.countRemaining", {
+                remaining: String(COMMENT_MAX - this.commentDraft.length),
+              })}
+            </span>
           </div>
-        </div>
-        <div class="fb__row">
-          <span class="fb__stars" @mouseleave=${this.clearHover}>
-            ${stars.map(
-              (value) => html`
-                <button
-                  type="button"
-                  class="fb__star ${value <= lit ? "fb__star--on" : ""}"
-                  title=${t("feedback.starTitle", { rating: String(value) })}
-                  aria-label=${t("feedback.starTitle", { rating: String(value) })}
-                  aria-pressed=${String(this.rating === value)}
-                  @mouseenter=${() => this.hover(value)}
-                  @click=${() => this.rate(value)}
-                >
-                  ${starIcon}
-                </button>
-              `,
-            )}
-          </span>
-        </div>
-        <div class="fb__form">
-          <textarea
-            class="fb__input"
-            placeholder=${t("feedback.commentPlaceholder")}
-            maxlength=${COMMENT_MAX}
-            rows="3"
-            .value=${this.commentDraft}
-            @input=${(event: Event) => {
-              this.commentDraft = (event.target as HTMLTextAreaElement).value;
-            }}
-          ></textarea>
-          <!-- Send dismisses the whole widget (see confirmComment): the vote is saved and render()
-               returns nothing. The button itself is plain; dismissal happens on submit. -->
-          <button
-            type="button"
-            class="fb__send"
-            ?disabled=${this.rating === null}
-            @click=${this.submit}
-          >
-            ${t("feedback.send")}
-          </button>
-          <span class="fb__count">
-            ${t("feedback.countRemaining", {
-              remaining: String(COMMENT_MAX - this.commentDraft.length),
-            })}
-          </span>
         </div>
       </div>
     `;
