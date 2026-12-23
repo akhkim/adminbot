@@ -2,6 +2,16 @@
 import type { TranslationMap } from "../lib/types.ts";
 
 export const en: TranslationMap = {
+  memberTour: {
+    title: "How to use AdminBot",
+    dashboard: "Check upcoming deadlines and see what needs your attention today.",
+    myWork: "Open a project to add coauthors, share a draft or request writing feedback.",
+    profile: "Keep your contact details, affiliation and social links up to date.",
+    skip: "Skip tour",
+    next: "Next",
+    done: "Done",
+    open: "Open {page}",
+  },
   maintenance: {
     announcement: "Lab announcement",
     planned: "Planned maintenance",

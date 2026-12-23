@@ -112,6 +112,7 @@ export type MemberAuthHost = {
   memberPasswordConfirm: string;
   loginMode: LoginMode;
   memberAuthBusy: boolean;
+  tourLoginMember?: string | null;
   memberAuthFailure: MemberAuthFailure | null;
   memberFormError: string | null;
   loginPendingNotice: boolean;
@@ -576,6 +577,7 @@ async function connectAsMember(
 }
 
 function clearMemberScopedData(host: MemberAuthHost): void {
+  host.tourLoginMember = null;
   // Kept read bodies and shared in-flight reads are the departing member's data too.
   forgetSessionReads();
   forgetPageScroll();
@@ -878,6 +880,9 @@ async function applyMemberSession(host: MemberAuthHost, session: MemberSession) 
   }
   clearSignedOutView(host);
   await connectAsMember(host, session, session.session_token);
+  if (host.memberId === session.member?.id && !session.impersonated_by) {
+    host.tourLoginMember = host.memberId;
+  }
 }
 
 /**

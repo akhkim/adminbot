@@ -389,6 +389,7 @@ export class OpenClawApp extends LitElement {
   @state() passwordResetDone = false;
   @state() loginShowMemberPassword = false;
   @state() memberAuthBusy = false;
+  @state() tourLoginMember: string | null = null;
   @state() memberAuthFailure: MemberAuthFailure | null = null;
   @state() memberFormError: string | null = null;
   @state() loginPendingNotice = false;

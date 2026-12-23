@@ -868,6 +868,7 @@ describe("device-token recovery latch", () => {
     await submitMemberAuth(host);
 
     expect(host.deviceTokenRecoveryAttempted).toBe(false);
+    expect(host.tourLoginMember).toBe("pat");
     expect(host.connect).toHaveBeenCalled();
   });
 });

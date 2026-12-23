@@ -103,6 +103,7 @@ export type AppViewState = {
   passwordResetDone: boolean;
   loginShowMemberPassword: boolean;
   memberAuthBusy: boolean;
+  tourLoginMember?: string | null;
   memberAuthFailure: import("./adminbot/auth/flow.ts").MemberAuthFailure | null;
   memberFormError: string | null;
   loginPendingNotice: boolean;
