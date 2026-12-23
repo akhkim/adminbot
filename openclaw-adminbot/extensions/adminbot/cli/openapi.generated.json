@@ -57826,6 +57826,32 @@
           "dormant": {
             "type": "boolean"
           },
+          "social_queue": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "platform": {
+                  "type": "string",
+                  "enum": [
+                    "x",
+                    "linkedin"
+                  ]
+                },
+                "stage": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "platform",
+                "status"
+              ],
+              "additionalProperties": true
+            }
+          },
           "provided_count": {
             "type": "number"
           },

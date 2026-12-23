@@ -88,6 +88,16 @@ function titles(host: HTMLElement, scope = "[data-testid=blockers-open]"): strin
   return [...host.querySelectorAll(`${scope} .blocker__title`)].map((n) => n.textContent?.trim() ?? "");
 }
 
+it("lists social reviews across the lab in admin mode only", () => {
+  const data = { ...createEmptyAdminBotDashboardData(), papers: [
+    { ...papers[0], artifacts: { twitter_draft_url: "https://example.org/doc" } },
+  ], loadedAt: Date.now() };
+  const selector = '[data-testid="social-queue"]';
+  const queue = draw({ data, basePath: "/lab" }).querySelector(selector);
+  expect(queue?.querySelector("a")?.getAttribute("href")).toBe("/lab/my-work/late/social");
+  expect(draw({ data, mode: "general" }).querySelector(selector)).toBeNull();
+});
+
 describe("blocker log", () => {
   it("keeps a resolved blocker instead of deleting it", () => {
     const filed = paper([entry({ at: "2026-08-01T00:00:00Z" })]);

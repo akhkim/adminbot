@@ -12,7 +12,7 @@
 // service decides what to store.
 import { type AdminBotLabMember, type AdminBotPaperAuthorLink } from "../../contracts/actions.js";
 import { isSamePerson, normalizePersonName } from "../../contracts/person-names.js";
-import { publicProfiles } from "./external-socials.js";
+import { publicProfiles } from "./public-profiles.js";
 
 /** The roster shape this file needs. Anything with an id, a name and maybe an address. */
 type RosterMember = Pick<AdminBotLabMember, "id" | "name"> & { email?: string };

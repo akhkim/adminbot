@@ -28,6 +28,7 @@ import { sortedProjects, navigateToProject, ownPapers, type ProjectSummary } fro
 import type { ProjectsNavState } from "./nav.ts";
 import { renderOutstanding } from "./progress.ts";
 import { renderProjectFacts } from "./project-row.ts";
+import { renderSocialQueue } from "./social-queue.ts";
 import type { PaperWorkspaceProps } from "./workspace.ts";
 
 /** Ready to-dos named on a row; the rest are a count. */
@@ -300,6 +301,7 @@ export function renderProjectsOverview(state: OverviewState, props: PaperWorkspa
         : nothing}
     </header>
     ${state.myWorkProjectDraft !== null ? renderAddForm(state, props) : nothing}
+    ${renderSocialQueue(visible, props.overview, state.basePath, members)}
     ${renderDecisionBanners(visible, props, members)} ${renderBlockerBoard(state, visible)}
     ${props.slotsNotice
       ? html`<p class="my-work__notice-line" role="status">${props.slotsNotice}</p>`

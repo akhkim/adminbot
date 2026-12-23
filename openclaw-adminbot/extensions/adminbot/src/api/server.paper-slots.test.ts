@@ -339,6 +339,11 @@ describe("the social drafts and their consents", () => {
     expect(circulated.body.asked.toSorted()).toEqual(["ada", "bob"]);
     expect(circulated.body.draft.status).toBe("circulated");
 
+    const overview = await call(baseUrl, "GET", "/papers/slot-overview");
+    expect(
+      overview.body.papers.find((p: { paper_id: string }) => p.paper_id === "p1").social_queue,
+    ).toEqual([{ platform: "x", stage: "arxiv", status: "circulated" }]);
+
     // The gate the checklist reads is still shut while anyone is pending.
     const before = await call(baseUrl, "GET", "/papers/p1/slots");
     expect(before.body.slots.find((slot: { slot: string }) => slot.slot === "x_draft").status).toBe(

@@ -133,6 +133,7 @@ import {
   unsentSlotEdits,
   type PaperGridState,
 } from "../paper-grid.ts";
+import { renderSocialQueue } from "../projects/social-queue.ts";
 import { onViewSessionReset } from "../view-session-reset.ts";
 import { renderAdminBotEmailReview } from "./email-review.ts";
 import { renderNudges } from "./nudge-board.ts";
@@ -148,6 +149,7 @@ import { renderQueueMore } from "./queue-more.ts";
 import { renderAdminBotReimbursements } from "./reimbursements.ts";
 
 export type AdminBotProps = {
+  basePath?: string;
   panel: AdminBotPanel;
   /**
    * What each paper still owes, computed by the service from `paper_slots`.
@@ -3087,6 +3089,9 @@ function renderPapers(props: AdminBotProps, papers: AdminBotPaperRecord[]) {
       : html`<p class="paper-overview__none" data-testid="paper-overview-none">
           ${t("paperOverview.empty")}
         </p>`}
+    ${props.mode === "admin"
+      ? renderSocialQueue(papers, props.paperSlotOverview ?? [], props.basePath ?? "", props.data.members)
+      : nothing}
     ${board(t("paperOverview.details.preRegistration"), renderPreRegistrationBoard(papers, props))}
     ${board(t("paperOverview.details.travel"), renderTravelBoard(props))}
     ${board(t("paperOverview.details.blockers"), renderBlockers(props, papers))}

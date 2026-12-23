@@ -1,10 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { AdminBotPaperAuthorLink, AdminBotPaperRecord } from "../contracts/actions.js";
-import {
-  externalKey,
-  publicProfiles,
-  type PublicProfiles,
-} from "../workflows/papers/external-socials.js";
+import { externalKey } from "../workflows/papers/external-socials.js";
+import { publicProfiles, type PublicProfiles } from "../workflows/papers/public-profiles.js";
 
 // One observation per source paper. Never resolve a disagreement by write order.
 export class ExternalSocials {

@@ -86,6 +86,8 @@ export type AdminBotAccessGrant = {
 export type AdminBotMemberStatus = "active" | "part_time" | "on_leave" | "alumni" | "external";
 
 export type AdminBotLabMember = {
+  twitter_followers?: number;
+  linkedin_followers?: number;
   arr_reviewer_qualified?: boolean | null;
   arr_review_capacity?: number | null;
   assigned_badges?: import("../auth/session.ts").AssignedBadge[];
@@ -510,6 +512,8 @@ export type AdminBotPaperSaveInput = {
   brainstormingDocUrl?: string;
   submissionUrl?: string;
   googleDrivePdfUrl?: string;
+  twitterDraftUrl?: string;
+  linkedinDraftUrl?: string;
   arxivUrl?: string;
   googleSlidesUrl?: string;
   posterUrl?: string;
@@ -1876,6 +1880,8 @@ export async function saveAdminBotPaper(
     ...(paper.brainstormingDocUrl ? { brainstorming_doc_url: paper.brainstormingDocUrl } : {}),
     ...(paper.submissionUrl ? { submission_url: paper.submissionUrl } : {}),
     ...(paper.googleDrivePdfUrl ? { google_drive_pdf_url: paper.googleDrivePdfUrl } : {}),
+    ...(paper.twitterDraftUrl === undefined ? {} : { twitter_draft_url: paper.twitterDraftUrl }),
+    ...(paper.linkedinDraftUrl === undefined ? {} : { linkedin_draft_url: paper.linkedinDraftUrl }),
     ...(paper.arxivUrl ? { arxiv_url: paper.arxivUrl } : {}),
     ...(paper.googleSlidesUrl ? { google_slides_url: paper.googleSlidesUrl } : {}),
     ...(paper.posterUrl ? { poster_url: paper.posterUrl } : {}),

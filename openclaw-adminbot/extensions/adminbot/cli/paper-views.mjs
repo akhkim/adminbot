@@ -28,6 +28,28 @@ function credits(paper) {
 }
 
 export function paperView(view, result) {
+  if (view === "social") {
+    if (!Array.isArray(result?.papers)) throw new Error("Missing paper overview");
+    const papers = result.papers.flatMap((p) => {
+      if (p.closed || p.cycle_closed || typeof p.paper_id !== "string") return [];
+      const tasks = (p.social_queue ?? []).flatMap(({ platform, stage, status }) => {
+        if (
+          !["x", "linkedin"].includes(platform) ||
+          !["proofread", "draft", "circulated", "approved", "finalized"].includes(status)
+        )
+          return [];
+        return [
+          {
+            platform,
+            status,
+            stage: ["arxiv", "attendance", "acceptance", "poster"].includes(stage) ? stage : null,
+          },
+        ];
+      });
+      return tasks.length ? [{ paper_id: p.paper_id, tasks }] : [];
+    });
+    return { paper_count: papers.length, papers };
+  }
   if (view === "authors" && result?.paper?.id && Array.isArray(result.drafts)) {
     const { paper, drafts, missing_acceptance_details } = result;
     return {
