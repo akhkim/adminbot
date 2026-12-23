@@ -1107,6 +1107,22 @@ describe("renderAdminBot members panel — edit affordance", () => {
     expect(ticked).toEqual(["full", "eurosafeai"]);
   });
 
+  it("keeps identity visible and preserves optional details when folded", () => {
+    const container = renderToDiv(baseProps({ mode: "admin" }));
+    const form = container.querySelector<HTMLFormElement>("#adminbot-add-member form")!;
+    const more = form.querySelector<HTMLDetailsElement>("[data-testid=member-profile-extras]")!;
+    expect(more.open).toBe(false);
+    for (const name of ["name", "email", "startOnboarding", "receivesNudges"]) {
+      const fields = form.querySelectorAll(`[name="${name}"]`);
+      expect(fields).toHaveLength(1);
+      expect(more.contains(fields[0])).toBe(false);
+    }
+    more.open = true;
+    more.querySelector<HTMLInputElement>('[name="affiliation"]')!.value = "Example University";
+    more.open = false;
+    expect(new FormData(form).get("affiliation")).toBe("Example University");
+  });
+
   // Adding somebody to the roster and onboarding them used to be two separate errands.
   it("asks to start onboarding when a member is added, and says so by default", () => {
     const saved: Array<{ id: string; onboard?: boolean }> = [];

@@ -1662,8 +1662,12 @@ function renderMemberFormFields(
     github_url: noteDraft.github,
     personal_website: noteDraft.website,
   };
+  const profileField = (field: ProfileField) =>
+    renderRegistryField(field, member, legacyFallback[field.key] ?? "");
+  const extraFields = PROFILE_FIELDS.filter((field) => field.key !== "name");
   return html`
     <div class="form-grid adminbot-form__grid">
+      ${editing ? nothing : PROFILE_FIELDS.filter((field) => field.key === "name").map(profileField)}
       <label class="adminbot-form__field"
         ><span>Member id</span
         ><input
@@ -1747,10 +1751,14 @@ function renderMemberFormFields(
           )}
         </select></label
       >
-      ${PROFILE_FIELDS.map((field) =>
-        renderRegistryField(field, member, legacyFallback[field.key] ?? ""),
-      )}
+      ${editing ? PROFILE_FIELDS.map(profileField) : nothing}
     </div>
+    ${editing
+      ? nothing
+      : html`<details data-testid="member-profile-extras">
+          <summary>More profile details (optional)</summary>
+          <div class="form-grid adminbot-form__grid">${extraFields.map(profileField)}</div>
+        </details>`}
     <label class="adminbot-form__field"
       ><span>Background / reason for adding this person</span
       ><textarea
