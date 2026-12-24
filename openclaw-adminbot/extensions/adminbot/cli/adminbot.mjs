@@ -88,6 +88,7 @@ Examples:
   adminbot tasks update PAPER_ID fixes_merged --done
   adminbot papers progress PAPER_ID --step overleaf_writing
   adminbot mail outreach --member MEMBER_ID --fresh 1
+  adminbot members add --name "Example User" --email user@example.org  (admin only)
   adminbot mail review --limit 50
   adminbot auth tokens list
 
@@ -133,6 +134,9 @@ function operationHelp(operation, alias) {
   }
   if (alias.view === "authors") {
     return "adminbot papers authors PAPER_ID\nRead ordered credits, social draft statuses and missing acceptance details for a paper you can access.\n";
+  }
+  if (alias.quickMember) {
+    return 'adminbot members add --name "Example User" --email user@example.org\nAdmin only. Creates a roster entry. Check for duplicates first.\n';
   }
   if (alias.view === "follow-ups") {
     return 'adminbot papers follow-ups [--venue "Example 2027"]\nList conferences or inspect outreach readiness for one venue (admin or maintainer). Read only.\n';
@@ -577,6 +581,15 @@ export async function run(
         "INVALID_ARGUMENTS",
         "Supply --venue and an optional nonnegative integer --offset.",
       );
+    }
+    if (
+      alias.quickMember &&
+      (typeof parsed.body?.name !== "string" ||
+        !parsed.body.name.trim() ||
+        typeof parsed.body?.email !== "string" ||
+        !/^[^@\s]+@[^@\s]+$/u.test(parsed.body.email))
+    ) {
+      throw new ApiError("INVALID_ARGUMENTS", "Supply --name and --email for one new member.");
     }
     const baseUrl = serviceOrigin(values.url ?? env.ADMINBOT_URL ?? document.servers[0].url);
     const timeout = requestTimeout(values.timeout);
