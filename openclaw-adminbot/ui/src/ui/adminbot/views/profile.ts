@@ -327,6 +327,7 @@ function prefilledTimezone(member: LabMember): string | null {
  */
 const FIELD_HELP: Record<string, string> = {
   next_position: "profile.help.nextPosition",
+  admission_results: "profile.help.admissionResults",
   personal_circumstances: "profile.help.personalCircumstances",
   current_city: "profile.help.currentCity",
   linkedin_urn: "profile.help.linkedinUrn",

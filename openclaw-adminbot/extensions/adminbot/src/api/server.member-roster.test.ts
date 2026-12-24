@@ -44,6 +44,7 @@ async function setup() {
         joined_month: i === 104 ? "2019-01" : "2025-01",
         member_type: "full",
         calendar_email: i === 104 ? "alias@example.test" : undefined,
+        admission_results: i === 104 ? "Example PhD offer" : undefined,
         personal_circumstances: i === 104 ? "Private test note" : undefined,
         whatsapp: i === 104 ? "+15551234567" : undefined,
       }),
@@ -116,6 +117,7 @@ describe("GET /lab/members/roster", () => {
     const member = await token(false);
     const publicPage = await (await get("?location=Zurich", member)).json();
     expect(publicPage.members).toHaveLength(1);
+    expect(publicPage.members[0]).not.toHaveProperty("admission_results");
     expect(publicPage.members[0]).not.toHaveProperty("personal_circumstances");
     // WhatsApp is members-level since 2026-12-15: a full member sees a peer's number (external
     // collaborators do not; see member-visibility.test.ts). It is still never a search key.
@@ -125,6 +127,7 @@ describe("GET /lab/members/roster", () => {
     expect(reader).not.toHaveBeenCalled();
     const admin = await token(true);
     const privatePage = await (await get("?location=Zurich", admin)).json();
+    expect(privatePage.members[0].admission_results).toBe("Example PhD offer");
     expect(privatePage.members[0].personal_circumstances).toBe("Private test note");
     // The failure comes first: a successful calendar read is kept for a minute, so a failure
     // asked for after one would be answered from the kept read instead. A failed one is not kept.

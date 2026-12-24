@@ -172,6 +172,25 @@ await test("OpenAPI enums/required fields reject invalid inputs before transport
   }
 });
 
+await test("profile admissions sends only plain text results without printing the member record", async (t) => {
+  const writes = [];
+  const url = await service(t, (req, res, body) => {
+    writes.push([req.method, req.url, body]);
+    res.end(JSON.stringify({ name: "Private", ...body }));
+  });
+  const env = { ADMINBOT_URL: url, ADMINBOT_TOKEN: "test" };
+  const args = ["profile", "admissions", "example"];
+  const stdin = () => Readable.from(["Example PhD offer\n"]);
+  const ok = await invoke(args, { env, stdin: stdin() });
+  assert.equal(ok.code, 0, ok.err);
+  assert.deepEqual(JSON.parse(ok.out), { submitted: true });
+  assert.notEqual((await invoke(args, { env })).code, 0);
+  assert.notEqual((await invoke([...args, "--name", "Other"], { env, stdin: stdin() })).code, 0);
+  assert.deepEqual(writes, [
+    ["PUT", "/lab/members/example", { admission_results: "Example PhD offer" }],
+  ]);
+});
+
 await test("generic SDK validates the same schemas and public endpoints omit auth", async (t) => {
   await assert.rejects(
     callOperation("patch-papers-by-papers-id-progress", {

@@ -92,6 +92,7 @@ export type AdminBotLabMember = {
   id: string;
   name: string;
   email?: string;
+  admission_results?: string;
   slack_user_id?: string;
   notes?: string;
   privilege_level: AdminBotPrivilegeLevel;

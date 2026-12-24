@@ -37,6 +37,7 @@ the account's request limit. If a page fails, state the gap. Never report a part
   linked member at a time. This sends immediately. Use optional email, no importance,
   no override and no escalation. Do not retry unknown deliveries. Do not send through
   a personal account. A 403 stops the operation.
+- To replace your optional admission results, use `adminbot profile admissions MEMBER_ID < results.txt` with your own ID and approved plain text. Only you and admins can read it. Never infer an outcome or copy it into outreach.
 - In Mailing List → Research outreach, review the announcement Doc and each outlet's
   timing, eligibility and past sends. Separate acceptance from presentation logistics.
   Leave unknown formats blank. A sendable outlet still needs approval. Never publish

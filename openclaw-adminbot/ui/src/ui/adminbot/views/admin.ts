@@ -2781,6 +2781,18 @@ function renderMembers(props: AdminBotProps, members: AdminBotLabMember[]) {
         )}${spreadsheet}${renderMemberRequestForm(requests)}`
       : html`${interviewInvite}${spreadsheet}`;
   }
+  const reported = members.filter((member) => member.admission_results?.trim());
+  const outcomes = props.mode === "admin" && reported.length
+    ? html`<details data-testid="admission-results">
+        <summary>Admission results · ${reported.length} reporting</summary>
+        <dl>
+          ${reported.map((member) => html`
+            <dt>${member.name}</dt>
+            <dd style="white-space:pre-wrap;overflow-wrap:anywhere">${member.admission_results}</dd>
+          `)}
+        </dl>
+      </details>`
+    : nothing;
   const fullRosterChecks =
     props.memberList && !props.rosterLoadedAt
       ? html`<section class="adminbot-panel" data-testid="member-roster-checks-on-demand">
@@ -2803,7 +2815,7 @@ function renderMembers(props: AdminBotProps, members: AdminBotLabMember[]) {
           ? html`<p class="card-sub" role="status">
               Roster-wide checks completed for ${members.length} members. Findings appear below.
             </p>`
-          : nothing}${renderDuplicateMembers(props, members)}${renderMembersWithoutEmail(
+          : nothing}${outcomes}${renderDuplicateMembers(props, members)}${renderMembersWithoutEmail(
           props,
           members,
         )}`;

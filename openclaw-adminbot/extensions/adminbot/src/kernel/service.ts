@@ -21864,6 +21864,7 @@ const SELF_PROFILE_EDITABLE_FIELDS = [
   "next_position",
   // Confidential on read (see adminBotConfidentialMemberFields); self-editable like any other
   // field a member writes about themselves.
+  "admission_results",
   "personal_circumstances",
   // The member's own expenses waiting to be claimed. Confidential on read, like personal_circumstances.
   "financial_support_needs",

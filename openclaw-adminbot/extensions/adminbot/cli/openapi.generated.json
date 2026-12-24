@@ -12324,6 +12324,9 @@
                   "next_position": {
                     "type": "string"
                   },
+                  "admission_results": {
+                    "type": "string"
+                  },
                   "personal_circumstances": {
                     "type": "string"
                   },
@@ -15090,6 +15093,9 @@
                             "type": "string"
                           },
                           "next_position": {
+                            "type": "string"
+                          },
+                          "admission_results": {
                             "type": "string"
                           },
                           "personal_circumstances": {
@@ -43045,6 +43051,9 @@
           "next_position": {
             "type": "string"
           },
+          "admission_results": {
+            "type": "string"
+          },
           "personal_circumstances": {
             "type": "string"
           },
@@ -46232,6 +46241,9 @@
           "next_position": {
             "type": "string"
           },
+          "admission_results": {
+            "type": "string"
+          },
           "personal_circumstances": {
             "type": "string"
           },
@@ -46748,6 +46760,9 @@
           "next_position": {
             "type": "string"
           },
+          "admission_results": {
+            "type": "string"
+          },
           "personal_circumstances": {
             "type": "string"
           },
@@ -47248,6 +47263,9 @@
             "type": "string"
           },
           "next_position": {
+            "type": "string"
+          },
+          "admission_results": {
             "type": "string"
           },
           "personal_circumstances": {

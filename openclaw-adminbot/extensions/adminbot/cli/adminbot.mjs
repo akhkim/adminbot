@@ -78,6 +78,7 @@ Sign-in (type the code in the browser, like gh):
 
 Examples:
   adminbot my projects
+  adminbot profile admissions MEMBER_ID < results.txt
   adminbot my notes PAPER_ID
   adminbot papers list
   adminbot papers add-external PAPER_ID --name "Example Author" --email author@example.test
@@ -136,6 +137,9 @@ function operationHelp(operation, alias) {
   }
   if (alias.view === "follow-ups") {
     return 'adminbot papers follow-ups [--venue "Example 2027"]\nList conferences or inspect outreach readiness for one venue (admin or maintainer). Read only.\n';
+  }
+  if (alias.admissions) {
+    return "adminbot profile admissions MEMBER_ID < results.txt\nReplace your private admission results with one result per line. Visible to you and lab admins.\n";
   }
   const model = argumentModel(operation, alias);
   return `${operation.operationId}: ${operation.summary}\n${(operation.parameters ?? [])
@@ -581,6 +585,14 @@ export async function run(
     const baseUrl = serviceOrigin(values.url ?? env.ADMINBOT_URL ?? document.servers[0].url);
     const timeout = requestTimeout(values.timeout);
     let body = parsed.body;
+    if (alias.admissions) {
+      if (values.file || Object.keys(body ?? {}).length) {
+        throw new ApiError("INVALID_ARGUMENTS", "Use only MEMBER_ID and plain text on stdin.");
+      }
+      const results = (await stdinText(stdin)).trim();
+      if (!results) throw new ApiError("INPUT_REQUIRED", "Provide at least one result on stdin.");
+      body = { admission_results: results };
+    }
     if (operation.requestBody?.content["application/zip"]) {
       if (!values.file || values.file === "-") {
         throw new ApiError("INPUT_REQUIRED", "Pass the ZIP file with --file PATH");
@@ -721,6 +733,9 @@ export async function run(
     if (operation.operationId === "post-auth-logout") {
       await clearSession(credentials, baseUrl, token, env);
       result = { authenticated: false };
+    }
+    if (alias.admissions) {
+      result = { submitted: true };
     }
     if (alias.mailQueue) result = outreachMail(result, alias.mailQueue);
     if (values.output) {
