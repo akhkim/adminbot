@@ -382,7 +382,7 @@ describe("onboarding sender", () => {
     const send = createAdminBotOnboardingSender({ env: ENV, provisionDriveWorkspace, sendEmail });
 
     const result = await send({
-      template_id: "interviewee",
+      template_id: "slightly_better_than_emails",
       name: "Ada Lovelace",
       email: "ada@example.com",
     });
@@ -392,12 +392,15 @@ describe("onboarding sender", () => {
       return;
     }
     expect(result.error.status).toBe(422);
-    // Both hand-typed tokens at once, rather than one round trip each. `drive_folder_link` and
-    // `slack_connect_link` are not on this list: the send provisions those rather than asking.
-    expect(result.error.missing).toEqual(
-      expect.arrayContaining(["project_or_context", "sender_name"]),
-    );
-    expect(result.error.missing).not.toContain("drive_folder_link");
+    // Every hand-typed token at once, rather than one round trip each. `slack_connect_link` is not
+    // on this list: the send provisions it rather than asking.
+    expect(result.error.missing).toEqual([
+      "contact_name",
+      "deliverable",
+      "project_channel_or_meeting",
+      "project_or_context",
+      "timeline",
+    ]);
     expect(result.error.missing).not.toContain("slack_connect_link");
     // Nothing was created for a send that could never have gone out.
     expect(provisionDriveWorkspace).not.toHaveBeenCalled();

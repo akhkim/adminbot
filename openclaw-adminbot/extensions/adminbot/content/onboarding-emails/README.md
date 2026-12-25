@@ -128,6 +128,9 @@ literal `{project_or_context}` reaching a collaborator is worse than not sending
 -- three of the templates need six or more values, so this will fire often and is not
 an edge case.
 
+`interviewee` must stay sendable with no value typed by hand. Approving a request to add
+somebody, and the send button on their row, both send it on the click with nowhere to type one.
+
 `{slack_connect_link}` and `{drive_folder_link}` are generated during the send, so
 they are "provided" once generation succeeds. If either fails, the send fails; do not
 fall back to sending the email without them.

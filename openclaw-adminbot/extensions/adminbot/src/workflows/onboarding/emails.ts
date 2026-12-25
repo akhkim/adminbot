@@ -357,13 +357,16 @@ Jinesis Lab by Prof. Zhijing Jin`,
   },
 
   {
+    // Needs nothing typed by hand: approving a request to add somebody sends this on the click, and
+    // that form has no project or sender to give. Not everyone approved this way has been
+    // interviewed yet either, so the copy does not thank them for a conversation.
     id: "interviewee",
     kind: "subgroup",
-    subject: `Following up after our conversation`,
-    required: ["drive_folder_link", "project_or_context", "sender_name", "slack_connect_link"],
+    subject: `Getting set up with the Jinesis Lab`,
+    required: ["drive_folder_link", "slack_connect_link"],
     body: `Hi {first_name},
 
-Thanks for taking the time to talk with us about {project_or_context}. So the conversation can keep going, we have set a few things up for you:
+Thank you for your interest in working with the Jinesis Lab. We have set a few things up for you so that it is easy to stay in touch:
 
 - A Slack guest chat with Zhijing and the team, so you can ask things as they come up rather than saving them for email: {slack_connect_link}. Not already on Slack? Join our free Jinesis space first, or the invite cannot go through: {slack_invite_url}
 - Our project Google Drive folder: {drive_folder_link}
@@ -371,10 +374,8 @@ Thanks for taking the time to talk with us about {project_or_context}. So the co
 
 We also run city-based dinners and team building events, and you are welcome at them — we will send an invite when the next one is near you.
 
-I will send a short separate note shortly on how we work with shared files, which is worth two minutes before you open the Drive folder.
-
 Best,
-{sender_name}`,
+AdminBot`,
   },
   {
     id: "slightly_better_than_emails",
