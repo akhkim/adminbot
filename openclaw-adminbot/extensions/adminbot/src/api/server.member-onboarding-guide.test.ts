@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminBotLabMemberInput } from "../contracts/actions.js";
 import { withCompleteProfile } from "../contracts/profile-completion.test-helpers.js";
+import { createAdminBotOnboardingSender } from "../workflows/onboarding/guide-sender.js";
 import { createAdminBotMockService } from "./server.js";
 
 const SERVICE_TOKEN = "test-service-token";
@@ -163,6 +164,50 @@ describe("onboarding a member from their roster row", () => {
     await expect(res.json()).resolves.toMatchObject({ status: "done", email: "grace@lab.co" });
     expect(sender).toHaveBeenCalledTimes(1);
     expect(filed(mock)).toHaveLength(1);
+  });
+
+  // Approving an "add this person" request makes this same call, with nobody to type a project or a
+  // sender's name. The real sender runs here because a stub cannot refuse for a missing value,
+  // which is how approved interviewees got the basic welcome and never their Slack and Drive links.
+  it("sends an interviewee's own guide when the click supplies no values", async () => {
+    const mails: Array<{ to: string; subject: string; body: string }> = [];
+    const sender = createAdminBotOnboardingSender({
+      env: {
+        ADMINBOT_SLACK_INVITE_URL: "https://join.slack.example/jinesis",
+        ADMINBOT_ONBOARDING_CHANNEL_ID: "C0EXAMPLE",
+      },
+      provisionDriveWorkspace: async () => ({
+        folderId: "folder-1",
+        link: "https://drive.example/folder-1",
+      }),
+      inviteToSlackConnect: async () => ({ url: "https://slack.example/connect" }),
+      sendEmail: async ({ to, subject, body }) => {
+        mails.push({ to, subject, body });
+      },
+    });
+    const { baseUrl, mock } = await lab(sender as never);
+    seedMember(mock, {
+      id: "ada",
+      name: "Ada Example",
+      email: "ada@example.com",
+      member_type: "interviewee",
+      privilege_level: "external_collaborator",
+    });
+    const token = await memberToken(mock, baseUrl, "admin", "admin@cs.toronto.edu");
+
+    const res = await onboard(baseUrl, "ada", { Authorization: `Bearer ${token}` });
+
+    await expect(res.json()).resolves.toMatchObject({
+      status: "done",
+      template_id: "interviewee",
+      email: "ada@example.com",
+    });
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.to).toBe("ada@example.com");
+    expect(mails[0]?.body).toContain("https://slack.example/connect");
+    expect(mails[0]?.body).toContain("https://drive.example/folder-1");
+    expect(mails[0]?.body.trimEnd()).toMatch(/AdminBot$/u);
+    expect(`${mails[0]?.subject}${mails[0]?.body}`).not.toMatch(/\{[a-z_]+\}/u);
   });
 
   it("reports failure instead of a successful send when the sender refuses", async () => {
