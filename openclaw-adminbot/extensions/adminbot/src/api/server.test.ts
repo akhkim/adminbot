@@ -1717,6 +1717,63 @@ describe("AdminBot service-principal privilege scoping", () => {
     });
   });
 
+  it("lets only a maintainer check Slack channels, and passes on every name asked for", async () => {
+    const asked: string[][] = [];
+    const { baseUrl } = await startService({
+      checkSlackChannels: async (names) => {
+        asked.push(names);
+        return names.map((channel) => ({ channel, state: "not_visible" as const, similar: [] }));
+      },
+    });
+    const maintainer = await adminToken(baseUrl, "boss", "boss@cs.toronto.edu", "maintainer");
+    const admin = await adminToken(baseUrl, "ada", "ada@cs.toronto.edu");
+    const check = (
+      headers: Record<string, string>,
+      query = "?names=%23help-letters,,help-letters",
+    ) => fetch(`${baseUrl}/slack/channels/check${query}`, { headers });
+
+    expect((await check({})).status).toBe(401);
+    expect((await check(serviceHeaders())).status).toBe(403);
+    expect((await check({ Authorization: `Bearer ${admin}` })).status).toBe(403);
+    expect((await check({ Authorization: `Bearer ${maintainer}` }, "?names=,")).status).toBe(400);
+    const tooMany = Array.from({ length: 51 }, (_, index) => `c-${index}`).join(",");
+    expect(
+      (await check({ Authorization: `Bearer ${maintainer}` }, `?names=${tooMany}`)).status,
+    ).toBe(400);
+    expect(asked).toEqual([]);
+
+    const res = await check({ Authorization: `Bearer ${maintainer}` });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      channels: [{ channel: "help-letters", state: "not_visible", similar: [] }],
+    });
+    expect(asked).toEqual([["help-letters"]]);
+  });
+
+  it("says a Slack channel check failed instead of reporting channels as missing", async () => {
+    const down = await startService({
+      checkSlackChannels: async () => {
+        throw new Error("Slack channel lookup failed 200: missing_scope");
+      },
+    });
+    const token = await adminToken(down.baseUrl, "boss", "boss@cs.toronto.edu", "maintainer");
+    const failed = await fetch(`${down.baseUrl}/slack/channels/check?names=general`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    // sendJson puts a 502 on the wire as 500, so Cloudflare does not swap in its own page.
+    expect(failed.status).toBe(500);
+    await expect(failed.json()).resolves.toMatchObject({
+      error: { message: expect.stringContaining("missing_scope") },
+    });
+
+    const unset = await startService();
+    const other = await adminToken(unset.baseUrl, "boss", "boss@cs.toronto.edu", "maintainer");
+    const unavailable = await fetch(`${unset.baseUrl}/slack/channels/check?names=general`, {
+      headers: { Authorization: `Bearer ${other}` },
+    });
+    expect(unavailable.status).toBe(503);
+  });
+
   it("rejects service-principal writes to governed member fields with no partial write", async () => {
     const { baseUrl } = await startService();
     seedMember(baseUrl, "target", {

@@ -35,7 +35,7 @@ import {
 } from "../../workflows/members/member-map.js";
 import { asString, readJson, readRecord, sendJson, sendServiceResult } from "../server.http.js";
 import type { AdminBotRouteContext } from "./context.js";
-import { isPrivileged, principalActor, privilegedOnly } from "./guards.js";
+import { isPrivileged, principalActor, privilegedOnly, requireMaintainer } from "./guards.js";
 import { get, post, type Route } from "./router.js";
 import { principalRole, sendNotModified, versionEtag } from "./version-etag.js";
 
@@ -53,6 +53,9 @@ export const LEDGER_EPOCH = "1970-01-01T00:00:00.000Z";
  * desk they made it from.
  */
 export const SLACK_CHANNEL_CACHE_MS = 5 * 60 * 1000;
+
+/** One question about a handful of channels, not a way to read out the workspace. */
+const MAX_CHANNELS_PER_CHECK = 50;
 
 /**
  * How much longer an older list is still handed back while Slack is asked again behind it.
@@ -394,6 +397,43 @@ export const directoryRoutes: readonly Route[] = [
       sendServiceResult(res, result);
     }),
   ),
+  get("/slack/channels/check", async ({ res, url, ctx, principal }) => {
+    // Separate from the names route below, which any member may read: this one also says which
+    // channels are private or archived and whether AdminBot is in them.
+    if (!requireMaintainer(res, principal)) {
+      return;
+    }
+    const names = [
+      ...new Set(
+        (url.searchParams.get("names") ?? "")
+          .split(",")
+          .map((name) => name.trim().replace(/^#/u, ""))
+          .filter(Boolean),
+      ),
+    ];
+    if (names.length === 0 || names.length > MAX_CHANNELS_PER_CHECK) {
+      sendJson(res, 400, {
+        error: {
+          message: `names must list 1 to ${MAX_CHANNELS_PER_CHECK} channels, separated by commas`,
+        },
+      });
+      return;
+    }
+    if (!ctx.checkSlackChannels) {
+      sendJson(res, 503, {
+        error: { message: "slack channel check is not configured on this deployment" },
+      });
+      return;
+    }
+    try {
+      sendJson(res, 200, { channels: await ctx.checkSlackChannels(names) });
+    } catch (error) {
+      // Never an empty or partial answer: it would read as "those channels are missing".
+      sendJson(res, 502, {
+        error: { message: error instanceof Error ? error.message : "slack channel check failed" },
+      });
+    }
+  }),
   get("/slack/channels", async ({ res, ctx, principal }) => {
     // Names only -- no ids, no membership, no topics. The one caller is the project form asking
     // "is there already a channel called this", and a route that returned the workspace's shape

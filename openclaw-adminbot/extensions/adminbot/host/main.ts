@@ -45,6 +45,7 @@ import {
   createAdminBotSlackAdminExecutor,
   listSlackChannelNames,
 } from "../src/connectors/slack-admin.js";
+import { checkSlackChannels } from "../src/connectors/slack-channel-check.js";
 import {
   createSlackConversationReader,
   createSlackReactionReader,
@@ -1011,6 +1012,7 @@ export function createAdminBotHost(deps: AdminBotHostDeps) {
         adminBotSlackBotToken(process.env),
         globalThis.fetch as Parameters<typeof listSlackChannelNames>[1],
       ),
+    checkSlackChannels: (names) => checkSlackChannels(adminBotSlackBotToken(process.env), names),
     reviewSlackProfilePhoto: createSlackProfilePhotoReviewer(repoRoot),
     polishSlackProfilePhoto: createSlackProfilePhotoPolisher(repoRoot),
     // No `geolocateIp` here on purpose. PR #17 replaced the city-level ipapi.co lookup below with

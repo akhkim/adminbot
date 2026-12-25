@@ -178,6 +178,8 @@ ID) it affects, only before these:
   - `get-papers-weekly-updates-pending`: missing weekly notes
   - `get-deadlines`: deadlines
   - `get-slack-channels`: Slack channels
+  - `slack check --names "NAME,NAME"`: whether channels exist, and whether AdminBot is in them (maintainers).
+    `not_visible` can mean a private channel AdminBot is not in, so never report it as "does not exist"
   - `get-audit`: who changed what
 - **Before messaging anyone,** read their member record and current onboarding or paper state, so
   you're not nudging someone who already did it.

@@ -11,6 +11,7 @@ import type { PaperMentorUploadReviewer } from "../../connectors/papermentor-upl
 //
 // Cut from server.ts. Types only, so any route module may import it without a cycle.
 import type { PdfReferenceChecker } from "../../connectors/reference-check.js";
+import type { SlackChannelCheck } from "../../connectors/slack-channel-check.js";
 import type {
   SlackConversationReader,
   SlackReactionReader,
@@ -145,6 +146,7 @@ export type AdminBotRouteContext = {
   parseFieldUpdate?: FieldUpdateParser;
   slackPlaceholderUserIds?: ReadonlySet<string>;
   fetchSlackChannelNames?: () => Promise<string[]>;
+  checkSlackChannels?: (names: string[]) => Promise<SlackChannelCheck[]>;
   readCalendarEvents?: import("../../workflows/calendar/events.js").CalendarEventsReader;
   draftCalendarEvent?: import("../../workflows/calendar/event-draft.js").EventDraftRunner;
   /** Suggests a mapping for import columns the local pass could not place. */
@@ -516,6 +518,9 @@ export type AdminBotMockServiceOptions = {
   // concern, and left unset the route answers 503 so the form can say the check is unavailable
   // rather than quietly passing an alias nobody verified.
   fetchSlackChannelNames?: () => Promise<string[]>;
+  // Whether named channels are open, archived or not visible to the bot, and whether it is in
+  // them (read-only, maintainers only); unset answers 503.
+  checkSlackChannels?: (names: string[]) => Promise<SlackChannelCheck[]>;
   // Coarsely geolocates a login's source IP so the roster can show where an account last signed
   // in from. Injected because reaching a public geolocation API is a composition-layer concern,
   // same as the Slack reads above. Left unset, the login path simply skips the stamp — and when

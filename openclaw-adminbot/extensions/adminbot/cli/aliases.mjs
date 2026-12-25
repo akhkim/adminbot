@@ -7,6 +7,7 @@ export const aliases = {
   "announcements publish": { operation: "post-announcements" },
   "auth login": { operation: "post-auth-login" },
   "auth whoami": { operation: "get-auth-session" },
+  "slack check": { operation: "get-slack-channels-check" },
   permissions: { operation: "get-auth-session" },
   "auth status": { operation: "get-auth-session" },
   "auth logout": { operation: "post-auth-logout" },
