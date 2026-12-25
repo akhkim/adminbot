@@ -270,6 +270,7 @@ Website: `/settings` · Who: admin
 | `get-ops-failed-requests`                   | GET `/ops/failed-requests`                  |
 | `get-ops-llm-load`                          | GET `/ops/llm-load`                         |
 | `get-settings`                              | GET `/settings`                             |
+| `get-slack-channels-check`                  | GET `/slack/channels/check`                 |
 | `get-slack-channels`                        | GET `/slack/channels`                       |
 | `get-slack-conversations`                   | GET `/slack/conversations`                  |
 | `get-ui-tab-visits-rows`                    | GET `/ui/tab-visits/rows`                   |

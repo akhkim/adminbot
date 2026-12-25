@@ -213,7 +213,7 @@ function readInvitePayload(
  * C is a public channel, G a private one, D a DM. Names cannot take this shape -- Slack channel
  * names are lowercase -- so there is no value that could be read as either.
  */
-const SLACK_CONVERSATION_ID = /^[CGD][A-Z0-9]{7,}$/u;
+export const SLACK_CONVERSATION_ID = /^[CGD][A-Z0-9]{7,}$/u;
 
 /**
  * Every open public channel in the workspace, by name.

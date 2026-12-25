@@ -729,6 +729,7 @@ export function createAdminBotMockService(options: AdminBotMockServiceOptions = 
     ...(options.fetchSlackChannelNames
       ? { fetchSlackChannelNames: options.fetchSlackChannelNames }
       : {}),
+    ...(options.checkSlackChannels ? { checkSlackChannels: options.checkSlackChannels } : {}),
     // The cached reader built above. The drafter defaults to the same broker `adminbot_reason` uses.
     readCalendarEvents: calendarEvents.read,
     labCalendar: resolveLabCalendar(),

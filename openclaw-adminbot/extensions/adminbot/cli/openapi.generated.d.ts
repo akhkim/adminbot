@@ -6032,6 +6032,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/slack/channels/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** GET /slack/channels/check */
+    get: operations["get-slack-channels-check"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/slack/channels/open": {
     parameters: {
       query?: never;
@@ -36444,6 +36461,114 @@ export interface operations {
       };
       /** @description Server response */
       401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error: {
+              message: string;
+            } & {
+              [key: string]: unknown;
+            };
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Authentication, authorization, validation, policy, or connector error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            error?: unknown;
+          };
+        };
+      };
+    };
+  };
+  "get-slack-channels-check": {
+    parameters: {
+      query?: {
+        names?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            channels: (
+              | ({
+                  channel: string;
+                  /** @enum {string} */
+                  state: "open" | "archived";
+                  id: string;
+                  name: string;
+                  private: boolean;
+                  bot_in_channel: boolean;
+                } & {
+                  [key: string]: unknown;
+                })
+              | ({
+                  channel: string;
+                  /** @constant */
+                  state: "not_visible";
+                  similar: string[];
+                } & {
+                  [key: string]: unknown;
+                })
+            )[];
+          } & {
+            [key: string]: unknown;
+          };
+        };
+      };
+      /** @description Server response */
+      400: {
         headers: {
           [name: string]: unknown;
         };
