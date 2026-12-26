@@ -11,7 +11,13 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const manifest = JSON.parse(
   fs.readFileSync(path.join(repoRoot, "config/adminbot-cron.json"), "utf8"),
 ) as {
-  jobs: Array<{ name: string; description: string; cron: string; argv: string[] }>;
+  jobs: Array<{
+    name: string;
+    description: string;
+    cron: string;
+    argv: string[];
+    timeoutSeconds?: number;
+  }>;
   retired: Array<{ name: string }>;
 };
 
@@ -82,6 +88,23 @@ describe("config/adminbot-cron.json", () => {
     expect(hourOf("adminbot-nudge-escalation")).toBeGreaterThan(
       hourOf("adminbot-paper-slot-nudges"),
     );
+  });
+
+  it("lets the daily nudge sweeps wait for one Slack send per member", () => {
+    // These routes send one DM at a time, several seconds each, and answer only when all are out.
+    // A shorter curl limit reports a failure while the service is still sending.
+    for (const name of [
+      "adminbot-mandatory-fields",
+      "adminbot-onboarding-chase",
+      "adminbot-paper-slot-nudges",
+    ]) {
+      const job = manifest.jobs.find((entry) => entry.name === name);
+      const script = job?.argv.find((part) => part.startsWith("scripts/")) as string;
+      const wrapper = fs.readFileSync(path.join(repoRoot, script), "utf8");
+      const limit = Number(/--max-time (\d+)/u.exec(wrapper)?.[1]);
+      expect(limit, name).toBeGreaterThanOrEqual(600);
+      expect(limit, name).toBeLessThan(job?.timeoutSeconds ?? 0);
+    }
   });
 
   it("reads OpenReview every six hours, and before the paper nudges ask for a submission it already shows", () => {
